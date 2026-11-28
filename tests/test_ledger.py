@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 import unittest
 
 from helpers import TempState
@@ -12,7 +13,7 @@ from depot2.ledger import (
     OverdraftError,
     Pending,
 )
-from depot2.store import WriteCheckError, append_jsonl
+from depot2.store import WriteCheckError, append_jsonl, atomic_write
 
 
 class LedgerTest(unittest.TestCase):
@@ -196,6 +197,15 @@ class LedgerTest(unittest.TestCase):
 
 
 class WriteCheckTest(unittest.TestCase):
+    def test_atomic_write_replaces_a_bytes_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.fsencode(os.path.join(directory, "record.json"))
+            with open(path, "w") as f:
+                f.write("old")
+            atomic_write(path, "new")
+            with open(path) as f:
+                self.assertEqual(f.read(), "new")
+
     def test_append_rejects_newlines_in_records(self):
         t = TempState()
         try:

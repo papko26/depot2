@@ -12,7 +12,7 @@ import unittest
 from helpers import HERE, TempState
 
 from depot2 import cli as team
-from depot2 import merge
+from depot2 import hooks, merge
 from depot2.stack import Stack
 from depot2.tracks import Tracks
 from depot2.trains import Trains
@@ -1556,6 +1556,10 @@ class PartsTest(unittest.TestCase):
             self.assertEqual(merge.last_merged(q)["pr"], 302)  # a later stamp wins whatever the order
         finally:
             t.close()
+
+    def test_unusable_plugin_path(self):
+        with self.assertRaisesRegex(hooks.HookError, "no such file"):
+            hooks.plugins({"plugins": ["x" * 256 + ".py"]})
 
     def test_smoke_verdict(self):
         cfg = {"plugins": []}  # no plugin: the exit code and the last line

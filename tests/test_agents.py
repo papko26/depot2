@@ -343,6 +343,8 @@ class TranscriptTest(AgentsBase):
         rc, _, err = self.team("agents", "attach", "ag-0001", LIVE)  # the same link again: nothing changes
         self.assertEqual(rc, 0, err)
         # a transcript given by its path
+        with self.assertRaisesRegex(AgentError, "no file"):
+            self.agents().attach("ag-0002", DONE, os.path.join(self.projects, "x" * 256))
         other = os.path.join(self.projects, "elsewhere.jsonl")
         shutil.copy(self.path(DONE), other)
         rc, out, err = self.team("agents", "attach", "ag-0002", "c0ffee0000000001", "--transcript", other)

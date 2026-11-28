@@ -56,6 +56,7 @@ def read_text(path, default=None):
 
 def atomic_write(path, text):
     """Write via a temp file and rename, then read back and compare."""
+    path = os.fsdecode(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = "%s.tmp-%d" % (path, os.getpid())  # noqa: UP031
     with open(tmp, "w", encoding="utf-8") as f:

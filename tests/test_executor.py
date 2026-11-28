@@ -57,6 +57,15 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(res["tool_turns"], 0)  # StructuredOutput is not a tool turn
         self.assertTrue(os.path.getsize(os.path.join(self.dir, "raw.jsonl")) > 0)
 
+    def test_trailing_slash_preserves_existing_transcript(self):
+        raw = os.path.join(self.dir, "raw.jsonl")
+        with open(raw, "wb") as f:
+            f.write(b"previous run\n")
+        with self.assertRaises(OSError):
+            self.run_fake("ok", raw_path=raw + "/")
+        with open(raw, "rb") as f:
+            self.assertEqual(f.read(), b"previous run\n")
+
     def test_turn_cap_kills_the_process(self):
         t0 = time.monotonic()
         with self.assertRaises(CallFailed) as cm:

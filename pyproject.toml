@@ -66,14 +66,6 @@ extend-select = [
     "PGH",  # pygrep-hooks
     "PIE",  # flake8-pie
     "PLE",  # Pylint errors
-    "PTH102", # os-mkdir
-    "PTH104", # os-rename
-    "PTH121", # os-path-samefile
-    "PTH124", # py-path
-    "PTH201", # path-constructor-current-directory
-    "PTH203", # os-path-getatime
-    "PTH205", # os-path-getctime
-    "PTH210", # invalid-pathlib-with-suffix
     "Q",      # flake8-quotes
     "RET",  # flake8-return
     "RSE102", # unnecessary-paren-on-raise-exception

@@ -91,6 +91,8 @@ class ThinkTest(QBase):
         os.makedirs(os.path.join(self.t.state.rounds_dir(), "2015-11-05-discuss"))
         with open(os.path.join(self.t.state.rounds_dir(), "2015-11-05-discuss", "round.json"), "w") as f:
             f.write("{}")
+        with self.assertRaisesRegex(QueueError, "no round"):
+            Think(self.t.state).to_round("th-0001", "x" * 256, self.t.cfg)
         rc, out, _ = self.team("think", "round", "th-0001", "--round", "2015-11-05-discuss")
         self.assertIn("в раунде 2015-11-05-discuss", out)
         TeamStack(self.t.state, self.t.cfg).add("discuss", title="тема")

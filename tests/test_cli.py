@@ -76,6 +76,12 @@ class CliTest(unittest.TestCase):
             raise AssertionError("depot2 %s failed (%d): %s %s" % (args, p.returncode, p.stdout, p.stderr))  # noqa: UP031
         return p
 
+    def test_unusable_state_directory(self):
+        self.state = os.path.join(self.dir, "x" * 256)
+        result = self.team("board", ok=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.strip(), f"no state at {self.state} (run: depot2 init)")
+
     def test_end_to_end(self):
         self.team(
             "seed", "--specs", os.path.join(self.dir, "brief.md"), "--ledger", os.path.join(self.dir, "seed.json")
