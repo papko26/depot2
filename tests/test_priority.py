@@ -347,7 +347,7 @@ class MigrateTest(PBase):
         import sys
 
         here = os.path.dirname(os.path.abspath(__file__))
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: PLW1510
             [
                 sys.executable,
                 os.path.join(os.path.dirname(here), "depot2"),

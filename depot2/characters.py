@@ -44,7 +44,7 @@ def check_config(team):
     seen = set()
     for c in team:
         if not isinstance(c, dict):
-            raise ValueError("characters: every character is an object")
+            raise ValueError("characters: every character is an object")  # noqa: TRY004
         for k in ("id", "name", "full", "default_gender", "spec_marker"):
             if not isinstance(c.get(k), str) or not c[k]:
                 raise ValueError("characters: {!r} needs {}".format(c.get("id"), k))

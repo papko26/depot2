@@ -1,7 +1,7 @@
 """depot2 — the command line: the tracks and their cars by stage (the board and its gates), the trains, the stack and
 the executors' runs, the merge queue, the queues, the principles, and the team rounds. See README.md (its «Commands»:
 every command), or any command's --help.
-"""
+"""  # noqa: EXE002
 
 import argparse
 import json

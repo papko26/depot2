@@ -310,7 +310,7 @@ def code_commit(root=CODE_ROOT):
     """{commit, date, dirty} of the git checkout the code is in, or None outside git."""
 
     def git(*args):
-        return subprocess.run(
+        return subprocess.run(  # noqa: PLW1510
             ["git", "-C", root, *list(args)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5
         )
 
@@ -517,7 +517,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def send_page(self):
         try:  # noqa: SIM105
             self.server.cfg()  # the run's language as the config says it now
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass  # a config that does not load: the page still comes (in the language of the start), its API says why
         with open(PAGE, encoding="utf-8") as f:
             html = page_html(f.read())
@@ -722,7 +722,7 @@ class Server(http.server.ThreadingHTTPServer):
                 return 200, fn(self.cfg())
             except NotFound as e:
                 return 404, {"error": str(e)}
-            except Exception as e:  # a state read mid-write: once more, then a plain error
+            except Exception as e:  # a state read mid-write: once more, then a plain error  # noqa: BLE001
                 last = e
                 if attempt == 0:
                     time.sleep(RETRY_S)

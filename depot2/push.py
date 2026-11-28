@@ -136,7 +136,7 @@ def scan_argv(state, g, key="scan_args", d=""):
 
 def _git(state, *args):
     try:
-        return subprocess.run(
+        return subprocess.run(  # noqa: PLW1510
             ["git", "-C", state.root, *list(args)], stdin=subprocess.DEVNULL, capture_output=True, text=True
         )
     except FileNotFoundError:
@@ -345,7 +345,7 @@ def export_range(root, base, head, dest, spec=None):
     spec: the revisions instead (the merge queue's trial: [head, "--not", its parents]). → (blobs, bytes).
     """
     spec = list(spec) if spec else [base + ".." + head] if base else [head]
-    p = subprocess.run(
+    p = subprocess.run(  # noqa: PLW1510
         ["git", "-C", root, "rev-list", "--objects", *spec], stdin=subprocess.DEVNULL, capture_output=True
     )
     if p.returncode != 0:
@@ -386,7 +386,7 @@ def export_range(root, base, head, dest, spec=None):
             cat.stdout.close()
             cat.wait()
     os.remove(lst)
-    p = subprocess.run(
+    p = subprocess.run(  # noqa: PLW1510
         ["git", "-C", root, "log", "--format=commit %H%n%B", *spec], stdin=subprocess.DEVNULL, capture_output=True
     )
     if p.returncode != 0:

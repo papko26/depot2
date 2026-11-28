@@ -49,7 +49,7 @@ class CliTest(unittest.TestCase):
         os.environ.pop("FAKE_MODE", None)
 
     def team(self, *args, ok=True):
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: PLW1510
             [
                 sys.executable,
                 TEAM,
@@ -113,11 +113,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual((cfg["model"], cfg["effort"]), ("model-a", "xhigh"))
         self.assertIn("Счетовод: nothing changed", self.team("reflect").stdout)
         # The state is a git repo with one commit per mutating command, nothing left over.
-        log = subprocess.run(["git", "-C", self.state, "log", "--oneline"], stdout=subprocess.PIPE, text=True).stdout
+        log = subprocess.run(["git", "-C", self.state, "log", "--oneline"], stdout=subprocess.PIPE, text=True).stdout  # noqa: PLW1510
         # seed, seed portraits, refund, payout, round, reflect, gender; the second
         # reflect had nothing to do
         self.assertEqual(len(log.splitlines()), 7)
-        st = subprocess.run(
+        st = subprocess.run(  # noqa: PLW1510
             ["git", "-C", self.state, "status", "--porcelain"], stdout=subprocess.PIPE, text=True
         ).stdout
         self.assertEqual(st.strip(), "")
@@ -137,7 +137,7 @@ class CliTest(unittest.TestCase):
         out = self.team("--set", "executor_bin=/nonexistent/claude", "report", "--round", rid).stdout
         self.assertEqual(slurp(path), saved)
         self.assertEqual(out, saved)
-        st = subprocess.run(
+        st = subprocess.run(  # noqa: PLW1510
             ["git", "-C", self.state, "status", "--porcelain"], stdout=subprocess.PIPE, text=True
         ).stdout
         self.assertEqual(st.strip(), "")  # the same bytes as committed by the round
@@ -160,7 +160,7 @@ class CliTest(unittest.TestCase):
         self.assertRegex(out, r"Палитра, Краски\s+0\s")
         self.assertRegex(out, r"Копилка\s+2\s")
         self.assertIn(" fine ", self.team("ledger", "--all").stdout)
-        log = subprocess.run(
+        log = subprocess.run(  # noqa: PLW1510
             ["git", "-C", self.state, "log", "--oneline", "-2"], stdout=subprocess.PIPE, text=True
         ).stdout
         self.assertIn("team: fine painter 10 (ещё)", log)
@@ -200,7 +200,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("раунд продолжен после фатальной ошибки", out)
         rj = json.loads(slurp(os.path.join(self.state, "rounds", rid, "round.json")))
         self.assertEqual(rj["status"], "done")
-        st = subprocess.run(
+        st = subprocess.run(  # noqa: PLW1510
             ["git", "-C", self.state, "status", "--porcelain"], stdout=subprocess.PIPE, text=True
         ).stdout
         self.assertEqual(st.strip(), "")
@@ -243,7 +243,7 @@ class CliTest(unittest.TestCase):
         p = self.team("refund", "all", "--round", "old-review", "--auto", ok=False)
         self.assertEqual(p.returncode, 1)
         self.assertIn("its 3 stakes came back already", p.stderr)
-        log = subprocess.run(
+        log = subprocess.run(  # noqa: PLW1510
             ["git", "-C", self.state, "log", "--oneline", "-1"], stdout=subprocess.PIPE, text=True
         ).stdout
         self.assertIn("team: auto refund old-review (3 stakes, 4 tokens)", log)
@@ -285,7 +285,7 @@ class CliTest(unittest.TestCase):
                 },
                 f,
             )
-        p = subprocess.run([sys.executable, TEAM, "--state", self.state, "config"], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, TEAM, "--state", self.state, "config"], capture_output=True, text=True)  # noqa: PLW1510
         self.assertEqual(p.returncode, 0, p.stderr)
         cfg = json.loads(p.stdout)
         self.assertNotIn("deep_levels", cfg)
@@ -295,7 +295,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(p.stderr.count("warning:"), 2)
         self.assertIn("deep_levels is obsolete (the paid passes are gone) and ignored; remove it", p.stderr)
         self.assertIn("deep_dirs is the old name of read_dirs; used as read_dirs; rename it", p.stderr)
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: PLW1510
             [
                 sys.executable,
                 TEAM,

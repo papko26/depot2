@@ -631,7 +631,7 @@ class GatesTest(GateBase):
         self.assertEqual(
             row["gates"]["DoR"],
             [
-                "в брифе нет разделов трёх проверок: «Сверка с кодом», «Проверка по "
+                "в брифе нет разделов трёх проверок: «Сверка с кодом», «Проверка по "  # noqa: ISC004
                 "принципам» (depot2 principles checks)"
             ],
         )
@@ -694,7 +694,7 @@ class GatesTest(GateBase):
         self.assertEqual(
             gates.dor_unmet(s, tr, car=new, track=t),
             [
-                "в брифе нет разделов трёх проверок: «Сверка с "
+                "в брифе нет разделов трёх проверок: «Сверка с "  # noqa: ISC004
                 "кодом», «Проверка по принципам» (depot2 principles "
                 "checks)"
             ],

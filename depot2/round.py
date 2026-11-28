@@ -145,7 +145,7 @@ def repo_snapshot(cfg, out=print, commit_wanted=None):
         return None, None
 
     def git(*args, **kw):
-        return subprocess.run(["git", "-C", clone, *list(args)], capture_output=True, timeout=120, **kw)
+        return subprocess.run(["git", "-C", clone, *list(args)], capture_output=True, timeout=120, **kw)  # noqa: PLW1510
 
     if r.get("fetch"):
         f = git("fetch", "-q", "origin", commit_wanted or "main")
@@ -161,7 +161,7 @@ def repo_snapshot(cfg, out=print, commit_wanted=None):
     commit = rev.stdout.decode().strip()
     d = tempfile.mkdtemp(prefix="team-repo-")
     arch = subprocess.Popen(["git", "-C", clone, "archive", "--format=tar", commit], stdout=subprocess.PIPE)
-    tar = subprocess.run(["tar", "-x", "-C", d], stdin=arch.stdout, stderr=subprocess.PIPE, timeout=300)
+    tar = subprocess.run(["tar", "-x", "-C", d], stdin=arch.stdout, stderr=subprocess.PIPE, timeout=300)  # noqa: PLW1510
     arch.stdout.close()
     if arch.wait(timeout=60) != 0 or tar.returncode != 0:
         shutil.rmtree(d, ignore_errors=True)

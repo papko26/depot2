@@ -201,7 +201,7 @@ class TodoTest(QBase):
         git("add", "package.json")
         git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "x")
         git("update-ref", "refs/remotes/origin/main", "HEAD")
-        sha = subprocess.run(
+        sha = subprocess.run(  # noqa: PLW1510
             ["git", "-C", d, "rev-parse", "--short=7", "HEAD"], stdout=subprocess.PIPE, text=True
         ).stdout.strip()
         self.assertEqual(repo_version({"deep_repo": {"clone": d}}), f"2.4.0, main {sha}")

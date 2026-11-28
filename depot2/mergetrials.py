@@ -61,7 +61,7 @@ class TrialsMixin:
             return False
         try:
             return self._presync(eid)
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             from .merge import clip
 
             self.out(f"trials: {type(ex).__name__}: {clip(ex, 200)} (the ride goes on)")
@@ -185,7 +185,7 @@ class TrialsMixin:
             rec.update(status=h.status, reason=h.reason)
         except Stop as s:  # the throwaway worktree, a git step
             rec.update(status="failed", reason=s.reason)
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             rec.update(status="failed", reason=f"{type(ex).__name__}: {clip(ex, 200)}")
         return self.trial_put(e2, rec)
 

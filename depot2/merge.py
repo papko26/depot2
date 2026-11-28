@@ -838,7 +838,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         try:  # its own trial's branch, and any the queue left behind
             for line in self.sweep_trials():
                 self.say(eid, line)
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             self.out(f"trials: not swept: {type(ex).__name__}: {clip(ex, 160)}")
         for line in report_entry(e):
             self.out(line)
@@ -866,7 +866,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     by="merge run ({})".format(e["id"]),
                     force=car.stage() != "rolling",
                 )
-            except Exception as ex:  # the stage is a record: it never stops the queue after a merge
+            except Exception as ex:  # the stage is a record: it never stops the queue after a merge  # noqa: BLE001
                 return ["stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex)]
             self.state.commit("team: merge %s #%d: arrived" % (e["id"], e["pr"]))  # noqa: UP031
         from .stages import ru
@@ -901,11 +901,11 @@ class Rider(TrialsMixin, WorktreesMixin):
                             by="merge run ({}, handoff {})".format(e["id"], h["id"]),
                         )
                         out.append("%s: %s → %s (with #%d)" % (car.label, ru("rolling"), ru("arrived"), e["pr"]))  # noqa: UP031
-                except Exception as ex:  # a record: it never stops the queue
+                except Exception as ex:  # a record: it never stops the queue  # noqa: BLE001
                     out.append("stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex))
             try:
                 hand = rolled_before(self.state, self.cfg, (e.get("merged") or {}).get("ts"))
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001
                 hand = []
                 out.append(f"stage: merged by hand: {type(ex).__name__}: {clip(ex, 160)}")
             for car, at in hand:
@@ -921,7 +921,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                             pr=e["pr"],
                         )
                     )
-                except Exception as ex:  # a record: it never stops the queue
+                except Exception as ex:  # a record: it never stops the queue  # noqa: BLE001
                     out.append("stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex))
             self.state.commit("team: merge %s #%d: the earlier merges arrived" % (e["id"], e["pr"]))  # noqa: UP031
         return out
@@ -943,7 +943,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         )
         try:  # the trials stood on it: thrown away (mergetrials.py)
             self.discard_trials("#%d stopped" % e["pr"])  # noqa: UP031
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             self.out(f"trials: not thrown away: {type(ex).__name__}: {clip(ex, 160)}")
 
     # --- the gates: a lock, a car's `after` ---
@@ -2034,7 +2034,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         u = {}
         try:
             got = hooks.call_all(self.cfg, "after_merge", self.cfg, e)
-        except Exception as ex:  # the report must never stop the queue
+        except Exception as ex:  # the report must never stop the queue  # noqa: BLE001
             got = []
             u["error"] = f"{type(ex).__name__}: {clip(ex, 160)}"
         if not got and not u.get("error"):

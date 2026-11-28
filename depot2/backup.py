@@ -258,7 +258,7 @@ class Runner:
                 env.get("PASSWORD_STORE_GPG_OPTS", "") + " --batch --pinentry-mode=error"
             ).strip()
         try:
-            p = subprocess.run(
+            p = subprocess.run(  # noqa: PLW1510
                 [self.b["pass_bin"], "show", entry],
                 env=env,
                 text=True,
@@ -282,7 +282,7 @@ class Runner:
 
     def obscure(self, key):
         try:
-            p = subprocess.run(
+            p = subprocess.run(  # noqa: PLW1510
                 [self.b["rclone_bin"], "obscure", "-"], input=key + "\n", text=True, capture_output=True, timeout=60
             )
         except FileNotFoundError:
@@ -322,7 +322,7 @@ class Runner:
         argv = [self.b["rclone_bin"], *list(args)]
         self.secrets.check_argv(argv)
         try:
-            return subprocess.run(
+            return subprocess.run(  # noqa: PLW1510
                 argv,
                 env=self.env,
                 stdin=subprocess.DEVNULL,
@@ -372,7 +372,7 @@ class Runner:
             with self.state.lock(wait_s=float(self.b["lock_wait_s"])):
                 held = time.time()
                 # Not niced: it is short (~0.4 s for 100 MB) and holds the lock.
-                p = subprocess.run(
+                p = subprocess.run(  # noqa: PLW1510
                     [
                         "tar",
                         "-C",
@@ -398,7 +398,7 @@ class Runner:
         self.say(
             f"snapshot: {os.path.basename(tar_path)}, {os.path.getsize(tar_path) / 1e6:.1f} MB, the state lock held {held:.1f} s (waited {time.time() - t0 - held:.1f} s)"
         )
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: PLW1510
             _nice(["gzip", "-6", "-n", tar_path]), stdin=subprocess.DEVNULL, capture_output=True, text=True
         )
         local = os.path.join(tmp, name)
@@ -562,7 +562,7 @@ class Runner:
             sha = h.hexdigest()
             if st.get("archive") == name and st.get("sha256") and st["sha256"] != sha:
                 raise BackupError(t("backup.v_sha"), "verify")
-            p = subprocess.run(_nice(["tar", "-tzf", local]), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            p = subprocess.run(_nice(["tar", "-tzf", local]), stdin=subprocess.DEVNULL, capture_output=True, text=True)  # noqa: PLW1510
             if p.returncode != 0:
                 raise BackupError(t("backup.v_tar_t", code=p.returncode), "verify", p.stderr.strip()[-500:])
             entries = [ln for ln in p.stdout.split("\n") if ln]
@@ -572,13 +572,13 @@ class Runner:
             top = tops.pop()
             x = os.path.join(tmp, "x")
             os.makedirs(x)
-            p = subprocess.run(
+            p = subprocess.run(  # noqa: PLW1510
                 _nice(["tar", "-xzf", local, "-C", x]), stdin=subprocess.DEVNULL, capture_output=True, text=True
             )
             if p.returncode != 0:
                 raise BackupError(t("backup.v_tar_x", code=p.returncode), "verify", p.stderr.strip()[-500:])
             repo = os.path.join(x, top)
-            p = subprocess.run(
+            p = subprocess.run(  # noqa: PLW1510
                 _nice(["git", "-C", repo, "fsck", "--full", "--no-progress"]),
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
@@ -586,10 +586,10 @@ class Runner:
             )
             if p.returncode != 0:
                 raise BackupError(t("backup.v_fsck", code=p.returncode), "verify", (p.stdout + p.stderr).strip()[-800:])
-            commits = subprocess.run(
+            commits = subprocess.run(  # noqa: PLW1510
                 ["git", "-C", repo, "rev-list", "--count", "HEAD"], capture_output=True, text=True
             ).stdout.strip()
-            head = subprocess.run(
+            head = subprocess.run(  # noqa: PLW1510
                 ["git", "-C", repo, "log", "-1", "--format=%cI %s"], capture_output=True, text=True
             ).stdout.strip()
             self.say(
@@ -700,7 +700,7 @@ def after_command(state, a):
         from . import config
 
         b = config.load(state.root, getattr(a, "set", None), warn=lambda m: None)["backup"]
-    except Exception as e:  # the check must never break a command
+    except Exception as e:  # the check must never break a command  # noqa: BLE001
         print(t("backup.check_crashed", kind=type(e).__name__, error=e), file=sys.stderr)
         return
     if b.get("drive") is True:
@@ -711,7 +711,7 @@ def after_command(state, a):
         line = push.check(state, a, b)
         if line:
             print(line, file=sys.stderr)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(t("backup.push_check_crashed", kind=type(e).__name__, error=push.redact(e)), file=sys.stderr)
 
 
@@ -732,7 +732,7 @@ def drive_check(state, a, b):
             print(t("backup.started", h=int(_age_h(now, st["last_success"]))), file=sys.stderr)
     except BackupError as e:
         print(t("backup.not_started", reason=e.reason), file=sys.stderr)
-    except Exception as e:  # the check must never break a command
+    except Exception as e:  # the check must never break a command  # noqa: BLE001
         print(t("backup.check_crashed", kind=type(e).__name__, error=e), file=sys.stderr)
 
 

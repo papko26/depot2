@@ -238,7 +238,7 @@ class LimitTest(GateBase):
             self.stk().get("st-0002")["stages"][-1]["gates"],
             {
                 "limit": [
-                    "пост-стек полон (1/1): st-0002 stays in its slot; the owner merges one first "
+                    "пост-стек полон (1/1): st-0002 stays in its slot; the owner merges one first "  # noqa: ISC004
                     "(stack done), or one goes back for work (stack start)"
                 ]
             },
@@ -635,7 +635,7 @@ class DocsTest(GateBase):
                 True,
                 {
                     "DoD": [
-                        "документация: не сделана (нужна — флаг вагона (tracks "
+                        "документация: не сделана (нужна — флаг вагона (tracks "  # noqa: ISC004
                         "car set --docs yes); depot2 car stage tr-0001:1 docs)"
                     ]
                 },

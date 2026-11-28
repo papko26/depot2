@@ -347,7 +347,7 @@ def convert_usd(over, where, usage, warn=None):
             msgs.append(f"{where}: {sect}.{old} is deprecated; read as {sect}.{new} = null; rename it")
             continue
         if isinstance(val, bool) or not isinstance(val, (int, float)):
-            raise ValueError(f"{where}: {sect}.{old} must be a number")
+            raise ValueError(f"{where}: {sect}.{old} must be a number")  # noqa: TRY004
         mtok = round(float(val) / rate, 6)
         node[new] = mtok
         msgs.append(
@@ -404,7 +404,7 @@ def load(state_root, sets=None, warn=_warn_once):
     for _, over in layers:
         probe = deep_merge(probe, over)
     if not isinstance(probe.get("usage"), dict):
-        raise ValueError("usage must be an object")
+        raise ValueError("usage must be an object")  # noqa: TRY004
     cfg = copy.deepcopy(DEFAULTS)
     for where, over in layers:
         convert_usd(over, where, probe["usage"], warn)
@@ -490,7 +490,7 @@ def check(cfg):
         if not isinstance(pct, (int, float)) or pct < 0:
             raise ValueError(f"usage.sizes.{size} must be a number of %UW >= 0")
     if not isinstance(cfg["backup"].get("drive"), bool):
-        raise ValueError("backup.drive must be true or false (the daily Drive run)")
+        raise ValueError("backup.drive must be true or false (the daily Drive run)")  # noqa: TRY004
     if int(cfg["lock"]["price"]) < 1:
         raise ValueError("lock.price must be >= 1")
     if int(cfg["orders"]["price"]) < 1:
@@ -503,7 +503,7 @@ def check(cfg):
     if not isinstance(cfg.get("executor"), str) or not cfg["executor"]:
         raise ValueError("executor must be a module name (depot2.executors.cli_agent)")
     if not isinstance(cfg.get("project"), dict):
-        raise ValueError('project must be an object: {"name": ..., "description": ...}')
+        raise ValueError('project must be an object: {"name": ..., "description": ...}')  # noqa: TRY004
     from . import characters
 
     characters.check_config(cfg.get("characters"))
@@ -584,7 +584,7 @@ def check_merge(m):
     if not isinstance(m.get("scan_args"), list) or not all(isinstance(x, str) for x in m["scan_args"]):
         raise ValueError("merge.scan_args must be a list of strings")
     if not isinstance(m.get("after_resolve"), list):
-        raise ValueError("merge.after_resolve must be a list of commands")
+        raise ValueError("merge.after_resolve must be a list of commands")  # noqa: TRY004
     for c in m["after_resolve"]:
         cmd("after_resolve", c)
     for key in ("remote", "base", "ci_workflow"):

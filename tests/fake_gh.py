@@ -15,7 +15,7 @@
 - "usage_runs", "usage_jobs", "artifacts": what the Actions minutes and storage read;
 - "failed_log": {"<branch>": text}: what `run view <id> --log-failed` prints for a run on that branch;
 Every call is a JSON line in $FAKE_GH_LOG. Its "now" is the tests' clock ($FAKE_GH_NOW).
-"""
+"""  # noqa: EXE001
 
 import datetime
 import json
@@ -183,7 +183,7 @@ def opt(argv, name):
 
 
 def git(d, *args, cwd=None):
-    return subprocess.run([d["git"], *list(args)], cwd=cwd, capture_output=True, text=True)
+    return subprocess.run([d["git"], *list(args)], cwd=cwd, capture_output=True, text=True)  # noqa: PLW1510
 
 
 def head_of(d, branch):
@@ -265,7 +265,7 @@ def pr_merge(d, n, argv):
         git(d, "push", "-q", "origin", pr["baseRefName"], cwd=tmp)
         sha = git(d, "rev-parse", "HEAD", cwd=tmp).stdout.strip()
     finally:
-        subprocess.run(["rm", "-rf", tmp])
+        subprocess.run(["rm", "-rf", tmp])  # noqa: PLW1510
     pr["state"] = "MERGED"
     pr["headRefOid"] = head
     pr["mergeCommit"] = {"oid": sha}
