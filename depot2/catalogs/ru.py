@@ -281,7 +281,8 @@ MESSAGES = {
     "agents.state.unattached": "не привязан",
     "agents.state.lost": "транскрипт не найден",
     "agents.state_means": ("работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт — "
-                           "сдал вагон, следующий не отдан (agents next); "
+                           "сдал вагон, следующий не отдан (agents next); пауза — `agents pause`: слот за ним, "
+                           "работы нет до `agents resume`; "
                            "закончил — транскрипт закрыт (траты записаны на вагон); остановлен — `agents stop` "
                            "(процесс останавливает оркестратор); не привязан — нет `agents attach`"),
     "agents.st_stopped": "остановлен {at}: {why}",
@@ -342,9 +343,7 @@ MESSAGES = {
     "agents.lead_tail": "снова локомотив {car}, его хвост",
     "agents.booked_part": "{id}: на вагон {car} записано {mtok} за ходов {turns} (всего на вагоне {total})",
     "agents.busy_queued": "{ref} в очереди {id}, не начат: depot2 agents uncarry {id} {ref} --why «…»",
-    "agents.over_ctx": ("контекст {now} > потолок {max} (agents.ctx_max): остаток {id} — свежему агенту (hand: "
-                        "depot2 agents stop {id} --why «…», свежий агент на локомотив {car} — agents start — и остаток "
-                        "к нему через carry)"),
+    "agents.over_ctx": "контекст {now} > потолок {max} (agents.ctx_max): остаток {id} — свежему агенту: {cmd}",
     "agents.own_branch": "{ref}: {what} — не его локомотива ({lead}): у агента одна ветка и один PR",
     "agents.own_branch_b": "ветка {branch}",
     "agents.target_carry": "очередь {id}",
@@ -362,6 +361,43 @@ MESSAGES = {
     "agents.show_queue": "- вагоны (локомотив {lead}): {items}",
     "agents.show_took": "- запуск взят у {other} с хода {n}",
     "agents.show_passed": "- его запуск продолжен в {to}",
+    "agents.state.paused": "пауза",
+    "agents.st_paused": "пауза с {at}: {why} — {now} (depot2 agents resume {id})",
+    "agents.paused_rests": "сдал",
+    "agents.paused_works": "доводит до коммита",
+    "agents.st_handed": "передан {to} {at}: {why}",
+    "agents.over_ctx_to": ("запуск {id}: контекст {now} > потолок {max} (agents.ctx_max) — остаток свежему агенту (без "
+                           "--to)"),
+    "agents.say_pause": ("Пауза ({why}): доведи {ref} «{title}» до коммита, запушь и сдай короткий отчёт — что сделано "
+                         "и что осталось. Нового не начинай; продолжишь по следующему сообщению."),
+    "agents.say_resume": ("Пауза окончена: продолжай {ref} «{title}» ({role}).{brief} Когда готов — сдай короткий "
+                          "отчёт по нему."),
+    "agents.target_resume": "снова {ref} ({role})",
+    "agents.target_hand": "остаток {ref} → {to}",
+    "agents.fresh": "свежий агент",
+    "agents.hand_works": ("{id} ещё работает (последняя строка {at}): поставь на паузу и дождись сдачи — depot2 agents "
+                          "pause {id} --why «…»"),
+    "agents.booked_handed": "{id} передан: на вагон {car} записано {mtok} (всего на вагоне {total})",
+    "agents.hand_took": "{id} берёт запуск {other} ({state}): пишет с хода {n}; {other} больше не пишет",
+    "agents.hand_item": "{ref} «{title}» ({role})",
+    "agents.hand_head": ("Ты принимаешь локомотив {lead} «{title}» у {id} ({why}): та же ветка, тот же PR, та же папка "
+                         "прогона."),
+    "agents.hand_brief": "Бриф: {path}.",
+    "agents.hand_branch": "Ветка: {branch}{pr}.",
+    "agents.hand_files": "Папка прогона: {folder}.",
+    "agents.hand_done": "Сданы (их коммиты на ветке, в заголовке каждого — его номер): {cars}.",
+    "agents.hand_done_none": "Сданных вагонов пока нет.",
+    "agents.hand_on": ("В руках: {car}.{brief} Над ним работал {id}, его работа — на ветке: доведи вагон; если он "
+                       "готов и запушен — сразу сдай короткий отчёт по нему."),
+    "agents.hand_next": "В руках: {car}, новый вагон.{brief} Когда готов — сдай короткий отчёт по нему.",
+    "agents.hand_tail": "В руках: хвост локомотива, {car}: PR, его проверки, отчёт.",
+    "agents.hand_rest": "Дальше, по одному, как их отдаёт оркестратор: {cars}.",
+    "agents.hand_lead_tail": "снова локомотив {lead}, его хвост",
+    "agents.hand_how": ("После каждого вагона: коммиты (его номер в заголовке каждого), пуш, короткий отчёт; потом жди "
+                        "следующего сообщения. Сам вагон не начинай."),
+    "agents.show_paused": "- пауза с {at}: {why} ({by}); depot2 agents resume {id}",
+    "agents.show_hand_from": "- остаток локомотива принят у {other} ({why})",
+    "agents.show_hand_to": "- остаток передан {to}",
     # --- the command line (cli.py) ---
     "cli.note_added": "{id}: заметка {n} — {note}",
     "cli.unlock_decision": "Владелец снял замок {lock} ({id}, условие «{condition}»): {reason}",
@@ -387,6 +423,13 @@ MESSAGES = {
     "cli.agent_uncarried": "{id}: {ref} убран из очереди ({why}); осталось {left}",
     "cli.agent_say": "сообщение запуску {to} (SendMessage):",
     "cli.agent_say_no_run": "{id} (ещё не привязан)",
+    "cli.agent_paused": "{id}: пауза ({why}), слот за ним; работу снова даёт depot2 agents resume {id} --usage N",
+    "cli.agent_paused_rests": "он уже сдал: сообщение не нужно",
+    "cli.agent_resumed": "{id}: снова в работе — в руках {car} ({role}); в очереди {left}",
+    "cli.agent_handed": ("{id} → {to}: остаток локомотива {car} — сдано {done}, в руках {hands}, в очереди {left}; "
+                         "{id} остановлен"),
+    "cli.agent_hand_fresh": ("сдача для свежего агента (запусти его с этим текстом, затем depot2 agents attach {id} "
+                             "<id запуска>):"),
     "cli.check_either": "либо --from-pr (строки из PR), либо одна отметка вручную (N ок|не касается|нарушен)",
     "cli.checks_empty": "третья проверка пуста: принципов с check: true нет (depot2 principles checks)",
     "in.cli.principle_letter": r"а",
@@ -466,6 +509,20 @@ MESSAGES = {
     "cli.help.agents_role_cmd": ("the same agent, the same car (the one in its hands), a new role — эскиз, then its "
                                  "сборка — through that role's gates; prints the message for the run"),
     "cli.help.agents_give_by": "who gives it (default: оркестратор)",
+    "cli.help.agents_pause": ("the agent gets nothing until agents resume, its slot kept: it brings the car in its "
+                              "hands to a commit, pushes and hands back; prints the message for the run when it works"),
+    "cli.help.agents_pause_by": "who pauses it (default: оркестратор)",
+    "cli.help.agents_resume": ("a paused agent gets the car in its hands again, through the gates of agents next (the "
+                               "window, the context ceiling; a car of the queue: its role and DoR); prints the message "
+                               "for the run"),
+    "cli.help.agents_hand": ("the rest of its локомотив, whole, to another agent: a new record on the same "
+                             "локомотив, branch and run folder with the cars handed in, the car in its hands and the "
+                             "rest of its queue; the old one stopped, its spend booked; prints the hand-over"),
+    "cli.help.agents_hand_to": ("the record whose run takes it (over: finished or stopped; resting); default: a "
+                                "fresh agent, attached later"),
+    "cli.help.agents_hand_next": ("the car in its hands was handed in (as agents next takes it): the new record gets "
+                                  "the next one"),
+    "cli.help.agents_hand_why": "why it is handed over (kept in the history; with --force, why past the gates too)",
     "cli.help.principles_checks": "the three checks: the owner's words, «Сверка с кодом», the check principles",
     "cli.help.merge_word": "the owner's words, verbatim (e.g. «мердж»)",
     "cli.help.merge_force": "the DoD's principles (its PR's «Проверка по принципам»: priority 1 are gates)",

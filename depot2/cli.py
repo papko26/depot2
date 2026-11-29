@@ -625,6 +625,56 @@ def cmd_agents(state, cfg, a):
         _agents_given(ags, ag, say, h if h.get("forced") else None)
         state.commit("team: agents role %s %s %s" % (ag["id"], h["car"], h["role"]))
         return 0
+    if act == "pause":
+        ag, works, say = _agents_try(state, ags, ags.pause, a.id, a.why, by=a.by)
+        for line in ags.lines:
+            print(line)
+        print(t("cli.agent_paused", id=ag["id"], why=ag["paused"]["why"]))
+        if works:
+            print(t("cli.agent_say", to=ag.get("agent_id") or t("cli.agent_say_no_run", id=ag["id"])))
+            print(say)
+        else:
+            print(t("cli.agent_paused_rests"))
+        state.commit("team: agents pause %s" % ag["id"])
+        return 0
+    if act == "resume":
+        ag, _, say = _agents_try(state, ags, ags.resume, a.id, usage=usage, by=a.by, force=a.force, why=a.why)
+        h = hands(ag)
+        print(t("cli.agent_resumed", id=ag["id"], car=h["car"], role=ROLE_RU[h["role"]],
+                left=len(ag.get("queue") or [])))
+        r = ag["resumed"]
+        _agents_given(ags, ag, say, r if r.get("forced") else None)
+        state.commit("team: agents resume %s %s" % (ag["id"], h["car"]))
+        return 0
+    if act == "hand":
+        old, ag, text = _agents_try(state, ags, ags.hand, a.id, a.why, to=a.to, usage=usage, by=a.by,
+                                    handed=a.handed, force=a.force)
+        h = hands(ag)
+        print(ag["id"])  # the first line: the new record's id alone, as agents start prints it
+        for line in ags.lines:
+            print(line)
+        print(t("cli.agent_handed", id=old["id"], to=ag["id"], car=ag["car"], done=len(ags.hand_done),
+                hands="%s (%s)" % (h["car"], ROLE_RU[h["role"]]), left=len(ag.get("queue") or [])))
+        if ag.get("forced"):
+            from .gates import gates_text
+            print(t("cli.forced", id=ag["id"], why=ag["why"], gates=gates_text(ag["gates"])))
+        if ag.get("model") or ag.get("effort"):
+            print(t("cli.agent_model", model=ag.get("model") or "—", effort=ag.get("effort") or "—", car=ag["car"]))
+        shown, why = ags.files_made
+        if shown or why:
+            print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        rules_shown, rules_not = ags.rules_named
+        if rules_shown:
+            print(t("cli.agent_rules", paths=", ".join(rules_shown)))
+        for path, why in rules_not:
+            print("⚠ " + t("cli.agent_rule_not", path=path, why=why))
+        if ag.get("agent_id"):  # --to: the run that rests gets it by the orchestrator's message
+            print(t("cli.agent_say", to=ag["agent_id"]))
+        else:
+            print(t("cli.agent_hand_fresh", id=ag["id"]))
+        print(text)
+        state.commit("team: agents hand %s %s" % (old["id"], ag["id"]))
+        return 0
     if act == "carry":
         ag, entry, left = _agents_try(state, ags, ags.carry, a.id, a.ref, role=a.role, at=a.at, by=a.by,
                                       force=a.force, why=a.why)
@@ -2116,6 +2166,26 @@ def build_parser():
     q.add_argument("ref", help="the car in its queue, tr-NNNN:N")
     q.add_argument("--why", required=True)
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    q = asub.add_parser("pause", help=t("cli.help.agents_pause"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("--why", required=True)
+    q.add_argument("--by", help=t("cli.help.agents_pause_by"))
+    q = asub.add_parser("resume", help=t("cli.help.agents_resume"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("--usage", metavar="SHARE", help=usage_help)
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    _force_args(q, "the gates (the window, the context ceiling; a car of the queue in its hands: its role and DoR, a "
+                   "second agent, one branch)")
+    q = asub.add_parser("hand", help=t("cli.help.agents_hand"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("--to", metavar="AG2", help=t("cli.help.agents_hand_to"))
+    q.add_argument("--next", dest="handed", action="store_true", help=t("cli.help.agents_hand_next"))
+    q.add_argument("--usage", metavar="SHARE", help=usage_help)
+    q.add_argument("--why", required=True, help=t("cli.help.agents_hand_why"))
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    q.add_argument("--force", action="store_true", help="past the gates (the window, the context ceiling of --to, the "
+                                                        "old run still working; a car of the queue: its role and DoR, "
+                                                        "a second agent, one branch) (soft): recorded as forced")
     q = asub.add_parser("role", help=t("cli.help.agents_role_cmd"))
     q.add_argument("id", metavar="AG")
     q.add_argument("role", choices=AGENT_ROLES, help=t("cli.help.agents_role"))
