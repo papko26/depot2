@@ -2,11 +2,16 @@
 old ones.
 
 After `gh pr merge` (merge.py step_merge) the runner removes the PR's worktree (merge.worktrees/<branch>, the
-entry's `worktree`) with `git worktree remove` — never --force — when nothing in it can be lost:
+entry's `worktree`) with `git worktree remove` when nothing in it can be lost:
   - it is a worktree of the main clone (merge.clone; `git worktree list`), not the main one, on that branch, not locked;
-  - `git status --porcelain` is empty (ignored files and a node_modules symlink do not count);
+  - `git status --porcelain` is empty (ignored files and a node_modules symlink do not count; a submodule's changes
+    do, whatever its `ignore` setting);
   - its HEAD is in the remote's base branch (fetched first);
   - no other open merge queue entry and no stack object in a slot has that branch.
+--force only where git refuses a worktree for its submodules alone («working trees containing submodules cannot be
+moved or removed»; git then checks nothing else): when, looked at again just before, its status is still empty and
+no submodule has a commit that none of its remotes has (git keeps a worktree's submodules inside the worktree's own
+admin directory, so --force takes them with it). The line then says it was forced, and why that was safe.
 Else the worktree is left as it is, and one line says why: the runner's output and the entry's log, its `wt`,
 `merge report`, `merge --json` (`last_merged`) and the web view. Only the checkout goes: the branch, its commits and
 the PR stay. A cleanup never stops the queue.
@@ -22,6 +27,9 @@ import os
 from .i18n import t
 
 NODE_MODULES = "node_modules"  # a worktree's symlink to the main clone's: never followed, never in the way
+SUBMODULE_REFUSAL = "containing submodules"  # git worktree remove's refusal for a worktree with submodules
+# in each submodule: its path and how many of its commits (any ref, HEAD, a stash) none of its remotes has
+SUBMODULE_ONLY_HERE = 'echo "$displaypath $(git rev-list --count --all --not --remotes)"'
 PR_LIMIT = 5000
 
 
@@ -99,7 +107,8 @@ def wt_text(res):
 def wt_line(path, branch, res):
     """The runner's line (its output and the entry's log)."""
     if res.get("removed"):
-        return t("mergewt.line_removed", path=path, size=size_text(res.get("freed")), branch=branch)
+        return t("mergewt.line_removed", path=path, size=size_text(res.get("freed")), branch=branch) + \
+            (t("mergewt.forced") if res.get("forced") else "")
     return t("mergewt.line_kept", path=path, reason=res.get("reason"))
 
 
@@ -142,14 +151,9 @@ class WorktreesMixin(object):
         lk = locked(path)
         if lk:
             return t("mergewt.locked", reason=clip(lk, 80))
-        # --no-optional-locks: the index is only read, never refreshed in place (an agent may be at work in it)
-        code, out, err = self.git(path, "--no-optional-locks", "status", "--porcelain")
-        if code != 0:
-            return t("mergewt.status_failed", error=clip(err or out, 120))
-        dirty = [ln for ln in out.splitlines() if ln.strip() and not self.wt_link_line(path, ln)]
-        if dirty:
-            more = t("mergewt.dirty_more", n=len(dirty) - 3) if len(dirty) > 3 else ""
-            return t("mergewt.dirty", lines=clip("; ".join(ln.strip() for ln in dirty[:3]), 140), more=more)
+        why = self.wt_dirty(path)
+        if why:
+            return why
         main = "%s/%s" % (self.remote, self.base)
         head = self.rev(path, "HEAD")
         if not head:
@@ -158,6 +162,33 @@ class WorktreesMixin(object):
             n = self.git(path, "rev-list", "--count", "%s..%s" % (main, head))[1].strip()
             return t("mergewt.head_not_in", head=head[:7], main=main, n=n or "?")
         return None
+
+    def wt_dirty(self, path):
+        """None: `git status --porcelain` is empty (but a node_modules link); else why not, in one line.
+        --ignore-submodules=none: a submodule's changes count even where its `ignore` setting hides them."""
+        from .merge import clip
+        # --no-optional-locks: the index is only read, never refreshed in place (an agent may be at work in it)
+        code, out, err = self.git(path, "--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none")
+        if code != 0:
+            return t("mergewt.status_failed", error=clip(err or out, 120))
+        dirty = [ln for ln in out.splitlines() if ln.strip() and not self.wt_link_line(path, ln)]
+        if dirty:
+            more = t("mergewt.dirty_more", n=len(dirty) - 3) if len(dirty) > 3 else ""
+            return t("mergewt.dirty", lines=clip("; ".join(ln.strip() for ln in dirty[:3]), 140), more=more)
+        return None
+
+    def wt_force_why_not(self, path):
+        """None: git refused the worktree for its submodules alone and --force loses nothing; else why not."""
+        from .merge import clip
+        why = self.wt_dirty(path)
+        if why:
+            return why
+        code, out, err = self.git(path, "submodule", "foreach", "--recursive", "--quiet", SUBMODULE_ONLY_HERE)
+        if code != 0:
+            return t("mergewt.sub_failed", error=clip(err or out, 120))
+        here = [ln.rsplit(" ", 1) for ln in out.splitlines() if ln.strip()]
+        here = ["%s (%s)" % (p, n) for p, n in here if n != "0"]
+        return t("mergewt.sub_only_here", subs=clip(", ".join(here), 120)) if here else None
 
     def wt_remove(self, path):
         from .merge import clip
@@ -168,11 +199,19 @@ class WorktreesMixin(object):
             target = os.readlink(link)
             os.unlink(link)  # the link itself: what it points at is never touched
         code, out, err = self.git(self.clone, "worktree", "remove", path)
+        forced = False
+        if code != 0 and SUBMODULE_REFUSAL in (err or out or ""):
+            why = self.wt_force_why_not(path)
+            if why:
+                err = "%s (%s)" % ((err or out or "").strip(), t("mergewt.not_forced", why=why))
+            else:
+                code, out, err = self.git(self.clone, "worktree", "remove", "--force", path)
+                forced = code == 0
         if code != 0:
             if target is not None and os.path.isdir(path) and not os.path.lexists(link):
                 os.symlink(target, link)
-            return {"removed": False, "reason": "git worktree remove: %s" % clip(err or out, 160)}
-        return {"removed": True, "freed": size}
+            return {"removed": False, "reason": "git worktree remove: %s" % clip(err or out, 240)}
+        return dict({"removed": True, "freed": size}, **({"forced": "submodules"} if forced else {}))
 
     # --- after the merge (step_merge) ---
     def after_merge_worktree(self, eid):
@@ -249,7 +288,8 @@ class WorktreesMixin(object):
             res = self.wt_remove(p)
             if res["removed"]:
                 freed += res["freed"]
-                removed.append((name, t("mergewt.pr_merged", n=pr_n, size=size_text(res["freed"])), res["freed"]))
+                removed.append((name, t("mergewt.pr_merged", n=pr_n, size=size_text(res["freed"])) +
+                                (t("mergewt.forced") if res.get("forced") else ""), res["freed"]))
             else:
                 kept.append((name, res["reason"]))
         others = 0

@@ -222,7 +222,9 @@ stop keeps the stopped PR's own trial: a resume with the same tree waits for tha
 failed by chance), a new head gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
 the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
 the jobs to a spare pool through a repository variable and move them back after the run. After a merge the PR's
-worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. A command waits 10 s
+worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. Where git refuses a
+worktree for its submodules alone, it goes with `--force` only when its status (the submodules' changes counted) is
+still empty and no submodule holds a commit none of its remotes has; the line says it was forced. A command waits 10 s
 for the state's lock; when another one holds it longer (a team round holds it for its whole run), a write of the
 runner waits up to `merge.lock_wait_s` (30 min), with a line in its log, and goes on; past that the runner leaves and
 `merge run --ensure` goes on from the same step.
