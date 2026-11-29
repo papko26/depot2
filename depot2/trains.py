@@ -162,6 +162,20 @@ class Trains(object):
     def open_cars(self, tn):
         return [(r, t, c) for r, t, c in self.cars_of(tn) if c["status"] not in CAR_DONE]
 
+    def pr_holders(self, tn):
+        """The train's open cars as their PRs go: a car its locomotive pulls by its locomotive (locomotive.py), once,
+        where the first of them stands."""
+        out, seen = [], set()
+        for ref, t, c in self.open_cars(tn):
+            if c.get("in"):
+                lt, lc = self.tracks.lead_of(c)
+                if lc is not None:
+                    ref, t, c = "%s:%s" % (lt["id"], lc["n"]), lt, lc
+            if ref not in seen:
+                seen.add(ref)
+                out.append((ref, t, c))
+        return out
+
     def history(self):
         from .store import read_jsonl
         return read_jsonl(self.history_path)
@@ -191,7 +205,7 @@ class Trains(object):
             return {"start": self.start_blockers(tn, now), "DoR": dor}
         if to == "merge":
             out = []
-            for ref, t, c in open_:
+            for ref, t, c in self.pr_holders(tn):
                 s = self.tracks.stage_of(c)
                 if s not in GREEN:
                     out.append("%s: %s" % (ref, stages.ru(s)))
@@ -509,7 +523,7 @@ class Trains(object):
         from . import merge
         queued = {e["pr"] for e in merge.MergeQueue(self.state).entries(open_only=True)}
         plan, bad, seen = [], [], {}
-        for ref, t, c in self.open_cars(tn):
+        for ref, t, c in self.pr_holders(tn):
             n = c.get("pr")
             off = i18n.t("trains.off_hint", name=tn["name"], ref=ref)
             if not n:
@@ -706,6 +720,18 @@ class Trains(object):
                 s = i18n.t("trains.status_busy", state=s, cars=", ".join(c["n"] for c in busy))
         return s
 
+    def loco_lines(self, trains):
+        """Under a table: the trains' locomotives, each with its model, «pulls k/N» and its cars ✓ ▶ ○ (a car pulled
+        from outside the train too)."""
+        out = []
+        for tn in trains:
+            for ref, t, c in self.cars_of(tn):
+                lo = self.tracks.coupling.view(t, c).get("locomotive")
+                if lo:
+                    out.append("- %s%s" % ("%s: " % tn["name"] if len(trains) > 1 else "",
+                                           self.tracks.coupling.short(ref, lo)))
+        return [i18n.t("trains.locos_head")] + out + [""] if out else []
+
     def md(self, include_done=False, now=None, heading=True):
         L = [i18n.t("trains.md_heading"), ""] if heading else []
         L.append(i18n.t("trains.md_header"))
@@ -721,6 +747,7 @@ class Trains(object):
         if not rows:
             L.append(i18n.t("trains.md_empty"))
         L.append("")
+        L += self.loco_lines([tn for tn in rows if tn["state"] in LIVE])
         L += self.effort_lines(include_done)
         L.append("")
         L += self.next_lines(now)
@@ -797,11 +824,12 @@ class Trains(object):
         for i, (ref, t, c) in enumerate(self.cars_of(tn), 1):
             bp = " / ".join(x for x in (c.get("branch"), ("PR #%s" % c["pr"]) if c.get("pr") else None) if x) or "—"
             L.append("| %d | %s | %s | %s %s | %s | %s | %s | %s | %s |" % (
-                i, ref, pri.cell(c), t["id"], _cell(t["title"]), _cell(c["title"]), _cell(bp), c.get("st") or "—",
-                _cell(self.tracks.car_status_cell(t, c)), stages.ru(self.tracks.stage_of(c))))
+                i, ref, pri.cell(c), t["id"], _cell(t["title"]), _cell(self.tracks.what_cell(t, c)), _cell(bp),
+                c.get("st") or "—", _cell(self.tracks.car_status_cell(t, c)), stages.ru(self.tracks.stage_of(c))))
         if not tn["cars"]:
             L.append(i18n.t("trains.car_md_empty"))
         L.append("")
+        L += self.loco_lines([tn])
         L += self.tracks.marks_lines([(ref, c) for ref, t, c in self.cars_of(tn)])
         if tn["state"] in LIVE:
             L += self.next_lines(now, train=tn)

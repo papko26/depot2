@@ -727,7 +727,8 @@ class Rider(TrialsMixin, WorktreesMixin):
                 return ["stage: %s%s" % ("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex)]
             self.state.commit("team: merge %s #%d: arrived" % (e["id"], e["pr"]))
         from .stages import ru
-        return ["%s: %s → %s" % (car.label, ru(was), ru("arrived"))] if rows else []
+        return (["%s: %s → %s" % (car.label, ru(was), ru("arrived"))] if rows else []) + \
+            car.tracks.pop_follow_lines()  # a locomotive's cars arrive with it
 
     def arrive_earlier(self, e):
         from .stages import Car, StageError, hand_why, rolled_before, ru
@@ -796,7 +797,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         if c is None and e.get("car"):
             t, c = tr.car(e["car"])
         if c is not None:
-            b = tr.car_blockers(t, c, lock=False)
+            b = tr.coupling_blockers(t, c)  # a locomotive's: the cars it pulls merge with it
             if b:
                 raise Stop("%s:%s waits for %s: its PR is blocked, not ready to merge" % (t["id"], c["n"], ", ".join(b)))
 
@@ -1861,7 +1862,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
     tr = Tracks(state, cfg)
     t, c = tr.car(car) if car else (None, None)
     if c is not None:
-        b = tr.car_blockers(t, c, lock=False)
+        b = tr.coupling_blockers(t, c)  # a locomotive's: the cars it pulls merge with it
         if b:
             raise MergeError("%s waits for %s: its PR is blocked, not ready to merge" % (car, ", ".join(b)))
     from . import gates, marks
@@ -1952,6 +1953,7 @@ def on_the_tracks(state, cfg, e, stage, why, by, forced=False):
         line = stages.say(ref, row)
         if line:
             out.append(line)
+        out += tr.pop_follow_lines()  # a locomotive's cars follow it
     return out
 
 

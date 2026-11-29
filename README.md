@@ -139,6 +139,45 @@ at most one live train. `depot2 trains next` answers what a free slot takes now:
 trains in `impl` by priority, within their slot policies. `depot2 trains --json` and `trains --json next` are the
 stable formats the web view reads.
 
+**The locomotive: one car pulls others.** Small cars of one area need not each take a slot, a branch, a PR, a CI run
+and a ride through the merge queue: a **locomotive** — a car like any other — pulls them, and everything the depot does
+for one car it does for the locomotive as before. `depot2 tracks car carry tr-0001:1 tr-0001:2 tr-0001:3 [--at N]`
+couples cars to it (the locomotive's `carries`, in order; each car's `in`); a car rides one locomotive or goes alone.
+The depot answers each car «pulls» (`tr-0001:1 pulls tr-0001:2 — 1 of 4`) or «won't pull: why», for each of:
+
+- **the fit** — one area: a car's `area` (`tracks car add|set --area`), else its track's id, so `--area tr-0002` on a
+  locomotive of another track pulls that track's cars; a size of `locomotive.sizes` (S and doc); not one of
+  `locomotive.solo` (its ref, its track or its live train: what rides alone);
+- **the pulled car's DoR** — the items of `gates.dor` it has: a section of its own in the locomotive's brief (a heading
+  that names its ref), no open question, its `after` met or a car earlier in the same coupling;
+- **the capacity** — `locomotive.capacity`, the cars a locomotive pulls by its model (`{"*": 4}`: four whatever the
+  model), and the context ceiling `agents.ctx_max` of the live run that pulls it.
+
+The gates are soft: `--force --why «…»` passes them, recorded on the car and in the history; `--dry-run` gives the
+answer and writes nothing. What no `--force` passes: a car that rides another locomotive, a locomotive itself, a car
+with a stack object or a run of its own, one that arrived or was scrapped. `depot2 tracks car uncarry tr-0001:1
+tr-0001:3 --why «…»` takes one off: back on its track, its own status and planning stage, out of the live run's queue
+when it has not started there; its spend stays on it.
+
+The cars a locomotive pulls **follow it**: from the build on its status (running, a PR, merged) and its stage, so the
+merge queue's runner, merging the locomotive's PR, closes it and every car it pulls — merged, then arrived — and their
+trains may arrive; `stack done --car back` sends them back with it, each to its own planning stage and open status,
+still coupled; `stack park` parks them with it; a scrapped locomotive leaves them on their tracks, uncoupled. By hand
+their status and stage do not move (`car stage --force --why` moves one alone). A train counts its slots by the
+stack's objects: a locomotive takes one, the cars it pulls none, so a train of N slots runs N locomotives at once and
+`trains next` never starts a pulled car by itself. The merge queue holds the locomotive's PR until every car it pulls
+has its `after` met; the train's way into the merge queue takes the locomotive's PR for its pulled cars. The marks by
+the principles of the locomotive's PR go to every car it pulls; a car with its own part of the body (a heading that
+names its ref) holding its own «Principles check» takes that one, and a priority 1 principle it misses holds the PR.
+
+A locomotive keeps what it is best run with: `model` and `effort`, from `locomotive.model` and `locomotive.effort`
+when it first pulls a car; another one only with a reason (`tracks car set REF --model M --effort E --why «…»`, kept
+as `model_why`). `agents start` of a locomotive prints its model and effort, its history keeps them, and the run gets
+the cars it pulls as its queue, in order ([Executors](#executors)). `car show` shows a locomotive's model, «pulls k/N»
+and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting — and a pulled car «rides LOCO»; `train` and `trains` mark
+the locomotives in their tables and list each with its coupling; `--json` has `locomotive` (`model`, `effort`,
+`pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
+
 ## The merge queue
 
 A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge add 42 --word "merge"`). One runner
@@ -177,7 +216,7 @@ it; `queues --json` and the web view's Queues tab carry the same rows with the l
 | The merge queue | the PRs the owner let in, with his word verbatim, in their order | `merge add` (the word), `merge move/resume/drop` | the runner (`merge run`) merges them one at a time; a merged one is in `merge report` |
 | The team's stack | the team rounds' slots and queue | `tstack add/start` | `tstack done`, or `tstack take` into a car |
 | Trains | named runs of cars from any tracks: design → implementation → merge | `trains add/set/state/car` | `trains done/drop`; `trains next` says what a free slot takes |
-| Tracks | the themes and their cars — every piece of work, the todos and the things to think over too | `tracks add/car add/car set/car move`; the stack and the merge queue move the cars' stages | a car leaves the board arrived or scrapped; its track keeps it |
+| Tracks | the themes and their cars — every piece of work, the todos and the things to think over too; a locomotive and the cars it pulls | `tracks add/car add/car set/car move`, `tracks car carry/uncarry`; the stack and the merge queue move the cars' stages | a car leaves the board arrived or scrapped; its track keeps it |
 | Agents | the executors' runs, each with its queue of cars (one in its hands at a time) | `agents start` (its gates), `agents attach`; `agents carry`, `agents next`, `agents role` | finished (its log says so, its turns booked on its cars), or `agents stop` |
 | Ballots | the team rounds' ballots waiting for the owner | `ballots add/point/at` | `ballots done/drop` |
 | Decisions | the owner's decisions, append-only | `decide` (and a lock the owner lifts) | nothing leaves |
@@ -261,6 +300,9 @@ The config is read in layers, each deep-merged over the one before:
 | `executor`, `executor_bin`, `model`, `effort` | the bundled adapter, null… | the runner of capped calls and runs (below) |
 | `agents.projects` | null | where the executor keeps its runs' logs |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next` and `agents role` refuse (soft), the rest goes to a fresh run |
+| `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
+| `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |
+| `locomotive.sizes`, `locomotive.solo` | `["S", "doc"]`, `[]` | the sizes a pulled car may have; what rides alone (tracks, cars, trains) |
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
@@ -351,7 +393,11 @@ fresh run), and for a car of the queue its role and stage, its DoR, one live run
 and changes the role (a sketch, then its build) through that role's gates — on the locomotive a start's, a build
 going into a slot first. Both print the message the orchestrator sends the run (its executor's message to a run
 that rests, e.g. SendMessage): the car, its title, its brief, what to do at its end. The depot still starts and stops
-nothing.
+nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tracks-and-trains)) gets them as its
+queue, in order, in its role (one another live run works on stays there, said); a car coupled later goes into the live
+run's queue too, one uncoupled leaves it; `agents start` prints the model and the effort the locomotive is best run
+with, and its history row keeps them (`model`, `effort`). A pulled car gets no build run of its own, and a run gets
+no car another locomotive pulls (its work lands with that one's PR).
 
 **The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows`
 on the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's
@@ -480,6 +526,7 @@ The command line's words in both languages, with the keys the data use:
 | `scrapped` | scrapped | списан | given up, with a reason |
 | `design`, `impl` | design, implementation | дизайн, имплементация | a train's states before the merge queue |
 | `car` (of a run) | locomotive | локомотив | the car an agent's run starts on and ends with: its branch, its PR, its start and its tail |
+| `carries`, `in` | locomotive, pulled car | локомотив, прицепленный вагон | a car that pulls others in one branch, one slot and one PR (`tracks car carry`); a car it pulls |
 | `queue`, `hands` | queue, in its hands | очередь, в руках | the cars a run gets next (`agents carry`); the one it works on now (`agents next`) |
 | `waiting` | waiting | ждёт | a run that handed a car back and has more to get (`agents next`) |
 | — | defect / claim / repair | брак / рекламация / ремонт | a car sent back after hand-in / a defect found in production / the car that repairs it |
@@ -537,11 +584,13 @@ depot2 tracks set                  # change a track
 depot2 tracks close                # close a track with no open car: out of the lists (--all shows it), it takes no …
 depot2 tracks reopen               # open a closed track again: back in the lists, it takes new cars
 depot2 tracks import               # one-off: the tracks from a JSON the orchestrator writes
-depot2 tracks car                  # a track's cars: add, set, move, stack, check
+depot2 tracks car                  # a track's cars: add, set, move, stack, carry, uncarry, check
 depot2 tracks car add              # a new car at the end (or --at N)
 depot2 tracks car set              # change a car (tr-NNNN:N)
 depot2 tracks car move             # its place on the track (--at K); or to another track (--to tr-NNNN) or name (--n …
 depot2 tracks car stack            # put the car into the agents' stack (linked); --start: into a free slot now (a …
+depot2 tracks car carry            # couple cars to a locomotive: it pulls them in one branch, one slot and one PR; …
+depot2 tracks car uncarry          # a car off its locomotive, with why: back on its track, its own status and stage
 depot2 tracks car check            # its marks by the principles: print them; --from-pr reads its PR's «Principles check …
 depot2 track                       # one track: its cars
 depot2 trains                      # the trains (trains.json): named runs of cars — design, implementation, …

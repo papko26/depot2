@@ -356,6 +356,8 @@ class Car(object):
                 raise StageError(i18n.t("stages.already", stage=ru(stage)))
         else:
             check_move(cur, stage, why)
+            if self.car is not None and self.car.get("in"):  # it follows its locomotive (tracks.py `follow`)
+                raise StageError(i18n.t("stages.rides", ref=self.car_ref, lead=self.car["in"]))
             if stage == "docs" and not self.in_slot():
                 raise StageError(i18n.t(
                     "stages.docs_needs_slot", ref=self.ref, obj=self.ref if self.obj is None else self.obj["id"],
@@ -525,6 +527,7 @@ class Car(object):
             sp = self.spend()
             if sp["spent_mtok"] is not None or sp["ctx"]:
                 L.append(spend_line(sp, self.cfg))
+            L += self.tracks.coupling.lines(self.track, self.car)  # a locomotive, or the one it rides
             if ":" in self.ref and self.ref != self.car_ref:
                 L.append(i18n.t("stages.show_old_ref", ref=self.ref, now=self.car_ref))
             for m in self.car.get("moved_from") or ():
@@ -618,7 +621,10 @@ class Car(object):
                "gate": self.gate(), "ci": o.get("ci"), "dod": o.get("dod") or {},
                "principles": self._verdict_json(),
                "left": self.left is not None, "from": self.sources(), "spend": self.spend(),
+               "locomotive": None, "rides": None,
                "records": {"car": self.car, "object": self.obj, "left": self.left}}
+        if self.car is not None:
+            out.update(self.tracks.coupling.view(self.track, self.car))
         from .claims import car_json
         out.update(car_json(self))
         return out

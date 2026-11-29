@@ -33,7 +33,8 @@ RE_DOCS = re.compile(r"(?im)^\s{0,3}(?:[-*+]\s+|#{1,6}\s+)?(?:\*\*)?" + rx("in.g
                      r"(?:\*\*)?\s*:\s*(?:\*\*)?\s*(" + rx("in.gates.docs_not") + r")?" + rx("in.gates.docs_needed") +
                      r"(?!\w)")
 CHECKS_SINCE = None  # the rule's day: `gates.checks_since` in the config (null: every car)
-GATE_RU = i18n.Labels("gates.gate", ("DoR", "DoD", "limit", "role", "window", "agent", "context", "branch"))
+GATE_RU = i18n.Labels("gates.gate", ("DoR", "DoD", "limit", "role", "window", "agent", "context", "branch", "fit",
+                                     "capacity"))
 
 
 def checks_old_note():

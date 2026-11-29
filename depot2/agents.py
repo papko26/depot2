@@ -612,7 +612,9 @@ class Agents(object):
         unmet = {"role": [], "window": [], "agent": []}
         to_slot = False
         in_slot = bool(c.get("st")) and any(o["id"] == c["st"] for o in stk.in_slots())
-        if role == "build":
+        if role == "build" and c.get("in"):  # a pulled car is built in its locomotive's run (locomotive.py)
+            unmet["role"].append(t("agents.rides_build", ref=ref, lead=c["in"]))
+        elif role == "build":
             if not in_slot:
                 to_slot = True
                 if stage not in stages.PLANNING + ("build",):
@@ -687,7 +689,8 @@ class Agents(object):
             lb, lpr = None, None
         b, pr = self.branch_of(c)
         what = ([t("agents.own_branch_b", branch=b)] if b and b != lb else []) + \
-               (["PR #%s" % pr] if pr and pr != lpr else [])
+               (["PR #%s" % pr] if pr and pr != lpr else []) + \
+               ([t("agents.own_branch_rides", lead=c["in"])] if c.get("in") and c["in"] != ag["car"] else [])
         return [t("agents.own_branch", ref=ref, what=", ".join(what), lead=ag["car"])] if what else []
 
     def role_unmet(self, trk, c, ref, role):
@@ -743,6 +746,11 @@ class Agents(object):
               "windows": [{"car": ref, "role": role, "from": started, "to": None, "by": "start"}]}
         if passed:
             ag.update(forced=True, why=why.strip(), gates=passed)
+        from .locomotive import model_of
+        model, effort = model_of(c, self.cfg)  # what the locomotive is best run with: printed, in the history
+        ag.update({k: v for k, v in (("model", model), ("effort", effort)) if v})
+        if c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
+            ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
         from . import rules
         self.rules_named = rules.named(self.cfg)
@@ -751,8 +759,28 @@ class Agents(object):
         self.data["next"] = int(self.data["next"]) + 1
         self.data["agents"].append(ag)
         self._save("start", ag, role=role, by=ag["by"], usage=usage, st=ag["st"], forced=ag.get("forced"),
-                   why=ag.get("why"), gates=ag.get("gates"), files=ag.get("files"), rules=ag.get("rules"))
+                   why=ag.get("why"), gates=ag.get("gates"), files=ag.get("files"), rules=ag.get("rules"),
+                   model=ag.get("model"), effort=ag.get("effort"),
+                   queue=[e["car"] for e in ag.get("queue") or ()] or None)
         return ag
+
+    def lead_queue(self, ag, c):
+        """A locomotive's start: the cars it pulls, in order, as the run's queue in its role (a car another live run has
+        only in its queue, not started, moves here; one another live run works on stays there, said in `lines`)."""
+        q = []
+        for xref in c.get("carries") or ():
+            busy = self.agent_unmet(xref, moving=True)
+            if busy:
+                self.lines.append(t("agents.lead_not_queued", ref=xref, why="; ".join(busy)))
+                continue
+            for other in self.data["agents"]:
+                if any(x["car"] == xref for x in other.get("queue") or ()) and other.get("state") != "stopped" and \
+                        not other.get("run_to"):
+                    other["queue"] = [x for x in other["queue"] if x["car"] != xref]
+                    self._save("uncarry", other, give=xref, why=t("agents.moved_why", id=ag["id"]), by=ag["by"],
+                               to=ag["id"])
+            q.append({"car": xref, "role": ag["role"], "at": ag["started"], "by": "start"})
+        return q
 
     def run_folder(self, ag, c):
         """The run's folder for its files (artifacts.py), made when artifacts.dir is on: its name goes into the record

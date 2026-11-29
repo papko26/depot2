@@ -107,6 +107,12 @@ DEFAULTS = {
     # projects: where the executor keeps the runs' logs. ctx_max: the context ceiling, in tokens, of a run that gets
     # its next car (`agents next|role`): over it the rest goes to a fresh run (a soft gate); null: off.
     "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None},
+    # The locomotive (locomotive.py): a car that pulls others in one branch, one slot and one PR. model, effort: what
+    # a locomotive is best run with, by default (null: none named; another one on a car only with a reason).
+    # capacity: how many cars it pulls, by its model ("*": any other model, or none named); a model missing and no
+    # "*": no limit; null: no limit. sizes: the sizes a pulled car may have. solo: what rides alone (tracks tr-NNNN,
+    # cars tr-NNNN:N, trains by name).
+    "locomotive": {"model": None, "effort": None, "capacity": {"*": 4}, "sizes": ["S", "doc"], "solo": []},
     "trains": {"default_slots": "max 1"},
     # The archive track (tracks.py), tr-NNNN: the one track an arrived car may move to (`tracks car move REF --to` it,
     # `tracks close ID --archive`), its old ref finding it; null: off, an arrived car stays on its track.
@@ -470,6 +476,7 @@ def check(cfg):
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
             raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)
+    check_locomotive(cfg)
     tk = cfg.get("tracks")
     if not isinstance(tk, dict) or tk.get("archive") not in (None, "") and not (
             isinstance(tk.get("archive"), str) and re.match(r"^tr-\d{4}$", tk["archive"])):
@@ -502,6 +509,29 @@ def check(cfg):
     from . import characters
     characters.check_config(cfg.get("characters"))
     check_merge(cfg["merge"])
+
+
+def check_locomotive(cfg):
+    """The locomotive's settings (locomotive.py): names where names go, whole numbers in the capacity."""
+    lo = cfg.get("locomotive")
+    if not isinstance(lo, dict):
+        raise ValueError("locomotive must be an object: {model, effort, capacity, sizes, solo}")
+    for key in ("model", "effort"):
+        v = lo.get(key)
+        if v is not None and not (isinstance(v, str) and v.strip()):
+            raise ValueError("locomotive.%s is a name (a string) or null: none named" % key)
+    cap = lo.get("capacity")
+    if cap is not None and not (isinstance(cap, dict) and all(
+            isinstance(k, str) and k and not isinstance(v, bool) and isinstance(v, int) and v >= 1
+            for k, v in cap.items())):
+        raise ValueError("locomotive.capacity is {model: cars, \"*\": cars} (whole numbers >= 1), or null: no limit")
+    sizes = lo.get("sizes")
+    if not isinstance(sizes, list) or not all(s in cfg["usage"]["sizes"] for s in sizes):
+        raise ValueError("locomotive.sizes is a list of the sizes a pulled car may have, of usage.sizes (%s)"
+                         % ", ".join(sorted(cfg["usage"]["sizes"])))
+    solo = lo.get("solo")
+    if not isinstance(solo, list) or not all(isinstance(x, str) and x.strip() for x in solo):
+        raise ValueError("locomotive.solo is a list of what rides alone: tracks tr-NNNN, cars tr-NNNN:N, trains")
 
 
 def check_merge(m):

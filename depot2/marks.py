@@ -6,7 +6,9 @@ principle of the third check (`depot2 principles checks`):
   - 7: n/a                            (in.marks.na: also «na»)
   - 2: violated — what; instead …     (in.marks.bad: also «bad»)
 read at `stack post`, at `merge add` (when the DoD has its item `principles`) and by `tracks car check REF --from-pr`;
-set by hand with `tracks car check REF N ok|n/a|bad [--line «…»]`.
+set by hand with `tracks car check REF N ok|n/a|bad [--line «…»]`. A locomotive's PR (locomotive.py) gives its marks to
+every car it pulls: a car's own part of the body (a heading that names its ref) with a section of its own gives that
+car's, and a priority 1 principle it misses holds the PR too; else the PR's section is every car's.
 """
 
 import re
@@ -128,6 +130,45 @@ def parse(body, labels=None):
                 continue
         out["marks"][label] = {"mark": mark, "text": text, "line": no}
     return out
+
+
+def car_part(body, ref):
+    """The part of a PR body under the first heading that names the car `ref` (a whole ref: tr-0001:3, not
+    tr-0001:31), to the next heading of its level or higher; None when no heading names it."""
+    rx_ = re.compile(r"(?<![\w:-])%s(?![\w-])" % re.escape(ref))
+    out, level, fence = None, 0, False
+    for line in (body or "").replace("\r\n", "\n").split("\n"):
+        if RE_FENCE.match(line):
+            fence = not fence
+        h = None if fence else RE_HEAD.match(line)
+        if h and out is not None and len(h.group(1)) <= level:
+            break
+        if h and out is None and rx_.search(h.group(2)):
+            out, level = [], len(h.group(1))
+        if out is not None:
+            out.append(line)
+    return "\n".join(out) if out is not None else None
+
+
+def coupling(state, cfg, ref):
+    """(the locomotive's ref, the refs of the cars it pulls) when `ref` is a locomotive or a car it pulls; else
+    (None, [])."""
+    if not ref:
+        return None, []
+    try:
+        car, _ = holder(state, cfg, ref)
+    except MarksError:
+        return None, []
+    c = car.car
+    if c is None:
+        return None, []
+    if c.get("carries"):
+        return car.car_ref, list(c["carries"])
+    if c.get("in"):
+        lt, lc = car.tracks.lead_of(c)
+        if lc is not None:
+            return "%s:%s" % (lt["id"], lc["n"]), list(lc.get("carries") or [])
+    return None, []
 
 
 def from_pr(old, parsed, pr, at=None):
@@ -322,6 +363,8 @@ class Reading(object):
         self.plist = plist(state, cfg) if pl is None else pl
         self.old = dict(holder(state, cfg, ref)[1].get("marks") or {}) if ref else {}
         self.parsed, self.error = None, None
+        self.carried = []  # a locomotive's: [{ref, old, new, own, verdict}] for every car it pulls (locomotive.py)
+        self.at = now_iso()
         if fetch and self.plist and pr:
             if body is None:
                 try:
@@ -329,10 +372,37 @@ class Reading(object):
                 except MarksError as e:
                     self.error = str(e)
             if body is not None:
-                self.parsed = parse(body, {p["label"] for p in self.plist})
-        self.at = now_iso()
+                self._read(body)
         self.new = from_pr(self.old, self.parsed, pr, self.at) if self.parsed is not None else self.old
         self.verdict = evaluate(self.new, self.plist)
+        for x in self.carried:  # a car's own section that misses a gate holds the locomotive's PR too
+            if x["own"] and x["verdict"]["unmet"]:
+                self.verdict["unmet"] = self.verdict["unmet"] + ["%s: %s" % (x["ref"], u) for u in x["verdict"]["unmet"]]
+
+    def _read(self, body):
+        """The PR's section into the marks; a locomotive's PR: each car it pulls from its own part of the body when
+        that has a section of its own, else from the PR's section (the body without those parts)."""
+        labels = {p["label"] for p in self.plist}
+        body = body.replace("\r\n", "\n")
+        lead, cars = coupling(self.state, self.cfg, self.ref)
+        own = {}
+        for r in cars:
+            part = car_part(body, r)
+            if part and parse(part, labels)["found"]:
+                own[r] = part
+        rest = body
+        for part in own.values():
+            rest = rest.replace(part, "", 1)
+        me = holder(self.state, self.cfg, self.ref)[0].car_ref if lead else None
+        self.parsed = parse(own[me] if me in own else rest, labels)
+        if lead is None or me != lead:
+            return
+        for r in cars:
+            p = parse(own[r], labels) if r in own else self.parsed
+            old = dict(holder(self.state, self.cfg, r)[1].get("marks") or {})
+            new = from_pr(old, p, self.pr, self.at)
+            self.carried.append({"ref": r, "old": old, "new": new, "own": r in own, "parsed": p,
+                                 "verdict": evaluate(new, self.plist)})
 
     @property
     def changed(self):
@@ -362,6 +432,9 @@ class Reading(object):
             if kept:
                 L.append(t("marks.read_hand_kept", labels=", ".join(sorted(kept))))
         L.append("%s: %s" % (who, self.verdict["text"]))
+        for x in self.carried:
+            L.append(t("marks.read_carried_own" if x["own"] else "marks.read_carried", ref=x["ref"],
+                       text=x["verdict"]["text"]))
         return L
 
     def row(self):
@@ -374,8 +447,14 @@ class Reading(object):
     def save(self, by):
         """Write the new marks on the car (or the object), read fresh from the disk; nothing when they did not change
         (or there is no car or object to hold them). → whether it wrote."""
+        wrote = False
+        for x in self.carried:  # the cars a locomotive pulls: their marks from its PR
+            if x["new"] != x["old"]:
+                save(self.state, self.cfg, x["ref"], x["new"], by=by, pr=self.pr, own=x["own"] or None,
+                     score=x["verdict"]["score"], passed=x["verdict"]["gate"]["passed"])
+                wrote = True
         if not self.ref or not self.changed:
-            return False
+            return wrote
         save(self.state, self.cfg, self.ref, self.new, by=by, **self.row())
         return True
 

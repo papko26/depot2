@@ -1,0 +1,463 @@
+"""The locomotive: a car that pulls other cars — one branch, one slot, one PR and one merge for all of them.
+
+`tracks car carry LOCO REF… [--at N]` couples cars to a locomotive (the pulled car's `in`: the locomotive; the
+locomotive's `carries`: their refs, in order); `tracks car uncarry LOCO REF --why` uncouples one. A car rides one
+locomotive or goes alone. Everything the depot does for one car it does for the locomotive as before, and the cars it
+pulls follow it (`Tracks.follow`): from the build on its status (running, a PR, merged) and its stage; in a planning
+stage, and when it is sent back, each car its own planning stage and open status; a scrapped locomotive leaves them
+on their tracks, uncoupled. A train counts its slots by the stack's objects: a locomotive takes one, its cars none.
+
+The depot answers each coupling «pulls» or «won't pull: why»:
+  fit       one area (a car's `area`, else its track's id), a size of `locomotive.sizes`, none of `locomotive.solo`
+  DoR       the pulled car's own section in the locomotive's brief (a heading that names its ref), no open question,
+            its `after` met or a car earlier in the same coupling — the items of `gates.dor` that a pulled car has
+  capacity  `locomotive.capacity` by the locomotive's model, and the context ceiling (`agents.ctx_max`) of the live
+            run that pulls it
+Soft gates: `--force --why` passes them, recorded on the car. The locomotive keeps the model and the effort it is
+best run with (`model`, `effort`: `locomotive.model` and `locomotive.effort` when it first pulls a car; another one
+with `tracks car set --model|--effort --why`); `agents start` prints them and its history keeps them, and gives the run
+the pulled cars as its queue, in order.
+"""
+
+import os
+import re
+
+from . import gates
+from . import i18n
+from . import stages
+from .i18n import t
+from .store import now_iso, read_text
+
+# What `car show`, `train` and the JSON say of a pulled car: handed in, in the run's hands now, waiting.
+MARKS = {"done": "✓", "hands": "▶", "waits": "○"}
+
+
+class LocomotiveError(ValueError):
+    pass
+
+
+def cfg_of(cfg):
+    return cfg.get("locomotive") or {}
+
+
+def defaults(cfg):
+    """(model, effort) a locomotive is best run with by default (`locomotive.model`, `locomotive.effort`), or None."""
+    lo = cfg_of(cfg)
+    return lo.get("model") or None, lo.get("effort") or None
+
+
+def model_of(c, cfg):
+    """(model, effort) of a car: its own, else the config's default; each may be None (none named)."""
+    m, e = defaults(cfg)
+    return c.get("model") or m, c.get("effort") or e
+
+
+def capacity(cfg, model):
+    """How many cars a locomotive run with `model` pulls (`locomotive.capacity`: its model's, else "*"), or None: no
+    limit. A model's name is matched without regard to case."""
+    cap = cfg_of(cfg).get("capacity")
+    if not cap:
+        return None
+    by = {str(k).lower(): v for k, v in cap.items()}
+    if model and str(model).lower() in by:
+        return int(by[str(model).lower()])
+    return int(by["*"]) if "*" in by else None
+
+
+def area_of(t, c):
+    """A car's area: its own `area`, else its track's id (one rule: the orchestrator names an area across tracks with
+    `--area`, a track's id too)."""
+    return c.get("area") or t["id"]
+
+
+def ref_of(t, c):
+    return "%s:%s" % (t["id"], c["n"])
+
+
+def solo_of(tracks, t, c, cfg):
+    """What of `locomotive.solo` names the car — its ref, its track, its live train — or None."""
+    ref = ref_of(t, c)
+    names = [str(x).strip() for x in cfg_of(cfg).get("solo") or ()]
+    tn = tracks.train_of(ref)
+    for x in names:
+        if x in (ref, t["id"]) or (tn is not None and x == tn["name"]):
+            return x
+    return None
+
+
+def section_named(path, refs):
+    """Whether the brief at `path` has a heading (or a bold label at a line's start) that names one of `refs` as a
+    whole ref (tr-0001:3, not tr-0001:31)."""
+    text = read_text(os.path.expanduser(path)) if path else None
+    if not text:
+        return False
+    rx = re.compile(r"(?<![\w:-])(?:%s)(?![\w-])" % "|".join(re.escape(r) for r in refs if r))
+    return any(gates.RE_SECTION.match(ln) and rx.search(ln) for ln in text.splitlines())
+
+
+def status_word(c):
+    from .tracks import CAR_RU
+    return CAR_RU[c["status"]]
+
+
+def is_terminal(tracks, c):
+    return c["status"] in ("merged", "dropped") or tracks.stage_of(c) in stages.TERMINAL
+
+
+class Coupling(object):
+    """The couplings of one command: reads and writes through the depot's Tracks (tracks.py), which keeps the pulled
+    cars following their locomotive."""
+
+    def __init__(self, tracks):
+        self.tracks = tracks
+        self.cfg = tracks.cfg
+        self.state = tracks.state
+        self._agents = None
+
+    @property
+    def agents(self):
+        """The runs (agents.py), read once, sharing the Tracks; None when the depot has none."""
+        if self._agents is None and os.path.exists(self.state.path("agents.json")):
+            from .agents import Agents
+            self._agents = Agents(self.state, self.cfg, tracks=self.tracks)
+        return self._agents
+
+    def lead_run(self, lref):
+        """The live run whose locomotive this car is (the newest; a record whose run went on elsewhere left out), or
+        None."""
+        ags = self.agents
+        if ags is None:
+            return None
+        for a in reversed(ags.data["agents"]):
+            if a["car"] == lref and a.get("state") == "live" and not a.get("run_to"):
+                return a
+        return None
+
+    # --- the answer: «pulls» or «won't pull: why» -------------------------------------------------------------------
+
+    def hard(self, lt, lc, xt, x):
+        """What no --force passes: the coupling itself makes no sense. None, or the reason."""
+        tr = self.tracks
+        lref, xref = ref_of(lt, lc), ref_of(xt, x)
+        if lc.get("in"):
+            return t("loco.lead_rides", lead=lref, other=lc["in"])
+        if is_terminal(tr, lc):
+            return t("loco.lead_done", lead=lref, status=status_word(lc))
+        if x is lc:
+            return t("loco.self", lead=lref)
+        if x.get("in") == lref:
+            return t("loco.already", ref=xref, lead=lref)
+        if x.get("in"):
+            return t("loco.other_lead", ref=xref, other=x["in"], lead=lref)
+        if x.get("carries"):
+            return t("loco.is_lead", ref=xref, n=len(x["carries"]))
+        if is_terminal(tr, x):
+            return t("loco.car_done", ref=xref, status=status_word(x))
+        if x.get("st") and (tr.stack._dep_open(x["st"]) or tr.parked(x)):
+            return t("loco.own_object", ref=xref, st=x["st"])
+        if x["status"] in ("running", "pr"):
+            return t("loco.own_run", ref=xref, status=status_word(x))
+        return None
+
+    def unmet(self, lt, lc, xt, x, before, pulled):
+        """What the coupling misses, {"fit"|"DoR"|"capacity"|"context": [text]}. before: the refs ahead of it in the
+        coupling (its `after` may name them); pulled: how many cars the locomotive pulls with this one."""
+        tr, cfg = self.tracks, self.cfg
+        lref, xref = ref_of(lt, lc), ref_of(xt, x)
+        out = {"fit": [], "DoR": [], "capacity": [], "context": []}
+        la, xa = area_of(lt, lc), area_of(xt, x)
+        if la != xa:
+            out["fit"].append(t("loco.other_area", ref=xref, area=xa, lead=lref, lead_area=la))
+        sizes = list(cfg_of(cfg).get("sizes") or ())
+        if sizes and x.get("size") not in sizes:
+            out["fit"].append(t("loco.size", ref=xref, size=x.get("size") or t("loco.no_size"),
+                                sizes="/".join(sizes)))
+        for car_t, car, who in ((xt, x, xref), (lt, lc, lref)):
+            solo = solo_of(tr, car_t, car, cfg)
+            if solo:
+                out["fit"].append(t("loco.solo", ref=who, solo=solo))
+        out["DoR"] = self.dor_unmet(lt, lc, xt, x, before)
+        model, _ = model_of(lc, cfg)
+        cap = capacity(cfg, model)
+        if cap is not None and pulled > cap:
+            out["capacity"].append(t("loco.capacity", lead=lref, has=pulled - 1, cap=cap, model=model or "—"))
+        run = self.lead_run(lref)
+        if run is not None and self.agents is not None:
+            out["context"] = self.agents.ctx_unmet(run)
+        return out
+
+    def dor_unmet(self, lt, lc, xt, x, before, after=True):
+        """A pulled car's DoR (the items of `gates.dor` it has): its own section in the locomotive's brief, no open
+        question, its `after` met or a car ahead of it in the coupling (`before`; after=False: its `after` aside)."""
+        tr, items = self.tracks, gates.dor_items(self.cfg)
+        lref, xref = ref_of(lt, lc), ref_of(xt, x)
+        out = []
+        if "brief" in items:
+            if not lc.get("brief") or not os.path.isfile(os.path.expanduser(lc["brief"])):
+                out.append(t("loco.no_brief", lead=lref))
+            elif not section_named(lc["brief"], [xref] + [m.get("from") for m in x.get("moved_from") or ()]):
+                out.append(t("loco.no_section", ref=xref, lead=lref))
+        if "questions" in items:
+            qs = gates.open_questions([x])
+            if qs:
+                out.append(t("loco.questions", ref=xref, n=len(qs), list="; ".join(
+                    "%d. %s" % (q["n"], q["q"]) for q in qs[:3]) + (" …" if len(qs) > 3 else "")))
+        if "after" in items and after:
+            mates = {lref} | set(before)
+            waits = []
+            for r in x.get("after") or ():
+                if tr.names_car(r, xt) in mates:
+                    continue
+                met, text = tr.ref_state(r, xt)
+                if not met:
+                    waits.append(text)
+            if waits:
+                out.append(t("loco.after", ref=xref, waits=", ".join(waits)))
+        return out
+
+    def dor(self, xt, x):
+        """The DoR of a car its locomotive pulls, where it stands in the coupling (its `after` aside: what holds a
+        start is the locomotive's)."""
+        lt, lc = self.tracks.lead_of(x)
+        if lc is None:
+            return []
+        xref, q = ref_of(xt, x), lc.get("carries") or []
+        return self.dor_unmet(lt, lc, xt, x, q[:q.index(xref)] if xref in q else q, after=False)
+
+    @staticmethod
+    def unmet_text(unmet):
+        return "; ".join("%s — %s" % (gates.GATE_RU.get(k, k), ", ".join(v)) for k, v in unmet.items() if v)
+
+    # --- carry, uncarry -----------------------------------------------------------------------------------------------
+
+    def carry(self, lead, refs, at=None, by=None, force=False, why=None, dry_run=False):
+        """Couple the cars `refs` to the locomotive `lead` (at `at` in its coupling, 1 = first; default: the end), all
+        of them or none. Returns the lines to print: «pulls» for each, and what follows. dry_run: the answer only."""
+        tr = self.tracks
+        lt, lc = tr.car(lead)
+        lref = ref_of(lt, lc)
+        by = (by or "tracks car carry").strip()
+        q = list(lc.get("carries") or [])
+        if at is not None and not 1 <= int(at) <= len(q) + 1:
+            raise LocomotiveError(t("loco.bad_at", n=len(q) + 1))
+        pos = len(q) if at is None else int(at) - 1
+        cars, seen, missing = [], set(), {}
+        for r in refs:
+            xt, x = tr.car(r)
+            xref = ref_of(xt, x)
+            if xref in seen:
+                raise LocomotiveError(t("loco.twice", ref=xref))
+            seen.add(xref)
+            hard = self.hard(lt, lc, xt, x)
+            if hard:
+                raise LocomotiveError(t("loco.wont_pull", lead=lref, ref=xref, text=hard))
+            before = q[:pos] + [ref_of(*c) for c in cars]
+            unmet = self.unmet(lt, lc, xt, x, before, len(q) + len(cars) + 1)
+            cars.append((xt, x))
+            if any(unmet.values()):
+                missing[xref] = {k: v for k, v in unmet.items() if v}
+        added = [ref_of(*c) for c in cars]
+
+        def answer(i, xref, forced):
+            if xref not in missing:
+                return t("loco.pulls", lead=lref, ref=xref, n=len(q) + i + 1, cap=self.cap_text(lc))
+            text = self.unmet_text(missing[xref])
+            return t("loco.pulls_forced", lead=lref, ref=xref, n=len(q) + i + 1, cap=self.cap_text(lc), text=text) \
+                if forced else t("loco.wont_pull", lead=lref, ref=xref, text=text)
+        if dry_run or (missing and not force):
+            answers = [answer(i, r, False) for i, r in enumerate(added)]
+            if dry_run:
+                return answers
+            raise LocomotiveError("\n".join(answers + [t("loco.force_hint", cmd="depot2 tracks car carry %s %s" % (
+                lref, " ".join(added)))]))
+        if missing and not (why or "").strip():
+            raise LocomotiveError(t("gates.force_needs_why", text="; ".join(
+                "%s: %s" % (r, self.unmet_text(u)) for r, u in missing.items())))
+        now = now_iso()
+        model, effort = defaults(self.cfg)
+        if model and not lc.get("model"):
+            lc["model"] = model
+        if effort and not lc.get("effort"):
+            lc["effort"] = effort
+        lc["carries"] = q[:pos] + added + q[pos:]
+        for (xt, x), xref in zip(cars, added):
+            x["in"] = lref
+            x["coupled"] = {k: v for k, v in (("at", now), ("by", by), ("forced", True if xref in missing else None),
+                                              ("why", why.strip() if xref in missing else None),
+                                              ("gates", missing.get(xref))) if v}
+        tr._save("car_carry", lt["id"], car=lc["n"], give=added, at=pos + 1, by=by, model=lc.get("model"),
+                 effort=lc.get("effort"), forced=True if missing else None, why=why.strip() if missing else None,
+                 gates=missing or None)
+        for (xt, x), xref in zip(cars, added):
+            tr._hist("car_carried", xt["id"], car=x["n"], lead=lref, at=lc["carries"].index(xref) + 1, by=by,
+                     forced=True if xref in missing else None, why=why.strip() if xref in missing else None,
+                     gates=missing.get(xref))
+        lines = [answer(i, r, True) for i, r in enumerate(added)]
+        lines += tr.pop_follow_lines()
+        lines += self.queue_follows(lref, added)
+        return lines
+
+    def uncarry(self, lead, ref, why, by=None):
+        """A car out of the coupling, with why: back on its track, its own open status and planning stage (a car of a
+        live run's queue that it has not started leaves the queue too; its spend stays on it)."""
+        if not (why or "").strip():
+            raise LocomotiveError(t("loco.uncarry_why"))
+        tr = self.tracks
+        lt, lc = tr.car(lead)
+        lref = ref_of(lt, lc)
+        xt, x = tr.car(ref)
+        xref = ref_of(xt, x)
+        if x.get("in") != lref:
+            raise LocomotiveError(t("loco.not_pulled", ref=xref, lead=lref))
+        if is_terminal(tr, x):
+            raise LocomotiveError(t("loco.arrived_with", ref=xref, lead=lref, status=status_word(x)))
+        by = (by or "tracks car uncarry").strip()
+        row = tr.uncouple(lc, xt, x, by, why.strip())
+        tr._save("car_uncarry", lt["id"], car=lc["n"], give=xref, why=why.strip(), by=by)
+        tr._hist("car_uncarried", xt["id"], car=x["n"], lead=lref, why=why.strip(), by=by, status=x["status"],
+                 stage=stages.hist(row))
+        lines = [t("loco.uncarried", ref=xref, lead=lref, status=status_word(x), stage=stages.ru(tr.stage_of(x)),
+                   n=len(lc.get("carries") or []), cap=self.cap_text(lc))]
+        lines += tr.pop_follow_lines()
+        ags, run = self.agents, self.lead_run(lref)
+        if run is not None and any(e["car"] == xref for e in run.get("queue") or ()):
+            run["queue"] = [e for e in run["queue"] if e["car"] != xref]
+            ags._save("uncarry", run, give=xref, why=why.strip(), by=by)
+            lines.append(t("loco.left_queue", ref=xref, id=run["id"]))
+        elif run is not None and xref in [w["car"] for w in run.get("windows") or ()]:
+            lines.append(t("loco.started_stays", ref=xref, id=run["id"]))
+        return lines
+
+    def queue_follows(self, lref, added):
+        """The live run of the locomotive gets the new cars in its queue, in the coupling's order."""
+        ags, run = self.agents, self.lead_run(lref)
+        if run is None:
+            return []
+        from .agents import cars_of
+        _, lc = self.tracks.car(lref)
+        held = set(cars_of(run))
+        q = list(run.get("queue") or [])
+        order = lc.get("carries") or []
+        out = []
+        for xref in added:
+            if xref in held:
+                continue
+            busy = ags.agent_unmet(xref, run, moving=True)
+            if busy:
+                out.append(t("loco.not_queued", ref=xref, id=run["id"], why="; ".join(busy)))
+                continue
+            for other in ags.data["agents"]:  # a car another live run has only in its queue moves here
+                if other is not run and any(e["car"] == xref for e in other.get("queue") or ()) and \
+                        other.get("state") != "stopped" and not other.get("run_to"):
+                    other["queue"] = [e for e in other["queue"] if e["car"] != xref]
+                    ags._save("uncarry", other, give=xref, why=t("agents.moved_why", id=run["id"]),
+                              by="tracks car carry", to=run["id"])
+            entry = {"car": xref, "role": run["role"], "at": now_iso(), "by": "tracks car carry"}
+            later =[i for i, e in enumerate(q) if e["car"] in order and order.index(e["car"]) > order.index(xref)]
+            q.insert(later[0] if later else len(q), entry)
+            out.append(t("loco.queued", ref=xref, id=run["id"], n=q.index(entry) + 1, total=len(q)))
+        if q != list(run.get("queue") or []):
+            run["queue"] = q
+            ags._save("carry", run, give=[e["car"] for e in q], by="tracks car carry")
+        return out
+
+    # --- what the views show -------------------------------------------------------------------------------------------
+
+    def cap_text(self, lc):
+        model, _ = model_of(lc, self.cfg)
+        cap = capacity(self.cfg, model)
+        return str(cap) if cap is not None else "∞"
+
+    def marks(self, lref, refs):
+        """{ref: done|hands|waits} for the pulled cars: arrived or merged, or handed in by the locomotive's newest run
+        (its window on it closed) — done; in that run's hands now — hands; else waits."""
+        run = None
+        ags = self.agents
+        if ags is not None:
+            for a in reversed(ags.data["agents"]):
+                if a["car"] == lref:
+                    run = a
+                    break
+        from .agents import hands, windows_of
+        h = (hands(run) or {}).get("car") if run is not None else None
+        closed = {w["car"] for w in windows_of(run) if w.get("to")} if run is not None else set()
+        out = {}
+        for r in refs:
+            try:
+                xt, x = self.tracks.car(r)
+            except ValueError:
+                out[r] = "waits"
+                continue
+            if x["status"] == "merged" or self.tracks.stage_of(x) == "arrived":
+                out[r] = "done"
+            elif r == h:
+                out[r] = "hands"
+            elif r in closed:
+                out[r] = "done"
+            else:
+                out[r] = "waits"
+        return out
+
+    def view(self, t_, c):
+        """A car as a locomotive or a pulled car, for `car show`, the trains and the JSON: {"locomotive": {model,
+        effort, why, pulls, capacity, cars: [{ref, title, mark, sign}], run, ctx}} or {"rides": ref}, or {}."""
+        ref = ref_of(t_, c)
+        out = {}
+        if c.get("in"):
+            out["rides"] = c["in"]
+        if c.get("carries"):
+            model, effort = model_of(c, self.cfg)
+            cap = capacity(self.cfg, model)
+            ms = self.marks(ref, c["carries"])
+            cars = []
+            for r in c["carries"]:
+                try:
+                    title = self.tracks.car(r)[1]["title"]
+                except ValueError:
+                    title = ""
+                cars.append({"ref": r, "title": title, "mark": ms[r], "sign": MARKS[ms[r]]})
+            run = self.lead_run(ref)
+            ctx = None
+            if run is not None and self.agents is not None:
+                rd = self.agents.reading(run)
+                ctx = {"now": (rd or {}).get("ctx"), "max": self.cfg["agents"].get("ctx_max")}
+            out["locomotive"] = {"model": model, "effort": effort, "why": c.get("model_why"), "pulls": len(cars),
+                                 "capacity": cap, "cars": cars, "run": run["id"] if run else None, "ctx": ctx}
+        return out
+
+    def lines(self, t_, c):
+        """`car show`'s lines: a locomotive's model, «pulls k/N» and its cars ✓ ▶ ○; a pulled car's «rides LOCO»; a
+        car with a model of its own, its model."""
+        v = self.view(t_, c)
+        out = []
+        if v.get("rides"):
+            try:
+                title = self.tracks.car(v["rides"])[1]["title"]
+            except ValueError:
+                title = ""
+            out.append(t("loco.show_rides", lead=v["rides"], title=title))
+        lo = v.get("locomotive")
+        if lo:
+            out.append(self.head_line(ref_of(t_, c), lo))
+            for x in lo["cars"]:
+                out.append("- %s %s «%s»" % (x["sign"], x["ref"], x["title"]))
+        elif c.get("model") or c.get("effort"):
+            out.append(t("loco.show_model", model=c.get("model") or "—", effort=c.get("effort") or "—",
+                         why=t("loco.why_part", why=c["model_why"]) if c.get("model_why") else ""))
+        return out
+
+    def head_line(self, ref, lo):
+        ctx = ""
+        if lo.get("ctx") and lo["ctx"].get("now") is not None:
+            from .agents import ctx_text
+            ctx = t("loco.ctx_part", now=ctx_text(lo["ctx"]["now"]),
+                    max=ctx_text(lo["ctx"]["max"]) if lo["ctx"].get("max") else "—", id=lo["run"])
+        return t("loco.show_head", ref=ref, model=lo["model"] or "—", effort=lo["effort"] or "—",
+                 why=t("loco.why_part", why=lo["why"]) if lo.get("why") else "", k=lo["pulls"],
+                 n=lo["capacity"] if lo["capacity"] is not None else "∞", ctx=ctx)
+
+    def short(self, ref, lo):
+        """One line for a train: the locomotive, its model, «pulls k/N» and its cars with their signs."""
+        return t("loco.short", ref=ref, model=lo["model"] or "—", effort=lo["effort"] or "—", k=lo["pulls"],
+                 n=lo["capacity"] if lo["capacity"] is not None else "∞",
+                 cars=", ".join("%s %s" % (x["sign"], x["ref"]) for x in lo["cars"]) or "—")

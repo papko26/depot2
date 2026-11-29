@@ -480,6 +480,8 @@ def cmd_car(state, cfg, a):
             print(line)
     print("%s: %s → %s%s%s" % (car.label, stages.ru(was), stages.ru(stage), (" (%s)" % a.why) if a.why else "",
                               " [--force]" if a.force else ""))
+    for line in car.tracks.pop_follow_lines():  # the cars a locomotive pulls followed it
+        print(line)
     print("")
     print(stages.Car(state, cfg, a.id).show(), end="")
     state.commit("team: car stage %s %s" % (a.id, stage))
@@ -574,6 +576,11 @@ def cmd_agents(state, cfg, a):
             from .gates import gates_text
             print(t("cli.forced", id=ag["id"], why=ag["why"], gates=gates_text(ag["gates"])))
         print(t("cli.agent_started", id=ag["id"], role=ags.view(ag)["role_ru"], car=ag["car"], by=ag["by"]))
+        if ag.get("model") or ag.get("effort"):  # what the locomotive is best run with (locomotive.py)
+            print(t("cli.agent_model", model=ag.get("model") or "—", effort=ag.get("effort") or "—", car=ag["car"]))
+        if ag.get("queue"):
+            print(t("cli.agent_lead_queue", id=ag["id"], cars=", ".join(e["car"] for e in ag["queue"]),
+                    n=len(ag["queue"])))
         shown, why = ags.files_made
         if shown or why:
             print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
@@ -965,6 +972,8 @@ def _cmd_check(state, cfg, a):
     ref = car.car_ref or a.ref
     if a.from_pr:
         pr = a.pr or next((r.get("pr") for r in car.recs() if r.get("pr")), None)
+        if not pr and car.car is not None and car.car.get("in"):  # a pulled car's PR is its locomotive's
+            pr = (car.tracks.lead_of(car.car)[1] or {}).get("pr")
         if not pr:
             raise ValueError("%s has no PR: --pr N, or set it first (stack set … --pr N / tracks car set … --pr N)" % ref)
         reading = marks.Reading(state, cfg, ref, pr=pr)
@@ -1012,7 +1021,7 @@ def _cmd_car(state, cfg, tr, a):
     if act == "add":
         t, c = tr.car_add(a.track, a.title, n=a.n, after=a.after or (), size=a.size, est_mtok=_est(cfg, a),
                           brief=a.brief, branch=a.branch, pr=a.pr, status=a.status or "waiting",
-                          spent_mtok=a.spent_mtok, at=a.at, stage=_planning(a), priority=a.priority,
+                          spent_mtok=a.spent_mtok, at=a.at, stage=_planning(a), priority=a.priority, area=a.area,
                           note="%s: %s" % (today(), a.note.strip()) if (a.note or "").strip() else None)
         print("%s:%s added, %s" % (t["id"], c["n"], pri.cell(c)))
     elif act == "set":
@@ -1021,7 +1030,8 @@ def _cmd_car(state, cfg, tr, a):
                           est_mtok=_est(cfg, a), clear_est=_clears(a), spent_mtok=_spent(a), brief=a.brief,
                           branch=a.branch, pr=a.pr, status=a.status, st=a.st, note=a.note,
                           note_replace=a.note_replace,
-                          docs=_yes_no(a.docs, "--docs"), priority=a.priority, by_hand=True)
+                          docs=_yes_no(a.docs, "--docs"), priority=a.priority, by_hand=True, area=a.area,
+                          model=a.model, effort=a.effort, why=a.why)
         for line in before:
             if line:
                 print(line)
@@ -1050,6 +1060,24 @@ def _cmd_car(state, cfg, tr, a):
         obj, msgs = tr.car_stack(a.ref, start=a.start, force=a.force, why=a.why)
         for m in tr.stack.notes + msgs:
             print(m)
+    elif act in ("carry", "uncarry"):  # the locomotive (locomotive.py)
+        if act == "carry":
+            lines = tr.coupling.carry(a.ref, a.cars, at=a.at, by=a.by, force=a.force, why=a.why, dry_run=a.dry_run)
+        else:
+            lines = tr.coupling.uncarry(a.ref, a.car, a.why, by=a.by)
+        for line in lines:
+            print(line)
+        if act == "carry" and a.dry_run:
+            return 0
+        t, c = tr.car(a.ref)
+        print("")
+        for line in tr.coupling.lines(t, c) or [i18n.t("loco.show_none", ref="%s:%s" % (t["id"], c["n"]))]:
+            print(line)
+        print("")
+        print(tr.car_md(t["id"]), end="")
+        state.commit("team: tracks car %s %s:%s %s" % (act, t["id"], c["n"], " ".join(a.cars) if act == "carry"
+                                                         else a.car))
+        return 0
     print("")
     print(tr.car_md(t["id"]), end="")
     state.commit("team: tracks car %s %s:%s" % (act, t["id"], c["n"]))
@@ -1785,7 +1813,7 @@ def build_parser():
     q = tsub.add_parser("import", help="one-off: the tracks from a JSON the orchestrator writes")
     q.add_argument("file")
     q.add_argument("--dry-run", action="store_true", help="print the tables, write nothing")
-    q = tsub.add_parser("car", help="a track's cars: add, set, move, stack, check")
+    q = tsub.add_parser("car", help="a track's cars: add, set, move, stack, carry, uncarry, check")
     csub = q.add_subparsers(dest="car_action")
     csub.required = True
     c = csub.add_parser("add", help="a new car at the end (or --at N)")
@@ -1804,6 +1832,7 @@ def build_parser():
     c.add_argument("--at", type=int)
     c.add_argument("--stage", help="its first stage: bogie, sketch or project (default: by its status and brief)")
     c.add_argument("--note", help="its first note, a dated line (where it was found, the version, by whom)")
+    c.add_argument("--area", help=t("cli.help.car_area"))
     pri.add_arg(c)
     c = csub.add_parser("set", help="change a car (tr-NNNN:N)")
     c.add_argument("ref")
@@ -1822,6 +1851,10 @@ def build_parser():
     c.add_argument("--st", metavar="ST_ID", help="link the car to its stack object: only when its own left the stack, "
                                                  "never to another car's")
     c.add_argument("--docs", metavar="yes|no", help=t("cli.help.car_docs"))
+    c.add_argument("--area", help=t("cli.help.car_area") + " ('' clears)")
+    c.add_argument("--model", help=t("cli.help.car_model"))
+    c.add_argument("--effort", help=t("cli.help.car_effort"))
+    c.add_argument("--why", help=t("cli.help.car_model_why"))
     pri.add_arg(c)  # its live stack object takes it too (one car)
     c = csub.add_parser("move", help="its place on the track (--at K); or to another track (--to tr-NNNN) or name "
                                      "(--n NEW), with all its history, the old ref finding it")
@@ -1837,6 +1870,19 @@ def build_parser():
     c.add_argument("ref")
     c.add_argument("--start", action="store_true")
     _force_args(c, "the gate into the build (with --start): the DoR, the slots")
+    c = csub.add_parser("carry", help=t("cli.help.car_carry"))
+    c.add_argument("ref", metavar="LOCO", help="the locomotive, tr-NNNN:N")
+    c.add_argument("cars", nargs="+", metavar="REF", help="the cars it pulls, tr-NNNN:N, in order")
+    c.add_argument("--at", type=int, metavar="N", help="their place in its coupling, 1 = first (default: the end)")
+    c.add_argument("--dry-run", action="store_true", help="the answer only («pulls» or «won't pull: why»), nothing "
+                                                          "written")
+    c.add_argument("--by", help="who couples them (the history keeps it)")
+    _force_args(c, "the coupling's gates (the fit, the pulled car's DoR, the capacity, the context ceiling)")
+    c = csub.add_parser("uncarry", help=t("cli.help.car_uncarry"))
+    c.add_argument("ref", metavar="LOCO", help="the locomotive, tr-NNNN:N")
+    c.add_argument("car", metavar="REF", help="the car it pulls")
+    c.add_argument("--why", required=True)
+    c.add_argument("--by", help="who uncouples it (the history keeps it)")
     c = csub.add_parser("check", help=t("cli.help.car_check"))
     c.add_argument("ref", help="tr-NNNN:N, or a stack object st-NNNN (its car's, else its own)")
     c.add_argument("rest", nargs="*", metavar="N MARK", help=t("cli.help.check_rest"))

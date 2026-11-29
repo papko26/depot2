@@ -10,6 +10,9 @@ tracks-history.jsonl every change
 A closed track (`tracks close`, its `closed`: {at, by, why}) is out of the lists unless asked for (`--all`) and takes
 no new car; `tracks reopen` opens it. The archive track (config `tracks.archive`) is the one track an arrived car may
 move to, its old ref finding it there.
+
+A locomotive (locomotive.py) is a car that pulls others: its `carries` (their refs, in order), each one's `in` (the
+locomotive). Every write of a locomotive (`_save`) makes its cars follow it first (`follow`).
 """
 
 import hashlib
@@ -65,7 +68,7 @@ def clip(title, n=TITLE_IN_REF):
 # The keys a `tracks import` JSON may carry; any other is refused, so nothing is dropped unseen.
 TRACK_KEYS = {"title", "est_pct", "est_mtok", "notes", "cars"}
 CAR_KEYS = {"n", "title", "after", "size", "est_pct", "est_mtok", "spent_mtok", "status", "brief", "branch", "pr",
-            "st", "note", "priority"}
+            "st", "note", "priority", "area", "model", "effort"}
 
 
 def car_notes(c):
@@ -93,6 +96,10 @@ class Tracks(object):
         self._trains = trains
         self._links = None  # {st: (track, car)} from the history; `_save` drops it
         self._plist = None  # the third check (marks.py), read once
+        self._pending = []  # the pulled cars' history rows `follow` made, written after their locomotive's (`_save`)
+        self._closed = []  # the pulled cars `follow` merged: their trains may arrive (`_save`)
+        self.follow_lines = []  # what `follow` and `uncouple` say, for the command to print (`pop_follow_lines`)
+        self._coupling = None
 
     # --- reading ---------------------------------------------------------------------------------
 
@@ -437,7 +444,10 @@ class Tracks(object):
         """What holds a car (t: its track). after=False: only the lock (a parked car brought back for work: its
         `after` gates the merge); lock=False: only the `after`."""
         out = []
+        mates = self.mates(t, c) if after else set()
         for r in (c.get("after") or []) if after else []:
+            if mates and self.names_car(r, t) in mates:  # they ride together: one PR, one merge
+                continue
             met, text = self.ref_state(r, t)
             if not met:
                 out.append(text)
@@ -459,8 +469,10 @@ class Tracks(object):
 
     def busy_cars(self, cars):
         """The cars of [(track, car)] that hold a slot: running, or a PR not parked and not in the post-stack (a car
-        with no stack link is counted)."""
-        return [(t, c) for t, c in cars if c["status"] in CAR_BUSY and not self.parked(c) and not self.posted(c)]
+        with no stack link is counted); a pulled car holds none — its locomotive holds the one slot (a train counts its
+        slots by the stack's objects)."""
+        return [(t, c) for t, c in cars if c["status"] in CAR_BUSY and not self.parked(c) and not self.posted(c)
+                and not c.get("in")]
 
     def parked_cars(self, track=None):
         """[(track, car, blockers)] for every parked car; no blockers: its PR is ready to merge."""
@@ -478,8 +490,9 @@ class Tracks(object):
         return i18n.t("tracks.parked_ready", track=t["id"], n=c["n"], pr=pr)
 
     def startable(self, t, c):
-        """A car that may go into a slot now: waiting or ready, nothing holds it (its `after`, a lock)."""
-        return c["status"] in CAR_OPEN and not self.car_blockers(t, c)
+        """A car that may go into a slot now: waiting or ready, nothing holds it (its `after`, a lock), and it rides no
+        locomotive (it starts with it)."""
+        return c["status"] in CAR_OPEN and not c.get("in") and not self.car_blockers(t, c)
 
     def car_command(self, t, c):
         if c.get("st") and any(o["id"] == c["st"] for o in self.stack.queue()):
@@ -490,9 +503,19 @@ class Tracks(object):
 
     def _save(self, event, tid, **fields):
         self._links = None
+        lead = self._lead_saved(tid, fields.get("car"))
+        if lead is not None:  # its cars follow it, in the same write
+            self.follow(lead[0], lead[1], fields.get("by") or event)
         write_json(self.path, self.data)
         self.state.touch(self.path)
-        return self._hist(event, tid, **fields)
+        rec = self._hist(event, tid, **fields)
+        pending, self._pending = self._pending, []
+        for ev, xtid, row in pending:
+            self._hist(ev, xtid, **row)
+        closed, self._closed = self._closed, []
+        for ref in closed:
+            self.follow_lines += self.trains.car_closed(ref, fields.get("by") or event)
+        return rec
 
     def _hist(self, event, tid, **fields):
         """One row of tracks-history.jsonl (`_save` writes tracks.json first)."""
@@ -591,7 +614,7 @@ class Tracks(object):
 
     def _new_car(self, t, title, n=None, after=(), size=None, est_mtok=None, brief=None, branch=None, pr=None,
                  status="waiting", spent_mtok=None, st=None, note=None, stage=None, by="tracks car add", src=None,
-                 priority=None):
+                 priority=None, area=None):
         if not (title or "").strip():
             raise TrackError("a car needs a title")
         if self.closed(t):
@@ -611,6 +634,8 @@ class Tracks(object):
              "branch": branch, "pr": int(pr) if pr is not None else None, "status": status, "st": st,
              "notes": [(note or "").strip()] if (note or "").strip() else [], "added": now_iso(), "started": None,
              "finished": None, "priority": pri.DEFAULT if priority is None else pri.parse(priority)}
+        if (area or "").strip():
+            c["area"] = area.strip()
         if src:
             c["from"] = [src]
         stages.start(c, stage or self.status_stage(c)[0], by)
@@ -705,12 +730,16 @@ class Tracks(object):
 
     def car_set(self, ref, title=None, after=None, no_after=False, size=None, est_mtok=None, clear_est=False,
                 spent_mtok=None, brief=None, branch=None, pr=None, status=None, st=None, note=None, note_replace=None,
-                docs=None, priority=None, by="tracks car set", by_hand=False):
+                docs=None, priority=None, by="tracks car set", by_hand=False, area=None, model=None, effort=None,
+                why=None):
         t, c = self.car(ref)
         if by_hand:
             self.hand_checks(t, c, status=status, st=st)
         changed = {}
         self.stage_lines = []
+        if area is not None:
+            c["area"] = changed["area"] = area.strip() or None
+        self._set_model(c, model, effort, why, changed)
         if title is not None:
             c["title"] = changed["title"] = title.strip()
         if no_after:
@@ -787,12 +816,38 @@ class Tracks(object):
                 pri.of(self.stack.get(c["st"])) != pri.of(c):  # its object shows the car's priority (one car)
             self.stack.set(c["st"], priority=pri.of(c))
         self._save("car_set", t["id"], car=c["n"], **changed)
+        self.stage_lines += self.pop_follow_lines()
         if changed.get("status") in CAR_DONE:
             self.stage_lines += self.trains.car_closed("%s:%s" % (t["id"], c["n"]), by)
         return t, c
 
+    def _set_model(self, c, model, effort, why, changed):
+        """`--model`, `--effort`: what the car is best run with as a locomotive; one other than the config's default
+        (`locomotive.model`, `locomotive.effort`) only with --why, kept on the car (`model_why`); '' clears."""
+        from .locomotive import defaults
+        if model is None and effort is None:
+            if why is not None:
+                raise TrackError(i18n.t("tracks.why_with_model"))
+            return
+        dm, de = defaults(self.cfg)
+        other = [k for k, v, d in (("model", model, dm), ("effort", effort, de))
+                 if v is not None and v.strip() and d and v.strip() != d]
+        if other and not (why or "").strip():
+            raise TrackError(i18n.t("tracks.model_needs_why", what=", ".join(
+                "%s %s (%s %s)" % (k, (model if k == "model" else effort).strip(), i18n.t("tracks.default_word"),
+                                   dm if k == "model" else de) for k in other)))
+        for key, v in (("model", model), ("effort", effort)):
+            if v is not None:
+                c[key] = changed[key] = v.strip() or None
+        if (why or "").strip():
+            c["model_why"] = changed["model_why"] = why.strip()
+        elif not any(c.get(k) and d and c[k] != d for k, d in (("model", dm), ("effort", de))):
+            c.pop("model_why", None)
+
     def hand_checks(self, t, c, status=None, st=None):
         ref = "%s:%s" % (t["id"], c["n"])
+        if (status is not None and status != c["status"] or st is not None) and c.get("in"):
+            raise TrackError(i18n.t("tracks.rides_status", ref=ref, lead=c["in"]))
         live = c.get("st") if c.get("st") and self.stack._dep_open(c["st"]) else None
         if status is not None and live and status != c["status"]:
             raise TrackError("%s: its stack object %s is in the stack, the status goes with it: depot2 stack done %s "
@@ -901,6 +956,10 @@ class Tracks(object):
                         waits.append("%s:%s" % (xt["id"], x["n"]))
                 x["after"] = list(dict.fromkeys(after))
                 self._rename_in(x, old, new)
+                if x.get("in") == old:  # its locomotive moved
+                    x["in"] = new
+                if old in (x.get("carries") or ()):  # a car it pulls moved
+                    x["carries"] = [new if r == old else r for r in x["carries"]]
         if waits:
             lines.append(i18n.t("tracks.moved_waits", waits=", ".join(waits)))
         self._save("car_moved", t["id"], car=old_n, to=new, title=c["title"], why=why, by=by,
@@ -956,6 +1015,8 @@ class Tracks(object):
         stk = self.stack
         msgs = []
         back = self.parked(c)  # a parked PR that needs work again
+        if c.get("in"):
+            raise TrackError(i18n.t("tracks.rides_stack", ref=ref, lead=c["in"]))
         if self.posted(c):
             raise TrackError("%s is in the post-stack (%s, PR #%s): `depot2 stack start %s` brings it back for work"
                              % (ref, c["st"], c.get("pr"), c["st"]))
@@ -1004,6 +1065,7 @@ class Tracks(object):
                 c["stacked_from"] = c["status"]
             c.pop("returned", None)
             self._save("car_stack", t["id"], car=c["n"], st=obj["id"], back=True if back else None)
+            msgs += self.pop_follow_lines()
         if start:
             stk.start(obj["id"], by="tracks car stack --start", why=why, passed=forced or {})
             msgs += self.on_stack("start", obj["id"], by="tracks car stack --start", forced=forced, why=why)
@@ -1035,6 +1097,8 @@ class Tracks(object):
         """What the DoR misses for a car that may start now (its `after` aside: `startable` checks it)."""
         if self.stage_of(c) not in stages.PLANNING:
             return []
+        if c.get("in"):  # a pulled car: its coupling's DoR (locomotive.py)
+            return self.coupling.dor(t, c)
         obj = self.stack.get(c["st"]) if c.get("st") and self.stack._dep_open(c["st"]) else None
         return gates.dor_unmet(self.stack, self, obj=obj, car=c, track=t,
                                items=[i for i in gates.dor_items(self.cfg) if i != "after"])
@@ -1112,8 +1176,135 @@ class Tracks(object):
                 out.append(line)
         self._save("stack_" + event, t["id"], car=c["n"], st=oid, reason=reason, pr=pr, spent_mtok=spent_mtok,
                    priority=priority, car_status=car_status if event == "done" else None, stage=stages.hist(row))
+        out += self.pop_follow_lines()  # the cars it pulls followed it
         if event == "done" and car_status in CAR_DONE:
             out += self.trains.car_closed(ref, by or "stack done")
+        return out
+
+    # --- the locomotive (locomotive.py): the cars it pulls follow it --------------------------------------------
+
+    @property
+    def coupling(self):
+        """The couplings (locomotive.py), sharing this object."""
+        if self._coupling is None:
+            from .locomotive import Coupling
+            self._coupling = Coupling(self)
+        return self._coupling
+
+    def coupled(self, c):
+        """[(track, car)] the cars a locomotive pulls, in order (`carries`); a ref that finds no car is left out."""
+        out = []
+        for r in c.get("carries") or ():
+            try:
+                out.append(self.car(r))
+            except TrackError:
+                continue
+        return out
+
+    def lead_of(self, c):
+        """(track, locomotive) of a car that rides one (`in`), else (None, None)."""
+        if not c.get("in"):
+            return None, None
+        try:
+            return self.car(c["in"])
+        except TrackError:
+            return None, None
+
+    def names_car(self, r, t):
+        """The car an `after` ref names, as its ref now (a bare name: a car of the track t), or None."""
+        r = str(r).strip()
+        ref = r if RE_CAR.match(r) else ("%s:%s" % (t["id"], r) if self._bare(r) else None)
+        if ref is None:
+            return None
+        try:
+            return self.canon(ref)
+        except (TrackError, ValueError):
+            return None
+
+    def mates(self, t, c):
+        """What a car's `after` may name and still be met, as they ride together: a pulled car's locomotive and the
+        cars pulled before it; a locomotive's own cars."""
+        if c.get("carries"):
+            return set(c["carries"])
+        lt, lc = self.lead_of(c)
+        if lc is None:
+            return set()
+        q = lc.get("carries") or []
+        ref = "%s:%s" % (t["id"], c["n"])
+        return {"%s:%s" % (lt["id"], lc["n"])} | set(q[:q.index(ref)] if ref in q else q)
+
+    def coupling_blockers(self, t, c):
+        """What holds the merge of a locomotive's PR: its own `after` and every pulled car's (a lock aside)."""
+        out = self.car_blockers(t, c, lock=False)
+        for xt, x in self.coupled(c):
+            out += ["%s:%s: %s" % (xt["id"], x["n"], b) for b in self.car_blockers(xt, x, lock=False)]
+        return out
+
+    def _lead_saved(self, tid, n):
+        if n is None:
+            return None
+        for t in self.data["tracks"]:
+            if t["id"] == tid:
+                for c in t["cars"]:
+                    if c["n"] == n and c.get("carries"):
+                        return t, c
+        return None
+
+    def follow(self, t, c, by):
+        """The cars a locomotive pulls follow it, in memory (`_save` calls it, writes, then their history rows): from
+        the build on its status (running, a PR, merged; a car open before keeps that status to go back to) and its
+        stage; in a planning stage, and when it is sent back, each its own open status and planning stage; a scrapped
+        locomotive leaves them on their tracks, uncoupled (`uncouple`)."""
+        lead = "%s:%s" % (t["id"], c["n"])
+        s, status = self.stage_of(c), c["status"]
+        for xt, x in self.coupled(c):
+            xref = "%s:%s" % (xt["id"], x["n"])
+            if status == "dropped":
+                why = i18n.t("tracks.lead_scrapped_why", lead=lead)
+                row = self.uncouple(c, xt, x, by, why)
+                self._pending.append(("car_uncarried", xt["id"], dict(car=x["n"], lead=lead, why=why, by=by,
+                                                                      status=x["status"], stage=stages.hist(row))))
+                self.follow_lines.append(i18n.t("tracks.lead_scrapped_left", ref=xref, lead=lead,
+                                                status=CAR_RU[x["status"]], stage=stages.ru(self.stage_of(x))))
+                continue
+            was, own = x["status"], self.stage_of(x)
+            if status in ("running", "pr", "merged"):
+                if was in CAR_OPEN:
+                    x["stacked_from"] = was
+                if was != status:
+                    self._car_status(x, status)
+            elif was not in CAR_OPEN:
+                self._car_status(x, x["stacked_from"] if x.get("stacked_from") in CAR_OPEN else "ready")
+            target = s if s not in stages.PLANNING else (own if own in stages.PLANNING else stages.prev_planning(x))
+            row, _ = self._car_stage(xt, x, target, by, i18n.t("tracks.follows_why", lead=lead))
+            if row is None and x["status"] == was:
+                continue
+            self._pending.append(("car_follow", xt["id"], dict(car=x["n"], lead=lead, by=by,
+                                                               status=x["status"] if x["status"] != was else None,
+                                                               stage=stages.hist(row))))
+            self.follow_lines.append(i18n.t("tracks.follows_line", ref=xref, lead=lead, status=CAR_RU[x["status"]],
+                                            stage=stages.ru(self.stage_of(x))))
+            if x["status"] in CAR_DONE and was not in CAR_DONE:
+                self._closed.append(xref)
+
+    def uncouple(self, c, xt, x, by, why):
+        """A pulled car leaves its locomotive c, in memory (the caller saves): back on its track with its own open
+        status and planning stage, as before it followed; its spend and its stage rows stay. Returns its stage row."""
+        xref = "%s:%s" % (xt["id"], x["n"])
+        c["carries"] = [r for r in c.get("carries") or [] if r != xref]
+        if not c["carries"]:
+            c.pop("carries")
+        x.pop("in", None)
+        x.pop("coupled", None)
+        if x["status"] not in CAR_OPEN + CAR_DONE:
+            self._car_status(x, x["stacked_from"] if x.get("stacked_from") in CAR_OPEN else "ready")
+        s = self.stage_of(x)
+        if s in stages.PLANNING or s in stages.TERMINAL:
+            return None
+        return self._car_stage(xt, x, stages.prev_planning(x), by, why)[0]
+
+    def pop_follow_lines(self):
+        out, self.follow_lines = self.follow_lines, []
         return out
 
     # --- import ----------------------------------------------------------------------------------
@@ -1225,8 +1416,8 @@ class Tracks(object):
             size = ((c["size"] + ": ") if c.get("size") else "") + eff.cell(self.car_est(c), c.get("spent_mtok"), self.cfg)
             bp = " / ".join(x for x in (c.get("branch"), ("PR #%s" % c["pr"]) if c.get("pr") else None) if x) or "—"
             notes = car_notes(c)
-            what = c["title"] + ((" (%s)" % notes[-1]) if notes else "") + ((" (+%d)" % (len(notes) - 1))
-                                                                             if len(notes) > 1 else "")
+            what = self.what_cell(t, c) + ((" (%s)" % notes[-1]) if notes else "") + \
+                ((" (+%d)" % (len(notes) - 1)) if len(notes) > 1 else "")
             older += ["%s: %s" % (c["n"], x) for x in notes[:-1]]
             tn = self.train_of("%s:%s" % (t["id"], c["n"]))
             L.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
@@ -1251,6 +1442,17 @@ class Tracks(object):
             L.append(i18n.t("tracks.car_md_older"))
             L += ["- %s" % x for x in older]
         return "\n".join(L) + "\n"
+
+    def what_cell(self, t, c):
+        """A car's title in a table: a locomotive's marked, with «pulls k/N»; a pulled car's, with its locomotive."""
+        v = self.coupling.view(t, c)
+        lo = v.get("locomotive")
+        if lo:
+            return i18n.t("trains.what_lead", title=c["title"], k=lo["pulls"],
+                          n=lo["capacity"] if lo["capacity"] is not None else "∞")
+        if v.get("rides"):
+            return i18n.t("trains.what_rides", title=c["title"], lead=v["rides"])
+        return c["title"]
 
     def stage_cell(self, c):
         s = self.stage_of(c)
@@ -1280,6 +1482,8 @@ class Tracks(object):
         return out
 
     def car_status_cell(self, t, c):
+        if c.get("in") and c["status"] not in CAR_DONE:  # it follows its locomotive
+            return i18n.t("tracks.status_rides", lead=c["in"], status=CAR_RU[c["status"]])
         if c["status"] in CAR_OPEN:
             b = self.car_blockers(t, c)
             if b:
@@ -1303,7 +1507,9 @@ class Tracks(object):
         from .marks import compact
         est = self.car_est(c)
         tn = self.train_of("%s:%s" % (t["id"], c["n"]))
+        loco = self.coupling.view(t, c)
         return dict(c, ref="%s:%s" % (t["id"], c["n"]), track=t["id"], track_title=t["title"],
+                    locomotive=loco.get("locomotive"), rides=loco.get("rides"),
                     principles=compact(self.verdict(c)) if self.plist else None,
                     train=tn["name"] if tn else None, train_title=tn["title"] if tn else None,
                     stage=self.stage_of(c), stages=c.get("stages") or [], status_ru=self.car_status_cell(t, c),
