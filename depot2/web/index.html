@@ -940,7 +940,8 @@ function trackCard(v, i) {
   const open = isOpen(key, false);
   return '<article class="train" data-track="' + esc(t.id) + '"><details data-key="' + esc(key) + '"' + (open ? " open" : "") + ">" +
     '<summary><span class="tnum">' + i + '</span><span class="tid">' + named(t.id) + '</span><span class="ttitle">' + hl(t.title) + "</span>" +
-    '<span class="badge b-' + (t.done ? "done" : "open") + '">' + (t.done ? T("track.done") : T("track.open")) + "</span>" +
+    (t.closed ? '<span class="badge b-scrapped">' + T("track.closed") + "</span>"
+      : '<span class="badge b-' + (t.done ? "done" : "open") + '">' + (t.done ? T("track.done") : T("track.open")) + "</span>") +
     '<span class="tstat">' + esc(t.status_ru || "") + "</span></summary>" +
     '<div class="tmeta">' + v.self.note +
     "<div><span class=\"k\">" + T("track.cars_k") + "</span> " + counts(t.cars) + " · <span class=\"k\">" + T("track.effort_k") + "</span> " + esc(t.effort ? t.effort.text : "—") + "</div>" +
@@ -959,9 +960,12 @@ function renderTracks() {
   const all = data.tracks.tracks || [], sort = sortOf("tracks");
   const vs = all.map((t) => sift(t, [[t.id, 40, 1], [t.title, 20, 1], [notesText(t.notes), 5, 0, T("find.in_track_notes")]], sort, (c) => c.train));
   const kept = arrange(vs.filter((v) => v.keep).map((v) => Object.assign(v, { g: v.x.id })), sort);
-  const live = kept.filter((v) => !v.x.done), done = kept.filter((v) => v.x.done);
+  // a closed track (tracks close) is out of the list unless «all» is on or a search finds it
+  const live = kept.filter((v) => !v.x.done && !v.x.closed), done = kept.filter((v) => v.x.done && !v.x.closed),
+    closed = kept.filter((v) => v.x.closed && (ui.all || find.on)), nClosed = all.filter((t) => t.closed).length;
   find.n.tracks = vs.reduce((n, v) => n + v.n, 0);
-  let h = '<div class="summary"><span>' + T("tracks.summary", { open: all.filter((t) => !t.done).length, done: all.filter((t) => t.done).length }) + "</span>" +
+  let h = '<div class="summary"><span>' + T("tracks.summary", { open: all.filter((t) => !t.done && !t.closed).length,
+    done: all.filter((t) => t.done && !t.closed).length }) + "</span>" + (nClosed ? "<span>" + T("tracks.closed_n", { n: nClosed }) + "</span>" : "") +
     foundLine(find.n.tracks) + "<span>" + T("tracks.hint") + "</span></div>";
   h += '<div class="grid">' + live.map((v, i) => trackCard(v, i + 1)).join("") + "</div>";
   if (find.on && !kept.length) h += nothing();
@@ -969,6 +973,11 @@ function renderTracks() {
     const doneOpen = find.on ? isOpen("__tracksDone", true) : !!ui.open.__tracksDone || ui.all;
     h += '<details class="done-group" data-key="__tracksDone"' + (doneOpen ? " open" : "") + "><summary>" + T("tracks.done_group", { n: done.length }) + "</summary>" +
       '<div class="grid">' + done.map((v, i) => trackCard(v, live.length + i + 1)).join("") + "</div></details>";
+  }
+  if (closed.length) {
+    const closedOpen = find.on ? isOpen("__tracksClosed", true) : !!ui.open.__tracksClosed || ui.all;
+    h += '<details class="done-group" data-key="__tracksClosed"' + (closedOpen ? " open" : "") + "><summary>" + T("tracks.closed_group", { n: closed.length }) + "</summary>" +
+      '<div class="grid">' + closed.map((v, i) => trackCard(v, live.length + done.length + i + 1)).join("") + "</div></details>";
   }
   return h;
 }
@@ -2167,7 +2176,7 @@ function showTab() {
   $("#view-principles").hidden = ui.tab !== "principles";
   $("#view-queues").hidden = ui.tab !== "queues";
   $("#view-rules").hidden = ui.tab !== "rules";
-  $("#all-l").textContent = ui.tab === "queues" ? T("top.all_closed") : T("top.all_fin");
+  $("#all-l").textContent = ui.tab === "queues" ? T("top.all_closed") : ui.tab === "tracks" ? T("top.all_tracks") : T("top.all_fin");
   keepScroll($("main"));
   paintFind();
 }

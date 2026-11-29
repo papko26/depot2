@@ -6,6 +6,10 @@ trains' (trains.py).
 
 tracks.json          {"schema": 6, "next": n, "tracks": [...]}: in the order they are shown
 tracks-history.jsonl every change
+
+A closed track (`tracks close`, its `closed`: {at, by, why}) is out of the lists unless asked for (`--all`) and takes
+no new car; `tracks reopen` opens it. The archive track (config `tracks.archive`) is the one track an arrived car may
+move to, its old ref finding it there.
 """
 
 import hashlib
@@ -239,6 +243,39 @@ class Tracks(object):
     def done(self, t):
         """A track is done when it has cars and every one is merged or dropped (a theme with a new car is open again)."""
         return bool(t["cars"]) and all(c["status"] in CAR_DONE for c in t["cars"])
+
+    @staticmethod
+    def closed(t):
+        """A closed track (`tracks close`): out of the lists unless asked for, it takes no new car (`tracks reopen`)."""
+        return bool(t.get("closed"))
+
+    def closed_text(self, t):
+        x = t.get("closed") or {}
+        at = (x.get("at") or "")[:10]
+        return i18n.t("tracks.closed_state_why", at=at, why=x["why"]) if x.get("why") else \
+            i18n.t("tracks.closed_state", at=at)
+
+    def archive_id(self):
+        """The archive track's id (config `tracks.archive`), or None: off."""
+        return (self.cfg.get("tracks") or {}).get("archive") or None
+
+    def archive(self):
+        """The archive track itself; refused when it is off or names no track."""
+        aid = self.archive_id()
+        if not aid:
+            raise TrackError(i18n.t("tracks.archive_off"))
+        if not any(t["id"] == aid for t in self.data["tracks"]):
+            raise TrackError(i18n.t("tracks.archive_missing", archive=aid))
+        return self.get(aid)
+
+    def archive_name(self, t, c, at):
+        """A car's name in the archive `at` by default: its track's number and its name (tr-0007:5 → 0007-5), or the
+        next free number when another car holds that."""
+        n = "%s-%s" % (t["id"][len("tr-"):], c["n"])
+        p = self.pointer(at, n)
+        if self.taken(at, n) and not (p is not None and self._leads_to(p, c)):
+            return self.next_n(at)
+        return n
 
     # --- stages (stages.py) ----------------------------------------------------------------------
 
@@ -506,6 +543,50 @@ class Tracks(object):
         self._save("set", tid, **changed)
         return t
 
+    def close(self, tid, why=None, archive=False, by="tracks close"):
+        """Close a track: only one with no open car (each named when refused); with `archive`, its cars move into the
+        archive track first (`car_relocate`: every one keeps its history, its old ref finds it), all of them or none.
+        Returns (the track, the lines to print)."""
+        t = self.get(tid)
+        why = (why or "").strip() or None
+        if self.closed(t):
+            raise TrackError(i18n.t("tracks.already_closed", track=tid, state=self.closed_text(t)))
+        if tid == self.archive_id():
+            raise TrackError(i18n.t("tracks.archive_stays_open", track=tid))
+        live = [c for c in t["cars"] if c["status"] not in CAR_DONE]
+        if live:
+            raise TrackError(i18n.t("tracks.close_live", track=tid, cars="; ".join(
+                "%s:%s «%s» (%s)" % (tid, c["n"], clip(c["title"]), CAR_RU[c["status"]]) for c in live)))
+        lines, moved = [], []
+        if archive:
+            at = self.archive()
+            if self.closed(at):
+                raise TrackError(i18n.t("tracks.no_archive_closed", archive=at["id"], state=self.closed_text(at)))
+            stuck = [(c, self.move_blocker(t, c, to=at)) for c in t["cars"]]
+            stuck = ["%s:%s: %s" % (tid, c["n"], b) for c, b in stuck if b]
+            if stuck:
+                raise TrackError(i18n.t("tracks.close_stuck", track=tid, cars="; ".join(stuck)))
+            reason = i18n.t("tracks.archive_why", track=tid) + (": " + why if why else "")
+            for c in list(t["cars"]):
+                nt, nc, out = self.car_relocate("%s:%s" % (tid, c["n"]), to=at["id"], why=reason, by=by)
+                moved.append("%s:%s" % (nt["id"], nc["n"]))
+                lines += out
+        t["closed"] = {k: v for k, v in (("at", now_iso()), ("by", by), ("why", why)) if v}
+        self._save("close", tid, why=why, by=by, archived=moved or None)
+        if moved:
+            lines.append(i18n.t("tracks.archived", track=tid, n=len(moved), archive=self.archive_id()))
+        lines.append(i18n.t("tracks.closed_line", track=tid))
+        return t, lines
+
+    def reopen(self, tid, why=None, by="tracks reopen"):
+        """Open a closed track again: back in the lists, it takes new cars; the cars it gave the archive stay there."""
+        t = self.get(tid)
+        if not self.closed(t):
+            raise TrackError(i18n.t("tracks.not_closed", track=tid))
+        was = t.pop("closed")
+        self._save("reopen", tid, why=(why or "").strip() or None, by=by, closed_at=was.get("at"))
+        return t
+
     # --- cars ------------------------------------------------------------------------------------
 
     def _new_car(self, t, title, n=None, after=(), size=None, est_mtok=None, brief=None, branch=None, pr=None,
@@ -513,6 +594,8 @@ class Tracks(object):
                  priority=None):
         if not (title or "").strip():
             raise TrackError("a car needs a title")
+        if self.closed(t):
+            raise TrackError(i18n.t("tracks.closed_no_car", track=t["id"], state=self.closed_text(t)))
         if status not in CAR_STATUSES:
             raise TrackError("a car's status is one of %s" % ", ".join(CAR_STATUSES))
         eff.check_size(size, self.cfg)
@@ -740,15 +823,17 @@ class Tracks(object):
         self._save("car_move", t["id"], car=c["n"], at=t["cars"].index(c) + 1)
         return t, c
 
-    def move_blocker(self, t, c):
-        """Why a car may not move to another track or name, or None: it has arrived or rolls out (its PR landed under
-        its ref), or its PR is in the merge queue (an open entry names it). A car in a slot, a parked one, one in the
-        post-stack or a scrapped one moves."""
+    def move_blocker(self, t, c, to=None):
+        """Why a car may not move to the track `to` (None: another name on its own) or another name, or None: it rolls
+        out (its PR landed under its ref), it has arrived and `to` is no archive track (config `tracks.archive`: the
+        one place an arrived car moves to, its old ref finding it), or its PR is in the merge queue (an open entry
+        names it). A car in a slot, a parked one, one in the post-stack or a scrapped one moves."""
         s = self.stage_of(c)
         if s == "rolling":
             return i18n.t("tracks.blocker_rolling")
-        if c["status"] == "merged" or s == "arrived":
-            return i18n.t("tracks.blocker_arrived")
+        aid = self.archive_id()
+        if (c["status"] == "merged" or s == "arrived") and not (aid and (to or t)["id"] == aid):
+            return i18n.t("tracks.blocker_arrived_archive", archive=aid) if aid else i18n.t("tracks.blocker_arrived")
         mq = self.stack.mq_index()
         e = (mq["car"].get("%s:%s" % (t["id"], c["n"])) or (mq["st"].get(c["st"]) if c.get("st") else None)
              or (mq["pr"].get(c["pr"]) if c.get("pr") else None))
@@ -760,13 +845,21 @@ class Tracks(object):
         t, c = self.car(ref)
         old, old_n = "%s:%s" % (t["id"], c["n"]), c["n"]
         nt = self.get(to) if to else t
-        new_n = c["n"] if n is None else str(n).strip()
+        if n is not None:
+            new_n = str(n).strip()
+        elif nt is not t and nt["id"] == self.archive_id():  # into the archive: its old track's number in its name
+            new_n = self.archive_name(t, c, nt)
+        else:
+            new_n = c["n"]
         if nt is t and new_n == old_n:
             raise TrackError("%s stays where it is: --to another track, or --n another name (--at alone: its place)"
                              % old)
-        blocker = self.move_blocker(t, c)
+        blocker = self.move_blocker(t, c, to=nt)
         if blocker:
             raise TrackError(i18n.t("tracks.no_move", old=old, blocker=blocker))
+        if nt is not t and self.closed(nt):
+            raise TrackError(i18n.t("tracks.no_move", old=old, blocker=i18n.t(
+                "tracks.blocker_closed", track=nt["id"], state=self.closed_text(nt))))
         new_n = self.check_n(nt, new_n, car=c)
         new = "%s:%s" % (nt["id"], new_n)
         # the objects it had before its live one, linked in the history by its old place: linked to the new one too
@@ -1076,7 +1169,9 @@ class Tracks(object):
         return counts_text(t["cars"])
 
     def status_cell(self, t):
-        """A track's state in words: done, or its open cars and the trains that hold them."""
+        """A track's state in words: closed, done, or its open cars and the trains that hold them."""
+        if self.closed(t):
+            return self.closed_text(t)
         if not t["cars"]:
             return i18n.t("tracks.no_cars")
         if self.done(t):
@@ -1099,7 +1194,7 @@ class Tracks(object):
         L = [i18n.t("tracks.md_heading"), ""] if heading else []
         L.append(i18n.t("tracks.md_header"))
         L.append("|---|---|---|---|---|---|")
-        rows = [t for t in self.tracks() if include_done or not self.done(t)]
+        rows = [t for t in self.tracks() if include_done or not (self.done(t) or self.closed(t))]
         for i, t in enumerate(rows, 1):
             L.append("| %d | %s %s | %s | %s | %s | %s |" % (
                 i, t["id"], _cell(t["title"]), self.counts_cell(t), self.effort_cell(t), _cell(self.status_cell(t)),
@@ -1107,9 +1202,13 @@ class Tracks(object):
         if not rows:
             L.append(i18n.t("tracks.md_empty"))
         L.append("")
-        hidden = len(self.tracks()) - len(rows)
+        shown = {t["id"] for t in rows}
+        closed = sum(1 for t in self.tracks() if t["id"] not in shown and self.closed(t))
+        hidden = len(self.tracks()) - len(rows) - closed
         if hidden:
             L.append(i18n.t("tracks.md_hidden", n=hidden))
+        if closed:
+            L.append(i18n.t("tracks.md_hidden_closed", n=closed))
         L.append(i18n.t("tracks.md_legend"))
         L.append(eff.legend(self.cfg))
         return "\n".join(L) + "\n"
@@ -1215,7 +1314,7 @@ class Tracks(object):
     def track_json(self, t):
         """A track as data, each car as `car_json`; its state and effort as `--md` prints them."""
         exp, spent, _ = self.effort(t)
-        return dict(t, done=self.done(t), status_ru=self.status_cell(t),
+        return dict(t, done=self.done(t), closed=t.get("closed"), status_ru=self.status_cell(t),
                     effort={"expected": exp, "spent": spent, "text": self.effort_cell(t)},
                     cars=[self.car_json(t, c) for c in t["cars"]],
                     moved_out=[dict(p, now=self.pointer_now(t, p)) for p in t.get("moved_out") or ()])

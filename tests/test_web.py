@@ -353,6 +353,23 @@ class WebTest(WebBase):
         _, trains = self.web.json("/api/trains")
         self.assertEqual([tn["cars"] for tn in trains["trains"] if tn["name"] == "search"][0][1]["ref"], "tr-0001:5")
 
+    def test_a_closed_track_is_out_of_the_list_unless_asked_for(self):
+        html = self.web.get("/")[2].decode("utf-8")
+        for part in ('closed = kept.filter((v) => v.x.closed && (ui.all || find.on))', 'data-key="__tracksClosed"',
+                     'T("tracks.closed_group", { n: closed.length })', 'T("track.closed")', 'T("top.all_tracks")',
+                     'live = kept.filter((v) => !v.x.done && !v.x.closed)'):
+            self.assertIn(part, html)
+        msgs = page_messages(html)
+        self.assertEqual((msgs["tracks.closed_group"], msgs["track.closed"]), ("Закрытые треки ({n})", "закрыт"))
+        self.assertEqual(self.team("tracks", "car", "set", "tr-0002:0", "--status", "dropped")[0], 0)
+        rc, out, err = self.team("tracks", "close", "tr-0002", "--why", "тест")
+        self.assertEqual(rc, 0, err)
+        _, tj = self.web.json("/api/tracks")
+        self.assertEqual([(x["id"], (x["closed"] or {}).get("why")) for x in tj["tracks"]],
+                         [("tr-0001", None), ("tr-0002", "тест")])
+        _, one = self.web.json("/api/track/tr-0002")
+        self.assertRegex(one["status_ru"], r"^закрыт \d{4}-\d{2}-\d{2}: тест$")
+
     def test_the_agents_are_their_json_command_and_never_booked_here(self):
         fx = os.path.join(HERE, "transcripts", "-work-depot", "sess-0001", "subagents")
         live, done = (os.path.join(self.scratch, n + ".jsonl") for n in ("live", "done"))

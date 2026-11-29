@@ -883,6 +883,15 @@ def cmd_tracks(state, cfg, a):
                add_note=a.note)
         print("%s updated" % a.id)
         tid = a.id
+    elif act == "close":
+        _, lines = tr.close(a.id, why=a.why, archive=a.archive)
+        for line in lines:
+            print(line)
+        tid = a.id
+    elif act == "reopen":
+        tr.reopen(a.id, why=a.why)
+        print(i18n.t("cli.track_reopened", track=a.id))
+        tid = a.id
     print("")
     print(tr.md(include_done=True), end="")
     state.commit("team: tracks %s %s" % (act, tid))
@@ -1684,7 +1693,7 @@ def build_parser():
     p = sub.add_parser("tracks", help="the tracks (tracks.json): the themes and their cars; no action: print them")
     p.add_argument("--json", action="store_true")
     p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="the tracks every car of which is closed too")
+    p.add_argument("--all", action="store_true", help="the done tracks (every car closed) and the closed tracks too")
     tsub = p.add_subparsers(dest="action")
     q = tsub.add_parser("add", help="a new track (a theme)")
     q.add_argument("--title", required=True)
@@ -1699,6 +1708,16 @@ def build_parser():
     q.add_argument("--est-mtok", help="MTok, a number or a range; 'none' clears it")
     q.add_argument("--at", type=int, help="move it in the list")
     q.add_argument("--note")
+    q = tsub.add_parser("close", help="close a track with no open car: out of the lists (--all shows it), it takes no "
+                                      "new car; --archive moves its cars into the archive track first")
+    q.add_argument("id")
+    q.add_argument("--why", help="the reason, kept on the track and in the history")
+    q.add_argument("--archive", action="store_true", help="first move its cars into the archive track "
+                                                          "(tracks.archive), each with its history, the old ref "
+                                                          "finding it: all or none")
+    q = tsub.add_parser("reopen", help="open a closed track again: back in the lists, it takes new cars")
+    q.add_argument("id")
+    q.add_argument("--why", help="the reason, kept in the history")
     q = tsub.add_parser("import", help="one-off: the tracks from a JSON the orchestrator writes")
     q.add_argument("file")
     q.add_argument("--dry-run", action="store_true", help="print the tables, write nothing")
@@ -1744,9 +1763,11 @@ def build_parser():
                                      "(--n NEW), with all its history, the old ref finding it")
     c.add_argument("ref")
     c.add_argument("--at", type=int, help="its place in the track's list (with --to: in the new track's)")
-    c.add_argument("--to", metavar="TRACK", help="the track it goes to, tr-NNNN; refused for a car that arrived or "
-                                                 "rolls out, or whose PR is in the merge queue")
-    c.add_argument("--n", metavar="NEW", help="its new name (default with --to: its name, when free there)")
+    c.add_argument("--to", metavar="TRACK", help="the track it goes to, tr-NNNN; refused for a car that rolls out or "
+                                                 "whose PR is in the merge queue, and for an arrived car but into the "
+                                                 "archive track (tracks.archive)")
+    c.add_argument("--n", metavar="NEW", help="its new name (default with --to: its name, when free there; into the "
+                                              "archive: its old track's number and its name, 0007-5)")
     c.add_argument("--why", help="the reason, kept on the car, its old place and the history")
     c = csub.add_parser("stack", help=t("cli.help.car_stack"))
     c.add_argument("ref")

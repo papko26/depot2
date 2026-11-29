@@ -338,6 +338,7 @@ MESSAGES = {
     "cli.none_word": "none",
     "cli.bad_mark": "a mark is ok, n/a or bad, not «{word}»",
     "cli.mark_by_hand": "{ref}: principle {label} — {mark} by hand",
+    "cli.track_reopened": "{track} reopened: back in the lists, it takes new cars",
     "cli.mark_by_hand_line": "{ref}: principle {label} — {mark} by hand: {line}",
     "cli.line_pr_only": "--line and --pr go only with a mark (N MARK) or with --from-pr",
     "cli.train_waits": "waits: {name} «{title}» — {why}",
@@ -568,6 +569,28 @@ MESSAGES = {
     "tracks.blocker_arrived": "it has arrived (merged): its PR is in main under this ref; new work is a new car (tracks car add)",
     "tracks.blocker_queued": "its PR #{pr} is in the merge queue ({id}): it moves once the entry closes",
     "tracks.no_move": "{old} does not move: {blocker}",
+    "tracks.blocker_arrived_archive": ("it has arrived (merged): its PR is in main under this ref; it moves only into the archive "
+                                       "track {archive}; new work is a new car (tracks car add)"),
+    "tracks.blocker_closed": "{track} ({state}) takes no car; `depot2 tracks reopen {track}` opens it",
+    "tracks.closed_state": "closed {at}",
+    "tracks.closed_state_why": "closed {at}: {why}",
+    "tracks.closed_no_car": "{track} ({state}) takes no new car; `depot2 tracks reopen {track}` opens it",
+    "tracks.archive_off": "no archive track: set tracks.archive (tr-NNNN) in the config",
+    "tracks.archive_missing": ("tracks.archive names {archive}, which is no track: `depot2 tracks add` makes one, then name it "
+                               "there"),
+    "tracks.already_closed": "{track} is closed already ({state})",
+    "tracks.archive_stays_open": ("{track} is the archive track (tracks.archive): it stays open, the arrived cars move "
+                                   "into it"),
+    "tracks.close_live": ("{track} does not close: its open cars — {cars}; each one finished first (stack done, tracks "
+                          "car set --status) or moved to another track (tracks car move REF --to tr-NNNN)"),
+    "tracks.no_archive_closed": "the archive track {archive} ({state}) takes no car: `depot2 tracks reopen {archive}` first",
+    "tracks.close_stuck": "{track} does not close: these cars do not move into the archive — {cars}; nothing moved",
+    "tracks.archive_why": "its track {track} closed",
+    "tracks.archived": ("{track}: cars moved into the archive {archive}: {n}, each with all its history; the old refs "
+                        "find them"),
+    "tracks.closed_line": ("{track} closed: out of the lists (`depot2 tracks --all` shows it), it takes no new car; "
+                           "`depot2 tracks reopen {track}` opens it"),
+    "tracks.not_closed": "{track} is not closed: nothing to reopen",
     "tracks.moved": ("{old} → {new}: moved with all its history (stages, notes, spend, branch, PR, brief, marks); "
                      "its old place holds a pointer «moved to {new}» — the old ref finds it"),
     "tracks.moved_slot": "{new}: the slot and the PR go with it ({st})",
@@ -592,6 +615,7 @@ MESSAGES = {
     "tracks.md_header": "| # | Track | Cars (done / all) | Effort (expected / spent) | State | The cars' stages |",
     "tracks.md_empty": "| — | (empty) | | | | |",
     "tracks.md_hidden": "Done tracks not shown: {n} (`depot2 tracks --all`).",
+    "tracks.md_hidden_closed": "Closed tracks not shown: {n} (`depot2 tracks --all`).",
     "tracks.md_legend": ("A track is a theme and its cars; who rides after whom and how many slots they take — the "
                          "trains (`depot2 trains --md`)."),
     "tracks.car_md_heading": "## Track {id} {title}",
@@ -1867,6 +1891,7 @@ MESSAGES = {
     "web.top.tabs": "view",
     "web.top.all_fin": "arrived and scrapped",
     "web.top.all_closed": "closed",
+    "web.top.all_tracks": "arrived, scrapped, closed tracks",
     "web.top.refresh": "Refresh",
     "web.top.stamp": "updated {time} · auto every {s} s",
     "web.tab.tracks": "Tracks",
@@ -2026,12 +2051,15 @@ MESSAGES = {
     "web.track.dropped": "(+{n} dropped)",
     "web.track.done": "passed",
     "web.track.open": "open",
+    "web.track.closed": "closed",
     "web.track.cars_k": "Cars (done / all):",
     "web.track.effort_k": "effort (estimate / actual):",
     "web.track.moved_out": "moved from here: {list}",
     "web.tracks.summary": "open tracks: <b>{open}</b>, passed: <b>{done}</b>",
     "web.tracks.hint": "a track is a topic and its cars; who rides after whom is on the Trains tab",
     "web.tracks.done_group": "Passed tracks ({n})",
+    "web.tracks.closed_group": "Closed tracks ({n})",
+    "web.tracks.closed_n": "closed: <b>{n}</b>",
     "web.train.slots_all": "all free",
     "web.train.start_k": "Start:",
     "web.train.slots_k": "Slots:",

@@ -121,6 +121,17 @@ depot's `init` seeds the team its config names.
 
 ## Tracks and trains
 
+**Moving, archiving, closing.** `depot2 tracks car move tr-0001:2 --to tr-0002` moves a car to another track (`--n`: to
+another name) with all its history; its old place keeps a pointer, so the old ref — in a PR, a commit, `depot2 car show`
+— still finds the car. A car that rolls out, or whose PR is in the merge queue, does not move. An arrived car moves only
+into the archive track, the one `tracks.archive` names (null, the default: off, and an arrived car stays where it is);
+its name there is its old track's number and its name (`tr-0007:5` → `tr-0012:0007-5`, or the next free number), its
+stage, PR, spend and history as they were. `depot2 tracks close tr-0007 --why "…"` closes a track with no open car
+(refused, with the list of the open ones): a closed track is out of `depot2 tracks` and the web view unless asked for
+(`--all`; the web's «arrived, scrapped, closed tracks»), and it takes no new car; `--archive` first moves all its cars
+into the archive, all of them or none. `depot2 tracks reopen tr-0007` opens it again; the cars it gave the archive stay
+there.
+
 A **train** is a named run of cars from any tracks (`north-wing`), in one of three states: `design`, `impl` (being
 built) and `merge` (in the merge queue), and then `arrived` or `scrapped`. A train has start rules (`after` another
 train, `not before` a time, the owner's word), a slot policy (`max N` or `all-free`), notes and a priority. A car is in
@@ -260,6 +271,7 @@ The config is read in layers, each deep-merged over the one before:
 | `backup.git.*`, `backup.*` | push off until a remote exists | the depot's own backup (below) |
 | `artifacts.dir` | null (off) | the cars' files: a folder per car, named by its branch ([The cars' files](#the-cars-files)) |
 | `rules.files` | `[]` | the project's rules for its builders, Markdown files ([Rules for builders](#rules-for-builders)) |
+| `tracks.archive` | null (off) | the archive track, `tr-NNNN`: the one track an arrived car moves to ([Tracks and trains](#tracks-and-trains)) |
 
 **The effort unit.** Spend is stored in MTok: millions of price-weighted input-equivalent tokens (input ×1, cache
 write ×1.25, cache read ×0.1, output ×5). It prints as `X%UW (Y MTok)`: the share of a usage window, at
@@ -468,6 +480,8 @@ depot2 tstack take                 # an item of the team queue becomes a new car
 depot2 tracks                      # the tracks (tracks.json): the themes and their cars; no action: print them
 depot2 tracks add                  # a new track (a theme)
 depot2 tracks set                  # change a track
+depot2 tracks close                # close a track with no open car: out of the lists (--all shows it), it takes no …
+depot2 tracks reopen               # open a closed track again: back in the lists, it takes new cars
 depot2 tracks import               # one-off: the tracks from a JSON the orchestrator writes
 depot2 tracks car                  # a track's cars: add, set, move, stack, check
 depot2 tracks car add              # a new car at the end (or --at N)

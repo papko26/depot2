@@ -275,7 +275,7 @@ def overview_rows(state, cfg, now=None):
     head += ["%s (%s)" % (tn["name"], STATE_RU[tn["state"]]) for tn in live[:3]]
     states = ", ".join("%s %d" % (STATE_RU[k], by[k]) for k in ("design", "impl", "merge") if k in by)
     rows.append((t("queues.ov.trains"), "%d (%s)" % (len(live), states) if live else "0", head, "trains", None))
-    open_tracks = [tk_ for tk_ in tk.tracks() if not tk.done(tk_)]
+    open_tracks = [tk_ for tk_ in tk.tracks() if not (tk.done(tk_) or tk.closed(tk_))]
     rows.append((t("queues.ov.tracks"), t("queues.ov.tracks_count", n=len(open_tracks), total=len(tk.tracks())),
                  ["%s %s (%d)" % (tk_["id"], _clip(tk_["title"], 40), len([c for c in tk_["cars"]
                                                                           if tk.stage_of(c) not in stages.TERMINAL]))

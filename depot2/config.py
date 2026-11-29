@@ -106,6 +106,9 @@ DEFAULTS = {
     },
     "agents": {"projects": None, "silent_min": 20, "tail": 10},  # projects: where the executor keeps the runs' logs
     "trains": {"default_slots": "max 1"},
+    # The archive track (tracks.py), tr-NNNN: the one track an arrived car may move to (`tracks car move REF --to` it,
+    # `tracks close ID --archive`), its old ref finding it; null: off, an arrived car stays on its track.
+    "tracks": {"archive": None},
     "solo": {"budget_mtok": None},
     "lock": {
         "price": 10,
@@ -462,6 +465,10 @@ def check(cfg):
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
             raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)
+    tk = cfg.get("tracks")
+    if not isinstance(tk, dict) or tk.get("archive") not in (None, "") and not (
+            isinstance(tk.get("archive"), str) and re.match(r"^tr-\d{4}$", tk["archive"])):
+        raise ValueError("tracks.archive must be a track's id, tr-NNNN, or null (off)")
     a = cfg.get("artifacts")
     d = a.get("dir") if isinstance(a, dict) else 0
     if not isinstance(a, dict) or d not in (None, "") and not (
