@@ -215,6 +215,12 @@ only as a brief is: a real `.md` file inside `web.docs.dirs`, at most 2 MB of it
 `web.docs.dirs`, not there) is listed with the reason, and nothing of it is read. No request names a path: the list
 is the config's alone.
 
+`agents start` names them too, under the run's folder, for the orchestrator to hand to the run: a line
+`rules: <path>, <path>` with the files shown (the same check, reading nothing; each path as the config names it, in
+its order), also recorded in the agent (`rules`, in `agents show` and `agents --json`) and in its start's history
+row. A file not shown gets its own line, `⚠ rule <path> not handed to the run: <why>`; when `rules.files` names no
+file, the answer says nothing of rules.
+
 ## Connecting your project
 
 The config is read in layers, each deep-merged over the one before:
@@ -301,7 +307,8 @@ functions (`depot2/executors/__init__.py` has the interface):
 - `find_transcript(cfg, run_id)` and `read_transcript(path, tail)` — a run's log, for `agents attach|show|list`.
 
 The runs themselves are started by whoever orchestrates the work: `depot2 agents start <car> --role build --usage N`
-asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a slot;
+asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a slot, the run's
+folder and the builders' rules to hand to it;
 `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
 on the car once the run is over. A listing reads the logs of the runs it shows (the live ones; `--all`: every one)
 without the state's lock, and takes the lock only to book a run that ended.

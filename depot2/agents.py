@@ -109,6 +109,7 @@ class Agents(object):
         self._tracks = tracks
         self.lines = []  # what a command prints besides its table: the spend booked, the stack's lines
         self.files_made = (None, None)  # start: the run's folder for its files, or why it is not there (run_folder)
+        self.rules_named = ([], [])  # start: the builders' rules shown, and those not with why (rules.named)
 
     @property
     def tracks(self):
@@ -313,10 +314,14 @@ class Agents(object):
         if passed:
             ag.update(forced=True, why=why.strip(), gates=passed)
         self.files_made = self.run_folder(ag, c)
+        from . import rules
+        self.rules_named = rules.named(self.cfg)
+        if self.rules_named[0]:
+            ag["rules"] = list(self.rules_named[0])
         self.data["next"] = int(self.data["next"]) + 1
         self.data["agents"].append(ag)
         self._save("start", ag, role=role, by=ag["by"], usage=usage, st=ag["st"], forced=ag.get("forced"),
-                   why=ag.get("why"), gates=ag.get("gates"), files=ag.get("files"))
+                   why=ag.get("why"), gates=ag.get("gates"), files=ag.get("files"), rules=ag.get("rules"))
         return ag
 
     def run_folder(self, ag, c):
@@ -421,6 +426,8 @@ class Agents(object):
             L.append(t("agents.show_stack", slot=slot_text(v["slot"])))
         if v.get("files"):
             L.append(t("agents.show_files", folder=v["files"]))
+        if v.get("rules"):
+            L.append(t("agents.show_rules", paths=", ".join(v["rules"])))
         if v["actions"]:
             L.append("")
             L.append(t("agents.show_actions", n=len(v["actions"]), total=v.get("actions_n")))

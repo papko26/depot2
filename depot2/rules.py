@@ -4,7 +4,8 @@ named in the config's `rules.files` (each a path from / or ~), shown read only.
 depot2 keeps no rules of its own: a project says which of its files are the rules its builders follow, and the depot
 shows them. A file is shown only as a brief is (webui.safe_md): a real .md file whose real path is inside
 web.docs.dirs, at most webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read.
-No request names a path: the list is the config's alone.
+No request names a path: the list is the config's alone. `agents start` names the same files (`named`): the ones
+shown, for the orchestrator to hand to the run, and the others with the reason — by the same check, reading nothing.
 """
 
 import os
@@ -51,14 +52,21 @@ def title_of(text, path):
     return os.path.basename(path)
 
 
-def entry(path, dirs, base=None):
-    from .webui import read_md, safe_md
-    out = {"path": path, "title": os.path.basename(path), "shown": False, "why": None, "bytes": None, "size": None,
-           "mtime": None, "text": None, "cut": False}
+def check(path, dirs, base=None):
+    """(its real path, None) when the file is shown, else (None, why not: a catalog key); nothing of it is read."""
+    from .webui import safe_md
     key = why_not(path, dirs)
     real = safe_md(path, dirs, base) if key is None else None  # the briefs' own check, last
+    return (real, None) if real else (None, key or "rules.no_file")
+
+
+def entry(path, dirs, base=None):
+    from .webui import read_md
+    out = {"path": path, "title": os.path.basename(path), "shown": False, "why": None, "bytes": None, "size": None,
+           "mtime": None, "text": None, "cut": False}
+    real, key = check(path, dirs, base)
     if real is None:
-        out["why"] = t(key or "rules.no_file")
+        out["why"] = t(key)
         return out
     try:
         st = os.stat(real)
@@ -77,6 +85,20 @@ def listing(cfg, dirs=None, base=None):
         dirs, base = docs_of(cfg)
     files = [entry(p, tuple(dirs), base) for p in (cfg.get("rules") or {}).get("files") or []]
     return {"v": 1, "files": files, "n": len(files), "shown": sum(1 for f in files if f["shown"])}
+
+
+def named(cfg):
+    """`agents start`'s line: the files of rules.files, as the config names them, in its order — ([those shown],
+    [(one not shown, why)]); the Rules tab's check (`check`), nothing of a file read."""
+    dirs, base = docs_of(cfg)
+    shown, not_shown = [], []
+    for p in (cfg.get("rules") or {}).get("files") or []:
+        real, key = check(p, tuple(dirs), base)
+        if real:
+            shown.append(p)
+        else:
+            not_shown.append((p, t(key)))
+    return shown, not_shown
 
 
 def listing_md(j):

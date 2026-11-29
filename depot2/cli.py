@@ -559,6 +559,11 @@ def cmd_agents(state, cfg, a):
         shown, why = ags.files_made
         if shown or why:
             print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        rules_shown, rules_not = ags.rules_named  # the builders' rules (rules.files), for the run's brief
+        if rules_shown:
+            print(t("cli.agent_rules", paths=", ".join(rules_shown)))
+        for path, why in rules_not:
+            print("⚠ " + t("cli.agent_rule_not", path=path, why=why))
         state.commit("team: agents start %s %s %s" % (ag["id"], ag["car"], ag["role"]))
         return 0
     if act == "attach":

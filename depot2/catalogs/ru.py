@@ -302,6 +302,7 @@ MESSAGES = {
     "agents.show_turns_booked": "- ходов: {turns}; потрачено: {spent} (записано на вагон)",
     "agents.show_stack": "- стек: {slot}",
     "agents.show_files": "- файлы прогона: {folder} (в artifacts.dir)",
+    "agents.show_rules": "- правила: {paths} (rules.files)",
     "agents.show_actions": "Последние действия ({n} из {total}):",
     "agents.cell": "агент {id} ({role}): {state}",
     "agents.cell_last": "агент {id} ({role}): {state}; последнее — {action} ({at})",
@@ -320,6 +321,8 @@ MESSAGES = {
     "cli.agent_started": ("{id} — {role}, {car} ({by}): теперь запусти агента; его id запуска — depot2 agents attach "
                           "{id} <run id>"),
     "cli.agent_files": "файлы прогона: {path}",
+    "cli.agent_rules": "правила: {paths}",
+    "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
     "cli.agent_stopped": "{id} остановлен ({why}): процесс останавливает оркестратор",
     "cli.check_either": "либо --from-pr (строки из PR), либо одна отметка вручную (N ок|не касается|нарушен)",
@@ -382,7 +385,8 @@ MESSAGES = {
     "cli.help.claims": "брак и рекламации: which tracks and cars gave them, for a period",
     "cli.help.agents_start": ("the gates (the role and the car's stage, the usage window's stop, one live agent per "
                               "car; a build: its slot or the DoR, then into a slot; docs: the stage «документация», "
-                              "in the build's slot), then ag-NNNN: its id, the first line"),
+                              "in the build's slot), then ag-NNNN: its id, the first line; then the run's "
+                              "folder (artifacts.dir) and the builders' rules (rules.files) to hand to the run"),
     "cli.help.agents_role": ("the stages it takes: sketch — тележка, эскиз; plan — эскиз, проект; build — its car in "
                              "a slot, or into one through the DoR; docs — документация (in the build's slot: car "
                              "stage REF docs first); mergefix — приёмка, на путях"),

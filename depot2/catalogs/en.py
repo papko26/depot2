@@ -307,6 +307,7 @@ MESSAGES = {
     "agents.show_turns_booked": "- turns: {turns}; spent: {spent} (booked on the car)",
     "agents.show_stack": "- stack: {slot}",
     "agents.show_files": "- the run's files: {folder} (in artifacts.dir)",
+    "agents.show_rules": "- rules: {paths} (rules.files)",
     "agents.show_actions": "Last actions ({n} of {total}):",
     "agents.cell": "agent {id} ({role}): {state}",
     "agents.cell_last": "agent {id} ({role}): {state}; last — {action} ({at})",
@@ -326,6 +327,8 @@ MESSAGES = {
     "cli.agent_started": ("{id} — {role}, {car} ({by}): now start the agent; its run id — depot2 agents attach {id} "
                           "<run id>"),
     "cli.agent_files": "the run's files: {path}",
+    "cli.agent_rules": "rules: {paths}",
+    "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
     "cli.agent_stopped": "{id} stopped ({why}): the orchestrator stops the process",
     "cli.check_either": "either --from-pr (the PR's lines) or one mark by hand (N ok|n/a|bad)",
@@ -388,7 +391,8 @@ MESSAGES = {
     "cli.help.claims": "defects and claims: which tracks and cars gave them, for a period",
     "cli.help.agents_start": ("the gates (the role and the car's stage, the usage window's stop, one live agent per "
                               "car; a build: its slot or the DoR, then into a slot; docs: the stage «docs», in the "
-                              "build's slot), then ag-NNNN: its id, the first line"),
+                              "build's slot), then ag-NNNN: its id, the first line; then the run's folder "
+                              "(artifacts.dir) and the builders' rules (rules.files) to hand to the run"),
     "cli.help.agents_role": ("the stages it takes: sketch — bogie, sketch; plan — sketch, project; build — its car in "
                              "a slot, or into one through the DoR; docs — docs (in the build's slot: car stage REF "
                              "docs first); mergefix — acceptance, queued"),
