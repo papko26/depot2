@@ -331,9 +331,16 @@ def meta_path(transcript):
 
 def _acc(tail):
     """What a reading sums as it goes: the message ids seen (the spend once per message), the tool calls seen, the
-    tokens by kind, the last `tail` actions, the first and last times."""
+    tokens by kind, every turn (`turn`), the last `tail` actions, the first and last times."""
     return {"seen": set(), "tok": {k: 0 for k in effort.WEIGHTS}, "acts": collections.deque(maxlen=tail),
-            "calls": set(), "n_calls": 0, "first": None, "last": None}
+            "calls": set(), "n_calls": 0, "first": None, "last": None, "turns": []}
+
+
+def turn(ts, usage):
+    """One turn of a log: its time, its price (MTok by effort.WEIGHTS) and its context — the tokens the model read in
+    that turn (input + cache write + cache read)."""
+    tok = {k: usage.get(api) or 0 for api, k in effort.API_KEYS.items()}
+    return {"at": ts, "mtok": effort.weighted_mtok(tok), "ctx": tok["input"] + tok["cache_write"] + tok["cache_read"]}
 
 
 def _take(acc, line):
@@ -358,6 +365,7 @@ def _take(acc, line):
             acc["seen"].add(mid)
             for api, k in effort.API_KEYS.items():
                 acc["tok"][k] += u.get(api) or 0
+            acc["turns"].append(turn(ts, u))
     if msg.get("role") != "assistant" or not isinstance(msg.get("content"), list):
         return
     for b in msg["content"]:
@@ -373,9 +381,11 @@ def _take(acc, line):
 
 def read_transcript(path, tail=10):
     """One pass over a transcript: {turns, mtok, first_at, last_at, actions: [{at, name, arg}] (the last `tail`),
-    actions_n, finished, stopped_by_user, model, effort}; None when the file is not there. Only the numbers, the
-    times and the tool calls' names and short arguments are read. A file read before and grown since is read on
-    from where that read stopped (_CACHE); a last line without its end is read only when it is whole JSON."""
+    actions_n, finished, stopped_by_user, model, effort, per_turn: [{at, mtok, ctx}] (every turn, in order: `turn`),
+    ctx (the last turn's context), ctx_max (the largest), bytes (how much of the file was read)}; None when the file
+    is not there. Only the numbers, the times and the tool calls' names and short arguments are read. A file read
+    before and grown since is read on from where that read stopped (_CACHE); a last line without its end is read only
+    when it is whole JSON."""
     path = os.path.expanduser(path)
     try:
         st = os.stat(path)
@@ -413,10 +423,13 @@ def read_transcript(path, tail=10):
     off += whole + len(rest)
     meta = read_json(mp) if mkey is not None else None
     meta = meta if isinstance(meta, dict) else {}
-    out = {"turns": len(acc["seen"]), "mtok": round(effort.weighted_mtok(acc["tok"]), 4), "first_at": acc["first"],
+    turns = acc["turns"]
+    out = {"turns": len(turns), "mtok": round(effort.weighted_mtok(acc["tok"]), 4), "first_at": acc["first"],
            "last_at": acc["last"], "actions": list(acc["acts"]), "actions_n": acc["n_calls"],
            "finished": meta.get("finished") is True, "stopped_by_user": meta.get("stoppedByUser") is True,
-           "model": meta.get("model"), "effort": meta.get("effort")}
+           "model": meta.get("model"), "effort": meta.get("effort"), "per_turn": list(turns),
+           "ctx": turns[-1]["ctx"] if turns else None, "ctx_max": max(x["ctx"] for x in turns) if turns else None,
+           "bytes": off}
     _CACHE[path] = {"key": key, "ino": st.st_ino, "tail": tail, "off": off, "acc": acc, "out": out}
     return out
 

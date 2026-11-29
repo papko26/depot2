@@ -9,6 +9,7 @@ refused: the old commands keep working.
 """
 
 import json
+import os
 
 from . import i18n
 from .store import now_iso
@@ -521,6 +522,9 @@ class Car(object):
             tn = self.train()
             L.append(i18n.t("stages.show_track", track=self.track["id"], title=self.track["title"],
                             train="%s «%s»" % (tn["name"], tn["title"]) if tn else i18n.t("stages.none")))
+            sp = self.spend()
+            if sp["spent_mtok"] is not None or sp["ctx"]:
+                L.append(spend_line(sp, self.cfg))
             if ":" in self.ref and self.ref != self.car_ref:
                 L.append(i18n.t("stages.show_old_ref", ref=self.ref, now=self.car_ref))
             for m in self.car.get("moved_from") or ():
@@ -550,6 +554,22 @@ class Car(object):
             L.append(i18n.t("stages.show_obj_history", id=self.obj["id"]))
             L += rows_md(self.obj) or [i18n.t("stages.show_none_row")]
         return "\n".join(L) + "\n"
+
+    def spend(self):
+        """What is booked on the car (`spent_mtok`) and its context (`ctx`): the peak and the newest booked turn of its
+        runs (agents.car_ctx), and `now`/`now_by`: a live run's context now, read from its transcript. None: no car."""
+        if self.car is None:
+            return None
+        cx = dict(self.car.get("ctx") or {})
+        if os.path.exists(self.state.path("agents.json")):
+            from .agents import Agents
+            ags = Agents(self.state, self.cfg, tracks=self.tracks)
+            for a in reversed(ags.on_car(self.car_ref)):
+                rd = ags.reading(a)
+                if rd is not None and rd.get("ctx") is not None:
+                    cx.update(now=rd["ctx"], now_by=a["id"])
+                    break
+        return {"spent_mtok": self.car.get("spent_mtok"), "ctx": cx or None}
 
     def status_ru(self, r):
         s = (r or {}).get("status")
@@ -597,11 +617,28 @@ class Car(object):
                "docs": self.docs(),
                "gate": self.gate(), "ci": o.get("ci"), "dod": o.get("dod") or {},
                "principles": self._verdict_json(),
-               "left": self.left is not None, "from": self.sources(),
+               "left": self.left is not None, "from": self.sources(), "spend": self.spend(),
                "records": {"car": self.car, "object": self.obj, "left": self.left}}
         from .claims import car_json
         out.update(car_json(self))
         return out
+
+
+def spend_line(sp, cfg):
+    """`car show`'s line of the spend and the context: booked on the car; its runs' peak, the newest booked turn's,
+    and a live run's now."""
+    from . import effort
+    from .agents import ctx_text
+    cx = sp["ctx"] or {}
+    bits = []
+    if cx.get("now") is not None:
+        bits.append(i18n.t("stages.ctx_now", n=ctx_text(cx["now"]), by=cx["now_by"]))
+    if cx.get("last") is not None:
+        bits.append(i18n.t("stages.ctx_last", n=ctx_text(cx["last"]), by=cx["last_by"]))
+    if cx.get("max") is not None:
+        bits.append(i18n.t("stages.ctx_max", n=ctx_text(cx["max"]), by=cx["max_by"]))
+    return i18n.t("stages.show_spend", spent=effort.fmt(sp["spent_mtok"], cfg),
+                  ctx="; ".join(bits) if bits else "—")
 
 
 # --- the one-shot move of the stack and the tracks onto the stages (`queues migrate`) ----------------------------

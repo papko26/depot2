@@ -133,6 +133,24 @@ MESSAGES = {
     "migrate.bit_in_pr": "in PR #{v}",
     "migrate.bit_links": "(links: {v})",
     # --- the board (board.py) ---
+    "migrate.spend_head": ("the spend by the runs' transcripts: the turns the bookings of before (once, at a run's "
+                           "first end) left out — a run resumed after its hand-back — on its car, once"),
+    "migrate.spend_planned": "the spend — after the steps above (depot2 migrate --dry-run again once they are written)",
+    "migrate.spend_none": "nothing left out: every run is booked by its turns",
+    "migrate.spend_same": "nothing left out; runs that get booked_upto alone: {same}",
+    "migrate.spend_total": ("cars {cars}, runs {agents}: to add {mtok}; runs with nothing left out {same} (they get "
+                            "booked_upto); skipped {skipped}"),
+    "migrate.spend_car": "- {car} «{title}»: +{mtok} — {agents}",
+    "migrate.spend_agent": "{id} +{n} turns after the {booked} booked, {mtok}",
+    "migrate.spend_skipped": "skipped ({n}):",
+    "migrate.spend_skip": "- {id} ({car}): {why}",
+    "migrate.spend_why": "read on from the transcript",
+    "migrate.spend_by": "depot2 migrate (spend)",
+    "migrate.spend_no_log": "no transcript (never attached)",
+    "migrate.spend_lost": "the transcript is not there: {path}",
+    "migrate.spend_empty": "the transcript has no turns",
+    "migrate.spend_short": "the transcript has {n} turns, {booked} booked: shorter than its booking",
+    "migrate.spend_no_car": "no car {car}",
     "board.kind.car": "car",
     "board.kind.stack": "stack object",
     "board.kind.left": "left the stack",
@@ -279,6 +297,9 @@ MESSAGES = {
     "agents.post_n": "PS{n}",
     "agents.booked_finished": "{id} finished: {mtok} booked on the car {car} (on the car in all {total})",
     "agents.booked_stopped": "{id} stopped: {mtok} booked on the car {car} (on the car in all {total})",
+    "agents.no_car": "{id}: {mtok} not booked — the car {car} is gone ({why})",
+    "agents.booked_more": ("{id}: {turns} turns more after its hand-back — {mtok} booked on the car {car} (on the car "
+                           "in all {total})"),
     "agents.role_build_stage": ("role «{role}»: the car is on the stage «{stage}» — the build starts from a sketch, a "
                                 "project or a build (a parked PR)"),
     "agents.role_docs_stage": ("role «{role}»: the car is on the stage «{stage}», and the role takes the stage "
@@ -296,8 +317,8 @@ MESSAGES = {
     "agents.none_live": "No live agents (`depot2 agents --all`: all).",
     "agents.table": "| Agent | Car | Role | Who | Started | State | Turns | Spent | Last action | Slot |",
     "agents.forced_mark": "gates with --force",
-    "agents.legend": ("State: {means}. Spent — by the transcript (%UW and MTok, as everywhere); when it ends — on the "
-                      "car, once."),
+    "agents.legend": ("State: {means}. Spent — by the transcript (%UW and MTok, as everywhere); on the car by its "
+                      "turns: when it ends, and again when a run resumed after its hand-back rests — never twice."),
     "agents.show_who": "- who: {by}; started {at}",
     "agents.show_who_usage": "- who: {by}; started {at}; window at the start {usage} (stop {stop})",
     "agents.show_forced": "- gates passed with --force ({why}): {gates}",
@@ -305,6 +326,10 @@ MESSAGES = {
     "agents.show_agent": "- agent {agent}, transcript {path}",
     "agents.show_turns": "- turns: {turns}; spent: {spent}",
     "agents.show_turns_booked": "- turns: {turns}; spent: {spent} (booked on the car)",
+    "agents.show_turns_part": ("- turns: {turns}; spent: {spent}; booked on the car {booked}, not yet {left} ({n} "
+                               "turns after the booking)"),
+    "agents.show_ctx": "- context: now {now}, peak {max}",
+    "agents.ctx_k": "{k}k",
     "agents.show_stack": "- stack: {slot}",
     "agents.show_files": "- the run's files: {folder} (in artifacts.dir)",
     "agents.show_rules": "- rules: {paths} (rules.files)",
@@ -506,6 +531,10 @@ MESSAGES = {
     "stages.show_no_history_left": "- (no history: the stage by where the car stands)",
     "stages.show_no_history": "- (no history: the stage by where the car stands; to record it — depot2 queues migrate)",
     "stages.show_obj_history": "History of the object {id}:",
+    "stages.show_spend": "Spent: {spent}. Context: {ctx}.",
+    "stages.ctx_now": "now {n} ({by})",
+    "stages.ctx_last": "last booked {n} ({by})",
+    "stages.ctx_max": "peak {n} ({by})",
     "stages.show_none_row": "- (none)",
     "stages.note_car": "car: {note}",
     "stages.note_obj": "object: {note}",

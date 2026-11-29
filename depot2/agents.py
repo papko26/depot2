@@ -3,10 +3,12 @@
 The depot starts no run itself. The orchestrator asks it first (`agents start`: the gates — the role and the car's
 stage, the usage window's stop, one live run per car), starts the run with its own executor, and links it to the run's
 log (`agents attach`); the depot reads that log when asked (no daemon, through executors/) and books the spend on the
-car once, when the run is over.
+car by its turns: when the run is over, and again when a run resumed after its hand-back rests — each booking takes
+only the turns after the last one booked (`booked_upto`), so nothing is booked twice and nothing is left out. The log's
+turns also give the run's context: now (its last turn) and its peak, on the run and on its car.
 
 agents.json          {"schema": 1, "next": n, "agents": [...]}: every run, in the order they started
-agents-history.jsonl every change of a run ({"agent": ag-NNNN, "event": start|attach|finish|stop, ...})
+agents-history.jsonl every change of a run ({"agent": ag-NNNN, "event": start|attach|finish|stop|book, ...})
 """
 
 import collections
@@ -174,13 +176,16 @@ class Agents(object):
         rd = rd if rd is not None else self.reading(ag)
         state, words = self.status(ag, rd, now)
         booked = ag.get("booked") or {}
-        mtok = booked.get("mtok") if booked else (rd or {}).get("mtok")
-        turns = booked.get("turns") if booked else (rd or {}).get("turns")
+        src = rd if rd is not None else booked  # what it spent: its log when read, else what was booked
+        mtok, turns = src.get("mtok"), src.get("turns")
+        _, left, left_mtok = self.new_turns(ag, rd) if rd is not None and booked else (0, [], None)
         acts = (rd or {}).get("actions") or []
         out = dict(ag)
         out.update(state=state, state_ru=STATE_RU[state], state_text=words, live=self.is_live(ag, rd),
                    role_ru=ROLE_RU.get(ag["role"], ag["role"]), turns=turns, spent_mtok=mtok,
                    spent_text=effort.fmt(mtok, self.cfg) if mtok is not None else "—",
+                   booked_mtok=booked.get("mtok"), unbooked_mtok=left_mtok,
+                   unbooked_turns=len(left) if booked else None, ctx=src.get("ctx"), ctx_max=src.get("ctx_max"),
                    last_action=acts[-1] if acts else None, last_at=(rd or {}).get("last_at"),
                    actions=acts, actions_n=(rd or {}).get("actions_n"), model=(rd or {}).get("model"),
                    effort=(rd or {}).get("effort"), slot=self.slot_of(ag))
@@ -206,42 +211,198 @@ class Agents(object):
     def on_car(self, ref, live=True):
         return [a for a in self.data["agents"] if a["car"] == ref and (not live or self.is_live(a, self.reading(a)))]
 
-    # --- the end of a run: the spend on the car, once ---------------------------------------------------------------
+    # --- the spend on the car, by the turns not booked yet ------------------------------------------------------------
 
     def to_settle(self):
-        """A live agent whose transcript says it finished, so `settle` has something to book: read without the
-        state's lock (a reading command takes it only for that write)."""
-        return any(ag.get("state") == "live" and ag.get("transcript") and (self.reading(ag) or {}).get("finished")
-                   for ag in self.data["agents"])
+        """Something for `settle` to book, read without the state's lock (a reading command takes it only for that
+        write): a live agent whose transcript says it finished, or a run booked before with new turns that rests
+        (`grown`)."""
+        for ag in self.data["agents"]:
+            if ag.get("state") == "live":
+                if ag.get("transcript") and (self.reading(ag) or {}).get("finished"):
+                    return True
+            elif self.grown(ag) is not None:
+                return True
+        return False
 
     def settle(self, by="agents"):
-        """Every live agent whose transcript says it finished: finished, and its spend booked on its car (once)."""
+        """Every live agent whose transcript says it finished: finished, and its turns booked on its car; every run
+        booked before whose transcript has new turns and rests (`grown`: resumed after its hand-back): those turns
+        booked. One rule for every role and every end: a booking takes the turns after `booked_upto` and no other."""
         for ag in self.data["agents"]:
-            if ag.get("state") == "live" and ag.get("transcript"):
-                rd = self.reading(ag)
+            if ag.get("state") == "live":
+                rd = self.reading(ag) if ag.get("transcript") else None
                 if rd is not None and rd["finished"]:
                     ag["state"] = "finished"
                     ag["finished"] = now_iso()
                     self._book(ag, rd, by)
-                    self._save("finish", ag, booked=ag.get("booked"))
+                    self._save("finish", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"))
+            else:
+                rd = self.grown(ag)
+                if rd is None:
+                    continue
+                before = dict(ag["booked_upto"])
+                self._book(ag, rd, by)
+                if ag["booked_upto"] == before:  # lines but no turn: read up to here, once
+                    ag["booked_upto"] = dict(before, bytes=rd.get("bytes"))
+                self._save("book", ag, booked=ag.get("booked"), upto=ag["booked_upto"])
 
-    def _book(self, ag, rd, by):
-        """The agent's spend on its car: `spent_mtok` += its MTok, `transcript` = its file; once (`booked`)."""
-        if ag.get("booked") or rd is None:
-            return
+    def grown(self, ag, now=None):
+        """A finished or stopped run, booked by its turns (`booked_upto`), whose transcript is longer than the bytes
+        read at that booking and that rests — it says it finished, or its last line is agents.silent_min old: its
+        reading; else None. A file no longer than those bytes is not opened. A booking from before `booked_upto` waits
+        for `depot2 migrate`, which books what it left out once (`catch_up`)."""
+        up = ag.get("booked_upto")
+        if ag.get("state") not in ("finished", "stopped") or not up or not ag.get("transcript"):
+            return None
+        try:
+            size = os.path.getsize(os.path.expanduser(ag["transcript"]))
+        except OSError:
+            return None
+        if size <= int(up.get("bytes") or 0):
+            return None
+        rd = self.reading(ag)
+        if rd is None or rd.get("bytes") == up.get("bytes") and rd["turns"] <= int(up["n"]) or not self.rests(rd, now):
+            return None
+        return rd
+
+    def rests(self, rd, now=None):
+        """The run is not working now: its transcript says it finished, or its last line is agents.silent_min old."""
+        if rd["finished"]:
+            return True
+        last = parse_ts(rd["last_at"])
+        now = now or datetime.datetime.now().astimezone()
+        return last is not None and (now - last).total_seconds() >= 60 * float(self.cfg["agents"]["silent_min"])
+
+    @staticmethod
+    def booked_n(ag):
+        """How many of its turns are on the car: `booked_upto.n`; a booking from before it took the whole log of
+        then — its `turns`; no booking — 0."""
+        up = ag.get("booked_upto")
+        if up:
+            return int(up["n"])
+        return int((ag.get("booked") or {}).get("turns") or 0)
+
+    def new_turns(self, ag, rd):
+        """(booked_n, the turns of the reading after it, their MTok): the sum up to the last turn less the sum up to
+        the booked ones, each rounded as a whole booking rounds it — the bookings of a run add up to its log's MTok."""
+        per = rd.get("per_turn") or []
+        n0 = self.booked_n(ag)
+        upto = lambda n: round(sum(x["mtok"] for x in per[:n]), 4)
+        return n0, per[n0:], round(upto(len(per)) - upto(n0), 4) if len(per) > n0 else 0.0
+
+    def catch_up(self, dry_run=False, by=None):
+        """Once, by `depot2 migrate`: a finished or stopped run with no `booked_upto` (booked before it, once, at its
+        first end; or never) gets the turns of its transcript that are not on its car — a run resumed after its
+        hand-back — booked by `_book` with its mark (migrate.spend_why: read on from the transcript), and
+        `booked_upto`; a run with nothing left out gets `booked_upto` alone. A run with no transcript, a lost or an
+        empty one, a file shorter than its booking or a car that is gone is skipped with why; a live run is booked at
+        its own end. Every car read gets its context (car_ctx). tracks.json is written once, then the history rows,
+        then agents.json: run again, it finds nothing to do. Returns {"cars": [{"car", "title", "mtok", "agents":
+        [{"id", "turns", "booked_turns", "mtok"}]}] (the most first), "agents": n, "same": n, "skipped": [{"id",
+        "car", "why"}], "mtok": the sum}."""
         tr = self.tracks
-        trk, c = tr.car(ag["car"])
-        mtok = float(rd["mtok"])
+        why, by = t("migrate.spend_why"), by or t("migrate.spend_by")
+        cars, skipped, hist, done, same = collections.OrderedDict(), [], [], [], 0
+        for ag in self.data["agents"]:
+            if ag.get("state") not in ("finished", "stopped") or ag.get("booked_upto"):
+                continue
+            rd = self.reading(ag) if ag.get("transcript") else None
+            n0 = self.booked_n(ag)
+            miss = (t("migrate.spend_no_log") if not ag.get("transcript") else
+                    t("migrate.spend_lost", path=ag["transcript"]) if rd is None else
+                    t("migrate.spend_empty") if not rd["turns"] else
+                    t("migrate.spend_short", n=rd["turns"], booked=n0) if rd["turns"] < n0 else None)
+            try:
+                _, c = tr.car(ag["car"])
+            except ValueError:
+                c, miss = None, miss or t("migrate.spend_no_car", car=ag["car"])
+            if miss:
+                skipped.append({"id": ag["id"], "car": ag["car"], "why": miss})
+                continue
+            _, new, mtok = self.new_turns(ag, rd)
+            if new:
+                ref = tr.canon(ag["car"])
+                row = cars.setdefault(ref, {"car": ref, "title": c.get("title") or "", "mtok": 0.0, "agents": []})
+                row["mtok"] = round(row["mtok"] + mtok, 4)
+                row["agents"].append({"id": ag["id"], "turns": len(new), "booked_turns": n0, "mtok": mtok})
+            else:
+                same += 1
+            if dry_run:
+                continue
+            if new or not ag.get("booked"):
+                self._book(ag, rd, by, why=why, hist=hist)
+            else:  # nothing left out: today's form alone, and the car's context from this run
+                ag["booked"] = dict(ag["booked"], ctx=rd.get("ctx"), ctx_max=rd.get("ctx_max"))
+                ag["booked_upto"] = {"n": n0, "at": rd["per_turn"][n0 - 1]["at"] if n0 else None, "bytes": rd["bytes"]}
+                car_ctx(c, ag["id"], rd)
+            done.append(ag)
+        rows = sorted(cars.values(), key=lambda r: -r["mtok"])
+        out = {"cars": rows, "skipped": skipped, "same": same, "agents": sum(len(r["agents"]) for r in rows),
+               "mtok": round(sum(r["mtok"] for r in rows), 4)}
+        if dry_run or not done:
+            return out
+        write_json(tr.path, tr.data)  # the cars first, then their rows; agents.json last: the gate of a rerun
+        tr.state.touch(tr.path)
+        for tid, row in hist:
+            tr._hist("agent_spent", tid, **row)
+        write_json(self.path, self.data)
+        self.state.touch(self.path)
+        for ag in done:
+            append_jsonl(self.history_path, {"ts": now_iso(), "event": "book", "agent": ag["id"], "car": ag["car"],
+                                             "booked": ag["booked"], "upto": ag["booked_upto"], "by": by, "why": why})
+        append_jsonl(self.history_path, {"ts": now_iso(), "event": "migrate", "agent": None, "car": None, "by": by,
+                                         "why": why, "agents": len(done), "booked": out["agents"], "mtok": out["mtok"],
+                                         "skipped": [x["id"] for x in skipped] or None})
+        self.state.touch(self.history_path)
+        return out
+
+    def _book(self, ag, rd, by, why=None, hist=None):
+        """The agent's turns not booked yet, on its car: `spent_mtok` += their MTok, `transcript` = its file, the car's
+        context (`car_ctx`); on the agent `booked` sums what is on the car, `booked_upto` is the last turn booked (its
+        number, its time, the bytes read). Returns the MTok booked, or None: nothing new on a run booked before.
+        hist: a list that takes the history row instead (a migration writes tracks.json once, then the rows)."""
+        if rd is None:
+            return None
+        n0, new, mtok = self.new_turns(ag, rd)
+        if not new and ag.get("booked"):
+            return None
+        tr = self.tracks
+        upto = {"n": n0 + len(new), "at": new[-1]["at"] if new else None, "bytes": rd.get("bytes")}
+        lost = (ag.get("booked_upto") or {}).get("unbooked")
+        if lost:  # kept: what an earlier booking could not put on a car
+            upto["unbooked"] = lost
+        try:
+            trk, c = tr.car(ag["car"])
+        except ValueError as e:  # the car is gone: the turns are read, and the record says where they did not go
+            lost = lost or {"turns": 0, "mtok": 0.0}
+            ag["booked_upto"] = dict(upto, unbooked={"turns": lost["turns"] + len(new),
+                                                     "mtok": round(lost["mtok"] + mtok, 4), "why": str(e)})
+            self.lines.append("⚠ " + t("agents.no_car", id=ag["id"], car=ag["car"], mtok=effort.fmt(mtok, self.cfg),
+                                       why=e))
+            return None
         c["spent_mtok"] = round(float(c.get("spent_mtok") or 0) + mtok, 4)
-        c["transcript"] = ag["transcript"]
-        tr._save("agent_spent", trk["id"], car=c["n"], agent=ag["id"], spent_mtok=mtok, total_mtok=c["spent_mtok"],
-                 transcript=ag["transcript"], by=by)
+        if why is None or not c.get("transcript"):  # the newest run's file; a migration's booking keeps it
+            c["transcript"] = ag["transcript"]
+        car_ctx(c, ag["id"], rd)
+        row = dict(car=c["n"], agent=ag["id"], spent_mtok=mtok, total_mtok=c["spent_mtok"], turns=len(new),
+                   upto=n0 + len(new), transcript=ag["transcript"], by=by, why=why)
+        if hist is None:
+            tr._save("agent_spent", trk["id"], **row)
+        else:
+            hist.append((trk["id"], row))
         if c.get("st") and tr.stack._dep_open(c["st"]):  # its stack object shows the same spend
             tr.stack.set(c["st"], spent_mtok=c["spent_mtok"])
-        ag["booked"] = {"ts": now_iso(), "mtok": mtok, "turns": rd["turns"]}
-        self.lines.append(t("agents.booked_finished" if ag.get("state") == "finished" else "agents.booked_stopped",
-                            id=ag["id"], car=ag["car"], mtok=effort.fmt(mtok, self.cfg),
-                            total=effort.fmt(c["spent_mtok"], self.cfg)))
+        was = ag.get("booked") or {}
+        ag["booked"] = {"ts": now_iso(), "mtok": round(float(was.get("mtok") or 0) + mtok, 4), "turns": n0 + len(new),
+                        "ctx": rd.get("ctx"), "ctx_max": rd.get("ctx_max")}
+        ag["booked_upto"] = upto
+        if why is None:
+            key = ("agents.booked_more" if was else
+                   "agents.booked_finished" if ag.get("state") == "finished" else "agents.booked_stopped")
+            self.lines.append(t(key, id=ag["id"], car=ag["car"], mtok=effort.fmt(mtok, self.cfg), turns=len(new),
+                                total=effort.fmt(c["spent_mtok"], self.cfg)))
+        return mtok
 
     # --- writing ---------------------------------------------------------------------------------------------------
 
@@ -420,8 +581,16 @@ class Agents(object):
         if v.get("agent_id"):
             L.append(t("agents.show_agent", agent=v["agent_id"], path=v["transcript"]) + ((", %s %s" % (
                 v.get("model") or "", v.get("effort") or "")).rstrip(", ") if v.get("model") else ""))
-        L.append(t("agents.show_turns_booked" if v.get("booked") else "agents.show_turns",
-                   turns=v["turns"] if v["turns"] is not None else "—", spent=v["spent_text"]))
+        turns = v["turns"] if v["turns"] is not None else "—"
+        if v.get("unbooked_turns"):  # turns after the booking: a run resumed after its hand-back, not booked yet
+            L.append(t("agents.show_turns_part", turns=turns, spent=v["spent_text"],
+                       booked=effort.fmt(v["booked_mtok"], self.cfg), n=v["unbooked_turns"],
+                       left=effort.fmt(v["unbooked_mtok"], self.cfg)))
+        else:
+            L.append(t("agents.show_turns_booked" if v.get("booked") else "agents.show_turns", turns=turns,
+                       spent=v["spent_text"]))
+        if v.get("ctx") is not None:
+            L.append(t("agents.show_ctx", now=ctx_text(v["ctx"]), max=ctx_text(v["ctx_max"])))
         if v["slot"]:
             L.append(t("agents.show_stack", slot=slot_text(v["slot"])))
         if v.get("files"):
@@ -466,6 +635,26 @@ def live_by_object(state, cfg, places):
                    "spent_mtok": (rd or {}).get("mtok"), "last_action": acts[-1] if acts else None,
                    "last_at": (rd or {}).get("last_at")}
     return out
+
+
+def car_ctx(c, aid, rd):
+    """A car's context, from a reading of one of its runs (`ctx` on the car): the largest of any turn booked on it
+    (`max`, `max_by`: the run) and the newest booked turn's (`last`, `last_by`, `last_at`)."""
+    per = rd.get("per_turn") or []
+    if not per or rd.get("ctx_max") is None:
+        return
+    cx = dict(c.get("ctx") or {})
+    if rd["ctx_max"] > (cx.get("max") or 0):
+        cx.update(max=rd["ctx_max"], max_by=aid)
+    at, prev = parse_ts(per[-1]["at"]), parse_ts(cx.get("last_at"))
+    if prev is None or (at is not None and at >= prev):
+        cx.update(last=per[-1]["ctx"], last_by=aid, last_at=per[-1]["at"])
+    c["ctx"] = cx
+
+
+def ctx_text(n):
+    """A context in tokens -> thousands, in the run's language (agents.ctx_k); None -> «—»."""
+    return t("agents.ctx_k", k=int(round(n / 1000.0))) if n is not None else "—"
 
 
 def action_text(act):

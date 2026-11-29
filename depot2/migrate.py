@@ -596,3 +596,36 @@ def _rolling(state, cfg):
     from .board import Board
     return [it for it in Board(state, cfg).items(with_gates=False) if it["stage"] == "rolling"]
 
+
+
+# --- the spend the bookings of before left out: `depot2 migrate` alone runs it, never another command -------------
+
+def step_spend(state, cfg, dry_run=False, planned=False):
+    """The turns of the runs' transcripts that are not on their cars yet — a run resumed after its first hand-back,
+    which the bookings of before (once, at its first end) left out — booked once with the mark «read on from the
+    transcript» (migrate.spend_why; agents.Agents.catch_up). Not a schema step: no other command runs it, `migrate`
+    does, and a dry run prints by car what it would add. planned: the schema steps above are not on the disk yet (a
+    dry run).
+    Returns (lines, whether it wrote)."""
+    if not os.path.exists(state.path("agents.json")):  # no run ever: nothing to say
+        return [], False
+    L = [t("migrate.spend_head")]
+    if planned:
+        return L + [t("migrate.spend_planned")], False
+    from .agents import Agents
+    from .effort import fmt
+    out = Agents(state, cfg).catch_up(dry_run=dry_run)
+    if not out["cars"]:
+        L.append(t("migrate.spend_same", same=out["same"]) if out["same"] else t("migrate.spend_none"))
+    else:
+        L.append(t("migrate.spend_total", cars=len(out["cars"]), agents=out["agents"], mtok=fmt(out["mtok"], cfg),
+                   same=out["same"], skipped=len(out["skipped"])))
+        for r in out["cars"]:
+            who = ", ".join(t("migrate.spend_agent", id=a["id"], n=a["turns"], booked=a["booked_turns"],
+                              mtok=fmt(a["mtok"], cfg)) for a in r["agents"])
+            L.append(t("migrate.spend_car", car=r["car"], title=clip_title(r["title"], 50), mtok=fmt(r["mtok"], cfg),
+                       agents=who))
+    if out["skipped"]:
+        L.append(t("migrate.spend_skipped", n=len(out["skipped"])))
+        L += [t("migrate.spend_skip", id=x["id"], car=x["car"], why=x["why"]) for x in out["skipped"]]
+    return L, not dry_run and bool(out["cars"] or out["same"])

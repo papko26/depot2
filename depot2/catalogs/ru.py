@@ -132,6 +132,24 @@ MESSAGES = {
     "migrate.bit_in_pr": "в PR #{v}",
     "migrate.bit_links": "(ссылки: {v})",
     # --- the board (board.py) ---
+    "migrate.spend_head": ("траты по расшифровкам: ходы, что прежняя запись (один раз, при первой сдаче) не взяла — "
+                           "продолжения после сдачи — на их вагоны, один раз"),
+    "migrate.spend_planned": "траты — после шагов выше (depot2 migrate --dry-run ещё раз, когда они записаны)",
+    "migrate.spend_none": "дописывать нечего: каждый запуск записан по ходам",
+    "migrate.spend_same": "дописывать нечего; запусков, которым — только booked_upto: {same}",
+    "migrate.spend_total": ("вагонов {cars}, запусков {agents}: дописать {mtok}; без недочёта {same} (им — "
+                            "booked_upto); пропущено {skipped}"),
+    "migrate.spend_car": "- {car} «{title}»: +{mtok} — {agents}",
+    "migrate.spend_agent": "{id} +{n} ходов после записанных {booked}, {mtok}",
+    "migrate.spend_skipped": "пропущено ({n}):",
+    "migrate.spend_skip": "- {id} ({car}): {why}",
+    "migrate.spend_why": "дочтено по расшифровке",
+    "migrate.spend_by": "depot2 migrate (траты)",
+    "migrate.spend_no_log": "расшифровки нет (не привязан)",
+    "migrate.spend_lost": "файла расшифровки нет: {path}",
+    "migrate.spend_empty": "в расшифровке нет ходов",
+    "migrate.spend_short": "в расшифровке {n} ходов, записано {booked}: файл короче записи",
+    "migrate.spend_no_car": "вагона {car} нет",
     "board.kind.car": "вагон",
     "board.kind.stack": "объект стека",
     "board.kind.left": "вышел из стека",
@@ -273,6 +291,9 @@ MESSAGES = {
     "agents.post_n": "П{n}",
     "agents.booked_finished": "{id} закончил: на вагон {car} записано {mtok} (всего на вагоне {total})",
     "agents.booked_stopped": "{id} остановлен: на вагон {car} записано {mtok} (всего на вагоне {total})",
+    "agents.no_car": "{id}: {mtok} не записано — вагона {car} нет ({why})",
+    "agents.booked_more": ("{id}: после сдачи ещё ходов {turns} — на вагон {car} дописано {mtok} (всего на вагоне "
+                           "{total})"),
     "agents.role_build_stage": ("роль «{role}»: вагон на этапе «{stage}» — в сборку идёт из эскиза, проекта или сборки "
                                 "(запаркованный PR)"),
     "agents.role_docs_stage": ("роль «{role}»: вагон на этапе «{stage}», а роль берёт этап «{docs}» (он держит слот "
@@ -291,8 +312,8 @@ MESSAGES = {
     "agents.table": ("| Агент | Вагон | Роль | Кто | Начал | Состояние | Ходов | Потрачено | Последнее действие | "
                      "Слот |"),
     "agents.forced_mark": "ворота с --force",
-    "agents.legend": ("Состояние: {means}. Потрачено — по транскрипту (%UW и MTok, как везде); по окончании — на "
-                      "вагон, один раз."),
+    "agents.legend": ("Состояние: {means}. Потрачено — по транскрипту (%UW и MTok, как везде); на вагон — по ходам: "
+                      "по окончании и ещё раз, когда продолжение после сдачи затихло, — ни один ход дважды."),
     "agents.show_who": "- кто: {by}; начал {at}",
     "agents.show_who_usage": "- кто: {by}; начал {at}; окно при старте {usage} (стоп {stop})",
     "agents.show_forced": "- ворота пройдены с --force ({why}): {gates}",
@@ -300,6 +321,10 @@ MESSAGES = {
     "agents.show_agent": "- агент {agent}, транскрипт {path}",
     "agents.show_turns": "- ходов: {turns}; потрачено: {spent}",
     "agents.show_turns_booked": "- ходов: {turns}; потрачено: {spent} (записано на вагон)",
+    "agents.show_turns_part": ("- ходов: {turns}; потрачено: {spent}; на вагон записано {booked}, ещё не записано "
+                               "{left} (ходов после записи: {n})"),
+    "agents.show_ctx": "- контекст: сейчас {now}, пик {max}",
+    "agents.ctx_k": "{k} тыс.",
     "agents.show_stack": "- стек: {slot}",
     "agents.show_files": "- файлы прогона: {folder} (в artifacts.dir)",
     "agents.show_rules": "- правила: {paths} (rules.files)",
@@ -500,6 +525,10 @@ MESSAGES = {
     "stages.show_no_history_left": "- (истории нет: этап по месту вагона)",
     "stages.show_no_history": "- (истории нет: этап по месту вагона; записать его — depot2 queues migrate)",
     "stages.show_obj_history": "История объекта {id}:",
+    "stages.show_spend": "Потрачено: {spent}. Контекст: {ctx}.",
+    "stages.ctx_now": "сейчас {n} ({by})",
+    "stages.ctx_last": "последний записанный {n} ({by})",
+    "stages.ctx_max": "пик {n} ({by})",
     "stages.show_none_row": "- (нет)",
     "stages.note_car": "вагон: {note}",
     "stages.note_obj": "объект: {note}",

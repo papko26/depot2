@@ -588,7 +588,7 @@ def cmd_agents(state, cfg, a):
         with state.lock():
             ags = Agents(state, cfg)  # read again under the lock: another command may have written meanwhile
             ags.settle()
-            state.commit("team: agents: %s" % "; ".join(ags.lines)[:200])
+            state.commit("team: agents: %s" % ("; ".join(ags.lines)[:200] or "booked_upto"))
     if act == "show":
         ags.get(a.id)
         if a.json:
@@ -1084,10 +1084,16 @@ def cmd_train(state, cfg, a):
 def cmd_migrate(state, cfg, a):
     """The depot's data, brought to today's form once (migrate.py)."""
     from . import migrate
+    pending = migrate.pending(state)
     lines, n = migrate.run(state, cfg, dry_run=a.dry_run)
-    print("\n".join(lines))
+    if a.dry_run and not n:  # no schema step: the dry run's head for the spend below
+        lines = [t("migrate.dry_run")] + lines
     if n and not a.dry_run:
         state.commit("team: migrate the depot to schema %d" % migrate.SCHEMA)
+    spend, wrote = migrate.step_spend(state, cfg, dry_run=a.dry_run, planned=a.dry_run and pending)
+    print("\n".join(lines + ([""] + spend if spend else [])))
+    if wrote:
+        state.commit("team: migrate: the spend read on from the runs' transcripts")
     return 0
 
 
@@ -1865,7 +1871,9 @@ def build_parser():
     p = sub.add_parser("migrate", help="bring the depot's data to today's form, once (schema 1 → 6: tracks and "
                                        "trains, the marks by the principles, the priorities, the cars merged by hand "
                                        "before the merge queue's last ride → arrived, the queues of wishes, to-think "
-                                       "and todo → tracks of those names); any command runs it first")
+                                       "and todo → tracks of those names; any command runs these first); then, only "
+                                       "here: the spend of the runs' transcripts the bookings of before left out, "
+                                       "booked once on the cars (marked «read on from the transcript»)")
     p.add_argument("--dry-run", action="store_true", help="say what it would do, write nothing")
     p.set_defaults(fn=cmd_migrate, mutates=True)
 

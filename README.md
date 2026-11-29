@@ -178,7 +178,7 @@ it; `queues --json` and the web view's Queues tab carry the same rows with the l
 | The team's stack | the team rounds' slots and queue | `tstack add/start` | `tstack done`, or `tstack take` into a car |
 | Trains | named runs of cars from any tracks: design → implementation → merge | `trains add/set/state/car` | `trains done/drop`; `trains next` says what a free slot takes |
 | Tracks | the themes and their cars — every piece of work, the todos and the things to think over too | `tracks add/car add/car set/car move`; the stack and the merge queue move the cars' stages | a car leaves the board arrived or scrapped; its track keeps it |
-| Agents | the executors' runs | `agents start` (its gates), `agents attach` | finished (its log says so, its spend booked on the car), or `agents stop` |
+| Agents | the executors' runs | `agents start` (its gates), `agents attach` | finished (its log says so, its turns booked on the car), or `agents stop` |
 | Ballots | the team rounds' ballots waiting for the owner | `ballots add/point/at` | `ballots done/drop` |
 | Decisions | the owner's decisions, append-only | `decide` (and a lock the owner lifts) | nothing leaves |
 | Principles | the project's design principles, rendered to its Markdown file | `principles add/set` | `principles replace/drop` (in `--all`) |
@@ -322,8 +322,27 @@ The runs themselves are started by whoever orchestrates the work: `depot2 agents
 asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a slot, the run's
 folder and the builders' rules to hand to it;
 `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
-on the car once the run is over. A listing reads the logs of the runs it shows (the live ones; `--all`: every one)
-without the state's lock, and takes the lock only to book a run that ended.
+on the car by its turns. A listing reads the logs of the runs it shows (the live ones; `--all`: every one)
+without the state's lock, and takes the lock only to book.
+
+**The spend, by the turns.** A booking takes the turns of the log after the last one booked (`booked_upto` on the
+run: the turn's number and time, and the bytes read) and no other, with one rule for every role and every end: a
+run is booked when its log says it finished or `agents stop` records it, and again when a finished or stopped run
+was resumed (a message after its hand-back) and rests — its log says it finished again, or it is silent for
+`agents.silent_min`. So a resumed run's turns reach its car, and nothing is booked twice: the bookings of a run add
+up to its log's MTok. Only the logs longer than the bytes read at their last booking are opened. A run whose car is
+gone keeps what could not be booked on its record (`booked_upto.unbooked`) and a ⚠ line says so. The log's turns
+also give the context (the tokens the model read in a turn: input, cache write, cache read): `agents show` and
+`agents --json` have the run's context now and its peak (`ctx`, `ctx_max`) and what is not booked yet
+(`unbooked_turns`, `unbooked_mtok`); a car keeps the peak of its runs and the newest booked turn's (`ctx`), and
+`car show` (and its `--json`, `spend`) adds a live run's context now.
+
+**Catching up the bookings of before.** A depot that booked a run once, at its first end, missed the turns of a run
+resumed after it. `depot2 migrate --dry-run` prints by car what its runs' logs have beyond their bookings — the
+cars, the runs, the MTok and %UW to add — and the runs it skips with why (never attached, the log gone or empty, a
+log shorter than its booking, a car that is gone); `depot2 migrate` books them once, each row marked «read on from
+the transcript» in the tracks' history, and gives every run `booked_upto`. Run again, it finds nothing to do. Unlike
+the schema steps, no other command runs it: it waits for whoever decides that the depot books it.
 
 **Who needs one.** Only the team rounds (`round`, with its brainstorms and solo rounds) and `reflect` make calls,
 and only `agents attach|show|list` read a run's log. The stack, the cars, the trains, the gates, the merge queue, the
@@ -360,8 +379,8 @@ budget cap and an answer that breaks its schema fail only that call (`CallFailed
 **Run logs.** `agents.projects` is the folder the runner keeps its sessions in (for Claude Code, `~/.claude/projects`).
 `agents attach ag-N <agentId>` finds `<agents.projects>/*/*/subagents/agent-<agentId>.jsonl` (or takes
 `--transcript PATH`); `agents show|list` read that file and the `.meta.json` beside it on demand, from where the last
-read stopped: the turns, the last tool calls with short arguments, the token usage (weighted into MTok), finished or
-stopped. Nothing else in the log is read.
+read stopped: the turns (each with its time, its price in MTok and its context), the last tool calls with short
+arguments, the token usage (weighted into MTok), finished or stopped. Nothing else in the log is read.
 
 **Another runner**, with `tests/fake_executor.py` as the model:
 
@@ -374,7 +393,8 @@ stopped. Nothing else in the log is read.
   and returns a dict with `structured` (the answer), `usage` (`input`, `cache_write`, `cache_read`, `output`; or
   `cost_usd` alone), `status`, and `utilization` / `week_utilization` (window shares, 0–1) when the runner reports
   them; it raises `CallFailed` or `FatalError` with that dict. `find_transcript` returns a log's path;
-  `read_transcript` returns `{turns, mtok, first_at, last_at, actions, finished, stopped_by_user}`, or None.
+  `read_transcript` returns `{turns, mtok, first_at, last_at, actions, finished, stopped_by_user, per_turn, ctx,
+  ctx_max, bytes}` — `per_turn` is every turn in order, `{at, mtok, ctx}`, which the bookings count — or None.
   The modes of `tests/fake_executor.py` are the failures such a module has to tell apart.
 
 ## The state's backup
@@ -392,7 +412,7 @@ stream that is not CLEAN goes to a quarantine outside the depot.
 
 Every `--json` output is a stable format; the web view reads nothing else:
 `board --json` (the columns, their cars and limits), `tracks --json`, `track ID --json`, `trains --json [next]`,
-`stack --json`, `merge --json`, `agents --json`, `principles --json`,
+`stack --json`, `merge --json`, `agents --json`, `car show --json`, `principles --json`,
 `decisions --json`, `queues --json`, `artifacts --json`, `artifacts --car REF --json` (the web view asks it for a
 folder's name alone) and `rules --json`. Each is one JSON object; new fields may be added, existing ones keep their meaning.
 `merge report --json [--last N]` (the merge queue's tab reads it too) is a list: the last merges' entries, the same
