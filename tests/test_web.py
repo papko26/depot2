@@ -755,7 +755,8 @@ class WebLocomotiveTest(WebBase):
         # a paused run has its own colour, by the theme's tokens in both themes, and says why on its card
         self.assertEqual(html.count("--pause: #"), 2)
         self.assertIn(".ast.st-paused { color: var(--pause); }", html)
-        self.assertIn('a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, 60)) })', js)
+        self.assertIn("const PAUSE_WHY = 60;", js)  # a named knob: how much of the why a card shows
+        self.assertIn('a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, PAUSE_WHY)) })', js)
         # a locomotive's rest handed to another run: «taken over from» / «handed over to» on the card and in the panel
         for part in ("function handLine(a, toSaid)", 'T("agent.hand_from", { id: agentLink(a.hand_from.agent) })',
                      'T("agent.hand_to", { id: agentLink(a.stopped.hand_to) })', "handLine(a) + queueLine(a)",

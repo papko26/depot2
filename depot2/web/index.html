@@ -927,6 +927,7 @@ function waitsHtml(list, cls) {
 // hang under it in its coupling's order, not in the row as cars of their own. The data: a track's car's `locomotive`
 // and `rides` (tracks.py car_json), its runs in /api/agents?all=1.
 const CTX_LOW = 0.7, CTX_HIGH = 0.9;  // the context bar takes the warning colour past 70 % of the ceiling, the bad one past 90 %
+const PAUSE_WHY = 60;  // the characters of a pause's why its state shows on a card (all of it in the state's title and the panel)
 const MARK = { done: "✓", hands: "▶", waits: "○" };  // locomotive.py MARKS
 const MARK_RU = labels("loco.mark", ["done", "hands", "waits"]);
 const LOCO_I = '<svg class="loco-i" aria-hidden="true" focusable="false"><use href="#loco-i"></use></svg>';
@@ -1259,7 +1260,7 @@ function agentRuns(a) {
   return a.live ? T("agent.runs", { t: mins((t1 - t0) / 60000) }) : T("agent.ran", { t: mins((t1 - t0) / 60000) });
 }
 const agentState = (a) => '<span class="ast st-' + esc(a.state) + '" title="' + esc(a.state_text) + '">' + (a.state === "silent" ? hl(a.state_text)
-  : a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, 60)) }) : hl(a.state_ru)) + "</span>";
+  : a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, PAUSE_WHY)) }) : hl(a.state_ru)) + "</span>";
 function handLine(a, toSaid) {  // a locomotive's rest given whole to another run (agents hand): «taken over from ag-N», «handed over to ag-M»
   const xs = [a.hand_from ? T("agent.hand_from", { id: agentLink(a.hand_from.agent) }) : null,  // toSaid: its state's words name it already
     a.stopped && a.stopped.hand_to && !toSaid ? T("agent.hand_to", { id: agentLink(a.stopped.hand_to) }) : null].filter(Boolean);
