@@ -538,7 +538,10 @@ class Car(object):
                 L.append(i18n.t("stages.show_came_from", sources="; ".join(source_line(x) for x in self.sources())))
         if self.left is not None:
             L.append(i18n.t("stages.show_left"))
-        L.append(i18n.t("stages.show_route", allowed=allowed(self.stage())))
+        if self.car is not None and self.car.get("in"):  # its stage follows its locomotive: no route of its own
+            L.append(i18n.t("stages.show_route_rides", lead=self.car["in"]))
+        else:
+            L.append(i18n.t("stages.show_route", allowed=allowed(self.stage())))
         nxt = self.arrive_line()
         if nxt:
             L.append(nxt)

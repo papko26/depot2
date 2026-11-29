@@ -632,13 +632,16 @@ class Trains(object):
             self._save("car_renamed", tn["name"], car=old, to=new, by=by)
         return out
 
-    def car_started(self, ref):
+    def car_started(self, ref, lead=None):
+        """A car of a live train went running: into a slot, or (`lead`) with the locomotive it rides (tracks.py
+        `follow`) — a train not in implementation says so, and so does one over its slots."""
         tn = self.of_car(ref)
         if tn is None:
             return []
         out = []
         if tn["state"] != "impl":
-            out.append(i18n.t("trains.taken_by_hand", name=tn["name"], state=STATE_RU[tn["state"]], ref=ref))
+            out.append(i18n.t("trains.taken_with_lead" if lead else "trains.taken_by_hand", name=tn["name"],
+                              state=STATE_RU[tn["state"]], ref=ref, lead=lead))
         if tn["slots"]["policy"] == "max" and len(self.busy(tn)) > tn["slots"]["n"]:
             out.append(i18n.t("trains.over_slots", name=tn["name"], busy=len(self.busy(tn)), n=tn["slots"]["n"]))
         return out

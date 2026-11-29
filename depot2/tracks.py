@@ -98,6 +98,7 @@ class Tracks(object):
         self._plist = None  # the third check (marks.py), read once
         self._pending = []  # the pulled cars' history rows `follow` made, written after their locomotive's (`_save`)
         self._closed = []  # the pulled cars `follow` merged: their trains may arrive (`_save`)
+        self._started = []  # the pulled cars `follow` set running: their trains see them started (`_save`)
         self.follow_lines = []  # what `follow` and `uncouple` say, for the command to print (`pop_follow_lines`)
         self._coupling = None
 
@@ -515,6 +516,9 @@ class Tracks(object):
         closed, self._closed = self._closed, []
         for ref in closed:
             self.follow_lines += self.trains.car_closed(ref, fields.get("by") or event)
+        started, self._started = self._started, []
+        for ref, lead in started:  # as the locomotive's own start says it (on_stack)
+            self.follow_lines += self.trains.car_started(ref, lead=lead)
         return rec
 
     def _hist(self, event, tid, **fields):
@@ -1286,6 +1290,8 @@ class Tracks(object):
                                             stage=stages.ru(self.stage_of(x))))
             if x["status"] in CAR_DONE and was not in CAR_DONE:
                 self._closed.append(xref)
+            if x["status"] == "running" and was != "running":
+                self._started.append((xref, lead))
 
     def uncouple(self, c, xt, x, by, why):
         """A pulled car leaves its locomotive c, in memory (the caller saves): back on its track with its own open

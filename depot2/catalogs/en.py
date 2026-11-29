@@ -639,6 +639,8 @@ MESSAGES = {
     "stages.show_came_from": "Came from: {sources}.",
     "stages.show_left": "Left the stack.",
     "stages.show_route": "On the route from here: {allowed}.",
+    "stages.show_route_rides": ("On the route — rides {lead}: its locomotive moves its stage (depot2 car stage "
+                                "{lead} …); alone only with --force --why «…»."),
     "stages.show_notes": "Notes:",
     "stages.show_history": "Stage history:",
     "stages.show_no_history_left": "- (no history: the stage by where the car stands)",
@@ -847,6 +849,7 @@ MESSAGES = {
     "trains.renamed_car": "train {name}: {old} → {new}, in the same place ({pos})",
     "trains.renamed_after": "train {name}: start after {old} → after {new}",
     "trains.taken_by_hand": "note: train {name} — «{state}»: {ref} taken into a slot by hand",
+    "trains.taken_with_lead": "note: train {name} — «{state}»: {ref} went with its locomotive {lead}",
     "trains.over_slots": "warning: train {name} holds {busy} slots, its slots ≤ {n}",
     "trains.last_car_closed": "the last car {ref} closed",
     "trains.closed_line": "train {name} → «{state}» ({why})",

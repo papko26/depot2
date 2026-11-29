@@ -262,6 +262,20 @@ class TrainTest(LocoBase):
         self.assertEqual([(c["ref"], (c["locomotive"] or {}).get("pulls"), c["rides"]) for c in north["cars"]][:3],
                          [("tr-0002:1", 2, None), ("tr-0002:2", None, "tr-0002:1"), ("tr-0002:3", None, "tr-0002:1")])
 
+    def test_a_pulled_car_starts_with_its_locomotive_and_its_show_says_it_rides(self):
+        self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3")
+        self.ok("trains", "add", "--name", "south", "--title", "Юг", "--car", "tr-0002:2")  # not in implementation
+        out = self.ok("agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5")
+        self.assertIn("tr-0002:2 за tr-0002:1: в работе, «сборка»", out)
+        self.assertIn("note: поезд south — «дизайн»: tr-0002:2 поехал за локомотивом tr-0002:1", out)
+        self.assertNotIn("взят в слот вручную", out)  # it holds no slot: its locomotive does
+        self.assertEqual(self.car("tr-0002:2")["status"], "running")
+        show = self.ok("car", "show", "tr-0002:2")
+        self.assertIn("По маршруту — едет за tr-0002:1: этап двигает локомотив (depot2 car stage tr-0002:1 …); "
+                      "отдельно — только с --force --why «…».", show)
+        self.assertNotIn("Отсюда по маршруту", show)
+        self.assertIn("Отсюда по маршруту: ", self.ok("car", "show", "tr-0002:1"))  # the locomotive keeps its route
+
 
 class FollowTest(LocoBase):
     def start_loco(self):

@@ -173,10 +173,11 @@ names its ref) holding its own «Principles check» takes that one, and a priori
 A locomotive keeps what it is best run with: `model` and `effort`, from `locomotive.model` and `locomotive.effort`
 when it first pulls a car; another one only with a reason (`tracks car set REF --model M --effort E --why «…»`, kept
 as `model_why`). `agents start` of a locomotive prints its model and effort, its history keeps them, and the run gets
-the cars it pulls and its earlier runs did not hand in as its queue, in order ([Executors](#executors)). `car show` shows a locomotive's model, «pulls k/N»
-and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting — and a pulled car «rides LOCO»; `train` and `trains` mark
-the locomotives in their tables and list each with its coupling; `--json` has `locomotive` (`model`, `effort`,
-`pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
+the cars it pulls and its earlier runs did not hand in as its queue, in order ([Executors](#executors)). `car show`
+shows a locomotive's model, «pulls k/N» and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting — and a pulled
+car «rides LOCO», in place of a route of its own (its locomotive moves its stage), its train told when it starts with
+its locomotive; `train` and `trains` mark the locomotives in their tables and list each with its coupling; `--json`
+has `locomotive` (`model`, `effort`, `pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
 
 The web view draws a locomotive as **its own card at the head of its coupling**, by one rule wherever a car is drawn
 (the trains, the tracks, the board, its busy strip, the slots, the panels): a plate with its icon, its own frame and

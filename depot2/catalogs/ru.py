@@ -630,6 +630,8 @@ MESSAGES = {
     "stages.show_came_from": "Пришёл из: {sources}.",
     "stages.show_left": "Вышел из стека.",
     "stages.show_route": "Отсюда по маршруту: {allowed}.",
+    "stages.show_route_rides": ("По маршруту — едет за {lead}: этап двигает локомотив (depot2 car stage {lead} …); "
+                                "отдельно — только с --force --why «…»."),
     "stages.show_notes": "Заметки:",
     "stages.show_history": "История этапов:",
     "stages.show_no_history_left": "- (истории нет: этап по месту вагона)",
@@ -835,6 +837,7 @@ MESSAGES = {
     "trains.renamed_car": "поезд {name}: {old} → {new}, на том же месте ({pos})",
     "trains.renamed_after": "поезд {name}: старт после {old} → после {new}",
     "trains.taken_by_hand": "note: поезд {name} — «{state}»: {ref} взят в слот вручную",
+    "trains.taken_with_lead": "note: поезд {name} — «{state}»: {ref} поехал за локомотивом {lead}",
     "trains.over_slots": "warning: поезд {name} держит {busy} слотов, его слотов ≤ {n}",
     "trains.last_car_closed": "последний вагон {ref} закрыт",
     "trains.closed_line": "поезд {name} → «{state}» ({why})",
