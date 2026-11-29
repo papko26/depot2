@@ -252,7 +252,9 @@ A depot of schema 5 kept three more queues — wishes (`wl-`), things to think o
 name: every open entry becomes a car there, named by its entry's number where that is free, with `from` naming the
 entry and its text, date and place in the car's note; a track whose title (before a colon) is the name is used, else
 one is added. The closed and taken entries stay in an archive (`wishes-v5.json`, `think-v5.json`, `todo-v5.json`
-and their histories) that an old ref still reads: a car's `from` shows the entry, and where it moved.
+and their histories) that an old ref still reads: a car's `from` shows the entry, and where it moved. The schema is
+told by `trains.json` (stamped last, the gate), by `tracks.json` in a depot that never wrote a train, and by the
+queues of before while they are still there; `migrate` names the file it went by.
 
 ## The cars' files
 

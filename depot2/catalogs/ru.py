@@ -76,8 +76,8 @@ MESSAGES = {
     "migrate.trains_count": "поезда: {n}",
     "migrate.train_line": "{name} ← {track} «{title}»: {state}, вагонов {cars}",
     "migrate.no_train": "без поезда: {n}",
-    "migrate.nothing": "миграция данных депо: нечего переносить (схема {v})",
-    "migrate.nothing_no_data": "миграция данных депо: нечего переносить (схема — данных нет)",
+    "migrate.nothing": "миграция данных депо: нечего переносить (схема {v}, по {file})",
+    "migrate.nothing_no_data": "миграция данных депо: нечего переносить (нет ни trains.json, ни tracks.json, ни прежних очередей: данных со схемой ещё нет)",
     "migrate.dry_run": "DRY RUN: ничего не записано",
     "migrate.history": ("история: {n} строк → tracks-history.jsonl; прежний файл — {hist}, прежний trains.json — "
                         "{trains}"),

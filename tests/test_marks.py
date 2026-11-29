@@ -485,7 +485,7 @@ class MigrateMarksTest(GateBase):
                          [(3, {oid: "ok"}), (4, None), (5, None), (6, None)])
         snap = {f: slurp(self.t.state.path(f)) for f in before}
         self.assertEqual(migrate.run(self.t.state, self.t.cfg),
-                         (["миграция данных депо: нечего переносить (схема %d)" % SCHEMA], 0))
+                         (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % SCHEMA], 0))
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, snap)
         self.assertIn("сданные слова «legacy check» сняты с объектов стека: таких нет",
                       migrate.step_marks(self.t.state, dry_run=True))

@@ -76,8 +76,8 @@ MESSAGES = {
     "migrate.trains_count": "trains: {n}",
     "migrate.train_line": "{name} ← {track} «{title}»: {state}, cars {cars}",
     "migrate.no_train": "without a train: {n}",
-    "migrate.nothing": "depot data migration: nothing to move (schema {v})",
-    "migrate.nothing_no_data": "depot data migration: nothing to move (schema — no data)",
+    "migrate.nothing": "depot data migration: nothing to move (schema {v}, by {file})",
+    "migrate.nothing_no_data": "depot data migration: nothing to move (no trains.json, tracks.json or queue of before: no data with a schema yet)",
     "migrate.dry_run": "DRY RUN: nothing written",
     "migrate.history": ("history: {n} rows → tracks-history.jsonl; the old file — {hist}, the old trains.json — "
                         "{trains}"),

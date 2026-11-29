@@ -502,7 +502,7 @@ class MigrateTest(TracksBase):
         # a second run changes nothing
         snap = files_of(self.t.dir)
         lines, n = migrate.run(self.t.state, self.t.cfg)
-        self.assertEqual((n, lines), (0, ["миграция данных депо: нечего переносить (схема %d)" % migrate.SCHEMA]))
+        self.assertEqual((n, lines), (0, ["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA]))
         self.assertEqual(files_of(self.t.dir), snap)
 
     def test_a_run_cut_short_runs_again_and_the_tool_migrates_first(self):

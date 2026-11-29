@@ -366,7 +366,7 @@ class QueuesToTracksTest(QBase):
         for cmd in ("wishes", "wish", "think", "todo"):
             with self.assertRaises(SystemExit):
                 self.team(cmd)
-        self.assertEqual(self.team("migrate")[1].strip(), "миграция данных депо: нечего переносить (схема 6)")
+        self.assertEqual(self.team("migrate")[1].strip(), "миграция данных депо: нечего переносить (схема 6, по trains.json)")
 
     def test_a_run_cut_short_moves_nothing_twice(self):
         keep = {f: slurp(self.t.state.path(f)) for f in ("wishes.json", "think.json", "todo.json",
@@ -415,6 +415,61 @@ class QueuesOnlyTest(QBase):
         self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
         self.assertFalse(migrate.pending(self.t.state))
         self.assertTrue(os.path.exists(self.t.state.path("todo-v5.json")))
+
+
+class SchemaByFileTest(QBase):
+    """The schema is told by trains.json (the gate), else tracks.json (no train ever written), else the queues of
+    before; the line names the file."""
+
+    def tracks_only(self, schema=None):
+        Tracks(self.t.state, self.t.cfg).add("одна тема")
+        if os.path.exists(self.t.state.path("trains.json")):
+            os.remove(self.t.state.path("trains.json"))
+        if schema is not None:
+            d = read_json(self.t.state.path("tracks.json"))
+            d["schema"] = schema
+            write_json(self.t.state.path("tracks.json"), d)
+
+    def test_a_depot_of_today_with_no_trains_json_is_told_by_tracks_json(self):
+        self.tracks_only()
+        self.assertEqual(migrate.version_of(self.t.state), (SCHEMA, "tracks.json"))
+        self.assertFalse(migrate.pending(self.t.state))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), "миграция данных депо: нечего переносить (схема 6, по tracks.json)")
+
+    def test_an_older_tracks_json_with_no_trains_json_is_migrated(self):
+        self.tracks_only(schema=4)
+        self.assertEqual(migrate.version_of(self.t.state), (4, "tracks.json"))
+        self.assertTrue(migrate.pending(self.t.state))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("схема 4 → 5", out)
+        self.assertIn("схема 5 → 6", out)
+        self.assertFalse(os.path.exists(self.t.state.path("trains.json")))
+        self.assertEqual(read_json(self.t.state.path("tracks.json"))["schema"], SCHEMA)
+        self.assertEqual(self.team("migrate")[1].strip(), "миграция данных депо: нечего переносить (схема 6, по tracks.json)")
+
+    def test_the_queues_of_before_beside_a_tracks_json_of_today_still_make_their_step_due(self):
+        """A run of the queues' step cut short: tracks.json written (schema 6), the queue files not yet taken."""
+        self.tracks_only()
+        old_queue(self.t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
+        self.assertEqual(migrate.version_of(self.t.state), (5, "todo.json"))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("todo: записей 1", out)
+        self.assertFalse(os.path.exists(self.t.state.path("todo.json")))
+        self.assertEqual(migrate.version_of(self.t.state), (SCHEMA, "tracks.json"))
+
+    def test_a_depot_with_no_file_that_has_a_schema_says_so(self):
+        for f in ("trains.json", "tracks.json", "wishes.json", "think.json", "todo.json"):
+            if os.path.exists(self.t.state.path(f)):
+                os.remove(self.t.state.path(f))
+        self.assertEqual(migrate.version_of(self.t.state), (None, None))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), "миграция данных депо: нечего переносить (нет ни trains.json, ни tracks.json, "
+                                      "ни прежних очередей: данных со схемой ещё нет)")
 
 
 class QueuesToTracksGitTest(QBase):
