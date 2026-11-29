@@ -229,7 +229,7 @@ class TrialTest(AutoBase):
         self.assertEqual(rc, 1)
         self.assertEqual(len(self.pushed_to("mq/302")), 2)  # pushed, then deleted
         self.assertTrue(any("--delete" in p["argv"] for p in self.pushed_to("mq/302")))
-        self.assertEqual(self.trial_refs(), [])
+        self.assertEqual(self.trial_refs(), [])  # (its own trial goes only after its own CI is green)
         self.assertIsNone(self.entry(302)["trial"])
         self.assertIn("trial mq/302 of #302 thrown away: #301 stopped", self.log(302))
         self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)
@@ -265,10 +265,12 @@ class TrialTest(AutoBase):
         self.ci(feat_a=["in_progress", "success"])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        t = self.entry(302)["trial"]
-        self.assertEqual(t["status"], "golden")
-        self.assertEqual(self.pushed_to("mq/302"), [])
+        built = [h for h in self.q().history() if h["event"] == "trial" and h["entry"] == "mq-0002"]
+        self.assertEqual([h["status"] for h in built], ["golden", "pushed"])  # while #301 rode; its own at its turn
         self.assertIn("not pushed: %s takes main's side and is re-recorded at its turn" % g, self.log(302))
+        e = self.entry(302)  # its own trial: the head with the golden re-recorded, the one that merged
+        self.assertEqual([p["argv"][-1] for p in self.pushed_to("mq/302") if "--delete" not in p["argv"]],
+                         ["%s:refs/heads/mq/302" % e["head"]])
         self.assertEqual(self.show("main", g), "golden of s-a s0 s1")
         self.assertEqual(len(self.gens("golden")), 1)
 
@@ -285,6 +287,9 @@ class TrialTest(AutoBase):
         rc, out, err = self.team("merge", "run", "--dry-run")
         self.assertEqual(rc, 0, err)
         self.assertIn("trials: the 2 PR(s) after the one riding are tried on top of it on mq/<PR>", out)
+        self.assertIn("the one riding has its own: a PR merges only when the full run of its tree is green", out)
+        part = out[out.index("1. mq-0001 PR #301"):out.index("2. mq-0002 PR #302")]
+        self.assertIn("trial: mq/301 = its head after the sync, pushed as it is at its CI step", part)
         part = out[out.index("2. mq-0002 PR #302"):out.index("3. mq-0003 PR #303")]
         self.assertIn("the queue resolves by itself: docs/GENERATED.md: main's side, rebuilt (`", part)
         self.assertIn("trial: mq/302 = #302 + (origin/main + #301), built while #301 rides", part)
@@ -292,10 +297,208 @@ class TrialTest(AutoBase):
         self.assertIn("STOP: no prepared resolution for a.txt", part)
         self.assertIn("#303: конфликт с #301 в a.txt", part)
         self.assertIn("trial: mq/303 = #303 + (origin/main + #301 + #302), built while #302 rides", part)
+        self.assertIn("at its turn it merges only when the full run of its tree is green", part)
         self.assertEqual(self.pushes(), [])
         self.assertEqual(self.gens("generated"), [])  # the dry run runs no generator
         self.assertEqual({p: self.bytes(p) for p in files}, before)
         self.assertEqual(len(self.g(self.clone, "worktree", "list").splitlines()), 4)
+
+
+class RidingTrialTest(AutoBase):
+    """The one rule: a PR merges only when the full run of its tree is green, on its trial (mq/<PR>)."""
+
+    def trial_pushes(self, name):
+        return [p for p in self.pushed_to(name) if "--delete" not in p["argv"]]
+
+    def asked(self, branch):
+        """The commits `run list` asked for on branch, in order."""
+        return [c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if c[c.index("--branch") + 1] == branch]
+
+    def test_the_first_pr_gets_a_trial_of_its_head_and_merges_after_its_full_run(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"b.txt": "B\n"})  # its sync makes a merge commit: the trial is that head
+        self.team("merge", "add", "301", "--word", "мердж")
+        scans = os.path.join(self.tmp, "scan.jsonl")
+        os.environ["FAKE_SCAN_LOG"] = scans
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        t = e["trial"]
+        self.assertEqual((e["status"], t["status"], t["branch"], t["riding"]), ("merged", "pushed", "mq/301", True))
+        self.assertEqual((t["sha"], t["on"]), (e["head"], "origin/main"))
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-a^{tree}"), t["tree"])
+        pushes = self.trial_pushes("mq/301")
+        self.assertEqual(len(pushes), 1)
+        self.assertIn("%s:refs/heads/mq/301" % e["head"], pushes[0]["argv"])
+        with open(scans) as f:  # the PR's own push is scanned; its trial carries nothing GitHub lacks: no scan
+            self.assertEqual([("--root" in json.loads(ln)["argv"]) for ln in f], [False])
+        self.assertEqual(self.asked("mq/301"), [e["head"]])
+        calls = self.gh_calls()
+        full = [i for i, c in enumerate(calls) if c[:2] == ["run", "list"] and "mq/301" in c]
+        self.assertLess(full[-1], calls.index([c for c in calls if c[:2] == ["pr", "merge"]][0]))
+        self.assertIn("the full run of #301's tree %s on its trial mq/301 @ %s: green" % (t["tree"][:7], t["sha"][:7]),
+                      self.log(301))
+        self.assertEqual(self.trial_refs(), [])  # its trial's branch goes with its merge
+
+    def test_a_red_full_run_of_its_tree_stops_the_queue_before_the_merge_and_a_fix_rides_on(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        for n in (301, 302):
+            self.team("merge", "add", str(n), "--word", "мердж")
+        self.ci(**{"feat_a": ["success"], "mq/301": ["in_progress", "failure"]})
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "ci"))
+        self.assertIn("CI green on feat-a @ %s" % e["head"][:7], self.log(301))
+        self.assertRegex(e["stop"]["reason"], r"^the full run of #301's tree [0-9a-f]{7} on its trial mq/301 @ %s: "
+                         r"failure: Test and build failure$" % e["head"][:7])
+        self.assertEqual(self.gh_calls("pr", "merge"), [])
+        self.assertEqual(self.load_gh()["prs"]["301"]["state"], "OPEN")
+        self.assertIn("остановлен (шаг «CI на голове и пробе»", self.team("merge")[1])
+        self.assertEqual(self.trial_refs(), ["refs/heads/mq/301"])  # kept: a resume with the same tree waits for it
+        # the fix: a new commit on the branch, a new tree, a new trial; its full run is green
+        self.g(self.seed, "checkout", "-q", "feat-a")
+        self.g(self.seed, "pull", "-q", "--ff-only", "origin", "feat-a")
+        self.write(self.seed, {"a.txt": "A fixed\n"})
+        self.g(self.seed, "commit", "-q", "-am", "fix")
+        self.g(self.seed, "push", "-q", "origin", "feat-a")
+        self.g(self.seed, "checkout", "-q", "main")
+        self.ci(**{"mq/301": ["success"]})
+        self.assertEqual(self.team("merge", "resume", "301", "--reason", "fixed")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["trial"]["sha"]), ("merged", e["head"]))
+        self.assertEqual(len(self.trial_pushes("mq/301")), 2)
+        self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301", "302"])
+
+    def test_a_green_trial_built_while_the_one_ahead_rode_is_its_full_run_with_no_second_one(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        for n in (301, 302):
+            self.team("merge", "add", str(n), "--word", "мердж")
+        self.ci(feat_a=["in_progress", "in_progress", "success"])
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(302)
+        t = e["trial"]
+        self.assertEqual((e["status"], t["on"], t["riding"]), ("merged", "origin/main + #301", True))
+        self.assertNotEqual(t["sha"], e["head"])  # the trial's own merge commit, the same tree
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^{tree}"), t["tree"])
+        self.assertEqual(len(self.trial_pushes("mq/302")), 1)  # built while #301 rode; not pushed again
+        self.assertEqual(self.asked("mq/302"), [t["sha"]])
+        self.assertIn("its run is the full run of that tree, nothing pushed again", self.log(302))
+
+    def test_a_red_trial_of_its_tree_stops_it_at_its_turn(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        for n in (301, 302):
+            self.team("merge", "add", str(n), "--word", "мердж")
+        self.ci(**{"feat_a": ["in_progress", "in_progress", "success"], "mq/302": ["failure"]})
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(302)
+        self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "ci"))
+        self.assertIn("on its trial mq/302 @ %s: failure: Test and build failure" % e["trial"]["sha"][:7],
+                      e["stop"]["reason"])
+        self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
+
+    def test_a_trial_of_another_tree_does_not_count(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        for n in (301, 302):
+            self.team("merge", "add", str(n), "--word", "мердж")
+        self.ci(feat_a=["in_progress", "in_progress", "success"])
+        self.assertEqual(self.team("merge", "run", "--once")[0], 0)
+        old = self.entry(302)["trial"]
+        self.assertEqual(old["status"], "pushed")
+        self.main_commit({"c.txt": "C by hand\n"})  # main moves past the trial's base
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(302)
+        self.assertIn("is not the trial mq/302's (%s): CI anew: the CI step pushes its head as its trial"
+                      % old["tree"][:7], self.log(302))
+        self.assertEqual((e["status"], e["trial"]["sha"]), ("merged", e["head"]))
+        self.assertNotEqual(e["trial"]["tree"], old["tree"])
+        self.assertEqual(self.asked("mq/302"), [e["head"]])  # the old trial's run is never asked for
+
+    def test_a_branch_moved_during_its_ci_gets_no_trial_and_stops(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.ci(feat_a=["in_progress", "success"])
+        sleep, moved = merge.SLEEP, []
+
+        def sleep_then_push(s):  # at the first poll's sleep the builder pushes onto the branch
+            if not moved:
+                self.g(self.seed, "checkout", "-q", "feat-a")
+                self.write(self.seed, {"a.txt": "A again\n"})
+                self.g(self.seed, "commit", "-q", "-am", "more")
+                self.g(self.seed, "push", "-q", "origin", "feat-a")
+                self.g(self.seed, "checkout", "-q", "main")
+                moved.append(self.bare_head("refs/heads/feat-a"))
+            sleep(s)
+        merge.SLEEP = sleep_then_push
+        try:
+            rc, out, err = self.team("merge", "run")
+        finally:
+            merge.SLEEP = sleep
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(301)
+        self.assertEqual(e["stop"]["reason"], "no trial of #301: origin/feat-a is %s on GitHub (the branch moved), not "
+                                              "the head %s its CI tested" % (moved[0][:7], e["head"][:7]))
+        self.assertEqual(self.pushed_to("mq/301"), [])
+        self.assertEqual(self.gh_calls("pr", "merge"), [])
+
+    def test_trials_off_the_head_is_the_gate(self):
+        self.sets.append("merge.presync_depth=0")
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.pushed_to("mq/301"), [])
+        self.assertEqual(self.asked("mq/301"), [])
+        self.assertIsNone(self.entry(301).get("trial"))
+
+
+class RideErrorTest(AutoBase):
+    def test_an_error_of_gh_inside_a_ride_stops_it_with_its_reason_and_resume_goes_on(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        pr = self.gh["prs"].pop("301")
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
+        self.assertEqual(e["stop"]["reason"], "the runner's error at the step sync: MergeError: gh pr view: exit 1: "
+                                              "no pull requests found for 301")
+        self.assertIn("depot2 merge resume 301", out)
+        self.assertIn("остановлен (шаг «подтягиваю main, скан, пуш»", self.team("merge")[1])
+        self.gh = self.load_gh()
+        self.gh["prs"]["301"] = pr
+        self.save_gh()
+        self.assertEqual(self.team("merge", "resume", "301", "--reason", "gh is back")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_an_error_of_the_runner_itself_stops_it_too(self):
+        def boom(rider, e):
+            raise KeyError("head")
+        real = merge.Rider.step_ci
+        merge.Rider.step_ci = boom
+        try:
+            self.pr(301, "feat-a", {"a.txt": "A\n"})
+            self.team("merge", "add", "301", "--word", "мердж")
+            rc, out, err = self.team("merge", "run")
+        finally:
+            merge.Rider.step_ci = real
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["reason"]),
+                         ("stopped", "the runner's error at the step ci: KeyError: 'head'"))
 
 
 class NetworkTest(AutoBase):

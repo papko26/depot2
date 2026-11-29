@@ -188,6 +188,10 @@ class MergeBase(unittest.TestCase):
         calls = [{"cwd": cwd, "argv": args.split("\037")[:-1]} for cwd, args in calls]
         return [c for c in calls if "push" in c["argv"]]
 
+    def branch_pushes(self):
+        """The pushes of the PRs' own branches (not of the queue's trials, mq/…)."""
+        return [p for p in self.pushes() if not any("mq/" in a for a in p["argv"])]
+
     def bare_head(self, ref):
         return self.g(self.tmp, "--git-dir", self.bare, "rev-parse", ref)
 
@@ -445,7 +449,8 @@ class OrderTest(MergeBase):
         m302 = gh["prs"]["302"]["mergeCommit"]["oid"]
         m301 = gh["prs"]["301"]["mergeCommit"]["oid"]
         # 302 rode first: main was in it already, so no push; 301 got main + 302 (pushed), 303 main + 302 + 301
-        self.assertEqual([p["cwd"] for p in self.pushes()], [os.path.join(self.wt, "feat-a"), os.path.join(self.wt, "feat-c")])
+        self.assertEqual([p["cwd"] for p in self.branch_pushes()],
+                         [os.path.join(self.wt, "feat-a"), os.path.join(self.wt, "feat-c")])
         self.g(self.tmp, "--git-dir", self.bare, "merge-base", "--is-ancestor", m302, "refs/heads/feat-a")
         self.g(self.tmp, "--git-dir", self.bare, "merge-base", "--is-ancestor", m301, "refs/heads/feat-c")
         self.assertIn("Merge origin/main (", self.g(self.tmp, "--git-dir", self.bare, "log", "-1", "--format=%s", "refs/heads/feat-a"))
@@ -496,7 +501,8 @@ class RideTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("main adds nothing to feat-a: its head stays", out)
-        self.assertEqual(self.pushes(), [])
+        self.assertEqual(self.branch_pushes(), [])
+        self.assertEqual(self.entry(301)["trial"]["sha"], head)  # its full run: on its trial, its head as it is
         self.assertEqual(self.bare_head("refs/heads/feat-a"), head)
         self.assertEqual(self.g(self.clone, "rev-parse", "refs/heads/feat-a"), head)  # (its worktree went after the merge)
         ci = [c for c in self.gh_calls("run", "list") if "feat-a" in c]
@@ -520,9 +526,9 @@ class RideTest(MergeBase):
         self.assertEqual(rc, 1)
         self.assertIn("the merge queue is stopped at mq-0001 #301", out)
         md = self.team("stack", "--md")[1]
-        self.assertRegex(md, r"\| М1 \| мердж \| st-0001 PR 301 \| P5 \| feat-a / PR #301 \| остановлен \(шаг «CI на голове», ")
+        self.assertRegex(md, r"\| М1 \| мердж \| st-0001 PR 301 \| P5 \| feat-a / PR #301 \| остановлен \(шаг «CI на голове и пробе», ")
         self.assertIn("| М2 | мердж | st-0002 PR 302 | P5 | feat-b / PR #302 | ждёт |", md)
-        self.assertIn("- #301 остановлен (шаг «CI на голове»", self.team("merge", "report")[1])
+        self.assertIn("- #301 остановлен (шаг «CI на голове и пробе»", self.team("merge", "report")[1])
         # resume: the same PR from the start; its CI is green the second time
         rc, out, err = self.team("merge", "resume", "--reason", "перезапустил тест")
         self.assertEqual(rc, 0, err)
@@ -1037,7 +1043,7 @@ class AheadTest(MergeBase):
         self.assertEqual(rc, 0, out + err)
         self.assertIn("is 1 commit(s) ahead of origin/feat-a", out)
         self.assertIn("pushed the local head of feat-a: %s" % local[:7], out)
-        self.assertEqual(len(self.pushes()), 1)
+        self.assertEqual(len(self.branch_pushes()), 1)
         self.assertEqual(self.bare_head("refs/heads/feat-a"), local)
         ci = [c for c in self.gh_calls("run", "list") if "feat-a" in c]
         self.assertTrue(ci and all(c[c.index("--commit") + 1] == local for c in ci))

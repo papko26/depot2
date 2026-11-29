@@ -187,7 +187,8 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
    throwaway worktree; conflicts are solved by a prepared resolution (`merge resolve add`) or by the queue's own rules
    (`merge.auto`: a generated file rebuilt, snapshot files rebuilt by their test, a recorded file re-recorded after the
    push, docs joined when both sides only added text); then `merge.after_resolve`, the scan, the push;
-2. **ci** — the PR's CI run on its new head (`merge.ci_workflow`), green;
+2. **ci** — the PR's CI run on its new head (`merge.ci_workflow`), green, and the full run of its tree on its trial
+   (below), green: a PR merges only when the full run of its tree is green;
 3. **merge** — `gh pr merge`, the car and its stack object done;
 4. **deploy** — the base branch's run of the merge commit, its deploy job (`merge.deploy_job`, or none), the site's
    HTTP status (`merge.site_check`, or none);
@@ -195,15 +196,24 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
    `smoke_verdict`, else from its exit code;
 6. **usage** — the plugins' `after_merge` lines for the report.
 
-A failure stops the queue until `merge resume` or `merge drop`. GitHub not starting a job is no failure: the entry
-waits («waiting for GitHub») and the runner reruns what GitHub left unstarted. While one PR rides, the next ones are tried on
-top of it on branches of their own (`merge.presync_depth`, `merge.trial_prefix`), so their CI runs early. When a
-runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move the jobs to a spare pool through a
-repository variable and move them back after the run. After a merge the PR's worktree is removed when nothing in it
-can be lost; `merge prune-worktrees` takes the old ones. A command waits 10 s for the state's lock; when another one
-holds it longer (a team round holds it for its whole run), a write of the runner waits up to `merge.lock_wait_s`
-(30 min), with a line in its log, and goes on; past that the runner leaves and `merge run --ensure` goes on from the
-same step.
+A failure stops the queue until `merge resume` or `merge drop`, and so does any error the runner hits inside a ride (a
+`gh` call that fails, a bug): the entry is stopped with its reason, never left riding with no runner. GitHub not
+starting a job is no failure: the entry waits («waiting for GitHub») and the runner reruns what GitHub left unstarted.
+While one PR rides, the next ones are tried on top of it on branches of their own (`merge.presync_depth`,
+`merge.trial_prefix`), so their CI runs early. The one riding has its trial too: at its CI step, once its own CI is
+green, its head (synced with the base) goes to `mq/<PR>` as it is (GitHub has it: no scan of its own), or the trial
+built while the one ahead rode is that run when it has the same tree, and nothing is pushed again; the base branch's
+run after the merge then has a tree CI has run in full already (a CI that marks the trees it tested in full skips it,
+and the riding PR's trial, pushed only after its own CI, then reuses a full run of that rather than running beside
+it). A red run of that tree stops the queue, as a red CI on the head does; a trial of another tree does not count. A
+stop keeps the stopped PR's own trial: a resume with the same tree waits for that same run (`gh run rerun` it when it
+failed by chance), a new head gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
+the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
+the jobs to a spare pool through a repository variable and move them back after the run. After a merge the PR's
+worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. A command waits 10 s
+for the state's lock; when another one holds it longer (a team round holds it for its whole run), a write of the
+runner waits up to `merge.lock_wait_s` (30 min), with a line in its log, and goes on; past that the runner leaves and
+`merge run --ensure` goes on from the same step.
 
 ## Queues
 

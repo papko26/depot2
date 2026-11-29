@@ -480,7 +480,7 @@ class WebTest(WebBase):
         mm = m["merge"]
         self.assertEqual(mm["steps"], ["sync", "ci", "merge", "deploy", "smoke", "usage"])
         self.assertEqual((mm["step_ru"]["ci"], mm["status_ru"]["stopped"], mm["smoke_ru"]["skipped"]),
-                         ("CI на голове", "остановлен", "пропущен"))
+                         ("CI на голове и пробе", "остановлен", "пропущен"))
         self.assertTrue(mm["means"].startswith("PR по слову владельца"))
         html = self.web.get("/")[2].decode("utf-8")
         for part in ('id="view-merge"', '"/api/merge/report?last=" + MERGES_SHOWN', "const MERGES_SHOWN = 10;", "function renderMerge()",

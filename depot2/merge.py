@@ -5,7 +5,8 @@ lock) takes the PRs one at a time, in the order they were added, so each PR is t
   1. sync: the branch's worktree (merge.worktrees/<branch>) gets the fresh base as a merge commit, made in a throwaway
      worktree and fast-forwarded; conflicts: a prepared resolution (`merge resolve add`) or the queue's own rules
      (mergeauto.py, merge.auto); then merge.after_resolve, the scan, the push;
-  2. ci: the PR's run of merge.ci_workflow on its new head, green;
+  2. ci: the PR's run of merge.ci_workflow on its new head, green, and the full run of its tree on its trial
+     (mergetrials.own_trial: one rule, a PR merges only when that run is green), green;
   3. merge: `gh pr merge`, the car and its stack object done;
   4. deploy: the base's run of the merge commit, its deploy job (merge.deploy_job, or none), the site
      (merge.site_check, or none);
@@ -16,7 +17,8 @@ While a PR waits for its CI or the deploy, the next ones are tried on top of it 
 offline can be swapped through a repository variable (merge.cd_fallback, merge.ci_fallback). A network failure of git
 or gh is tried again (merge.net_retries); a CI run that failed only on the network is rerun (merge.ci_net_patterns).
 A write of the runner waits for the state's lock another command holds up to merge.lock_wait_s (Rider.state_lock).
-A failure stops the queue until `merge resume` or `merge drop`; GitHub not starting a job is no failure.
+A failure stops the queue until `merge resume` or `merge drop`, any error of the runner's inside a ride too (it is
+never left «riding» with no runner); GitHub not starting a job is no failure.
 
 merge-queue.json         {"next": n, "entries": [...]}: in the order added (merged and dropped ones stay)
 merge-history.jsonl      every change
@@ -695,6 +697,12 @@ class Rider(TrialsMixin, WorktreesMixin):
         except Dropped:
             self.out("%s was dropped from the merge queue while it rode: not merged here" % eid)
             return "dropped"
+        except LockBusy:
+            raise  # the state's lock held past merge.lock_wait_s: the runner leaves, `--ensure` goes on from the step
+        except Exception as ex:  # noqa: BLE001 (gh's error, a bug: stopped with its reason, never «riding» unattended)
+            self.stop(eid, "the runner's error at the step %s: %s: %s" % (
+                self.entry(eid).get("step") or "?", type(ex).__name__, clip(ex, 240)))
+            return "stopped"
         e = self.update(eid, "merged", status="merged", step=None, say="== done: #%d" % e["pr"])
         for line in self.arrive(e):
             self.say(eid, line)
@@ -777,8 +785,8 @@ class Rider(TrialsMixin, WorktreesMixin):
                     github=None, reason=reason, say="STOP: %s" % reason)
         self.out("  the queue is stopped: after the fix `depot2 merge resume %d`, or `depot2 merge drop %d --reason \"…\""
                  % (e["pr"], e["pr"]))
-        try:  # the trials stood on it: thrown away (mergetrials.py)
-            self.discard_trials("#%d stopped" % e["pr"])
+        try:  # the trials stood on it: thrown away (mergetrials.py); its own stays for its resume
+            self.discard_trials("#%d stopped" % e["pr"], keep=eid)
         except Exception as ex:  # noqa: BLE001 (the stop is recorded already)
             self.out("trials: not thrown away: %s: %s" % (type(ex).__name__, clip(ex, 160)))
 
@@ -1172,7 +1180,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         return out.split()[0] if code == 0 and out.split() else None
 
     # --- waiting for the runs of one sha ---
-    def wait_runs(self, eid, branch, sha, timeout_min, what, deploy=False):
+    def wait_runs(self, eid, branch, sha, timeout_min, what, deploy=False, newest=False):
+        """The runs of sha on branch, polled until green (→ the runs), failed (Stop), or GitHub not starting them
+        (waiting, GithubExit). newest: only the newest run counts (a trial's branch pushed again with the same sha
+        has a run per push; the older ones tested nothing new)."""
         m = self.m
         poll = float(m["poll_s"])
         t0 = self.clock()
@@ -1181,6 +1192,8 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.alive(eid)
             now = self.clock()
             runs = self.runs(branch, sha)
+            if newest and runs:
+                runs = [max(runs, key=lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0)))]
             kind, text, rid, rerunnable = classify(runs, self.jobs, now, float(m["queued_max_min"]))
             # the runners' fallbacks: CI's on every run, the deploy's on main's; a cancel or a rerun in flight: it waits
             if self.fallbacks(eid, runs, kind, now, ("ci", "cd") if deploy else ("ci",)):
@@ -1423,6 +1436,14 @@ class Rider(TrialsMixin, WorktreesMixin):
                 return "sync"
         self.wait_runs(e["id"], e["branch"], head, float(self.m["ci_timeout_min"]), "CI of %s @ %s" % (e["branch"], head[:7]))
         self.say(e["id"], "CI green on %s @ %s" % (e["branch"], head[:7]))
+        # its trial after its own CI, never beside it: a CI that marks a tree its full run tested then has the trial's
+        # run reuse that, rather than two full runs of one tree at once
+        trial = self.own_trial(e)
+        if trial:  # one rule: it merges only when the full run of its tree is green (a red one stops the queue)
+            what = "the full run of #%d's tree %s on its trial %s @ %s" % (e["pr"], (trial.get("tree") or "?")[:7],
+                                                                         trial["branch"], trial["sha"][:7])
+            self.wait_runs(e["id"], trial["branch"], trial["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
+            self.say(e["id"], "%s: green" % what)
         return "merge"
 
     # --- step 3: the merge, then the stack ---
@@ -1618,7 +1639,8 @@ class Rider(TrialsMixin, WorktreesMixin):
             label, ahead, bases = main_ref, [], [("main", sim_main)]
             if self.depth() > 0:
                 L.append("trials: the %d PR(s) after the one riding are tried on top of it on %s<PR> while it rides "
-                         "(merge.presync_depth); a stop of it throws them away" % (self.depth(), self.m.get("trial_prefix")))
+                         "(merge.presync_depth); a stop of it throws them away; the one riding has its own: a PR merges "
+                         "only when the full run of its tree is green" % (self.depth(), self.m.get("trial_prefix")))
             for i, e in enumerate(items, 1):
                 L.append("")
                 L += self.plan_one(i, e, sim, sim_main, label, ident, bases=bases, prev=ahead[-1] if ahead else None)
@@ -1736,13 +1758,21 @@ class Rider(TrialsMixin, WorktreesMixin):
         return L + ["  → simulated merge of #%d: %s" % (n, self.rev(sim, "HEAD"))]
 
     def plan_trial(self, e, label, prev):
-        """The dry run's line for e's trial: built while the PR ahead rides; what the entry holds now."""
-        if self.depth() <= 0 or not prev:
+        """The dry run's line for e's trial: built while the PR ahead rides (the first one: its head, at its CI
+        step); what the entry holds now."""
+        if self.depth() <= 0:
             return []
         name = self.trial_branch(e["pr"])
         now = trial_brief(e["pr"], e["trial"]) if e.get("trial") else "none yet"
+        turn = "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is " \
+               "the same; else its head on %s anew)" % name
+        if not prev:
+            return ["  trial: %s = its head after the sync, pushed as it is at its CI step (GitHub has it: no scan of "
+                    "its own); it merges only when the full run of its tree there is green, with its own CI; now: %s"
+                    % (name, now)]
         return ["  trial: %s = #%d + (%s), built while %s rides (the merge as above, the private scan of what it "
-                "carries, git push %s %s; CI on it); now: %s" % (name, e["pr"], label, prev, self.remote, name, now)]
+                "carries, git push %s %s; CI on it); %s; now: %s" % (name, e["pr"], label, prev, self.remote, name,
+                                                                    turn, now)]
 
 
 # --- commands --------------------------------------------------------------------------------------------
@@ -2171,6 +2201,8 @@ def state_cell(e, now=None):
             out += i18n.t("merge.cell_merged_sha", sha=e["merged"]["sha"][:7])
         elif e.get("head"):
             out += i18n.t("merge.cell_head", sha=e["head"][:7])
+            if (e.get("trial") or {}).get("riding"):
+                out += " · %s" % trial_cell(e["trial"])
         return out
     if s == "github":
         g = e.get("github") or {}

@@ -207,6 +207,9 @@ DEFAULTS = {
         },
         "generate_timeout_s": 1800,
         "golden_timeout_s": 5400,
+        # the trials (mergetrials.py): the PRs after the one riding tried on top of it, this many deep, and the one
+        # riding on its own head: a PR merges only when the full run of its tree is green; 0: no trials at all, the
+        # PR's own CI is the gate
         "presync_depth": 2,
         "trial_prefix": "mq/",
         # a trial's push is scanned for what it carries that GitHub has not (its merge commit and the files the merge

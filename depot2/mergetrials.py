@@ -4,6 +4,13 @@ The trial of the PR after the one riding is `<merge.trial_prefix><PR>` = that PR
 merged in, by the same merge as every sync, in a throwaway worktree; pushed after the scan of what that push carries,
 so CI runs on it early. The next trial is on top of that one, merge.presync_depth deep. A PR's own branch never gets
 another PR's commits before that PR is merged.
+
+The one riding has a trial too (own_trial): one rule, a PR merges only when the full run of its tree is green. At its
+CI step, once its own CI is green, its head (synced with main) is its tree; the trial built while the one ahead rode
+is that run when it has the same tree (no second run), else the head is pushed to `<merge.trial_prefix><PR>` as it is
+(after its own CI: a CI that marks the trees it tested in full then reuses that run). A red run of that tree
+stops the queue as a red CI on the head does; a trial of another tree does not count. merge.presync_depth 0 turns the
+trials off, the riding one's too: its own CI is then the gate.
 """
 
 import os
@@ -210,17 +217,63 @@ class TrialsMixin(object):
         code, out, err = self.git(tw, "push", "-q", self.remote, "%s:refs/heads/%s" % (head, name), timeout=300)
         return (True, None) if code == 0 else (False, "git push %s: %s" % (name, clip(err or out, 160)))
 
-    def trial_put(self, e2, rec):
-        """The record on e2 (still waiting), a line in its log and in the history, the line printed. → rec or None."""
-        from .merge import log_line
-        line = trial_line(e2["pr"], rec)
+    # --- the one riding: its own trial ---
+    def own_trial(self, e):
+        """The trial of the riding PR's head, at its CI step after its own CI is green: the full run of its tree
+        before its merge (and main then reuses that run: the same tree). → the trial's record (status pushed), or None
+        (merge.presync_depth 0).
+        The entry's trial when it has that tree and was pushed (built while the one ahead rode): its run is that full
+        run, nothing pushed again. Else the head goes to mq/<PR> as it is: GitHub has it (its branch, pushed after its
+        scan), so the push carries nothing new and needs no scan of its own. Stop when no trial can be pushed: no
+        merge without that run."""
+        from .merge import Stop, stamp
+        if self.depth() <= 0:
+            return None
+        n, br, head = e["pr"], e["branch"], e["head"]
+        repo = e["worktree"] if os.path.isdir(e.get("worktree") or "") else self.clone
+        name = self.trial_branch(n)
+        remote = self.remote_head(repo, br)
+        if remote != head:  # a trial is pushed only from a head GitHub has
+            raise Stop("no trial of #%d: %s/%s is %s, not the head %s its CI tested" % (
+                n, self.remote, br, "%s on GitHub (the branch moved)" % remote[:7] if remote else "not on GitHub",
+                head[:7]))
+        tree = self.tree(repo, head)
+        if not tree:
+            self.git(repo, "fetch", "-q", self.remote, timeout=300)
+            tree = self.tree(repo, head)
+        if not tree:
+            raise Stop("no trial of #%d: its head %s is not in %s" % (n, head[:7], repo))
+        t = e.get("trial") or {}
+        if t.get("status") == "pushed" and t.get("tree") == tree and t.get("sha"):
+            if not t.get("riding"):
+                t = self.trial_put(e, dict(t, riding=True), riding=True, line=(
+                    "trial %s (%s, built while the one ahead rode) has the tree of #%d's head %s (%s): its run is the "
+                    "full run of that tree, nothing pushed again" % (name, t["sha"][:7], n, head[:7], tree[:7])))
+            return t
+        main_ref = "%s/%s" % (self.remote, self.base)
+        main = self.rev(repo, main_ref)
+        ok, why = self.push_trial(repo, name, head)
+        if not ok:
+            raise Stop("the trial %s of #%d's head %s is not pushed (%s): no merge without the full run of its tree"
+                       % (name, n, head[:7], why))
+        rec = {"branch": name, "own": head, "base": main, "base_tree": self.tree(repo, main) if main else None,
+               "on": main_ref, "ts": stamp(self.clock()), "status": "pushed", "sha": head, "tree": tree, "riding": True}
+        return self.trial_put(e, rec, riding=True)
+
+    def trial_put(self, e2, rec, riding=False, line=None):
+        """The record on e2 (still waiting; riding: the one riding, its own trial), a line in its log and in the
+        history, the line printed. → rec or None."""
+        from .merge import Dropped, log_line
+        line = line or trial_line(e2["pr"], rec)
         with self.edit() as q:
             e = q.get(e2["id"])
-            if e["status"] != "waiting":
+            if riding and e["status"] == "dropped":
+                raise Dropped()
+            if not riding and e["status"] != "waiting":
                 return None
             e["trial"] = rec
             log_line(e, line)
-            q.save("trial", e["id"], status=rec["status"], sha=rec.get("sha"))
+            q.save("trial", e["id"], status=rec["status"], sha=rec.get("sha"), riding=True if riding else None)
         self.out(line)
         return rec
 
@@ -233,14 +286,16 @@ class TrialsMixin(object):
         code, out, err = self.git(self.clone, "push", "-q", self.remote, "--delete", name, timeout=300)
         return None if code == 0 else clip(err or out or "exit %s" % code, 160)
 
-    def discard_trials(self, why):
-        """Every open entry's trial thrown away (the PR they stood on stopped): the branches deleted."""
+    def discard_trials(self, why, keep=None):
+        """Every open entry's trial thrown away (the PR they stood on stopped): the branches deleted. keep: the
+        entry that stopped, whose own trial stood on nothing but its head: kept for its resume (the same tree: the
+        same run, as its own CI's; a new head: a new trial)."""
         from .merge import MergeQueue, log_line
         if not os.path.isdir(self.clone):
             return
         for e2 in MergeQueue(self.state).entries(open_only=True):
             t = e2.get("trial")
-            if not t:
+            if not t or e2["id"] == keep:
                 continue
             err = self.delete_trial(t["branch"]) if t.get("status") == "pushed" else None
             line = "trial %s of #%d thrown away: %s%s" % (t["branch"], e2["pr"], why, "" if not err else
@@ -278,16 +333,21 @@ class TrialsMixin(object):
 
     # --- at its own turn ---
     def trial_tree_line(self, e, wt, head):
-        """After the PR's own sync: its tree against its trial's (CI by the tree pays when they are one)."""
+        """After the PR's own sync: its tree against its trial's. One tree: that trial's run is the full run of it,
+        which the CI step waits for (green or red: it says nothing yet); another tree: a new trial there."""
         t = e.get("trial") or {}
         if t.get("status") not in TRIAL_OK or not t.get("tree"):
             return None
         tree = self.tree(wt, head)
-        if tree == t["tree"]:
-            return "the tree of %s (%s) is the trial %s's (%s): CI has tested it" % (
-                head[:7], tree[:7], t["branch"], (t.get("sha") or "?")[:7])
-        return "the tree of %s (%s) is not the trial %s's (%s): CI anew" % (head[:7], (tree or "?")[:7], t["branch"],
-                                                                             t["tree"][:7])
+        anew = "" if self.depth() <= 0 else ": the CI step pushes its head as its trial"
+        if tree == t["tree"] and t.get("status") == "pushed":
+            return "the tree of %s (%s) is the trial %s's (%s): its run there is the full run of it, waited for at " \
+                   "the CI step" % (head[:7], tree[:7], t["branch"], (t.get("sha") or "?")[:7])
+        if tree == t["tree"]:  # "same": nothing was pushed, so no run of the trial's own
+            return "the tree of %s (%s) is its trial's, which was its head (nothing pushed)%s" % (
+                head[:7], tree[:7], anew)
+        return "the tree of %s (%s) is not the trial %s's (%s): CI anew%s" % (head[:7], (tree or "?")[:7], t["branch"],
+                                                                               t["tree"][:7], anew)
 
 
 # --- what is said ---
@@ -306,6 +366,10 @@ def trial_line(n, rec):
     st, name = rec.get("status"), rec.get("branch")
     head = "trial %s (#%d on %s)" % (name, n, rec.get("on"))
     auto = "; the queue resolved: %s" % "; ".join(rec["auto"]) if rec.get("auto") else ""
+    if st == "pushed" and rec.get("riding"):
+        return "trial %s (#%d riding, its head on %s): %s pushed as it is (GitHub has it: no scan of its own), tree " \
+               "%s: the full run of its tree on %s, waited for before the merge" % (
+                   name, n, rec.get("on"), (rec.get("sha") or "?")[:7], (rec.get("tree") or "?")[:7], name)
     if st == "pushed":
         return "%s: %s pushed after the scan, tree %s: CI on %s%s" % (head, (rec.get("sha") or "?")[:7],
                                                                      (rec.get("tree") or "?")[:7], name, auto)
@@ -335,6 +399,8 @@ def trial_brief(n, rec):
 def trial_cell(rec):
     """The short tail of a waiting entry's state cell."""
     st = rec.get("status")
+    if st == "pushed" and rec.get("riding"):
+        return t("mergetrials.cell_riding", branch=rec["branch"], sha=(rec.get("sha") or "?")[:7])
     if st == "pushed":
         return t("mergetrials.cell_pushed", branch=rec["branch"], sha=(rec.get("sha") or "?")[:7])
     if st == "same":
