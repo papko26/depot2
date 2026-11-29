@@ -839,6 +839,51 @@ class ReexecTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class CodeFilesTest(unittest.TestCase):
+    """What follow_code watches: the code's files as they are on disk, an edit not committed too — every .py of the
+    package at any depth (the catalogs: the strings /api/meta and the page carry) and every file of depot2/web/."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="team-web-code-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        shutil.copytree(os.path.join(os.path.dirname(HERE), "depot2"), os.path.join(self.tmp, "depot2"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+
+    def change(self, rel):
+        path = os.path.join(self.tmp, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a") as f:
+            f.write("\n# a change\n")
+
+    def test_every_py_of_the_package_and_the_page_count_and_nothing_else(self):
+        files = {os.path.relpath(f, self.tmp) for f in webui.code_files(self.tmp)}
+        for rel in ("depot2/webui.py", "depot2/catalogs/en.py", "depot2/catalogs/ru.py",
+                    "depot2/executors/cli_agent.py", "depot2/web/index.html"):
+            self.assertIn(rel, files)
+        s0 = webui.code_stamp(self.tmp)
+        for rel in ("depot2/__pycache__/webui.cpython-38.pyc", "depot2/catalogs/__pycache__/en.cpython-38.pyc",
+                    "depot2/NOTES.txt"):
+            self.change(rel)
+            self.assertEqual(webui.code_stamp(self.tmp), s0, rel)
+        for rel in ("depot2/catalogs/en.py", "depot2/web/index.html", "depot2/catalogs/fr.py", "depot2/webui.py"):
+            self.change(rel)
+            s1 = webui.code_stamp(self.tmp)
+            self.assertNotEqual(s1, s0, rel)
+            s0 = s1
+
+    def test_a_server_that_follows_its_code_sees_a_catalog_edit(self):
+        t = helpers.TempState()
+        self.addCleanup(t.close)
+        srv = webui.Server(t.state, port=0, code_root=self.tmp, follow_code=True)
+        self.addCleanup(srv.server_close)
+        srv._checked = 0
+        self.assertFalse(srv.code_changed())
+        self.change("depot2/catalogs/en.py")
+        srv._checked = 0
+        self.assertTrue(srv.code_changed())
+        self.assertIsNone(srv.broken)
+
+
 class WebHostsTest(WebBase):
     """The config's `web.hosts`: more names of this computer for the Host check, each with the server's port. The
     peer check and the socket stay as they were: loopback only."""

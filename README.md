@@ -76,6 +76,8 @@ commands, starts the executors' runs and reads the reports. depot2 itself only k
 **The depot** is a directory of JSON files (the current state of each queue) and append-only JSONL files (every change
 of it), committed to the depot's own git after every command that writes. Every write is read back and compared;
 nothing deletes a record; one lock serialises the writers. The web view and every `--json` output read the same files.
+A running `depot2 web` follows its own code on disk, committed or not: a change of any `.py` of the package (the
+strings' catalogs too) or of `depot2/web/` re-executes it on the same port, unless the new code does not compile.
 
 **Tracks and cars.** A track (`tr-NNNN`) is a theme of the project; a car (`tr-NNNN:N`) is one piece of work on it — a
 design document, a pull request, a measurement. A car moves along a route of stages:
