@@ -388,9 +388,12 @@ class WebTest(WebBase):
                          [("ag-0001", "silent", True), ("ag-0002", "finished", False)])
         self.assertEqual(got["agents"][1]["spent_mtok"], 0.1525)
         self.assertNotIn("booked", got["agents"][1])
-        self.assertEqual([a["id"] for a in self.web.json("/api/agents")[1]["agents"]], ["ag-0001"])
+        self.assertEqual([(a["id"], a["unsettled"]) for a in self.web.json("/api/agents")[1]["agents"]],
+                         [("ag-0001", False), ("ag-0002", True)])  # over, not settled: shown until it is
         self.assertEqual(tree_hash(self.t.dir), before)  # nothing booked, nothing written
-        self.team("agents")  # the tool books it
+        self.team("agents")  # a reading books nothing either
+        self.assertEqual(tree_hash(self.t.dir), before)
+        self.team("agents", "settle")  # the tool books it
         from depot2 import agents as agents_mod
         with mock.patch.object(agents_mod, "now_iso", lambda: NOW):
             for path, argv in (("/api/agents", ["agents", "--json"]), ("/api/agents?all=1", ["agents", "--all", "--json"])):

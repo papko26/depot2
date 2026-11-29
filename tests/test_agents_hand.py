@@ -34,11 +34,11 @@ class PauseTest(QueueBase):
                       self.refused("agents", "next", aid, "--usage", "0.5"))
         self.assertIn("then agents role", self.refused("agents", "role", aid, "docs", "--usage", "0.5"))
         self.ok("agents", "carry", aid, "tr-0001:3")
-        # it hands back at its pause: booked, still live, the slot its own
+        # it hands back at its pause: booked when settled, still live, the slot its own
         self.turns([(3, 0)], finished=True)
-        out = self.ok("agents")
-        self.assertIn("ag-0001: на вагон tr-0001:1 записано", out)
-        self.assertIn("— сдал (depot2 agents resume ag-0001)", out)
+        self.assertNotIn("записано", self.ok("agents"))  # a reading books nothing
+        self.assertIn("ag-0001: на вагон tr-0001:1 записано", self.ok("agents", "settle"))
+        self.assertIn("— сдал (depot2 agents resume ag-0001)", self.ok("agents"))
         ag = self.agents().get(aid)
         self.assertEqual((ag["state"], ag["paused"]["why"]), ("live", "окно к концу"))
         self.assertEqual(self.agents().view(ag)["state"], "paused")
@@ -96,7 +96,7 @@ class PauseTest(QueueBase):
         m["stoppedByUser"] = True
         with open(meta, "w") as f:
             json.dump(m, f)
-        self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", self.ok("agents"))
+        self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", self.ok("agents", "settle"))
         ag = self.agents().get(aid)
         self.assertEqual((ag["state"], ag.get("paused")), ("finished", None))
         self.assertIn("ag-0001 is not paused", self.refused("agents", "resume", aid, "--usage", "0.5"))
@@ -169,13 +169,13 @@ class HandTest(QueueBase):
         self.turns([(11, 0)], finished=False, run=RUN2)
         self.ok("agents", "attach", "ag-0002", RUN2)
         self.turns([(12, 0)], finished=True, run=RUN2)
-        self.assertIn("ag-0002: на вагон tr-0001:2 записано", self.ok("agents"))
+        self.assertIn("ag-0002: на вагон tr-0001:2 записано", self.ok("agents", "settle"))
         self.clock.m = 13
         self.assertIn("в руках tr-0001:3 (сборка)", self.ok("agents", "next", "ag-0002", "--usage", "0.5"))
         # the old run's turns after the hand: booked on its record, on the locomotive — once
         self.turns([(14, 0)], finished=True)
-        self.assertIn("ag-0001: после сдачи ещё ходов 1 — на вагон tr-0001:1 дописано", self.ok("agents", "--all"))
-        self.ok("agents", "--all")
+        self.assertIn("ag-0001: после сдачи ещё ходов 1 — на вагон tr-0001:1 дописано", self.ok("agents", "settle"))
+        self.ok("agents", "settle")
         total = read_transcript(self.path(RUN))["mtok"] + read_transcript(self.path(RUN2))["mtok"]
         spent = sum(self.car(r)["spent_mtok"] or 0 for r in ("tr-0001:1", "tr-0001:2"))
         self.assertEqual(round(spent, 4), round(total, 4))
@@ -226,7 +226,7 @@ class HandTest(QueueBase):
         self.assertIn(("pass", a2), self.events())
         # the taken run works on car 2 and hands it back: booked by the new record, from turn 1 on
         self.turns([(6, 0), (7, 0)], finished=True, run=RUN2)
-        self.assertIn("ag-0003: на вагон tr-0001:2 записано", self.ok("agents"))
+        self.assertIn("ag-0003: на вагон tr-0001:2 записано", self.ok("agents", "settle"))
         self.assertEqual(self.car("tr-0001:2")["spent_mtok"], self.part(1, 3, run=RUN2))
         self.assertEqual(self.car("tr-0001:0")["spent_mtok"], self.part(0, 1, run=RUN2))
         # --next with nothing after the car in its hands

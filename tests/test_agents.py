@@ -356,19 +356,73 @@ class SpendTest(AgentsBase):
         self.assertEqual(left, "")  # committed, not left over
         self.assertIn("team: agents: ag-0001 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
 
-    def test_an_agent_that_finishes_later_is_booked_by_the_next_read(self):
+    def test_an_agent_that_finishes_later_is_shown_not_settled_and_booked_by_settle(self):
         self.start("tr-0001:2", "sketch")
         self.team("agents", "attach", "ag-0001", LIVE)
         self.assertIsNone(self.car("tr-0001:2").get("spent_mtok"))
         meta = os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE)
         with open(meta, "w") as f:
             json.dump({"finished": True}, f)
-        rc, out, err = self.team("agents")
+        rc, out, err = self.team("agents")  # a reading: shown, the spend counted in memory, nothing booked
+        self.assertEqual(rc, 0, err)
+        self.assertIn("| ag-0001 | tr-0001:2 | эскиз |", out)
+        self.assertIn("закончил, не сведён: на вагон ещё не записано 0.0027%UW (0.026 MTok) — чтение не пишет "
+                      "(depot2 agents settle)", out)
+        self.assertNotIn("записано 0.0", out.split("Состояние:")[0].replace("не записано 0.0", ""))
+        self.assertIsNone(self.car("tr-0001:2").get("spent_mtok"))
+        v = json.loads(self.team("agents", "show", "ag-0001", "--json")[1])
+        self.assertEqual((v["state"], v["unsettled"], v["live"], v["unbooked_turns"], v["unbooked_mtok"]),
+                         ("finished", True, False, 2, 0.0265))
+        rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
         self.assertIn("ag-0001 закончил: на вагон tr-0001:2 записано", out)
         self.assertEqual(self.car("tr-0001:2")["spent_mtok"], 0.0265)
+        self.assertIn("сводить нечего: все закончившие прогоны записаны", self.team("agents", "settle")[1])
+        self.assertIn("Живых агентов нет", self.team("agents")[1])
+        self.assertEqual(self.car("tr-0001:2")["spent_mtok"], 0.0265)  # once
 
-    def test_a_listing_reads_only_the_live_logs_and_takes_the_lock_only_to_book(self):
+    def test_a_reading_writes_no_file_and_makes_no_commit(self):
+        import hashlib
+
+        def files():
+            out = {}
+            for d, dirs, names in os.walk(self.t.state.root):
+                dirs[:] = [x for x in dirs if x != ".git"]
+                for n in names:
+                    p = os.path.join(d, n)
+                    with open(p, "rb") as f:
+                        out[os.path.relpath(p, self.t.state.root)] = (hashlib.sha256(f.read()).hexdigest(),
+                                                                      os.stat(p).st_mtime_ns)
+            return out
+        self.t.state.init_git()
+        self.start("tr-0001:1", "build")
+        self.team("agents", "attach", "ag-0001", DONE)  # finished and booked
+        self.start("tr-0001:2", "sketch")
+        self.team("agents", "attach", "ag-0002", LIVE)
+        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:
+            json.dump({"finished": True}, f)  # over, not settled
+        before, head = files(), self.t.state.git("rev-parse", "HEAD").stdout.strip()
+        status = self.t.state.git("status", "--porcelain").stdout
+        for argv in (("agents",), ("agents", "--all"), ("agents", "--json"), ("agents", "--all", "--json"),
+                     ("agents", "show", "ag-0001"), ("agents", "show", "ag-0002"),
+                     ("agents", "show", "ag-0002", "--json"), ("agent", "show", "ag-0001", "--json")):
+            rc, out, err = self.team(*argv)
+            self.assertEqual(rc, 0, err)
+            self.assertNotIn("записано 0.0", out.replace("не записано 0.0", ""), argv)
+        self.assertEqual(files(), before)  # not a file changed, not one touched
+        self.assertEqual(self.t.state.git("rev-parse", "HEAD").stdout.strip(), head)  # no commit
+        self.assertEqual(self.t.state.git("status", "--porcelain").stdout, status)
+        self.assertIsNone(self.car("tr-0001:2").get("spent_mtok"))
+        self.assertEqual(self.agents().get("ag-0002")["state"], "live")
+        # settle: under the lock, booked and committed
+        rc, out, err = self.team("agents", "settle")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("ag-0002 закончил: на вагон tr-0001:2 записано", out)
+        self.assertNotEqual(self.t.state.git("rev-parse", "HEAD").stdout.strip(), head)
+        self.assertIn("team: agents settle: ag-0002 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
+        self.assertEqual(self.t.state.git("status", "--porcelain").stdout, status)  # what it wrote is committed
+
+    def test_a_listing_reads_only_the_live_logs_and_takes_no_lock(self):
         from depot2 import agents as agents_mod
         self.t.state.init_git()
         self.start("tr-0001:1", "build")
@@ -394,14 +448,20 @@ class SpendTest(AgentsBase):
             self.assertIn(self.path(DONE), read)  # --all shows it, so it reads it
         with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:
             json.dump({"finished": True}, f)
-        rc, out, err = self.team("agents")  # something to book: the lock for that write, then committed
+        with self.t.state.lock():  # something to book: a reading still waits for nothing and books nothing
+            rc, out, err = self.team("agents")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("ag-0002 | tr-0001:2 | эскиз | оркестратор", out)
+        self.assertIn("не сведён", out)
+        self.assertIsNone(self.car("tr-0001:2").get("spent_mtok"))
+        rc, out, err = self.team("agents", "settle")  # the lock for that write, then committed
         self.assertEqual(rc, 0, err)
         self.assertIn("ag-0002 закончил: на вагон tr-0001:2 записано", out)
         self.assertEqual(self.car("tr-0001:2")["spent_mtok"], 0.0265)
         left = self.t.state.git("status", "--porcelain", "--", "agents.json", "agents-history.jsonl", "tracks.json",
                                 "tracks-history.jsonl").stdout.strip()
         self.assertEqual(left, "")
-        self.assertIn("team: agents: ag-0002 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
+        self.assertIn("team: agents settle: ag-0002 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
 
     def test_stop_records_it_and_books_the_spend_so_far(self):
         self.start("tr-0001:2", "plan")

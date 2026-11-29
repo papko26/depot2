@@ -1,12 +1,14 @@
 """The executors' runs, as the depot sees them: `agents start|attach|next|carry|uncarry|role|pause|resume|hand|show|
-stop|list`.
+stop|settle|list`.
 
 The depot starts no run itself. The orchestrator asks it first (`agents start`: the gates — the role and the car's
 stage, the usage window's stop, one live run per car), starts the run with its own executor, and links it to the run's
 log (`agents attach`); the depot reads that log when asked (no daemon, through executors/) and books the spend on the
 car by its turns: when the run is over, and again when a run resumed after its hand-back rests — each booking takes
-only the turns after the last one booked (`booked_upto`), so nothing is booked twice and nothing is left out. The log's
-turns also give the run's context: now (its last turn) and its peak, on the run and on its car.
+only the turns after the last one booked (`booked_upto`), so nothing is booked twice and nothing is left out. A
+booking is written by `agents settle` or by an `agents` command that writes, never by a reading (`agents`, `agents
+show`, the web view): a run that is over and not booked yet is shown «not settled», its spend counted in memory. The
+log's turns also give the run's context: now (its last turn) and its peak, on the run and on its car.
 
 One run, several cars: the car it starts on is its locomotive (`car`); its queue (`queue`: car and role, in order) is
 the work it gets next, one car in its hands at a time. `agents next` closes the window of the car in its hands and
@@ -289,8 +291,9 @@ class Agents(object):
             return "lost", t("agents.st_lost", path=ag["transcript"])
         if self.waits(ag, rd):
             return "waiting", self.waiting_text(ag, rd)
-        if rd["finished"]:
-            return "finished", t("agents.st_finished_by_user") if rd["stopped_by_user"] else STATE_RU["finished"]
+        if rd["finished"]:  # its record is live: over, not settled — a reading writes nothing (`unsettled`)
+            was = t("agents.st_finished_by_user") if rd["stopped_by_user"] else STATE_RU["finished"]
+            return "finished", t("agents.st_unsettled", was=was, mtok=effort.fmt(self.new_turns(ag, rd)[2], self.cfg))
         last = parse_ts(rd["last_at"])
         now = now or datetime.datetime.now().astimezone()
         mins = int((now - last).total_seconds() // 60) if last else None
@@ -298,6 +301,12 @@ class Agents(object):
             from .stack import age_ru
             return "silent", t("agents.st_silent", age=age_ru(last.isoformat(), now))
         return "working", STATE_RU["working"]
+
+    def unsettled(self, ag, rd):
+        """Its record is live, its log says it finished and it waits for no next car: the run is over and not settled.
+        A reading (`agents`, `agents show`, the web view) writes nothing: it shows the run so, with the spend not booked
+        yet counted from the log in memory; `agents settle`, or any `agents` command that writes, books it."""
+        return ag.get("state") == "live" and rd is not None and rd["finished"] and not self.waits(ag, rd)
 
     def is_live(self, ag, rd=None):
         """Not finished and not stopped: by its record, and by its transcript when it has one (a run that waits for
@@ -319,7 +328,8 @@ class Agents(object):
             per = rd.get("per_turn") or []
             turns = max(len(per) - took, 0)
             mtok = round(round(sum(x["mtok"] for x in per), 4) - round(sum(x["mtok"] for x in per[:took]), 4), 4)
-        _, left, left_mtok = self.new_turns(ag, rd) if rd is not None and booked else (0, [], None)
+        unsettled = self.unsettled(ag, rd)
+        _, left, left_mtok = self.new_turns(ag, rd) if rd is not None and (booked or unsettled) else (0, [], None)
         acts = (rd or {}).get("actions") or []
         h = hands(ag)
         by_car, cap = booked_by_car(ag), self.cfg["agents"].get("ctx_max")
@@ -331,7 +341,8 @@ class Agents(object):
                    spent_text=effort.fmt(mtok, self.cfg),
                    booked_mtok=booked.get("mtok"), booked_text=effort.fmt(booked.get("mtok"), self.cfg),
                    unbooked_mtok=left_mtok, unbooked_text=effort.fmt(left_mtok, self.cfg),
-                   unbooked_turns=len(left) if booked else None, ctx=src.get("ctx"), ctx_max=src.get("ctx_max"),
+                   unbooked_turns=len(left) if booked or unsettled else None, unsettled=unsettled,
+                   ctx=src.get("ctx"), ctx_max=src.get("ctx_max"),
                    ctx_ceiling=cap, ctx_text=ctx_text(src.get("ctx")), ctx_max_text=ctx_text(src.get("ctx_max")),
                    ctx_ceiling_text=ctx_text(cap),
                    last_action=acts[-1] if acts else None, last_at=(rd or {}).get("last_at"),
@@ -370,21 +381,9 @@ class Agents(object):
 
     # --- the spend on the car, by the turns not booked yet ------------------------------------------------------------
 
-    def to_settle(self):
-        """Something for `settle` to book, read without the state's lock (a reading command takes it only for that
-        write): a live agent whose transcript says it finished, or a run booked before with new turns that rests
-        (`grown`)."""
-        for ag in self.data["agents"]:
-            if ag.get("state") == "live":
-                rd = self.reading(ag)
-                if rd is not None and rd["finished"] and (not self.waits(ag, rd) or self.new_turns(ag, rd)[1]):
-                    return True
-            elif self.grown(ag) is not None:
-                return True
-        return False
-
     def settle(self, by="agents"):
-        """Every live agent whose transcript says it finished: finished, and its turns booked on its cars — or, when
+        """`agents settle`, and first thing in every `agents` command that writes (a reading writes nothing):
+        every live agent whose transcript says it finished: finished, and its turns booked on its cars — or, when
         it waits for its next car (`waits`), its new turns booked and nothing else; every run booked before whose
         transcript has new turns and rests (`grown`: resumed after its hand-back): those turns booked. One rule for
         every role and every end: a booking takes the turns after `booked_upto` and no other."""
@@ -1302,13 +1301,14 @@ class Agents(object):
     # --- the tables ------------------------------------------------------------------------------------------------
 
     def views(self, include_all=False, now=None):
-        """The agents as the tables show them. Without include_all only the live ones, and only their transcripts are
-        read: one whose record says finished or stopped is not live (is_live), so its log is never opened (a depot
-        with hundreds of finished runs would read every one of them on each listing)."""
+        """The agents as the tables show them. Without include_all only the live ones and those over, not settled
+        (`unsettled`), and only their transcripts are read: one whose record says finished or stopped is not live
+        (is_live), so its log is never opened (a depot with hundreds of finished runs would read every one of them on
+        each listing)."""
         ags = self.data["agents"] if include_all else [a for a in self.data["agents"]
                                                        if a.get("state") not in ("finished", "stopped")]
         out = [self.view(a, now) for a in ags]
-        return out if include_all else [v for v in out if v["live"]]
+        return out if include_all else [v for v in out if v["live"] or v["unsettled"]]
 
     def md(self, include_all=False, now=None):
         rows = self.views(include_all, now)
@@ -1341,7 +1341,8 @@ class Agents(object):
             L.append(t("agents.show_agent", agent=v["agent_id"], path=v["transcript"]) + ((", %s %s" % (
                 v.get("model") or "", v.get("effort") or "")).rstrip(", ") if v.get("model") else ""))
         turns = v["turns"] if v["turns"] is not None else "—"
-        if v.get("unbooked_turns"):  # turns after the booking: a run resumed after its hand-back, not booked yet
+        if v.get("unbooked_turns") and v.get("booked"):  # turns after the booking, not booked yet: a run resumed
+            # after its hand-back, or one over and not settled (`unsettled`: its state line says how much)
             L.append(t("agents.show_turns_part", turns=turns, spent=v["spent_text"], booked=v["booked_text"],
                        n=v["unbooked_turns"], left=v["unbooked_text"]))
         else:
@@ -1384,7 +1385,7 @@ class Agents(object):
 
 def live_by_object(state, cfg, places):
     """{st: the newest live agent on that object's car, short} for `stack --json` (places: Stack.car_places()).
-    Read only: a finished one is booked by the next `agents` command."""
+    Read only: a finished one is booked by `agents settle` or the next `agents` command that writes."""
     if not os.path.exists(state.path("agents.json")):
         return {}
     ags = Agents(state, cfg)

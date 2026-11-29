@@ -382,8 +382,11 @@ The runs themselves are started by whoever orchestrates the work: `depot2 agents
 asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a slot, the run's
 folder and the builders' rules to hand to it;
 `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
-on the car by its turns. A listing reads the logs of the runs it shows (the live ones; `--all`: every one)
-without the state's lock, and takes the lock only to book.
+on the car by its turns. A reading (`agents`, `agents show`, their `--json`, the web view) reads the logs of the runs it
+shows (the live ones and those over, not settled; `--all`: every one) without the state's lock and writes nothing: a
+run that is over shows «not settled», with the spend not booked yet counted from its log. `depot2 agents settle` books
+it under the lock and commits, and so does every `agents` action that writes, first thing.
+The runs themselves may be given `agents` and `agents show`: they never write to the depot.
 
 **The spend, by the turns.** A booking takes the turns of the log after the last one booked (`booked_upto` on the
 run: the turn's number and time, and the bytes read) and no other, with one rule for every role and every end: a
@@ -394,7 +397,7 @@ up to its log's MTok. Only the logs longer than the bytes read at their last boo
 gone keeps what could not be booked on its record (`booked_upto.unbooked`) and a ⚠ line says so. The log's turns
 also give the context (the tokens the model read in a turn: input, cache write, cache read): `agents show` and
 `agents --json` have the run's context now and its peak (`ctx`, `ctx_max`) and what is not booked yet
-(`unbooked_turns`, `unbooked_mtok`); a car keeps the peak of its runs and the newest booked turn's (`ctx`), and
+(`unbooked_turns`, `unbooked_mtok`; `unsettled`: over, not settled yet); a car keeps the peak of its runs and the newest booked turn's (`ctx`), and
 `car show` (and its `--json`, `spend`) adds a live run's context now. Every such number goes out with its text beside
 it, as the tables write it (`spent_text`, `booked_text`, `unbooked_text`, `by_car_text`, `ctx_text`, `ctx_max_text`,
 `ctx_ceiling_text` on a run; `spent_text` and `ctx_text` in a car's `spend`): the web view shows these texts and
@@ -469,7 +472,7 @@ the transcript» in the tracks' history, and gives every run `booked_upto`. Run 
 the schema steps, no other command runs it: it waits for whoever decides that the depot books it.
 
 **Who needs one.** Only the team rounds (`round`, with its brainstorms and solo rounds) and `reflect` make calls,
-and only `agents attach|show|list` read a run's log. The stack, the cars, the trains, the gates, the merge queue, the
+and only `agents attach|show|settle|list` read a run's log. The stack, the cars, the trains, the gates, the merge queue, the
 backup and the web view work without an executor; a depot with no team (`characters` null) and no attached runs never
 starts one.
 
@@ -672,6 +675,7 @@ depot2 agents start                # the gates (the role and the car's stage, th
 depot2 agents attach               # link it to its transcript: found by the agentId under agents.projects (the …
 depot2 agents show                 # one agent: its fields and its last actions
 depot2 agents stop                 # record its stop (the orchestrator stops the process): its spend so far on the car
+depot2 agents settle               # book the runs that are over (their log says they finished) and the resumed ones …
 depot2 agents next                 # the car in its hands handed in (its window closed, its turns booked), the next …
 depot2 agents carry                # a car into the agent's queue (a car another live agent has only in its queue …
 depot2 agents uncarry              # a car not started out of the agent's queue, with why

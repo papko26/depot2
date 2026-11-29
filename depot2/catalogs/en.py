@@ -288,7 +288,8 @@ MESSAGES = {
     "agents.state_means": ("working — new lines in the transcript; silent — not a line for longer than "
                            "agents.silent_min; waiting — it handed in a car and has more to get (agents next); "
                            "paused — `agents pause`: its slot kept, it gets nothing until `agents resume`; finished "
-                           "— the transcript is closed (the spend is booked on the car); "
+                           "— the transcript is closed (the spend is booked on the car; «not settled» — not yet: "
+                           "`agents settle`); "
                            "stopped — `agents stop` (the orchestrator stops the process); not attached — no `agents "
                            "attach`"),
     "agents.st_stopped": "stopped {at}: {why}",
@@ -297,6 +298,8 @@ MESSAGES = {
     "agents.st_lost": "transcript not found: {path}",
     "agents.st_finished_by_user": "finished (stopped by the user)",
     "agents.st_silent": "silent {age}",
+    "agents.st_unsettled": ("{was}, not settled: {mtok} not booked on the car yet — a reading writes nothing "
+                            "(depot2 agents settle)"),
     "agents.slot_n": "S{n}",
     "agents.post_n": "PS{n}",
     "agents.booked_finished": "{id} finished: {mtok} booked on the car {car} (on the car in all {total})",
@@ -423,6 +426,7 @@ MESSAGES = {
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
     "cli.agent_stopped": "{id} stopped ({why}): the orchestrator stops the process",
+    "cli.agents_settled_none": "nothing to settle: every run that is over is booked",
     "cli.agent_next": "{id}: {was} handed in; in its hands {car} ({role}); {left} in its queue",
     "cli.agent_role": "{id}: {car} — now {role} (was {was})",
     "cli.agent_carried": "{id}: {ref} ({role}) in its queue, {n} of {total}",
@@ -497,6 +501,8 @@ MESSAGES = {
     "cli.help.repair_title": "default: «repair: <the culprit or the bug>»",
     "cli.help.repair_by": "who (default: repair add), e.g. «owner»",
     "cli.help.claims": "defects and claims: which tracks and cars gave them, for a period",
+    "cli.help.agents_settle": ("book the runs that are over (their log says they finished) and the resumed ones that "
+                               "rest on their cars, and commit; a reading (agents, agents show) writes nothing"),
     "cli.help.agents_start": ("the gates (the role and the car's stage, the usage window's stop, one live agent per "
                               "car; a build: its slot or the DoR, then into a slot; docs: the stage «docs», in the "
                               "build's slot), then ag-NNNN: its id, the first line; then the run's folder "

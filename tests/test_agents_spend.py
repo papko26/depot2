@@ -102,14 +102,19 @@ class IncrementTest(SpendBase):
                          ("0.0096%UW (0.096 MTok)", "0.0056%UW (0.056 MTok)", "0.004%UW (0.04 MTok)",
                           {"tr-0001:1": "0.0056%UW (0.056 MTok)"}))
         self.assertEqual((v["ctx_text"], v["ctx_max_text"], v["ctx_ceiling_text"]), ("204 тыс.", "204 тыс.", "—"))
-        # it hands back again: the new turns go on the car, and the bookings add up to the log
+        # it hands back again: a reading books nothing; settled, the new turns go on the car, and the bookings add up
+        # to the log
         self.write(RESUMED, self.lines[9:], finished=True, mode="ab")
-        rc, out, err = self.team("agents")
+        rc, out, err = self.team("agents", "--all")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("дописано", out)
+        self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.0563)
+        rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
         self.assertIn("ag-0001: после сдачи ещё ходов 2 — на вагон tr-0001:1 дописано", out)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], read_transcript(self.path(RESUMED))["mtok"])  # 0.1525
-        for _ in range(2):  # read again: nothing booked twice
-            rc, out, err = self.team("agents", "--all")
+        for argv in (("agents", "settle"), ("agents", "--all")):  # again: nothing booked twice
+            rc, out, err = self.team(*argv)
             self.assertEqual(rc, 0, err)
             self.assertNotIn("дописано", out)
             self.assertNotIn("закончил: на вагон", out)
@@ -129,9 +134,9 @@ class IncrementTest(SpendBase):
         self.assertIn("ag-0001 остановлен: на вагон tr-0001:2 записано", out)
         # the same run goes on (the orchestrator gave it the build) and never says it finished: silent, it rests
         self.write(RESUMED, [self.fresh(x, now_ts(30)) for x in self.lines[7:9]], finished=False, mode="ab")
-        rc, out, err = self.team("--set", "agents.silent_min=60", "agents")
+        rc, out, err = self.team("--set", "agents.silent_min=60", "agents", "settle")
         self.assertNotIn("дописано", out)  # 30 min: still working
-        rc, out, err = self.team("agents")
+        rc, out, err = self.team("agents", "settle")
         self.assertIn("ag-0001: после сдачи ещё ходов 1 — на вагон tr-0001:2 дописано", out)
         self.assertEqual(self.car("tr-0001:2")["spent_mtok"], 0.0963)
         self.assertEqual(self.agents().get("ag-0001")["state"], "stopped")  # its record stays as it was
@@ -140,7 +145,7 @@ class IncrementTest(SpendBase):
         from depot2 import agents as agents_mod
         self.booked_first_part()
         self.write(RESUMED, [self.lines[8]], finished=True, mode="ab")  # a line, no turn
-        rc, out, err = self.team("agents")
+        rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.events(), ["start", "attach", "finish", "book"])
         ag = self.agents().get("ag-0001")
@@ -149,7 +154,7 @@ class IncrementTest(SpendBase):
         read, real = [], agents_mod.read_transcript
         cli_agent._CACHE.clear()
         with mock_read(agents_mod, read, real):
-            self.team("agents")
+            self.team("agents", "settle")
         self.assertNotIn(self.path(RESUMED), read)  # no longer than the bytes read: not opened
         self.assertEqual(len(self.spent_rows()), 1)
         # the car is gone (an invented ref): the turns are read, the record says where they did not go
@@ -158,13 +163,13 @@ class IncrementTest(SpendBase):
         with open(self.t.state.path("agents.json"), "w") as f:
             json.dump(d, f)
         self.write(RESUMED, self.lines[9:], finished=True, mode="ab")
-        rc, out, err = self.team("agents")
+        rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
         self.assertIn("⚠ ag-0001: 0.0056%UW (0.056 MTok) не записано — вагона tr-0009:1 нет (no track tr-0009)", out)
         up = self.agents().get("ag-0001")["booked_upto"]
         self.assertEqual((up["n"], up["unbooked"]["turns"], up["unbooked"]["mtok"]), (3, 1, 0.0562))
         self.assertEqual(len(self.spent_rows()), 1)
-        self.assertNotIn("⚠", self.team("agents")[1])  # once
+        self.assertNotIn("⚠", self.team("agents", "settle")[1])  # once
 
 
 class mock_read(object):
@@ -281,7 +286,7 @@ class CatchUpTest(SpendBase):
         self.write(RESUMED, [self.lines[7]], finished=True, mode="ab")  # msg_03 logged again: no new turn
         self.write(RESUMED, [self.fresh(self.lines[9], now_ts(90)).replace(b"msg_04", b"msg_05")], finished=True,
                    mode="ab")
-        rc, out, err = self.team("agents")
+        rc, out, err = self.team("agents", "settle")
         self.assertIn("ag-0001: после сдачи ещё ходов 1 — на вагон tr-0001:1 дописано", out)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.2088)
 

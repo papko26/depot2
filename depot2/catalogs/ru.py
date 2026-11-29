@@ -283,7 +283,8 @@ MESSAGES = {
     "agents.state_means": ("работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт — "
                            "сдал вагон, следующий не отдан (agents next); пауза — `agents pause`: слот за ним, "
                            "работы нет до `agents resume`; "
-                           "закончил — транскрипт закрыт (траты записаны на вагон); остановлен — `agents stop` "
+                           "закончил — транскрипт закрыт (траты записаны на вагон; «не сведён» — ещё нет: "
+                           "`agents settle`); остановлен — `agents stop` "
                            "(процесс останавливает оркестратор); не привязан — нет `agents attach`"),
     "agents.st_stopped": "остановлен {at}: {why}",
     "agents.st_finished_at": "закончил {at}",
@@ -291,6 +292,7 @@ MESSAGES = {
     "agents.st_lost": "транскрипт не найден: {path}",
     "agents.st_finished_by_user": "закончил (остановлен пользователем)",
     "agents.st_silent": "молчит {age}",
+    "agents.st_unsettled": "{was}, не сведён: на вагон ещё не записано {mtok} — чтение не пишет (depot2 agents settle)",
     "agents.slot_n": "С{n}",
     "agents.post_n": "П{n}",
     "agents.booked_finished": "{id} закончил: на вагон {car} записано {mtok} (всего на вагоне {total})",
@@ -416,6 +418,7 @@ MESSAGES = {
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
     "cli.agent_stopped": "{id} остановлен ({why}): процесс останавливает оркестратор",
+    "cli.agents_settled_none": "сводить нечего: все закончившие прогоны записаны",
     "cli.agent_next": "{id}: {was} сдан; в руках {car} ({role}); в очереди {left}",
     "cli.agent_role": "{id}: {car} — теперь {role} (было: {was})",
     "cli.agent_carried": "{id}: {ref} ({role}) в очереди, {n} из {total}",
@@ -489,6 +492,8 @@ MESSAGES = {
     "cli.help.repair_title": "default: «ремонт: <the culprit or the bug>»",
     "cli.help.repair_by": "who (default: repair add), e.g. «владелец»",
     "cli.help.claims": "брак и рекламации: which tracks and cars gave them, for a period",
+    "cli.help.agents_settle": ("book the runs that are over (their log says they finished) and the resumed ones that "
+                               "rest on their cars, and commit; a reading (agents, agents show) writes nothing"),
     "cli.help.agents_start": ("the gates (the role and the car's stage, the usage window's stop, one live agent per "
                               "car; a build: its slot or the DoR, then into a slot; docs: the stage «документация», "
                               "in the build's slot), then ag-NNNN: its id, the first line; then the run's "

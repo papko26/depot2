@@ -100,10 +100,10 @@ class QueueTest(QueueBase):
         self.assertIn("сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "
                       "%s. Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
                       % (RUN, self.brief), out)
-        # it hands car 2 back: it waits (booked so far), it has not finished
+        # it hands car 2 back: it waits (booked so far, by settle), it has not finished
         self.turns([(6, 0), (7, 0)], finished=True)
+        self.assertIn("ag-0001: на вагон tr-0001:2 записано", self.ok("agents", "settle"))
         out = self.ok("agents")
-        self.assertIn("ag-0001: на вагон tr-0001:2 записано", out)
         self.assertIn("| ag-0001 | tr-0001:1 ▶ tr-0001:2 | сборка |", out)
         self.assertIn("сдал tr-0001:2; дальше — снова локомотив tr-0001:1, его хвост (depot2 agents next ag-0001)", out)
         self.assertEqual(self.agents().get(aid)["state"], "live")
@@ -118,7 +118,7 @@ class QueueTest(QueueBase):
         self.assertNotIn("записано", self.ok("agents"))
         self.turns([(12, 0)], finished=True)
         self.clock.m = 13
-        out = self.ok("agents")
+        out = self.ok("agents", "settle")
         self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", out)
         ag = self.agents().get(aid)
         self.assertEqual(ag["state"], "finished")
@@ -238,7 +238,7 @@ class RoleTest(QueueBase):
         self.assertEqual(self.agents().get(aid)["state"], "live")
         self.turns([(7, 0)], finished=True)
         self.clock.m = 8
-        self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", self.ok("agents"))
+        self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", self.ok("agents", "settle"))
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], read_transcript(self.path(RUN))["mtok"])
         self.assertEqual([e for e, _ in self.events()], ["start", "attach", "finish", "role", "finish"])
         # a stopped record gets no role: a new one takes its run
@@ -263,7 +263,7 @@ class TakeTest(QueueBase):
                       "больше не пишет", out)
         self.turns([(5, 0), (6, 0)], finished=True)  # the same run builds, then hands back
         self.clock.m = 7
-        out = self.ok("agents", "--all")
+        out = self.ok("agents", "settle")
         self.assertIn("ag-0003 закончил: на вагон tr-0001:1 записано", out)
         self.assertNotIn("ag-0001: после сдачи", out)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], read_transcript(self.path(RUN))["mtok"])  # once
@@ -275,7 +275,7 @@ class TakeTest(QueueBase):
         self.assertIn("- ходов: 2;", out)  # its own turns
         self.assertIn("- запуск взят у ag-0001 с хода 2", out)
         self.assertIn("- его запуск продолжен в ag-0003", self.ok("agents", "show", a1))
-        self.ok("agents", "--all")
+        self.ok("agents", "settle")
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], read_transcript(self.path(RUN))["mtok"])
 
     def test_a_record_from_before_the_windows_books_on_its_car(self):

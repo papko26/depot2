@@ -697,15 +697,17 @@ def cmd_agents(state, cfg, a):
         print(t("cli.agent_uncarried", id=ag["id"], ref=a.ref, why=a.why.strip(), left=len(ag.get("queue") or [])))
         state.commit("team: agents uncarry %s %s" % (ag["id"], a.ref))
         return 0
-    # reading: an agent that finished is booked on its car first (once), under the state's lock for that write alone;
-    # the table is read without it (the transcripts, seconds to read, would keep every other command waiting)
-    if ags.to_settle():
-        with state.lock():
-            ags = Agents(state, cfg)  # read again under the lock: another command may have written meanwhile
-            ags.settle()
-            state.commit("team: agents: %s" % ("; ".join(ags.lines)[:200] or "booked_upto"))
+    if act == "settle":  # under the state's lock (main): the runs that are over, booked on their cars
+        ags.settle(by="agents settle")
+        for line in ags.lines:
+            print(line)
+        if not ags.lines:
+            print(t("cli.agents_settled_none"))
+        state.commit("team: agents settle: %s" % ("; ".join(ags.lines)[:200] or "booked_upto"))
+        return 0
+    # reading writes nothing, without the state's lock: a run that is over shows «not settled», with its spend not
+    # booked yet counted from its log in memory (Agents.unsettled); `agents settle` or a writing action books it
     if act == "show":
-        ags.get(a.id)
         if a.json:
             print(json.dumps(ags.view(ags.get(a.id)), ensure_ascii=False, indent=1))
         else:
@@ -714,8 +716,6 @@ def cmd_agents(state, cfg, a):
         print(json.dumps(ags.to_json(include_all=a.all), ensure_ascii=False, indent=1))
     else:
         print(ags.md(include_all=a.all), end="")
-    for line in ags.lines:
-        print(line, file=sys.stderr if a.json else sys.stdout)
     return 0
 
 
@@ -2142,6 +2142,7 @@ def build_parser():
     q = asub.add_parser("show", help="one agent: its fields and its last actions")
     q.add_argument("id", metavar="AG")
     q.add_argument("--json", action="store_true")
+    asub.add_parser("settle", help=t("cli.help.agents_settle"))
     q = asub.add_parser("stop", help="record its stop (the orchestrator stops the process): its spend so far on "
                                      "the car")
     q.add_argument("id", metavar="AG")
@@ -2193,7 +2194,7 @@ def build_parser():
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
     _force_args(q, "the gates (the role and the car's stage, the window, the context ceiling; a build of the "
                    "locomotive: its DoR and the slots)")
-    p.set_defaults(fn=cmd_agents, mutates=False)  # every action writes (main) but show; a reading locks for its booking
+    p.set_defaults(fn=cmd_agents, mutates=False)  # every action writes (main) but show; a reading writes nothing
 
     p = sub.add_parser("web", help="depot2's web view, eight tabs: tracks, trains, board, merge queue, agents, "
                                    "decisions and principles, queues, rules; search, copy icons, a car's panel and "
