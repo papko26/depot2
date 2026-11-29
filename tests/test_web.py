@@ -682,6 +682,75 @@ class WebTest(WebBase):
         self.assertEqual(tree_hash(self.t.dir), before)
 
 
+class WebLocomotiveTest(WebBase):
+    """The locomotive in the web view (tr-0001:0 pulls tr-0001:1 here): its card stands out at the head of its coupling
+    with all the depot knows of it, the cars it pulls hang under it, a pulled car rides it; the agents' runs show their
+    cars, context and spend. The data are /api's, the same as the `--json` commands; the page draws them."""
+
+    def setUp(self):
+        super(WebLocomotiveTest, self).setUp()
+        rc, out, err = self.team("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "проба")
+        self.assertEqual(rc, 0, err)
+        self.html = self.web.get("/")[2].decode("utf-8")
+
+    def script(self):
+        return self.html[self.html.index("<script>") + len("<script>"):self.html.index("</script>\n</body>")]
+
+    def test_the_data_the_card_draws(self):
+        _, tr = self.web.json("/api/trains")
+        cars = {c["ref"]: c for c in tr["trains"][0]["cars"]}
+        lo = cars["tr-0001:0"]["locomotive"]
+        self.assertEqual((lo["pulls"], lo["capacity"], lo["run"]), (1, 4, None))
+        self.assertEqual([(x["ref"], x["mark"], x["sign"]) for x in lo["cars"]], [("tr-0001:1", "waits", "○")])
+        self.assertEqual((cars["tr-0001:1"]["rides"], cars["tr-0001:1"]["locomotive"]), ("tr-0001:0", None))
+        _, car = self.web.json("/api/car/tr-0001%3A1")
+        self.assertEqual(car["rides"], "tr-0001:0")
+        _, meta = self.web.json("/api/meta")  # a spend by car in MTok is written at the depot's rate, as effort.fmt does
+        self.assertEqual(meta["usage"], {"mtok_per_pct": float(self.t.cfg["usage"]["mtok_per_pct"])})
+
+    def test_the_card_its_coupling_and_the_runs(self):
+        js, html = self.script(), self.html
+        # its look: a plate with its icon, its own frame and ground by the theme's tokens, in both themes
+        self.assertEqual(html.count("--loco: #"), 2)
+        for part in ('<symbol id="loco-i"', ".plate {", ".car.loco {", ".car.pulled {", ".bcard.loco, .slot.loco {", ".bcard.pulled {",
+                     ".bchip.loco {", "meter.ctx {", "meter.ctx::-webkit-meter-suboptimum-value", ".loco-box {"):
+            self.assertIn(part, html)
+        # one rule for every view: the card carries the model and effort, «pulls k/N», the run's context and spend, its cars
+        for part in ("function locoHead(lo, run, withRun)", 'T("loco.pulls", { k: esc(lo.pulls)', "ctxMeter(run.ctx, run.ctx_ceiling)",
+                     'T("loco.spend", { spent: esc(run.spent_text), id: agentLink(run.id) })', "function couplingList(lo, run, skip)",
+                     "by[x.ref]", "function hang(rows, refOf)", "function ridesText(ref)"):
+            self.assertIn(part, js)
+        # where it is drawn: the trains and the tracks, the board's columns and its busy strip, the slots, the panels
+        for part in ("const top = hang(rows, (r) => r.x.ref);", "carRow(p.x, other, p.h, { lead: r.x, fin: finStage(r.x.stage) })",
+                     "return { c, rows, top: hang(rows, (r) => r.x.ref) };", "boardCard(p.x, i >= BOARD_SHOWN, p.h, { lead: r.x.ref })",
+                     '(lo ? LOCO_I : "")', "locoHead(lo, null, false) + couplingList(lo, a || locoRun(c.ref, lo), null)",
+                     "ridesText(j.car)", "'<div class=\"loco-box\">' + locoHead(j.locomotive, run, true)"):
+            self.assertIn(part, js)
+        # the agents: the cars of a run (✓ ▶ ○ as agents.queue_text), its context against the ceiling, booked or not yet,
+        # its files and rules; and the old «booked» word that said so of a spend with turns not booked is gone
+        for part in ("function queueItems(a)", 'a.hands && i === ws.length - 1 ? "hands" : "done"', "last.get(w.car) === i ? by[w.car]",
+                     'mark: "waits"', "function ctxShort(a)", "a.ctx_ceiling", "a.unbooked_turns ? T(\"agent.spent_part\"",
+                     'T("agent.files_k")', 'T("agent.rules_k")', "queueItems(a).some((x) => x.car === ref)"):
+            self.assertIn(part, js)
+        self.assertNotIn('T("agent.booked")', js)
+        msgs = page_messages(html)
+        self.assertEqual((msgs["loco.name"], msgs["loco.pulls"], msgs["loco.rides_run"], msgs["agent.ctx_full"]),
+                         ("локомотив", "тянет {k}/{n}", "едет за {lead} у {id}", "сейчас {now}, пик {max}, потолок {cap} (agents.ctx_max)"))
+        self.assertEqual([msgs["loco.mark." + k] for k in ("done", "hands", "waits")], ["сдан", "в руках прогона", "ждёт"])
+
+    def test_the_page_writes_a_spend_as_the_depot_does(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node: the page's effort.fmt is checked where node is")
+        from depot2 import effort
+        js = self.script()
+        part = js[js.index("function numText(x, nd)"):js.index("const ctxK")]
+        vals = [0, 0.0001234, 0.0079, 0.051, 0.075, 0.1056, 1.0172, 2.19, 3.2074, 9.999, 10, 13.6, 155.4, 1234.56]
+        prog = "const meta = { usage: { mtok_per_pct: 13.6 } };\n" + part + "\nconsole.log(JSON.stringify(%s.map(mtokText)));" % json.dumps(vals)
+        got = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got, [effort.fmt(v, {"usage": {"mtok_per_pct": 13.6}}) for v in vals])
+
+
 class ReexecTest(unittest.TestCase):
 
     def test_a_code_change_re_executes_the_server_on_its_socket(self):

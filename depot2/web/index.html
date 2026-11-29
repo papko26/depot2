@@ -17,6 +17,7 @@
   --tab-strip: rgb(20 20 20 / 0.07); --tab-hover: rgb(20 20 20 / 0.06); --tab-on: #ffffff; --tab-on-ink: #282828; --tab-ink: #373737;
   --font-ui: "FreeSans", "Liberation Sans", Arial, Helvetica, sans-serif;
   --mark: #fde68a;  /* a found word */
+  --loco: #4a4036; --loco-ink: #fffdf8; --loco-bg: #f4efe4;  /* a locomotive: its plate, the plate's words, its card */
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -26,6 +27,7 @@
     --st-acceptance: #3fc2b0; --st-queued: #ff9a4d; --st-rolling: #79cf7d; --st-arrived: #a6dba9; --st-scrapped: #a8a49c;
     --tab-strip: rgb(236 235 230 / 0.07); --tab-hover: rgb(236 235 230 / 0.06); --tab-on: #45433d; --tab-on-ink: #ecebe6; --tab-ink: #cfccc4;
     --mark: #6b5714;
+    --loco: #d8c9a8; --loco-ink: #1a1815; --loco-bg: #2a2620;
   }
 }
 * { box-sizing: border-box; }
@@ -315,6 +317,38 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 .mcard .mafter li { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 @media (max-width: 900px) { .mq { grid-template-columns: minmax(0, 1fr); } }
 
+/* a locomotive (locomotive.py): its card stands out — its plate, its frame, its ground — and the cars it pulls hang under it */
+.plate { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 5px; border-radius: 4px; background: var(--loco);
+  color: var(--loco-ink); font: 700 11px/18px var(--font-ui); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.loco-i { width: 16px; height: 16px; fill: currentColor; flex: none; }
+.loco-h { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 1px 0 3px; font-size: 12.5px; overflow-wrap: anywhere; }
+.loco-h .sep { color: var(--muted); } .loco-h b { font-weight: 600; }
+meter.ctx { width: 72px; height: 8px; vertical-align: middle; -webkit-appearance: none; appearance: none; border: 1px solid var(--line);
+  border-radius: 4px; background: var(--soft); }
+meter.ctx::-webkit-meter-bar { height: 6px; border: 0; border-radius: 4px; background: var(--soft); }
+meter.ctx::-webkit-meter-optimum-value { background: var(--ok); border-radius: 4px; }
+meter.ctx::-webkit-meter-suboptimum-value { background: var(--warn); border-radius: 4px; }
+meter.ctx::-webkit-meter-even-less-good-value { background: var(--bad); border-radius: 4px; }
+meter.ctx::-moz-meter-bar { background: var(--ok); border-radius: 4px; }
+meter.ctx:-moz-meter-sub-optimum::-moz-meter-bar { background: var(--warn); }
+meter.ctx:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--bad); }
+.sg { display: inline-block; min-width: 1em; text-align: center; font-weight: 700; }
+.sg.m-done { color: var(--ok); } .sg.m-hands { color: var(--link); } .sg.m-waits { color: var(--muted); }
+.cpl-list { display: grid; gap: 1px; margin-top: 2px; font-size: 12.5px; }
+.cpl { overflow-wrap: anywhere; } ul.cpl-list { padding-left: 0; list-style: none; }
+.qrun { font-size: 12px; overflow-wrap: anywhere; }
+.car.loco { background: var(--loco-bg); box-shadow: inset 4px 0 0 var(--loco); }
+.car.pulled { margin-left: calc(2.6em + 19px); padding-left: 8px; border-left: 3px solid var(--loco); border-top-style: dashed; background: var(--loco-bg); }
+.car.loco:hover, .car.pulled:hover, .bcard.loco:hover, .bcard.pulled:hover, .slot.loco[data-ref]:hover { background: var(--soft); }
+.car.loco.sel { box-shadow: inset 4px 0 0 var(--focus); }
+.bcard.loco, .slot.loco { border: 2px solid var(--loco); border-left: 4px solid var(--c); background: var(--loco-bg); }
+.bcard.pulled { margin: 0 0 0 14px; border-top: 1px dashed var(--line); border-left: 3px solid var(--loco); border-radius: 0 0 6px 6px; background: var(--loco-bg); }
+.bchip.loco { background: var(--loco-bg); box-shadow: inset 0 0 0 1px var(--loco); }
+.bchip .loco-i { align-self: center; width: 14px; height: 14px; color: var(--loco); }
+.loco-box { border: 2px solid var(--loco); border-radius: 6px; padding: 6px 10px; background: var(--loco-bg); }
+.rides { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .car.pulled { margin-left: 12px; } }
+
 /* the panel */
 .panel { position: fixed; top: var(--top-h, 0px); right: 0; bottom: 0; width: var(--panel-w); z-index: 10; background: var(--card);
   border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; }
@@ -391,7 +425,7 @@ pre.raw { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft
 </style>
 </head>
 <body>
-<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="cp-i" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"></rect><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"></path></symbol></svg>
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="cp-i" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"></rect><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"></path></symbol><symbol id="loco-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 5h3v4h6V4h8v12H2V11l2-2zM15 6v4h4V6z"></path><circle cx="6" cy="19" r="2.5"></circle><circle cx="12" cy="19" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle></symbol></svg>
 <header class="top">
   <h1>depot2</h1>
   <span class="ro" data-t="top.ro">view only · 127.0.0.1</span>
@@ -645,15 +679,16 @@ function index() {
   const trainOf = new Map((data.trains.trains || []).map((t) => [t.name, t]));
   const tracks = data.tracks.tracks || [], trains = data.trains.trains || [];
   const trackCars = tracks.flatMap((t) => t.cars || []), anyPrio = (xs) => xs.some((x) => prioOf(x) !== null);
-  const ags = (data.agents && data.agents.agents) || [], agent = new Map(), liveByObj = new Map(), liveByCar = new Map();
+  const ags = (data.agents && data.agents.agents) || [], agent = new Map(), liveByObj = new Map(), liveByCar = new Map(), lastRun = new Map();
   for (const a of ags) {
     agent.set(a.id, a);
+    lastRun.set(a.car, a);  // in the order they started: the newest wins
     if (!a.live) continue;
     liveByCar.set(a.car, a);
     if (a.slot && a.slot.object) liveByObj.set(a.slot.object, a);
   }
   idx = {
-    items, byObj, merge, mqRef, nx, trainOf, agent, liveByObj, liveByCar,
+    items, byObj, merge, mqRef, nx, trainOf, agent, liveByObj, liveByCar, lastRun,
     picks: new Set((nx.picks || []).map((p) => p.car)),
     ownerWord: new Map((nx.owner_word || []).map((w) => [w.id, w])),
     stage: new Map((meta.stages || []).map((s) => [s.stage, s])),
@@ -883,19 +918,96 @@ function waitsHtml(list, cls) {
   return '<div class="' + cls + '">' + list.map((x) => '<span class="' + (x.w ? "w" : x.g ? "g" : "") + '">' + (x.h || esc(x.t)) + "</span>").join(" · ") + "</div>";
 }
 
-function carRow(c, other, h) {
+// --- the locomotive (locomotive.py): a car that pulls others in one branch, one slot and one PR ----------------------
+// One rule for every view: what the depot knows of a locomotive is on its card — its plate, the model and the effort it
+// is best run with, «pulls k/N», its run's context against the ceiling and its spend, its cars ✓ handed in / ▶ in the
+// run's hands / ○ waiting — and in a list that holds the cars it pulls (a train's, a track's, a board's column) they
+// hang under it in its coupling's order, not in the row as cars of their own. The data: a track's car's `locomotive`
+// and `rides` (tracks.py car_json), its runs in /api/agents?all=1.
+const CTX_LOW = 0.7, CTX_HIGH = 0.9;  // the context bar takes the warning colour past 70 % of the ceiling, the bad one past 90 %
+const MARK = { done: "✓", hands: "▶", waits: "○" };  // locomotive.py MARKS
+const MARK_RU = labels("loco.mark", ["done", "hands", "waits"]);
+const LOCO_I = '<svg class="loco-i" aria-hidden="true" focusable="false"><use href="#loco-i"></use></svg>';
+const locoOf = (ref) => { const c = idx && idx.cars.get(ref); return (c && c.locomotive) || null; };
+function locoRun(ref, lo) {  // the run its signs are read from (locomotive.py marks): its live one, else its newest
+  lo = lo || locoOf(ref);
+  return (lo && lo.run && idx.agent.get(lo.run)) || idx.lastRun.get(ref) || null;
+}
+function numText(x, nd) {  // effort._small and _num: nd decimals, two significant digits below 0.1, no trailing zero
+  const a = Math.abs(x);
+  if (a > 0 && a < 0.1) nd = Math.max(nd, Math.min(8, 1 - Math.floor(Math.log10(a))));
+  return x.toFixed(nd).replace(/0+$/, "").replace(/\.$/, "") || "0";
+}
+function mtokText(m) {  // effort.fmt: MTok as «%UW (MTok)», at the rate of the depot's config (/api/meta usage)
+  if (m === null || m === undefined) return "—";
+  const k = meta && meta.usage ? Number(meta.usage.mtok_per_pct) : 0, mt = numText(m, Math.abs(m) >= 10 ? 1 : 2) + " MTok";
+  return k > 0 ? numText(m / k, 2) + "%UW (" + mt + ")" : mt;
+}
+const ctxK = (n) => (n === null || n === undefined ? "—" : T("ctx.k", { k: Math.round(n / 1000) }));
+function ctxMeter(now, cap) {  // a context against the ceiling (agents.ctx_max) as a bar; no ceiling, no bar
+  if (now === null || now === undefined || !cap) return "";
+  const c = Number(cap);
+  return '<meter class="ctx" min="0" max="' + c + '" low="' + Math.round(c * CTX_LOW) + '" high="' + Math.round(c * CTX_HIGH) +
+    '" optimum="0" value="' + Math.min(Number(now), c) + '" title="' + esc(T("ctx.title", { now: ctxK(now), cap: ctxK(c) })) + '"></meter>';
+}
+const agentLink = (id) => '<span class="nw"><a href="#" data-open="' + esc(id) + '">' + hl(id) + "</a>" + cp(id) + "</span>";
+const sign = (mark) => '<span class="sg m-' + esc(mark) + '" title="' + esc(MARK_RU[mark] || "") + '">' + (MARK[mark] || "") + "</span>";
+function locoHead(lo, run, withRun) {  // its plate, model and effort, «pulls k/N»; withRun: its run's context and spend too
+  const me = [lo.model, lo.effort].filter(Boolean).map(esc).join(" · ");
+  const out = ['<span title="' + esc(T("loco.model_title")) + '">' + (me ? "<b>" + me + "</b>" : T("loco.no_model")) +
+      (lo.why ? ' <span class="muted">' + esc(T("loco.why", { why: lo.why })) + "</span>" : "") + "</span>",
+    '<span class="nw" title="' + esc(T("loco.pulls_title")) + '">' + T("loco.pulls", { k: esc(lo.pulls),
+      n: lo.capacity === null || lo.capacity === undefined ? "∞" : esc(lo.capacity) }) + "</span>"];
+  if (withRun && !run) out.push('<span class="muted">' + T("loco.no_run") + "</span>");
+  else if (withRun) {
+    if (run.ctx !== null && run.ctx !== undefined) out.push('<span class="nw">' + ctxMeter(run.ctx, run.ctx_ceiling) + " " +
+      T(run.ctx_ceiling ? "loco.ctx" : "loco.ctx_nocap", { now: ctxK(run.ctx), cap: ctxK(run.ctx_ceiling) }) + "</span>");
+    out.push("<span>" + T("loco.spend", { spent: esc(run.spent_text), id: agentLink(run.id) }) + "</span>");
+  }
+  return '<div class="loco-h"><span class="plate">' + LOCO_I + T("loco.name") + "</span>" + out.join('<span class="sep">·</span>') + "</div>";
+}
+function couplingList(lo, run, skip) {  // its cars in order: the sign, the car, the spend its run booked on it; skip: the ones hanging under it
+  if (!lo.cars.length) return '<div class="cpl-list muted">' + T("loco.none") + "</div>";
+  const by = (run && run.by_car) || {}, cars = lo.cars.filter((x) => !(skip && skip.has(x.ref)));
+  return cars.length ? '<div class="cpl-list">' + cars.map((x) => '<div class="cpl">' + sign(x.mark) + " " + linked(x.ref) + " " +
+    hl(clipText(x.title, 70)) + (by[x.ref] !== undefined ? ' <span class="muted">' + esc(mtokText(by[x.ref])) + "</span>" : "") + "</div>").join("") + "</div>" : "";
+}
+function ridesText(ref) {  // a pulled car: its sign, «rides LOCO in ag-N» (the locomotive's run)
+  const c = idx.cars.get(ref), lead = c && c.rides;
+  if (!lead) return "";
+  const lo = locoOf(lead), x = lo ? lo.cars.find((y) => y.ref === ref) : null, run = lo ? locoRun(lead, lo) : null;
+  return (x ? sign(x.mark) + " " : "") + T(run ? "loco.rides_run" : "loco.rides", { lead: linked(lead), id: run ? agentLink(run.id) : "" });
+}
+function hang(rows, refOf) {  // the cars a locomotive of the list pulls leave their places and hang under it (r.under), in its coupling's order
+  const at = new Map(rows.map((r) => [refOf(r), r])), taken = new Set();
+  for (const r of rows) {
+    const lo = locoOf(refOf(r));
+    r.under = lo ? lo.cars.map((x) => at.get(x.ref)).filter((p) => p && p !== r) : [];
+    for (const p of r.under) taken.add(p);
+  }
+  return rows.filter((r) => !taken.has(r));
+}
+const finStage = (s) => s === "arrived" || s === "scrapped";
+
+function carRow(c, other, h, k) {  // k: {skip} a locomotive's row (the cars hanging under it); {lead, fin} a car hanging under its locomotive
   const ref = c.ref;
+  k = k || {};
+  const lo = c.locomotive || null, run = lo ? locoRun(ref, lo) : null;
+  const x = k.lead && k.lead.locomotive ? k.lead.locomotive.cars.find((y) => y.ref === ref) : null;
   const it = idx.items.get(ref) || (c.st ? idx.byObj.get(c.st) : null);
   const sub = [c.size ? esc(c.size) : null, c.effort && c.effort.text !== "—" ? "effort " + esc(c.effort.text) : null,
     c.branch ? T("car.branch", { branch: hl(c.branch) }) : null, prName(c.pr) || null, c.st ? named(c.st) : null,
-    c.after && c.after.length ? T("car.after", { refs: esc(c.after.join(", ")) }) : null].filter(Boolean);
+    c.after && c.after.length ? T("car.after", { refs: esc(c.after.join(", ")) }) : null,
+    c.rides && !k.lead ? ridesText(ref) : null].filter(Boolean);
   const link = other === "track" ? pill('<span class="lnk" title="' + esc(T("common.track")) + '">' + hl(c.track) + " " + hl(clipText(c.track_title, 40)) + "</span>", c.track)
     : (c.train ? pill('<span class="lnk tname" title="' + esc(T("common.train")) + '">' + hl(c.train) + "</span>", c.train) : '<span class="lnk muted">' + T("car.no_train") + "</span>");
   const nx = nextStage(c.stage, !!c.docs_need);
-  const fin = c.stage === "arrived" || c.stage === "scrapped";
-  return '<div class="car' + (fin ? " fin" : "") + (ui.car === ref ? " sel" : "") + '" data-ref="' + esc(ref) + '" tabindex="0" role="button" aria-label="' + esc(T("car.aria", { ref })) + '">' +
+  const fin = k.lead ? k.fin : finStage(c.stage);
+  return '<div class="car' + (fin ? " fin" : "") + (lo ? " loco" : "") + (k.lead ? " pulled" : "") + (ui.car === ref ? " sel" : "") + '" data-ref="' + esc(ref) +
+    '" tabindex="0" role="button" aria-label="' + esc(T(lo ? "loco.aria" : "car.aria", { ref })) + '">' +
     '<div class="c-n">' + refHl(ref, c.n) + cp(ref) + "</div>" +
-    '<div><div class="c-title">' + prioTag(c.priority) + " " + hl(c.title) + " " + link + "</div>" + (sub.length ? '<div class="c-sub">' + sub.join(" · ") + "</div>" : "") +
+    "<div>" + (lo ? locoHead(lo, run, true) : "") + '<div class="c-title">' + (x ? sign(x.mark) + " " : "") + prioTag(c.priority) + " " + hl(c.title) + " " + link + "</div>" +
+    (sub.length ? '<div class="c-sub">' + sub.join(" · ") + "</div>" : "") + (lo ? couplingList(lo, run, k.skip) : "") +
     (h ? h.note : "") + waitsHtml(waits(c, it), "c-wait") +
     qaMarks(c.returns, (c.claim_links || []).filter((x) => !x.moved).length, null) + "</div>" +
     '<button type="button" class="open" data-ref="' + esc(ref) + '">' + T("car.open") + "</button>" +
@@ -911,11 +1023,13 @@ function stageChips(cars) {
 }
 function carsBlock(key, rows, done, other) {  // rows: {x: the car, h: its search hit}
   if (!rows.length) return '<div class="cars"><div class="muted fin-toggle">' + T("car.none") + "</div></div>";
-  const fin = rows.filter((r) => r.x.stage === "arrived" || r.x.stage === "scrapped").length;
+  const top = hang(rows, (r) => r.x.ref);
+  const fin = top.reduce((n, r) => n + (finStage(r.x.stage) ? 1 + r.under.length : 0), 0);
   const open = ui.all || done || !!ui.more[key];
   const tog = fin && !ui.all && !done
     ? '<button type="button" class="fin-toggle" data-more="' + esc(key) + '">' + (open ? T("car.fin_hide") : T("car.fin_show", { n: fin })) + "</button>" : "";
-  return '<div class="cars' + (open ? " more-open" : "") + '">' + rows.map((r) => carRow(r.x, other, r.h)).join("") + tog + "</div>";
+  return '<div class="cars' + (open ? " more-open" : "") + '">' + top.map((r) => carRow(r.x, other, r.h, { skip: new Set(r.under.map((p) => p.x.ref)) }) +
+    r.under.map((p) => carRow(p.x, other, p.h, { lead: r.x, fin: finStage(r.x.stage) })).join("")).join("") + tog + "</div>";
 }
 function carFields(c) {
   return [[c.ref, 40, 1], [c.st, 40, 1], [c.pr ? "#" + c.pr : "", 30, 1], [c.title, 20, 1], [c.branch, 10, 1], [c.track, 10, 1],
@@ -1058,7 +1172,10 @@ function limitCell(l) {
   const cls = l.over ? "lim over" : l.used >= l.max ? "lim full" : "lim";
   return '<span class="' + cls + '">' + esc(l.what) + " " + l.used + "/" + l.max + (l.over ? " " + T("board.over_limit") : l.used >= l.max ? " " + T("board.full") : "") + "</span>";
 }
-function boardCard(it, extra, h) {
+function boardCard(it, extra, h, k) {  // k: {skip} a locomotive's card (the cards hanging under it); {lead} a card hanging under its locomotive
+  k = k || {};
+  const lo = locoOf(it.ref), run = lo ? locoRun(it.ref, lo) : null, rides = it.kind === "car" && !k.lead ? ridesText(it.ref) : "";
+  const llo = k.lead ? locoOf(k.lead) : null, x = llo ? llo.cars.find((y) => y.ref === it.ref) : null;
   const m = [];
   if (it.train) m.push('<span class="tname">' + named(it.train) + "</span>");
   if (it.track) m.push(named(it.track) + " " + hl(clipText(it.track_title, 40)));
@@ -1077,10 +1194,13 @@ function boardCard(it, extra, h) {
                                      : '<div class="gate ok">' + esc(notes ? T("gate.passed_notes", { gate: g.name, notes }) : T("gate.passed", { gate: g.name })) +
                                        "</div>") : "";
   const ref = named(it.ref) + (it.kind === "car" && it.object ? paren(it.object) : it.kind === "merge" && it.merge ? paren(it.merge) : "");
-  return '<div class="bcard s-' + esc(it.stage) + (extra ? " extra" : "") + (ui.car === it.ref ? " sel" : "") + '" data-ref="' + esc(it.ref) + '" tabindex="0" role="button">' +
-    '<div class="ref">' + ref + (it.priority ? " " + prioTag(it.priority) : "") + (it.forced ? ' <span class="forced" title="' + esc(T("board.forced_title")) + '">⚑</span>' : "") + "</div>" +
+  return '<div class="bcard s-' + esc(it.stage) + (extra ? " extra" : "") + (lo ? " loco" : "") + (k.lead ? " pulled" : "") + (ui.car === it.ref ? " sel" : "") +
+    '" data-ref="' + esc(it.ref) + '" tabindex="0" role="button"' + (lo ? ' aria-label="' + esc(T("loco.aria", { ref: it.ref })) + '"' : "") + ">" +
+    (lo ? locoHead(lo, run, true) : "") +
+    '<div class="ref">' + (x ? sign(x.mark) + " " : "") + ref + (it.priority ? " " + prioTag(it.priority) : "") + (it.forced ? ' <span class="forced" title="' + esc(T("board.forced_title")) + '">⚑</span>' : "") + "</div>" +
     '<div class="t">' + hl(it.title) + "</div>" +
-    '<div class="m">' + m.join(" · ") + "</div>" + '<div class="m">' + w.join(" · ") + "</div>" + (h ? h.note : "") + gate +
+    '<div class="m">' + m.join(" · ") + "</div>" + '<div class="m">' + w.join(" · ") + "</div>" + (rides ? '<div class="m">' + rides + "</div>" : "") +
+    (lo ? couplingList(lo, run, k.skip) : "") + (h ? h.note : "") + gate +
     marksDiv(it.principles, ["build", "docs", "acceptance", "queued"].includes(it.stage)) +
     qaMarks(it.returns, it.claims, it.repair) + "</div>";
 }
@@ -1096,19 +1216,21 @@ function renderBoard() {
       return { x: it, h, s: h.s, p: prioOf(it, car), d: tsOf((car && car.added) || it.since), g: [it.train, it.track].filter(Boolean).join(" ") || null };
     });
     if (find.on) rows = rows.filter((r) => r.h.ok);
-    return { c, rows: arrange(rows, sort) };
+    rows = arrange(rows, sort);
+    return { c, rows, top: hang(rows, (r) => r.x.ref) };
   });
   find.n.board = find.on ? cols.reduce((n, x) => n + x.rows.length, 0) : 0;
   const stackLine = "<span>" + T("board.line", { cols: b.columns.map((c) => esc(c.ru) + " <b>" + c.count + "</b>").join(" · ") }) + "</span>";
   let h = '<div class="summary">' + stackLine + foundLine(find.n.board) + "</div>" + renderBusy(b.slots) + '<div class="board">';
-  for (const { c, rows } of cols) {
-    const open = !!ui.more[c.stage];
+  for (const { c, rows, top } of cols) {
+    const open = !!ui.more[c.stage], past = top.slice(BOARD_SHOWN).reduce((n, r) => n + 1 + r.under.length, 0);
     h += '<section class="col s-' + esc(c.stage) + (open ? " more-open" : "") + '" data-stage="' + esc(c.stage) + '">' +
       "<h3>" + esc(c.ru) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: rows.length, total: c.count }) : c.count) + "</span> " + limitCell(c.limit) + "</h3>" +
       '<p class="means">' + esc(c.means) + "</p>" +
-      (rows.length ? rows.map((r, i) => boardCard(r.x, i >= BOARD_SHOWN, r.h)).join("") : '<div class="muted">' + (find.on ? T("common.not_found") : T("common.empty")) + "</div>") +
-      (rows.length > BOARD_SHOWN ? '<button type="button" class="btn more" data-more="' + esc(c.stage) + '">' +
-        (open ? T("common.fold") : T("common.more", { n: rows.length - BOARD_SHOWN })) + "</button>" : "") +
+      (rows.length ? top.map((r, i) => boardCard(r.x, i >= BOARD_SHOWN, r.h, { skip: new Set(r.under.map((p) => p.x.ref)) }) +
+        r.under.map((p) => boardCard(p.x, i >= BOARD_SHOWN, p.h, { lead: r.x.ref })).join("")).join("") : '<div class="muted">' + (find.on ? T("common.not_found") : T("common.empty")) + "</div>") +
+      (past ? '<button type="button" class="btn more" data-more="' + esc(c.stage) + '">' +
+        (open ? T("common.fold") : T("common.more", { n: past })) + "</button>" : "") +
       "</section>";
   }
   return h + "</div>";
@@ -1117,10 +1239,12 @@ function renderBoard() {
 function renderBusy(sl) {
   if (!sl) return "";
   const busy = sl.cells.filter((c) => c.ref);
-  const rows = busy.map((c) => '<div class="bchip s-' + esc(c.stage || "build") + (ui.car === c.ref ? " sel" : "") + (slotHit(c).ok ? "" : " nohit") +
-    '" data-ref="' + esc(c.ref) + '" tabindex="0" role="button" title="' + esc(T("slot.title", { n: c.n, title: c.title || "" })) + '">' + '<span class="ref">' + named(c.ref) + (c.priority ? " " + prioTag(c.priority) : "") + "</span>" +
+  const rows = busy.map((c) => { const lo = locoOf(c.ref); return '<div class="bchip s-' + esc(c.stage || "build") + (lo ? " loco" : "") + (ui.car === c.ref ? " sel" : "") + (slotHit(c).ok ? "" : " nohit") +
+    '" data-ref="' + esc(c.ref) + '" tabindex="0" role="button" title="' + esc((lo ? T("loco.aria", { ref: c.ref }) + " — " : "") + T("slot.title", { n: c.n, title: c.title || "" })) + '">' + (lo ? LOCO_I : "") +
+    '<span class="ref">' + named(c.ref) + (c.priority ? " " + prioTag(c.priority) : "") + "</span>" +
     '<span class="t">' + hl(c.title) + "</span>" + '<span class="m"><span class="stg">' + esc(ru(c.stage || "build")) + "</span>" +
-    (c.in_slot ? " · " + age(c.in_slot) : "") + "</span></div>").join("");
+    (lo ? " · " + T("loco.pulls", { k: esc(lo.pulls), n: lo.capacity === null || lo.capacity === undefined ? "∞" : esc(lo.capacity) }) : "") +
+    (c.in_slot ? " · " + age(c.in_slot) : "") + "</span></div>"; }).join("");
   return '<section class="busy s-build" aria-label="' + esc(T("busy.aria")) + '"><h3>' + T("busy.title") + ' <span class="cnt">' + busy.length + "</span>" +
     '<a href="#agents" class="go" data-go="agents">' + T("busy.all_slots") + "</a></h3>" +
     (busy.length ? '<div class="busy-row">' + rows + "</div>" : '<div class="muted">' + T("busy.none") + "</div>") + "</section>";
@@ -1159,15 +1283,34 @@ function slotFields(c) {
 }
 function agentFields(a, inCard) {
   const tc = trackCar(a.car), it = idx.items.get(a.car), pr = (tc && tc.pr) || (it && it.pr);
-  return [[a.id, 40, 1], [a.car, 40, inCard ? 0 : 1, T("common.car")], [a.slot && a.slot.object, 40, 1], [a.agent_id, 40, 0, T("agent.run_id")],
+  return [[a.id, 40, 1], [a.car, 40, inCard ? 0 : 1, T("common.car")], [queueItems(a).map((x) => x.car).filter((r) => r !== a.car).join(" "), 30, 0, T("agent.cars_k")],
+    [a.slot && a.slot.object, 40, 1], [a.agent_id, 40, 0, T("agent.run_id")],
     [pr ? "#" + pr : "", 30, inCard ? 1 : 0, "PR"], [inCard ? "" : carTitle(a.car), 20, 1], [a.role_ru, 10, 1], [a.state_text, 10, 1],
     [actionText(a.last_action), 10, 1], [tc && tc.train, 10, inCard ? 1 : 0, T("common.train")], [tc && tc.track, 10, inCard ? 1 : 0, T("common.track")],
     [a.by, 5, 0, T("common.who")], [(a.actions || []).map(actionText).join(" · "), 5, 0, T("find.in_actions")]];
 }
+function queueItems(a) {  // agents.queue_text: its windows in order — ✓ handed in, ▶ in its hands — then ○ its queue; the spend booked on a car at its last window
+  const ws = a.windows || [], last = new Map(ws.map((w, i) => [w.car, i])), by = a.by_car || {};
+  return ws.map((w, i) => ({ car: w.car, role: w.role, mark: a.hands && i === ws.length - 1 ? "hands" : "done",
+    spent: last.get(w.car) === i ? by[w.car] : undefined })).concat((a.queue || []).map((q) => ({ car: q.car, role: q.role, mark: "waits" })));
+}
+function queueLine(a) {  // the cars of a run that holds more than one, in a line
+  const xs = queueItems(a);
+  return xs.length > 1 ? '<div class="qrun">' + T("agent.queue", { lead: hl(a.car), items: xs.map((x) => '<span class="nw">' + sign(x.mark) + hl(x.car) + "</span>").join(" ") }) + "</div>" : "";
+}
+function ctxShort(a) {  // its context: now (a run that ended: its last), the peak, against the ceiling
+  if (a.ctx === null || a.ctx === undefined) return "";
+  return ctxMeter(a.ctx, a.ctx_ceiling) + " " + T(a.ctx_ceiling ? "agent.ctx_cap" : "agent.ctx", { now: ctxK(a.ctx), max: ctxK(a.ctx_max), cap: ctxK(a.ctx_ceiling) });
+}
+function spentShort(a) {  // what it spent, and what of it is not booked on the cars yet
+  return esc(a.spent_text) + (a.unbooked_turns ? " " + T("agent.unbooked", { left: esc(mtokText(a.unbooked_mtok)) })
+    : a.live && (a.booked_mtok === null || a.booked_mtok === undefined) && a.spent_mtok ? " " + T("agent.none_booked") : "");
+}
 function agentBlock(a) {
   return '<div class="ag"><div><b>' + named(a.id) + "</b> " + hl(a.role_ru) + " · " + agentState(a) + "</div>" +
     "<div>" + lastAction(a) + "</div>" +
-    '<div class="m">' + [agentRuns(a), esc(a.spent_text), a.turns != null ? T("agent.turns", { n: esc(a.turns) }) : null].filter(Boolean).join(" · ") + "</div></div>";
+    '<div class="m">' + [agentRuns(a), spentShort(a), a.turns != null ? T("agent.turns", { n: esc(a.turns) }) : null].filter(Boolean).join(" · ") + "</div>" +
+    (a.ctx !== null && a.ctx !== undefined ? '<div class="m">' + ctxShort(a) + "</div>" : "") + queueLine(a) + "</div>";
 }
 function slotCard(c) {
   if (!c.ref) return '<div class="slot free"><div class="sn">' + T("slot.n", { n: c.n }) + "</div><div>" + T("slot.free") + "</div></div>";
@@ -1180,12 +1323,12 @@ function slotCard(c) {
     c.track ? pill('<span class="lnk" title="' + esc(T("common.track")) + '">' + T("slot.track", { track: hl(c.track), title: hl(clipText(c.track_title, 28)) }) + "</span>", c.track) : null].filter(Boolean);
   const m = ['<span class="stg s-' + esc(c.stage || "build") + '">' + esc(ru(c.stage || "build")) + "</span>",
     c.size ? esc(c.size) : null, c.pr ? prName(c.pr) : null, c.in_slot ? T("slot.in_slot", { age: age(c.in_slot) }) : null].filter(Boolean);
-  const open = a ? a.id : c.ref, h = slotHit(c);
-  return '<div class="slot s-' + esc(c.stage || "build") + (ui.car === open ? " sel" : "") + (h.ok ? "" : " nohit") + '" data-ref="' + esc(open) + '" data-car="' + esc(c.ref) +
+  const open = a ? a.id : c.ref, h = slotHit(c), lo = locoOf(c.ref);
+  return '<div class="slot s-' + esc(c.stage || "build") + (lo ? " loco" : "") + (ui.car === open ? " sel" : "") + (h.ok ? "" : " nohit") + '" data-ref="' + esc(open) + '" data-car="' + esc(c.ref) +
     '" tabindex="0" role="button" title="' + (a ? esc(T("slot.open_agent", { id: a.id })) : esc(T("common.open_car"))) + '">' +
     '<div class="sn">' + T("slot.n", { n: c.n }) + "</div>" + '<div class="ref">' + ref + (c.priority ? " " + prioTag(c.priority) : "") + (c.forced ? ' <span class="forced">⚑</span>' : "") + "</div>" +
     '<div class="t">' + hl(c.title) + "</div>" + (links.length ? '<div class="m">' + links.join(" ") + "</div>" : "") +
-    '<div class="m">' + m.join(" · ") + "</div>" +
+    '<div class="m">' + m.join(" · ") + "</div>" + (lo ? locoHead(lo, null, false) + couplingList(lo, a || locoRun(c.ref, lo), null) : "") +
     (a ? agentBlock(a) + h.note : '<div class="ag none">' + (c.kind === "car" ? T("slot.no_agent_car", { ref: esc(c.ref) }) : T("slot.no_agent")) + "</div>") +
     gate + marksDiv(c.principles, true) + qaMarks(c.returns, c.claims, c.repair) + "</div>";
 }
@@ -1211,10 +1354,10 @@ function agentRow(a, extra, h) {
   const t = carTitle(a.car), tc = trackCar(a.car);
   return '<div class="arow' + (extra ? " extra" : "") + (ui.car === a.id ? " sel" : "") + '" data-ref="' + esc(a.id) + '" tabindex="0" role="button">' +
     "<div><b>" + named(a.id) + "</b> " + agentState(a) + " · " + hl(a.role_ru) + " · " + named(a.car) + (tc && tc.priority ? " " + prioTag(tc.priority) : "") + (t ? " " + hl(clipText(t, 70)) : "") + "</div>" +
-    '<div class="m">' + [T("agent.started", { at: esc(when(a.started)) }), agentRuns(a), esc(a.spent_text),
+    '<div class="m">' + [T("agent.started", { at: esc(when(a.started)) }), agentRuns(a), spentShort(a), ctxShort(a),
       a.slot ? T("agent.stack", { slot: esc(a.slot.n || WHERE_RU[a.slot.where] || a.slot.where), object: hl(a.slot.object) }) : null,
       a.forced ? T("agent.forced") : null].filter(Boolean).join(" · ") + "</div>" +
-    '<div class="m">' + lastAction(a) + (!a.live ? " · " + hl(a.state_text) : "") + "</div>" + (h ? h.note : "") + "</div>";
+    '<div class="m">' + lastAction(a) + (!a.live ? " · " + hl(a.state_text) : "") + "</div>" + queueLine(a) + (h ? h.note : "") + "</div>";
 }
 function agentRows(list) {
   let rows = list.map((a) => {
@@ -1866,11 +2009,11 @@ const KNOWN = new Set(["id", "n", "title", "status", "stage", "stages", "brief",
   "note", "added", "started", "finished", "est_mtok", "spent_mtok", "where", "ci", "dod", "depends_on", "words", "text",
   "asks", "needs_project", "status_ru", "effort", "question", "questions", "topic",
   "returns", "claims", "claim_links", "kind", "repairs", "bug", "marks", "principles", "docs", "docs_need", "from",
-  "moved_from", "priority"]);
+  "in", "carries", "model", "model_why", "ctx", "moved_from", "priority"]);
 const SHOW_KNOWN = new Set(["v", "ref", "kind", "car", "object", "track", "train", "title", "stage", "stage_ru", "moves", "stages",
   "object_stages", "brief", "size", "branch", "pr", "where", "status", "asks", "project", "project_passed", "gate", "ci",
   "dod", "left", "from", "records", "returns", "returns_log", "claims", "claim_links", "repair", "fixes", "principles",
-  "docs", "priority"]);
+  "docs", "priority", "locomotive", "rides", "spend"]);
 function qaMarks(returns, claims, repair) {
   const m = [];
   if (repair) m.push('<span class="rep" title="' + esc(T("qa.repair_title")) + '">' + T("qa.repair") + (repair.of ? " " + esc(repair.of) : "") +
@@ -1944,6 +2087,11 @@ function panelCar(j) {
   h += '<p><span class="stage-badge s-' + esc(j.stage) + '">' + esc(j.stage_ru || ru(j.stage)) + "</span> " +
        '<span class="muted">' + esc(KIND_RU[j.kind] || j.kind) + (it && it.since ? " · " + T("board.on_stage", { age: age(it.since) }) : "") + "</span></p>";
   h += route(j.stage, (j.stages || []).concat(j.object_stages || []), true);
+  if (j.rides && j.car) h += '<p class="rides">' + ridesText(j.car) + (carRec && carRec.coupled && carRec.coupled.forced ? ' <span class="w">' + esc(T("loco.forced", { why: carRec.coupled.why || "" })) + "</span>" : "") + "</p>";
+  if (j.locomotive) {
+    const run = locoRun(j.car || j.ref, j.locomotive);
+    h += '<div class="loco-box">' + locoHead(j.locomotive, run, true) + couplingList(j.locomotive, run, null) + '<div class="note muted">' + T("loco.legend") + "</div></div>";
+  }
   h += '<p class="muted">' + T("panel.moves", { moves: (j.moves || []).length ? j.moves.map((m) => esc(ru(m))).join(", ") : T("panel.no_moves") }) + "</p>";
 
   const w = [];
@@ -1975,6 +2123,9 @@ function panelCar(j) {
     [T("panel.train"), j.train ? '<span class="tname">' + named(j.train.name) + "</span> " + T("common.quoted", { t: esc(j.train.title) }) + " — " + esc(STATE_RU[j.train.state] || j.train.state) : (j.car ? T("panel.none") : null)],
     [T("panel.prio"), typeof j.priority === "number" ? prioTag(j.priority) + ' <span class="muted">' + T("panel.prio_hint", { ref: esc(j.car || j.ref) }) + "</span>" : null],
     [T("panel.size"), j.size ? esc(j.size) : null],
+    [T("loco.model_k"), !j.locomotive && carRec && (carRec.model || carRec.effort) ? esc([carRec.model, carRec.effort].filter(Boolean).join(" · ")) +
+      (carRec.model_why ? ' <span class="muted">' + esc(T("loco.why", { why: carRec.model_why })) + "</span>" : "") : null],
+    [T("panel.ctx"), j.spend && j.spend.ctx ? ctxCar(j.spend.ctx) : null],
     [T("panel.effort"), tc && tc.effort ? esc(tc.effort.text) : (r0.est_mtok != null || r0.spent_mtok != null ? esc((r0.est_mtok != null ? r0.est_mtok : "—") + " / " + (r0.spent_mtok != null ? r0.spent_mtok : "—") + " MTok") : null)],
     [T("panel.status"), j.status ? esc(j.status_ru || j.status) : null],
     [T("panel.where"), j.where ? esc(WHERE_RU[j.where] || j.where) : (j.left ? KIND_RU.left : null)],
@@ -2023,11 +2174,21 @@ function panelCar(j) {
   h += '<details><summary class="muted">' + T("panel.raw", { cmd: "car show --json" }) + '</summary><pre class="raw">' + esc(JSON.stringify(j, null, 1)) + "</pre></details>";
   return h;
 }
+function ctxCar(cx) {  // stages.spend_line: a live run's context now, the newest booked turn's, the peak — each with its run
+  return [cx.now !== undefined && cx.now !== null ? T("panel.ctx_now", { n: ctxK(cx.now), by: agentLink(cx.now_by) }) : null,
+    cx.last !== undefined && cx.last !== null ? T("panel.ctx_last", { n: ctxK(cx.last), by: agentLink(cx.last_by) }) : null,
+    cx.max !== undefined && cx.max !== null ? T("panel.ctx_max", { n: ctxK(cx.max), by: agentLink(cx.max_by) }) : null].filter(Boolean).join("; ") || null;
+}
 function agentLinks(ref) {
-  const as = ((data.agents && data.agents.agents) || []).filter((a) => a.car === ref).reverse();
+  const as = ((data.agents && data.agents.agents) || []).filter((a) => a.car === ref || queueItems(a).some((x) => x.car === ref)).reverse();
   if (!as.length) return null;
   return '<ul class="plain">' + as.map((a) => '<li><a href="#" data-open="' + esc(a.id) + '">' + esc(a.id) + "</a>" + cp(a.id) + " " + esc(a.role_ru) + " · " +
-    agentState(a) + " · " + esc(a.spent_text) + "</li>").join("") + "</ul>";
+    agentState(a) + " · " + esc(a.spent_text) + (a.car !== ref ? " · " + T("agent.in_run_of", { lead: esc(a.car) }) : "") + "</li>").join("") + "</ul>";
+}
+function queueList(a) {  // the agent's panel: its cars in order, each with its sign, title, role and the spend booked on it
+  const roles = new Map(((data.agents && data.agents.roles) || []).map((r) => [r.role, r.ru]));
+  return '<ul class="plain cpl-list">' + queueItems(a).map((x) => "<li>" + sign(x.mark) + " " + linked(x.car) + " " + esc(clipText(carTitle(x.car), 70)) +
+    ' <span class="muted">' + esc(roles.get(x.role) || x.role) + (x.spent !== undefined ? ", " + esc(mtokText(x.spent)) : "") + "</span></li>").join("") + "</ul>";
 }
 function panelAgent(id) {
   const a = idx && idx.agent.get(id);
@@ -2050,7 +2211,15 @@ function panelAgent(id) {
     [T("agent.stack_k"), a.slot ? esc((a.slot.n || WHERE_RU[a.slot.where] || a.slot.where) + " ") + named(a.slot.object) : null],
     [T("agent.run_id"), a.agent_id ? named(a.agent_id) + (a.model ? ' <span class="muted">' + esc([a.model, a.effort].filter(Boolean).join(" ")) + "</span>" : "") : '<span class="w">' + T("agent.not_attached") + "</span>: depot2 agents attach " + esc(a.id) + " &lt;agentId&gt;"],
     [T("agent.turns_k"), a.turns != null ? esc(a.turns) + (a.actions_n != null ? " · " + T("agent.actions_n", { n: esc(a.actions_n) }) : "") : null],
-    [T("agent.spent_k"), esc(a.spent_text) + (a.booked ? ' <span class="muted">' + T("agent.booked") + "</span>" : "")],
+    [T("agent.spent_k"), a.unbooked_turns ? T("agent.spent_part", { spent: esc(a.spent_text), booked: esc(mtokText(a.booked_mtok)), left: esc(mtokText(a.unbooked_mtok)), n: esc(a.unbooked_turns) })
+      : a.booked_mtok !== null && a.booked_mtok !== undefined ? T("agent.spent_booked", { spent: esc(a.spent_text) })
+      : a.spent_mtok ? T("agent.spent_none", { spent: esc(a.spent_text) }) : esc(a.spent_text)],
+    [T("agent.cars_k"), queueItems(a).length > 1 ? queueList(a) : null],
+    [T("agent.ctx_k"), a.ctx !== null && a.ctx !== undefined ? ctxMeter(a.ctx, a.ctx_ceiling) + " " +
+      T(a.ctx_ceiling ? "agent.ctx_full" : "agent.ctx_full_nocap", { now: ctxK(a.ctx), max: ctxK(a.ctx_max), cap: ctxK(a.ctx_ceiling) }) : null],
+    [T("agent.files_k"), a.files ? named(a.files) + " " + T("agent.files", { go: '<a href="#queues" class="go" data-go="queues">' + T("tab.queues") + "</a>" }) : null],
+    [T("agent.rules_k"), a.rules && a.rules.length ? '<ul class="plain">' + a.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>" +
+      T("agent.rules", { go: '<a href="#rules" class="go" data-go="rules">' + T("tab.rules") + "</a>" }) : null],
     [T("panel.branch"), branch ? esc(branch) : null],
     ["PR", pr ? prName(pr) : null],
     [T("panel.brief"), brief ? (d ? '<a href="#" data-doc="' + esc(d) + '">' + esc(d) + "</a>" : '<span class="muted">' + esc(brief) + "</span>") : null],

@@ -178,6 +178,13 @@ and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting — and a pu
 the locomotives in their tables and list each with its coupling; `--json` has `locomotive` (`model`, `effort`,
 `pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
 
+The web view draws a locomotive as **its own card at the head of its coupling**, by one rule wherever a car is drawn
+(the trains, the tracks, the board, its busy strip, the slots, the panels): a plate with its icon, its own frame and
+ground (the theme's `--loco` tokens), the model and the effort it is best run with, «pulls k/N», its run's context as a
+bar against the ceiling (`agents.ctx_max`: it warns from 70 %, alarms from 90 %) and its spend, and its cars ✓ ▶ ○ with
+what the run booked on each. In a list that holds the cars it pulls they hang under it in its coupling's order, not in
+the row as cars of their own; a pulled car shown apart from it says «rides LOCO in ag-N», and so does its panel.
+
 ## The merge queue
 
 A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge add 42 --word "merge"`). One runner
@@ -407,7 +414,10 @@ nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tra
 queue, in order, in its role (one another live run works on stays there, said); a car coupled later goes into the live
 run's queue too, one uncoupled leaves it; `agents start` prints the model and the effort the locomotive is best run
 with, and its history row keeps them (`model`, `effort`). A pulled car gets no build run of its own, and a run gets
-no car another locomotive pulls (its work lands with that one's PR).
+no car another locomotive pulls (its work lands with that one's PR). The web view's Agents tab shows the same for every
+run: its cars in order (✓ handed in, ▶ in its hands, ○ its queue) with the spend booked on each (`by_car`), its context
+now, its peak and the ceiling, what of its spend is booked on the cars and what is not yet, its files' folder and the
+rules it was given.
 
 **The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows`
 on the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's
