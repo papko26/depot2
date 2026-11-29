@@ -12,10 +12,10 @@ os.environ["DEPOT2_LANG"] = "ru"  # the suites read the Russian catalog's texts;
 os.environ["DEPOT2_RAW_SCAN"] = "off"  # no private scan of the calls' raw streams; test_push turns it on with its fake
 sys.path.insert(0, os.path.dirname(HERE))
 
-from depot2 import characters, config  # noqa: E402
-from depot2.ledger import Ledger  # noqa: E402
-from depot2.persona import Persona  # noqa: E402
-from depot2.store import State  # noqa: E402
+from depot2 import characters, config
+from depot2.ledger import Ledger
+from depot2.persona import Persona
+from depot2.store import State
 
 FAKE = os.path.join(HERE, "fake_executor.py")
 with open(os.environ["DEPOT2_CONFIG"], encoding="utf-8") as _f:
@@ -30,9 +30,12 @@ BRIEF_TEXT = "# бриф\n\n## Сверка с кодом\n\n## Проверка
 
 NO_NET = tempfile.mkdtemp(prefix="team-test-gh-")
 with open(os.path.join(NO_NET, "gh"), "w") as _f:
-    _f.write('#!/bin/sh\nif [ -n "$FAKE_GH_STATE" ]; then exec %s -S %s "$@"; fi\n'
-             'echo "gh: the tests reach no GitHub (no FAKE_GH_STATE)" >&2\nexit 4\n'
-             % (sys.executable, os.path.join(HERE, "fake_gh.py")))
+    _f.write(
+        '#!/bin/sh\nif [ -n "$FAKE_GH_STATE" ]; then exec {} -S {} "$@"; fi\n'
+        'echo "gh: the tests reach no GitHub (no FAKE_GH_STATE)" >&2\nexit 4\n'.format(
+            sys.executable, os.path.join(HERE, "fake_gh.py")
+        )
+    )
 os.chmod(os.path.join(NO_NET, "gh"), 0o755)
 os.environ["PATH"] = NO_NET + os.pathsep + os.environ.get("PATH", "")
 
@@ -42,17 +45,17 @@ def slurp(path):
         return f.read()
 
 
-class TempState(object):
+class TempState:
     """A throwaway state dir with five characters, specs and balances."""
 
-    def __init__(self, balances=None, git=False):
+    def __init__(self, balances=None, git=False) -> None:
         self.dir = tempfile.mkdtemp(prefix="team-test-")
         self.state = State(self.dir)
         if git:
             self.state.init_git()
         led = Ledger(self.state)
         for cid in characters.IDS:
-            Persona(self.state, cid).write_spec("spec of %s" % cid)
+            Persona(self.state, cid).write_spec(f"spec of {cid}")
             led.seed(cid, (balances or {}).get(cid, 5), "test seed")
         self.cfg = config.load(self.dir)
         self.cfg["bundle"]["decisions_glob"] = os.path.join(self.dir, "no-decisions-*.md")
@@ -68,7 +71,7 @@ BALLOT = """# Бюллетень
 ### B49. Пункт 40: фильтры поиска
 **Приоритет:** на обсуждение
 **Вопрос (развёрнуто):** Что значит фильтр поиска и когда к нему вернуться?
-**Рекомендую:** вернуться после PR 2–3 поиска; до тех пор держать только задел.
+**Рекомендую:** вернуться после PR 2-3 поиска; до тех пор держать только задел.
 **Источник:** транскрипт.
 
 ### B50. Обложки: замена устаревшей
