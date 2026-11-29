@@ -399,11 +399,11 @@ up to its log's MTok. Only the logs longer than the bytes read at their last boo
 gone keeps what could not be booked on its record (`booked_upto.unbooked`) and a ⚠ line says so. The log's turns
 also give the context (the tokens the model read in a turn: input, cache write, cache read): `agents show` and
 `agents --json` have the run's context now and its peak (`ctx`, `ctx_max`) and what is not booked yet
-(`unbooked_turns`, `unbooked_mtok`; `unsettled`: over, not settled yet); a car keeps the peak of its runs and the newest booked turn's (`ctx`), and
-`car show` (and its `--json`, `spend`) adds a live run's context now. Every such number goes out with its text beside
-it, as the tables write it (`spent_text`, `booked_text`, `unbooked_text`, `by_car_text`, `ctx_text`, `ctx_max_text`,
-`ctx_ceiling_text` on a run; `spent_text` and `ctx_text` in a car's `spend`): the web view shows these texts and
-formats no number of its own.
+(`unbooked_turns`, `unbooked_mtok`; `unsettled`: over, not settled yet); a car keeps the peak of its runs and the
+newest booked turn's (`ctx`), and `car show` (and its `--json`, `spend`) adds a live run's context now. Every such
+number goes out with its text beside it, as the tables write it (`spent_text`, `booked_text`, `unbooked_text`,
+`by_car_text`, `ctx_text`, `ctx_max_text`, `ctx_ceiling_text` on a run; `spent_text` and `ctx_text` in a car's
+`spend`): the web view shows these texts and formats no number of its own.
 
 **One run, several cars: its queue.** A run holds one branch and one PR, its locomotive's — the car it starts on —
 and gets every other piece of work as a car of its queue (car and role, in order): `depot2 agents carry ag-N REF
@@ -476,9 +476,9 @@ the transcript» in the tracks' history, and gives every run `booked_upto`. Run 
 the schema steps, no other command runs it: it waits for whoever decides that the depot books it.
 
 **Who needs one.** Only the team rounds (`round`, with its brainstorms and solo rounds) and `reflect` make calls,
-and only `agents attach|show|settle|list` read a run's log. The stack, the cars, the trains, the gates, the merge queue, the
-backup and the web view work without an executor; a depot with no team (`characters` null) and no attached runs never
-starts one.
+and only `agents attach|show|settle|list` read a run's log. The stack, the cars, the trains, the gates, the merge
+queue, the backup and the web view work without an executor; a depot with no team (`characters` null) and no
+attached runs never starts one.
 
 **The bundled executor: Claude Code.** `depot2/executors/cli_agent.py`, the default `executor`, runs Claude Code
 headless. `executor_bin` is the command that starts it (`claude`; null refuses every call); `model` and `effort` go to
