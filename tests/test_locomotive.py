@@ -167,11 +167,34 @@ class CarryTest(LocoBase):
         self.turns([(16, 0)], finished=False, run=RUN2)
         self.clock.m = 17
         self.ok("agents", "stop", a2, "--why", "ушёл не туда")
-        self.assertNotIn("handed", self.agents().get(a2)["windows"][-1])
+        self.assertFalse(self.agents().get(a2)["windows"][-1]["handed"])
         a3 = self.start("tr-0002:1", "build")
         self.assertEqual([e["car"] for e in self.agents().get(a3)["queue"]], ["tr-0002:4"])
         self.assertEqual(self.agents().delivered("tr-0002:1"), {"tr-0002:2": (aid, at(10).isoformat()),
                                                                 "tr-0002:3": (aid, at(12).isoformat())})
+
+    def test_a_car_stopped_mid_work_shows_no_tick_and_one_handed_in_keeps_it_under_the_next_run(self):
+        self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3")
+        aid = self.start("tr-0002:1", "build")
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        self.clock.m = 5
+        self.ok("agents", "next", aid, "--usage", "0.5")  # car 2 in its hands
+        self.clock.m = 10
+        self.ok("agents", "next", aid, "--usage", "0.5")  # car 2 handed in, car 3 in its hands
+        self.turns([(11, 0)], finished=False)  # it works on car 3, and is stopped
+        self.clock.m = 12
+        self.ok("agents", "stop", aid, "--why", "ушёл не туда")
+        marks = lambda: [(x["ref"], x["sign"]) for x in json.loads(self.ok("car", "show", "tr-0002:1", "--json"))[
+            "locomotive"]["cars"]]
+        self.assertEqual(marks(), [("tr-0002:2", "✓"), ("tr-0002:3", "○")])  # car 3: no tick, it waits
+        self.assertIn("- ✓ tr-0002:2 «вагон 2»\n- ○ tr-0002:3 «вагон 3»", self.ok("car", "show", "tr-0002:1"))
+        show = self.ok("agents", "show", aid)
+        self.assertIn(" · ✓ tr-0002:2 (сборка) · ○ tr-0002:3 (сборка, ", show)  # the run's own table: the same rule
+        # the next run: car 3 in its queue, car 2 not; car 2 keeps its tick though this run never had it
+        a2 = self.start("tr-0002:1", "build")
+        self.assertEqual([e["car"] for e in self.agents().get(a2)["queue"]], ["tr-0002:3"])
+        self.assertEqual(marks(), [("tr-0002:2", "✓"), ("tr-0002:3", "○")])
 
 
 class ModelTest(LocoBase):

@@ -369,18 +369,20 @@ class Coupling(object):
         return str(cap) if cap is not None else "∞"
 
     def marks(self, lref, refs):
-        """{ref: done|hands|waits} for the pulled cars: arrived or merged, or handed in by the locomotive's newest run
-        (its window on it closed) — done; in that run's hands now — hands; else waits."""
+        """{ref: done|hands|waits} for the pulled cars: arrived or merged, or delivered by a run of the locomotive
+        (Agents.delivered: handed in, by the rule of the runs' tables and of its next run's queue) — done; in its newest
+        run's hands now — hands; else waits (a car a run was stopped on mid-work too: the next run gets it)."""
         run = None
         ags = self.agents
+        delivered = {}
         if ags is not None:
             for a in reversed(ags.data["agents"]):
                 if a["car"] == lref:
                     run = a
                     break
-        from .agents import hands, windows_of
+            delivered = ags.delivered(lref)
+        from .agents import hands
         h = (hands(run) or {}).get("car") if run is not None else None
-        closed = {w["car"] for w in windows_of(run) if w.get("to")} if run is not None else set()
         out = {}
         for r in refs:
             try:
@@ -392,7 +394,7 @@ class Coupling(object):
                 out[r] = "done"
             elif r == h:
                 out[r] = "hands"
-            elif r in closed:
+            elif r in delivered:
                 out[r] = "done"
             else:
                 out[r] = "waits"

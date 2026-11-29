@@ -140,17 +140,29 @@ def hands(ag):
     return ws[-1] if ws and not ws[-1].get("to") else None
 
 
+def window_handed(ag, i):
+    """The run's window i is handed in (✓): a later window follows it (the run moved on: `agents next|role`, `agents
+    hand --next`), or it is the last one and the run handed that car back at its end — `handed`, marked at its stop,
+    its finish and its hand-over (`Agents.handed_back`); a record from before the mark: a run that finished did. A
+    window its stop or its end closed with the car unfinished is not: ○, the car waits for the next run. The one rule
+    of the runs' tables (queue_text), the locomotive's marks and its next run's queue (handed_in, Agents.delivered)."""
+    ws = windows_of(ag)
+    if i + 1 < len(ws):
+        return True
+    if "handed" in ws[i]:
+        return bool(ws[i]["handed"])
+    return ag.get("state") == "finished"
+
+
 def handed_in(ag):
-    """{car: its window} for the cars the run handed in: a car whose last window is followed by another car's (the
-    run moved on: `agents next`, `agents hand --next`), or was marked `handed` at the run's stop (it had handed that
-    car back, `Agents.handed_back`). A window its stop or its end closed with the car unfinished is not: that car is
-    not delivered."""
+    """{car: its window} for the cars the run handed in: a car whose last window is handed in (window_handed); a car
+    given again later waits for that later window."""
     ws = windows_of(ag)
     out = {}
     for i, w in enumerate(ws):
         if any(x["car"] == w["car"] for x in ws[i + 1:]):
             continue  # given again later: its last window decides
-        if i + 1 < len(ws) or w.get("handed"):
+        if window_handed(ag, i):
             out[w["car"]] = w
     return out
 
@@ -419,6 +431,8 @@ class Agents(object):
                         self._book(ag, rd, by, key="agents.booked_part")
                         self._save("book", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"))
                     continue
+                if hands(ag) is not None:  # its hand-back, or its user's stop mid-work (window_handed)
+                    self._windows(ag)[-1]["handed"] = self.handed_back(ag, rd)
                 ag["state"] = "finished"
                 ag["finished"] = now_iso()
                 ag.pop("paused", None)  # its user stopped it at its pause: it is over (the pause is in the history)
@@ -946,8 +960,8 @@ class Agents(object):
         if ag.get("state") != "live":
             raise AgentError("%s is %s already" % (aid, STATE_RU.get(ag.get("state"), ag.get("state"))))
         rd = self.reading(ag)
-        if self.handed_back(ag, rd):  # the car in its hands was handed in before the stop: delivered (handed_in)
-            self._windows(ag)[-1]["handed"] = True
+        if hands(ag) is not None:  # the car in its hands handed in before the stop, or stopped mid-work (window_handed)
+            self._windows(ag)[-1]["handed"] = self.handed_back(ag, rd)
         ag["state"] = "stopped"
         ag["stopped"] = {"ts": now_iso(), "why": why.strip(), "by": (by or t("agents.by_orchestrator")).strip()}
         ag.pop("paused", None)  # its pause is in the history
@@ -1216,6 +1230,8 @@ class Agents(object):
         ag["stopped"] = {"ts": ts, "why": why, "by": who, "hand_to": nid}
         ag.pop("paused", None)
         self._book(ag, rd, "agents hand", key="agents.booked_handed")
+        if hands(ag) is not None:  # --next: handed in; else it goes over in the hands (window_handed)
+            self._windows(ag)[-1]["handed"] = bool(handed)
         self._close(ag, ts)
         w = {"car": give["car"], "role": give["role"], "from": ts, "to": None, "by": "hand"}
         if usage is not None:
@@ -1502,15 +1518,17 @@ def car_cell(v):
 
 
 def queue_text(v):
-    """A run's windows in order — ✓ handed in, ▶ in its hands — then ○ its queue; a window another run had (taken
-    over by `agents hand`) names it; a car's spend by this run at its last window (the view's `by_car_text`)."""
+    """A run's windows in order — ✓ handed in (window_handed), ▶ in its hands, ○ stopped or ended mid-work — then ○
+    its queue; a window another run had (taken over by `agents hand`) names it; a car's spend by this run at its last
+    window (the view's `by_car_text`)."""
     by_car = v.get("by_car_text") or {}
     ws, h = v["windows"], v.get("hands")
     last = {w["car"]: i for i, w in enumerate(ws)}
     items = []
     for i, w in enumerate(ws):
         spent = by_car.get(w["car"]) if last[w["car"]] == i else None
-        items.append("%s %s (%s%s%s)" % ("▶" if h is not None and i == len(ws) - 1 else "✓", w["car"],
+        sign = "▶" if h is not None and i == len(ws) - 1 else "✓" if window_handed(v, i) else "○"
+        items.append("%s %s (%s%s%s)" % (sign, w["car"],
                                           ROLE_RU.get(w["role"], w["role"]),
                                           ", " + w["agent"] if w.get("agent") and w["agent"] != v["id"] else "",
                                           ", " + spent if spent is not None else ""))
