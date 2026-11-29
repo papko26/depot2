@@ -160,8 +160,7 @@ class QueueTest(QueueBase):
         self.assertNotIn("потолок контекста", err)  # off by default
         err = self.refused(*(dor + ["--set", "agents.ctx_max=350000", "agents", "next", aid, "--usage", "0.5"]))
         self.assertIn("потолок контекста — контекст 361 тыс. > потолок 350 тыс. (agents.ctx_max): остаток ag-0001 — "
-                      "свежему агенту (hand: depot2 agents stop ag-0001 --why «…», свежий агент на локомотив "
-                      "tr-0001:1 — agents start — и остаток к нему через carry)", err)
+                      "свежему агенту: depot2 agents hand ag-0001 --next --usage N --why «…»", err)
         self.assertIn("depot2 agents next ag-0001 --force --why «…»", err)
         ag = self.agents().get(aid)
         self.assertEqual((len(ag["queue"]), len(ag["windows"])), (1, 1))  # nothing moved by a refusal

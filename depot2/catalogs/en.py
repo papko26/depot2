@@ -286,7 +286,9 @@ MESSAGES = {
     "agents.state.unattached": "not attached",
     "agents.state.lost": "transcript not found",
     "agents.state_means": ("working — new lines in the transcript; silent — not a line for longer than "
-                           "agents.silent_min; waiting — it handed in a car and has more to get (agents next); finished — the transcript is closed (the spend is booked on the car); "
+                           "agents.silent_min; waiting — it handed in a car and has more to get (agents next); "
+                           "paused — `agents pause`: its slot kept, it gets nothing until `agents resume`; finished "
+                           "— the transcript is closed (the spend is booked on the car); "
                            "stopped — `agents stop` (the orchestrator stops the process); not attached — no `agents "
                            "attach`"),
     "agents.st_stopped": "stopped {at}: {why}",
@@ -346,9 +348,7 @@ MESSAGES = {
     "agents.lead_tail": "the locomotive {car} again, its tail",
     "agents.booked_part": "{id}: {mtok} booked on the car {car} for {turns} turns (on the car in all {total})",
     "agents.busy_queued": "{id} has {ref} in its queue, not started: depot2 agents uncarry {id} {ref} --why «…»",
-    "agents.over_ctx": ("context {now} > ceiling {max} (agents.ctx_max): hand the rest of {id} to a fresh agent (hand: "
-                        "depot2 agents stop {id} --why «…», a fresh agent on the locomotive {car} — agents start — "
-                        "and the rest carried to it)"),
+    "agents.over_ctx": "context {now} > ceiling {max} (agents.ctx_max): the rest of {id} goes to a fresh agent — {cmd}",
     "agents.own_branch": "{ref}: {what} — not its locomotive's ({lead}): an agent has one branch and one PR",
     "agents.own_branch_b": "branch {branch}",
     "agents.target_carry": "the queue of {id}",
@@ -367,6 +367,43 @@ MESSAGES = {
     "agents.show_queue": "- the cars (locomotive {lead}): {items}",
     "agents.show_took": "- the run taken from {other} at its turn {n}",
     "agents.show_passed": "- its run went on in {to}",
+    "agents.state.paused": "paused",
+    "agents.st_paused": "paused {at}: {why} — {now} (depot2 agents resume {id})",
+    "agents.paused_rests": "it has handed back",
+    "agents.paused_works": "it works on to a commit",
+    "agents.st_handed": "handed over to {to} {at}: {why}",
+    "agents.over_ctx_to": ("the run of {id}: context {now} > ceiling {max} (agents.ctx_max) — the rest goes to a fresh "
+                           "agent (without --to)"),
+    "agents.say_pause": ("Pause ({why}): bring {ref} «{title}» to a commit, push it and hand back a short report — "
+                         "what is done and what is left. Start nothing new; the next message resumes you."),
+    "agents.say_resume": ("The pause is over: go on with {ref} «{title}» ({role}).{brief} When it is done, hand back a "
+                          "short report on it."),
+    "agents.target_resume": "{ref} ({role}) again",
+    "agents.target_hand": "the rest of {ref} → {to}",
+    "agents.fresh": "a fresh agent",
+    "agents.hand_works": ("{id} still works (its last line {at}): pause it and wait for its hand-back — depot2 agents "
+                          "pause {id} --why «…»"),
+    "agents.booked_handed": "{id} handed over: {mtok} booked on the car {car} (on the car in all {total})",
+    "agents.hand_took": "{id} takes the run of {other} ({state}): it books from turn {n} on; {other} books no more",
+    "agents.hand_item": "{ref} «{title}» ({role})",
+    "agents.hand_head": ("You take over the locomotive {lead} «{title}» from {id} ({why}): the same branch, the same "
+                         "PR, the same run's folder."),
+    "agents.hand_brief": "Its brief: {path}.",
+    "agents.hand_branch": "Branch: {branch}{pr}.",
+    "agents.hand_files": "The run's folder: {folder}.",
+    "agents.hand_done": "Handed in (their commits are on the branch, each with its ref in its title): {cars}.",
+    "agents.hand_done_none": "Handed in: none yet.",
+    "agents.hand_on": ("In your hands: {car}.{brief} {id} worked on it, its work so far is on the branch: finish it; "
+                       "if it is done and pushed, hand back its short report at once."),
+    "agents.hand_next": "In your hands: {car}, a new car.{brief} When it is done, hand back a short report on it.",
+    "agents.hand_tail": "In your hands: the locomotive's tail, {car}: the PR, its checks, the report.",
+    "agents.hand_rest": "Then, one at a time, as the orchestrator gives them: {cars}.",
+    "agents.hand_lead_tail": "the locomotive {lead} again, its tail",
+    "agents.hand_how": ("After each car: its commits (its ref in each title), a push, a short report; then wait for "
+                        "the next message. Start no car by yourself."),
+    "agents.show_paused": "- paused {at}: {why} ({by}); depot2 agents resume {id}",
+    "agents.show_hand_from": "- the rest of the locomotive taken over from {other} ({why})",
+    "agents.show_hand_to": "- its rest handed over to {to}",
     # --- the command line (cli.py) ---
     "cli.note_added": "{id}: note {n} — {note}",
     "cli.unlock_decision": "The owner lifted the lock {lock} ({id}, condition «{condition}»): {reason}",
@@ -393,6 +430,14 @@ MESSAGES = {
     "cli.agent_uncarried": "{id}: {ref} out of its queue ({why}); {left} left",
     "cli.agent_say": "the message to the run {to} (SendMessage):",
     "cli.agent_say_no_run": "of {id} (not attached yet)",
+    "cli.agent_paused": ("{id}: paused ({why}), its slot kept; it gets its work again by depot2 agents resume {id} "
+                         "--usage N"),
+    "cli.agent_paused_rests": "it has handed back: no message to send",
+    "cli.agent_resumed": "{id}: working again — in its hands {car} ({role}); {left} in its queue",
+    "cli.agent_handed": ("{id} → {to}: the rest of the locomotive {car} — handed in {done}, in its hands {hands}, "
+                         "{left} in its queue; {id} stopped"),
+    "cli.agent_hand_fresh": ("the hand-over for a fresh agent (start it with this text, then depot2 agents attach {id} "
+                             "<run id>):"),
     "cli.check_either": "either --from-pr (the PR's lines) or one mark by hand (N ok|n/a|bad)",
     "cli.checks_empty": "the third check is empty: no principles with check: true (depot2 principles checks)",
     "in.cli.principle_letter": r"[a-z]",
@@ -472,6 +517,20 @@ MESSAGES = {
     "cli.help.agents_role_cmd": ("the same agent, the same car (the one in its hands), a new role — a sketch, then its "
                                  "build — through that role's gates; prints the message for the run"),
     "cli.help.agents_give_by": "who gives it (default: orchestrator)",
+    "cli.help.agents_pause": ("the agent gets nothing until agents resume, its slot kept: it brings the car in its "
+                              "hands to a commit, pushes and hands back; prints the message for the run when it works"),
+    "cli.help.agents_pause_by": "who pauses it (default: orchestrator)",
+    "cli.help.agents_resume": ("a paused agent gets the car in its hands again, through the gates of agents next (the "
+                               "window, the context ceiling; a car of the queue: its role and DoR); prints the message "
+                               "for the run"),
+    "cli.help.agents_hand": ("the rest of its locomotive, whole, to another agent: a new record on the same "
+                             "locomotive, branch and run folder with the cars handed in, the car in its hands and the "
+                             "rest of its queue; the old one stopped, its spend booked; prints the hand-over"),
+    "cli.help.agents_hand_to": ("the record whose run takes it (over: finished or stopped; resting); default: a "
+                                "fresh agent, attached later"),
+    "cli.help.agents_hand_next": ("the car in its hands was handed in (as agents next takes it): the new record gets "
+                                  "the next one"),
+    "cli.help.agents_hand_why": "why it is handed over (kept in the history; with --force, why past the gates too)",
     "cli.help.principles_checks": "the three checks: the owner's words, «Check against the code», the check principles",
     "cli.help.merge_word": "the owner's words, verbatim (e.g. «merge»)",
     "cli.help.merge_force": "the DoD's principles (its PR's «Principles check»: priority 1 are gates)",
