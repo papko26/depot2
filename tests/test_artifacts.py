@@ -17,6 +17,7 @@ from depot2 import artifacts
 from depot2.store import read_jsonl
 
 T0 = 1447322400  # 2015-11-12 10:00 UTC
+NOW = "2015-11-12T10:00:00+00:00"  # the listing's clock, held: its heading is to the minute
 
 
 def tree(root):
@@ -125,13 +126,15 @@ class ArtifactsTest(Base):
         f = j["folders"][1]
         self.assertEqual((f["title"], f["stage_ru"], f["size"], f["newest"][:10]), ("индекс", "тележка", "2.0 КБ", "2015-11-12"))
         self.assertEqual(j["folders"][-1]["newest"], None)
-        out = self.ok()
+        with mock.patch.object(artifacts, "now_iso", return_value=NOW):  # one clock for both renders: no minute's edge
+            out = self.ok()
+            self.assertEqual(self.ok("--md"), out)
+        self.assertTrue(out.startswith("## Файлы вагонов (2015-11-12 10:00)\n"), out[:60])
         self.assertIn("| Папка | Вагон | Этап | Файлов | Размер | Новейший |", out)
         self.assertIn("| tr-0001-0 | tr-0001:0 индекс | тележка | 2 | 2.0 КБ |", out)
         self.assertIn("| spike-x | без вагона | — | 1 | 7 Б |", out)
         self.assertIn("папок 7, файлов 7, 2.0 КБ", out)
         self.assertIn("Папку вагона создаёт `agents start`; депо там ничего не меняет и не удаляет.", out)
-        self.assertEqual(self.ok("--md"), out)
         with mock.patch.object(artifacts, "MAX_WALK", 3):  # a listing that stops early says so
             j = json.loads(self.ok("--json"))
             self.assertTrue(j["cut"])

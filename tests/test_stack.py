@@ -1,12 +1,14 @@
 
 import json
 import os
+from unittest import mock
 
 from helpers import slurp
 from test_extras import Base, order, proposal, r2
 from test_round import FakeRunner, ans
 
 from depot2 import characters
+from depot2 import stack as stack_module
 from depot2.executors import FatalError
 from depot2.ledger import Ledger
 from depot2.reflect import changes_since
@@ -136,11 +138,13 @@ class StackTest(Base):
 
 
     def test_a_note_onto_the_object(self):
-        from depot2.store import now_iso
+        day = "2015-11-12"  # the stack's clock, held: the notes' day and the test's never part at midnight
+        clock = mock.patch.object(stack_module, "now_iso", return_value=day + "T10:00:00+00:00")
+        clock.start()
+        self.addCleanup(clock.stop)
         self.assertEqual(self.team("stack", "add", "--title", "Импорт 3")[0], 0)
         rc, out, _ = self.team("stack", "set", "st-0001", "--note", "ждёт CI")
         self.assertEqual(rc, 0)
-        day = now_iso()[:10]
         self.assertIn("st-0001: заметка 1 — %s: ждёт CI" % day, out)
         rc, out, _ = self.team("stack", "set", "st-0001", "--note", "CI зелёный", "--status", "PR открыт")
         self.assertEqual(rc, 0)

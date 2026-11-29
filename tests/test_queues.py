@@ -2,17 +2,20 @@
 todo — that the data migration makes tracks of the same name (schema 5 → 6, migrate.py). Every entry is made up."""
 import json
 import os
+from unittest import mock
 
 from helpers import TempState, slurp
 from test_extras import Base
 
-from depot2 import migrate
+from depot2 import migrate, queues
 from depot2.queues import ROWS
 from depot2.stack import Stack, StackError
 from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import SCHEMA, Tracks
 from depot2.trains import Trains
 from depot2.tstack import TeamStack
+
+NOW = "2015-11-12T10:00:00+00:00"  # the overview's clock, held: its heading is to the minute
 
 
 def write(d, name, text):
@@ -133,8 +136,11 @@ class OverviewTest(QBase):
         trains.add("poisk", "Поиск", cars=["tr-0001:0"], slots="all-free")
         trains.set_state("poisk", "impl")
         self.team("decide", "all", "--text", "делаем по мере нужды")
-        rc, out, err = self.team("queues", "--md")
+        with mock.patch.object(queues, "now_iso", return_value=NOW):  # one clock for both renders: no minute's edge
+            rc, out, err = self.team("queues", "--md")
+            self.assertEqual(self.team("queues")[1], out)
         self.assertEqual(rc, 0, err)
+        self.assertTrue(out.startswith("## Очереди (2015-11-12 10:00)\n"), out[:40])
         self.assertIn("| Очередь | Открыто | Приоритет | Сверху | Команда |", out)
         self.assertIn("| Стек агентов | слоты 0/4, пост-стек 0/4, ждёт 1/10 | — | st-0001 Импорт 3 | `depot2 stack --md` |", out)
         self.assertIn("| Мердж-очередь | 0 | — | — | `depot2 merge --md` |", out)  # right under the agents' stack
@@ -146,7 +152,6 @@ class OverviewTest(QBase):
         self.assertIn("| Бюллетени | 0 | — | — |", out)
         self.assertIn("| Решения | всего 1 | — | dec-000001 делаем по мере нужды | `depot2 decisions --md` |", out)
         self.assertNotIn("Хотелки", out)
-        self.assertEqual(self.team("queues")[1], out)
         rows = json.loads(self.team("queues", "--json")[1])
         self.assertEqual([r["queue"] for r in rows],
                          ["Стек агентов", "Мердж-очередь", "Стек команды", "Поезда", "Треки", "Агенты", "Бюллетени",
