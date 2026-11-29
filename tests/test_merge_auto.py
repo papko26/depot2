@@ -513,7 +513,7 @@ class NetworkTest(AutoBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(out.count("network: git push failed ("), 2)
-        self.assertIn("again in 0 s (2 of 5)", out)
+        self.assertIn("again in 0 s (2 of 15)", out)
         self.assertEqual(self.entry(301)["status"], "merged")
 
     def test_a_gh_call_the_network_failed_is_tried_again(self):
@@ -526,6 +526,71 @@ class NetworkTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(out.count("network: gh pr view failed (error connecting to api.github.com"), 2)
         self.assertEqual(out.count("network: gh run list failed"), 1)
+
+    GRAPHQL = ("GraphQL: Something went wrong while executing your query on 2015-11-12T00:00:00Z. Please include "
+               "`0000:00000:0000000:0000000:00000000` when reporting this issue.")
+
+    def test_github_s_own_error_on_the_merge_is_tried_again_after_a_look(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["gh_error"] = {"pr merge": [self.GRAPHQL, "HTTP 500: Internal Server Error (https://api.github.com/graphql)"]}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("GitHub: gh pr merge 301 failed (GraphQL: Something went wrong while executing your query", out)
+        self.assertIn("): again in 0 s, the PR looked at first (1 of 15)", out)
+        self.assertIn("GitHub: gh pr merge 301 failed (HTTP 500: Internal Server Error", out)
+        self.assertIn("): again in 0 s, the PR looked at first (2 of 15)", out)
+        self.assertEqual(len(self.gh_calls("pr", "merge")), 3)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_a_merge_github_did_but_answered_with_an_error_is_done(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["gh_error_late"] = {"pr merge": [self.GRAPHQL]}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("gh pr merge 301: merged after all (the PR looked at)", out)
+        self.assertEqual(len(self.gh_calls("pr", "merge")), 1)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_github_s_error_past_the_tries_stops_and_says_so(self):
+        self.sets.append("merge.net_retries=2")
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["gh_error"] = {"pr merge": [self.GRAPHQL] * 3}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(len(self.gh_calls("pr", "merge")), 3)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
+        self.assertTrue(e["stop"]["reason"].startswith(
+            "the merge of #301 failed 3 times, 0 s apart (GitHub, transient): GraphQL: Something went wrong"),
+            e["stop"]["reason"])
+        self.gh = self.load_gh()
+        self.assertEqual(self.gh["prs"]["301"]["state"], "OPEN")
+        self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_a_merge_refused_for_another_reason_stops_at_once(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["merge_refuse"] = [301]
+        self.save_gh()
+        rc, out, _ = self.team("merge", "run")
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(self.gh_calls("pr", "merge")), 1)
+        self.assertEqual(self.entry(301)["stop"]["reason"],
+                         "the merge of #301 was refused: GraphQL: Pull request is not mergeable")
+        self.assertNotIn("GitHub:", out)
 
     def test_a_push_refused_for_another_reason_still_stops(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
@@ -614,6 +679,16 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(net(1, "error connecting to api.github.com"))
         self.assertTrue(net(1, 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout'))
         self.assertTrue(net(None, ""))
+        self.assertTrue(net(1, "GraphQL: Something went wrong while executing your query on 2015-11-12T00:00:00Z. "
+                               "Please include `0000:0000` when reporting this issue."))
+        self.assertTrue(net(1, "HTTP 500: Internal Server Error (https://api.github.com/graphql)"))
+        self.assertTrue(net(1, "HTTP 502: Bad Gateway"))
+        self.assertFalse(net(1, "GraphQL: Pull request is not mergeable"))
+        self.assertFalse(net(1, "HTTP 501: Not Implemented"))
+        who = mergeauto.net_who
+        self.assertEqual(who("GraphQL: Something went wrong while executing your query"), "GitHub")
+        self.assertEqual(who("HTTP 503: Service Unavailable"), "GitHub")
+        self.assertEqual(who("error connecting to api.github.com"), "network")
         self.assertFalse(net(0, "timed out"))
         self.assertFalse(net(128, "remote: Permission denied\nfatal: Could not read from remote repository."))
         self.assertFalse(net(1, " ! [rejected]        x -> x (non-fast-forward)"))

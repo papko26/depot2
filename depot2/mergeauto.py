@@ -5,7 +5,8 @@
   docs matching `union` are joined when both sides only added text. Any other path: a prepared resolution or a stop.
 - snapshot_test: the test a snapshot file belongs to (the plugins' snapshot_test, else <dir>/__snapshots__/<t>.snap).
 - union: `git merge-file --diff3` output → the file with every conflict joined, or None.
-- is_net, net_hit: a git or gh failure that is the network's, retried with a pause.
+- is_net, net_who, net_hit: a git or gh failure that is transient (the network's, or GitHub's own), retried with a
+  pause; who failed it, for the line that says so.
 """
 
 import difflib
@@ -136,23 +137,33 @@ NET_RE = re.compile(
     r"timed out|time-?out|hung up|TLS handshake|SSL_ERROR|gnutls|Could not resolve host|Could not resolve hostname|"
     r"Connection reset|Connection refused|Connection closed|connection was closed|unexpected disconnect|early EOF|"
     r"RPC failed|unexpected EOF|\": EOF|error connecting to|i/o timeout|no such host|network is unreachable|"
-    r"Temporary failure in name resolution|deadline exceeded|HTTP 50[0234]|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|"
+    r"Temporary failure in name resolution|deadline exceeded|"
     r"Could not read from remote repository|remote end hung up", re.I)
+# GitHub's own errors, which pass in minutes as the network's do: a 50x, and GraphQL's «Something went wrong while
+# executing your query … Please include `…` when reporting this issue» (gh prints it for a failed `pr merge`)
+GITHUB_RE = re.compile(
+    r"HTTP 50[0234]|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|GraphQL: Something went wrong", re.I)
 NOT_NET_RE = re.compile(
     r"Permission denied|Authentication failed|Bad credentials|could not read Username|HTTP 40[0-9]|non-fast-forward|"
     r"\[rejected\]|protected branch|not found|does not exist|no such pull request", re.I)
 
 
 def is_net(code, text):
-    """A failed git fetch/push/ls-remote or gh call that the network failed (a timeout, a hang-up, TLS, a 50x):
-    worth a pause and another try. A hang past the command's own timeout (code None) is one too. An auth failure,
-    a rejected push, a 40x are not, whatever else the text says."""
+    """A failed git fetch/push/ls-remote or gh call that is transient: the network failed it (a timeout, a hang-up,
+    TLS) or GitHub itself did (a 50x, GraphQL's «Something went wrong»). One rule for both: worth a pause and another
+    try. A hang past the command's own timeout (code None) is one too. An auth failure, a rejected push, a 40x are
+    not, whatever else the text says."""
     if code == 0:
         return False
     if code is None:
         return True
     t = text or ""
-    return bool(NET_RE.search(t)) and not NOT_NET_RE.search(t)
+    return bool(NET_RE.search(t) or GITHUB_RE.search(t)) and not NOT_NET_RE.search(t)
+
+
+def net_who(text):
+    """Who failed a transient failure, for the line that says it is tried again: «GitHub» or «network»."""
+    return "GitHub" if GITHUB_RE.search(text or "") else "network"
 
 
 def net_hit(log, patterns):

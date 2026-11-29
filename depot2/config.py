@@ -216,7 +216,11 @@ DEFAULTS = {
         # made, exported to {dir}), as the depot's own push does (backup.git.scan_pushed_args)
         "trial_scan_args": ["{dir}"],
         "trial_retry_min": 10,
-        "net_retries": 5,
+        # A transient failure of git fetch/push/ls-remote or gh — the network's, or GitHub's own (a 50x, GraphQL's
+        # «Something went wrong», which has lasted a quarter of an hour) — is tried again this many times, this many
+        # seconds apart, before the queue stops; `gh pr merge` looks at the PR before each new try. A stop waits for
+        # a person, so more tries cost only time. 0 tries: stop at once.
+        "net_retries": 15,
         "net_retry_s": 60,
         # the runner's write waits this long for the state's lock another command holds (a team round: its whole
         # run), with a line in its log, rather than leaving after the 10 s a command waits; past it the runner leaves

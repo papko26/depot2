@@ -206,6 +206,11 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
 A failure stops the queue until `merge resume` or `merge drop`, and so does any error the runner hits inside a ride (a
 `gh` call that fails, a bug): the entry is stopped with its reason, never left riding with no runner. GitHub not
 starting a job is no failure: the entry waits («waiting for GitHub») and the runner reruns what GitHub left unstarted.
+A transient failure is no stop at first either: a `git fetch`/`push` or a `gh` call that the network failed (a
+timeout, a hang-up, TLS) or GitHub itself did (a 50x, GraphQL's «Something went wrong») is tried again
+`merge.net_retries` times (15), `merge.net_retry_s` apart (60 s), with a line that says who failed it and how; before
+each new try of `gh pr merge` the PR is looked at (merged after all: done). Past the last try the entry stops with
+the count and the text.
 While one PR rides, the next ones are tried on top of it on branches of their own (`merge.presync_depth`,
 `merge.trial_prefix`), so their CI runs early. The one riding has its trial too: at its CI step, once its own CI is
 green, its head (synced with the base) goes to `mq/<PR>` as it is (GitHub has it: no scan of its own), or the trial

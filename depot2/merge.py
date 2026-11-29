@@ -14,8 +14,10 @@ lock) takes the PRs one at a time, in the order they were added, so each PR is t
      exit code (only when something was deployed);
   6. usage: the plugins' after_merge lines.
 While a PR waits for its CI or the deploy, the next ones are tried on top of it (mergetrials.py). A runner pool that is
-offline can be swapped through a repository variable (merge.cd_fallback, merge.ci_fallback). A network failure of git
-or gh is tried again (merge.net_retries); a CI run that failed only on the network is rerun (merge.ci_net_patterns).
+offline can be swapped through a repository variable (merge.cd_fallback, merge.ci_fallback). A transient failure of git
+or gh — the network's, or GitHub's own (a 50x, GraphQL's «Something went wrong») — is tried again (merge.net_retries,
+merge.net_retry_s; the merge looks at the PR first); a CI run that failed only on the network is rerun
+(merge.ci_net_patterns).
 A write of the runner waits for the state's lock another command holds up to merge.lock_wait_s (Rider.state_lock).
 A failure stops the queue until `merge resume` or `merge drop`, any error of the runner's inside a ride too (it is
 never left «riding» with no runner); GitHub not starting a job is no failure.
@@ -462,14 +464,26 @@ class Rider(TrialsMixin, WorktreesMixin):
         self.clock, self.sleep = clock or CLOCK, sleep or SLEEP
 
     # --- outside commands ---
+    def net_tries(self):
+        """merge.net_retries and merge.net_retry_s: how many more tries a transient failure gets, and the pause."""
+        return int(self.m.get("net_retries") or 0), float(self.m.get("net_retry_s") or 0)
+
+    def net_again(self, what, code, out, err, i, tries, pause, looked=""):
+        """The line that says a transient failure is tried again: who failed it (the network or GitHub), the text."""
+        text = "%s\n%s" % (err or "", out or "")
+        self.out("%s: %s failed (%s): again in %d s%s (%d of %d)" % (
+            mergeauto.net_who(text) if code is not None else "network", what,
+            clip(err or out, 140) if code is not None else "no answer in time", pause, looked, i + 1, tries))
+
     def net_retry(self, what, fn):
-        tries, pause = int(self.m.get("net_retries") or 0), float(self.m.get("net_retry_s") or 0)
+        """One rule for every transient failure (mergeauto.is_net: the network's or GitHub's own): a pause, another
+        try, a line that says so; the last try's answer goes back as it is."""
+        tries, pause = self.net_tries()
         for i in range(tries + 1):
             code, out, err = fn()
             if code == 0 or i == tries or not mergeauto.is_net(code, "%s\n%s" % (err or "", out or "")):
                 return code, out, err
-            self.out("network: %s failed (%s): again in %d s (%d of %d)" % (
-                what, clip(err or out, 140) if code is not None else "no answer in time", pause, i + 1, tries))
+            self.net_again(what, code, out, err, i, tries, pause)
             self.sleep(pause)
         return code, out, err
 
@@ -1461,6 +1475,11 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.alive(eid)
             code, out, err = self.pr_merge(n, e["head"])
             if code != 0:
+                tries, pause = self.net_tries()
+                if tries and mergeauto.is_net(code, "%s\n%s" % (err or "", out or "")):
+                    raise Stop("the merge of #%d failed %d times, %d s apart (%s, transient): %s" % (
+                        n, tries + 1, pause, mergeauto.net_who("%s\n%s" % (err or "", out or "")),
+                        clip(err or out, 200) if code is not None else "no answer in time"))
                 raise Stop("the merge of #%d was refused: %s" % (n, clip(err or out, 200)))
             for _ in range(12):
                 pr = self.pr_view(n)
@@ -1478,20 +1497,23 @@ class Rider(TrialsMixin, WorktreesMixin):
         return "deploy"
 
     def pr_merge(self, n, head):
-        """gh pr merge; when the network fails it, the PR is looked at first (merged after all: done), then the merge
-        is tried again (net_retry's count and pause)."""
-        tries, pause = int(self.m.get("net_retries") or 0), float(self.m.get("net_retry_s") or 0)
+        """gh pr merge; a transient failure of it (the network's, or GitHub's own: a 50x, GraphQL's «Something went
+        wrong») is net_retry's rule with one more step: after the pause the PR is looked at first (merged after all:
+        done), then the merge is tried again. The look is one call (no tries of its own): a failed look just tries
+        the merge again, whose --match-head-commit refuses a moved head."""
+        tries, pause = self.net_tries()
         for i in range(tries + 1):
             code, out, err = self.gh("pr", "merge", str(n), "-R", self.repo, "--merge", "--match-head-commit", head)
             if code == 0 or i == tries or not mergeauto.is_net(code, "%s\n%s" % (err or "", out or "")):
                 return code, out, err
-            self.out("network: gh pr merge %d failed (%s): the PR looked at, again in %d s (%d of %d)" % (
-                n, clip(err or out, 140) if code is not None else "no answer in time", pause, i + 1, tries))
+            self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=", the PR looked at first")
             self.sleep(pause)
+            looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
             try:
-                if self.pr_view(n)["state"] == "MERGED":
+                if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
+                    self.out("gh pr merge %d: merged after all (the PR looked at)" % n)
                     return 0, "", ""
-            except MergeError:
+            except (ValueError, AttributeError):
                 pass
         return code, out, err
 
