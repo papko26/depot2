@@ -322,19 +322,24 @@ class Agents(object):
         _, left, left_mtok = self.new_turns(ag, rd) if rd is not None and booked else (0, [], None)
         acts = (rd or {}).get("actions") or []
         h = hands(ag)
+        by_car, cap = booked_by_car(ag), self.cfg["agents"].get("ctx_max")
         out = dict(ag)
+        # a spend or a context goes out with its text beside it (`*_text`): the tables and the page write what the view
+        # says, and none of them formats the numbers again
         out.update(state=state, state_ru=STATE_RU[state], state_text=words, live=self.is_live(ag, rd),
                    role_ru=ROLE_RU.get(ag["role"], ag["role"]), turns=turns, spent_mtok=mtok,
-                   spent_text=effort.fmt(mtok, self.cfg) if mtok is not None else "—",
-                   booked_mtok=booked.get("mtok"), unbooked_mtok=left_mtok,
+                   spent_text=effort.fmt(mtok, self.cfg),
+                   booked_mtok=booked.get("mtok"), booked_text=effort.fmt(booked.get("mtok"), self.cfg),
+                   unbooked_mtok=left_mtok, unbooked_text=effort.fmt(left_mtok, self.cfg),
                    unbooked_turns=len(left) if booked else None, ctx=src.get("ctx"), ctx_max=src.get("ctx_max"),
-                   ctx_ceiling=self.cfg["agents"].get("ctx_max"),
+                   ctx_ceiling=cap, ctx_text=ctx_text(src.get("ctx")), ctx_max_text=ctx_text(src.get("ctx_max")),
+                   ctx_ceiling_text=ctx_text(cap),
                    last_action=acts[-1] if acts else None, last_at=(rd or {}).get("last_at"),
                    actions=acts, actions_n=(rd or {}).get("actions_n"), model=(rd or {}).get("model"),
                    effort=(rd or {}).get("effort"), slot=self.slot_of(ag),
                    windows=windows_of(ag), queue=list(ag.get("queue") or []),
                    hands={"car": h["car"], "role": h["role"], "since": h["from"]} if h else None,
-                   by_car=booked_by_car(ag))
+                   by_car=by_car, by_car_text={ref: effort.fmt(m, self.cfg) for ref, m in by_car.items()})
         return out
 
     def slot_of(self, ag):
@@ -1337,17 +1342,16 @@ class Agents(object):
                 v.get("model") or "", v.get("effort") or "")).rstrip(", ") if v.get("model") else ""))
         turns = v["turns"] if v["turns"] is not None else "—"
         if v.get("unbooked_turns"):  # turns after the booking: a run resumed after its hand-back, not booked yet
-            L.append(t("agents.show_turns_part", turns=turns, spent=v["spent_text"],
-                       booked=effort.fmt(v["booked_mtok"], self.cfg), n=v["unbooked_turns"],
-                       left=effort.fmt(v["unbooked_mtok"], self.cfg)))
+            L.append(t("agents.show_turns_part", turns=turns, spent=v["spent_text"], booked=v["booked_text"],
+                       n=v["unbooked_turns"], left=v["unbooked_text"]))
         else:
             L.append(t("agents.show_turns_booked" if v.get("booked") else "agents.show_turns", turns=turns,
                        spent=v["spent_text"]))
         if v.get("ctx") is not None:
-            L.append(t("agents.show_ctx_cap" if v.get("ctx_ceiling") else "agents.show_ctx", now=ctx_text(v["ctx"]),
-                       max=ctx_text(v["ctx_max"]), cap=ctx_text(v.get("ctx_ceiling"))))
+            L.append(t("agents.show_ctx_cap" if v.get("ctx_ceiling") else "agents.show_ctx", now=v["ctx_text"],
+                       max=v["ctx_max_text"], cap=v["ctx_ceiling_text"]))
         if len(v["windows"]) > 1 or v["queue"]:
-            L.append(t("agents.show_queue", lead=v["car"], items=queue_text(v, self.cfg)))
+            L.append(t("agents.show_queue", lead=v["car"], items=queue_text(v)))
         if v.get("paused"):
             L.append(t("agents.show_paused", at=_when(v["paused"]["ts"], now), why=v["paused"]["why"],
                        by=v["paused"]["by"], id=v["id"]))
@@ -1446,10 +1450,10 @@ def car_cell(v):
     return out
 
 
-def queue_text(v, cfg):
+def queue_text(v):
     """A run's windows in order — ✓ handed in, ▶ in its hands — then ○ its queue; a window another run had (taken
-    over by `agents hand`) names it; a car's spend by this run at its last window."""
-    by_car = v.get("by_car") or {}
+    over by `agents hand`) names it; a car's spend by this run at its last window (the view's `by_car_text`)."""
+    by_car = v.get("by_car_text") or {}
     ws, h = v["windows"], v.get("hands")
     last = {w["car"]: i for i, w in enumerate(ws)}
     items = []
@@ -1458,7 +1462,7 @@ def queue_text(v, cfg):
         items.append("%s %s (%s%s%s)" % ("▶" if h is not None and i == len(ws) - 1 else "✓", w["car"],
                                           ROLE_RU.get(w["role"], w["role"]),
                                           ", " + w["agent"] if w.get("agent") and w["agent"] != v["id"] else "",
-                                          ", " + effort.fmt(spent, cfg) if spent is not None else ""))
+                                          ", " + spent if spent is not None else ""))
     items += ["○ %s (%s)" % (x["car"], ROLE_RU.get(x["role"], x["role"])) for x in v.get("queue") or []]
     return " · ".join(items)
 

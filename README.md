@@ -395,7 +395,10 @@ gone keeps what could not be booked on its record (`booked_upto.unbooked`) and a
 also give the context (the tokens the model read in a turn: input, cache write, cache read): `agents show` and
 `agents --json` have the run's context now and its peak (`ctx`, `ctx_max`) and what is not booked yet
 (`unbooked_turns`, `unbooked_mtok`); a car keeps the peak of its runs and the newest booked turn's (`ctx`), and
-`car show` (and its `--json`, `spend`) adds a live run's context now.
+`car show` (and its `--json`, `spend`) adds a live run's context now. Every such number goes out with its text beside
+it, as the tables write it (`spent_text`, `booked_text`, `unbooked_text`, `by_car_text`, `ctx_text`, `ctx_max_text`,
+`ctx_ceiling_text` on a run; `spent_text` and `ctx_text` in a car's `spend`): the web view shows these texts and
+formats no number of its own.
 
 **One run, several cars: its queue.** A run holds one branch and one PR, its locomotive's — the car it starts on —
 and gets every other piece of work as a car of its queue (car and role, in order): `depot2 agents carry ag-N REF
@@ -417,7 +420,9 @@ with, and its history row keeps them (`model`, `effort`). A pulled car gets no b
 no car another locomotive pulls (its work lands with that one's PR). The web view's Agents tab shows the same for every
 run: its cars in order (✓ handed in, ▶ in its hands, ○ its queue) with the spend booked on each (`by_car`), its context
 now, its peak and the ceiling, what of its spend is booked on the cars and what is not yet, its files' folder and the
-rules it was given.
+rules it was given. A paused run has a colour of its own and says why («paused (…)»; the panel adds when, by whom and
+`agents resume`); a run that took over a locomotive's rest says «taken over from ag-N», the one that gave it «handed
+over to ag-M», on its card and in its panel.
 
 **The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows`
 on the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's

@@ -233,7 +233,6 @@ def merge_meta():
 
 
 def meta(state, cfg, code=None):
-    from . import effort
     from . import priority as pri
     from . import stages, tracks
     return {"v": 1, "name": NAME, "repo": cfg.get("repo"), "refresh_s": REFRESH_S, "code": code,
@@ -246,9 +245,7 @@ def meta(state, cfg, code=None):
             # a car's status words as tracks.py writes its cells: the page reads a cell that starts with `waiting`
             # as a car with blockers, one that is `ready` alone as a car a free slot could take
             "car_status": plain(tracks.CAR_RU),
-            "priority": {"min": pri.MIN, "max": pri.MAX, "default": pri.DEFAULT, "means": pri.means()},
-            # the rate a spend in MTok is shown at, «%UW (MTok)» (effort.fmt): the page writes a run's spend by car so
-            "usage": {"mtok_per_pct": effort.per_pct(cfg)}}
+            "priority": {"min": pri.MIN, "max": pri.MAX, "default": pri.DEFAULT, "means": pri.means()}}
 
 
 # --- the code it runs: what it is, whether it changed -----------------------------------------------------------

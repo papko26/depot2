@@ -97,6 +97,11 @@ class IncrementTest(SpendBase):
         v = json.loads(self.team("agents", "show", "ag-0001", "--json")[1])
         self.assertEqual((v["turns"], v["booked_mtok"], v["unbooked_turns"], v["unbooked_mtok"], v["ctx"], v["ctx_max"]),
                          (3, 0.0563, 1, 0.04, 204002, 204002))
+        # the numbers go out with their texts, as the lines above write them: the page formats none of its own
+        self.assertEqual((v["spent_text"], v["booked_text"], v["unbooked_text"], v["by_car_text"]),
+                         ("0.0096%UW (0.096 MTok)", "0.0056%UW (0.056 MTok)", "0.004%UW (0.04 MTok)",
+                          {"tr-0001:1": "0.0056%UW (0.056 MTok)"}))
+        self.assertEqual((v["ctx_text"], v["ctx_max_text"], v["ctx_ceiling_text"]), ("204 тыс.", "204 тыс.", "—"))
         # it hands back again: the new turns go on the car, and the bookings add up to the log
         self.write(RESUMED, self.lines[9:], finished=True, mode="ab")
         rc, out, err = self.team("agents")
@@ -187,13 +192,14 @@ class CarSpendTest(SpendBase):
         self.assertIn("Потрачено: 0.0056%UW (0.056 MTok). Контекст: сейчас 52 тыс. (ag-0002); последний записанный "
                       "105 тыс. (ag-0001); пик 105 тыс. (ag-0001).", out)
         j = json.loads(self.team("car", "show", "tr-0001:1", "--json")[1])
-        self.assertEqual(j["spend"], {"spent_mtok": 0.0563, "ctx": {
+        self.assertEqual(j["spend"], {"spent_mtok": 0.0563, "spent_text": "0.0056%UW (0.056 MTok)", "ctx": {
             "max": 105002, "max_by": "ag-0001", "last": 105002, "last_by": "ag-0001",
-            "last_at": "2015-11-20T10:01:00.000Z", "now": 52001, "now_by": "ag-0002"}})
+            "last_at": "2015-11-20T10:01:00.000Z", "now": 52001, "now_by": "ag-0002"},
+            "ctx_text": {"now": "52 тыс.", "last": "105 тыс.", "max": "105 тыс."}})
         rc, out, _ = self.team("car", "show", "tr-0001:3")  # nothing spent, no run: no line
         self.assertNotIn("Потрачено", out)
         self.assertEqual(json.loads(self.team("car", "show", "tr-0001:3", "--json")[1])["spend"],
-                         {"spent_mtok": None, "ctx": None})
+                         {"spent_mtok": None, "spent_text": "—", "ctx": None, "ctx_text": None})
 
 
 class CatchUpTest(SpendBase):

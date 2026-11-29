@@ -10,6 +10,7 @@ from unittest import mock
 from helpers import GATES_ALL
 from test_agents import AgentsBase, DONE, SUB
 
+from depot2 import effort
 from depot2.agents import read_transcript, windows_of
 from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
@@ -142,6 +143,8 @@ class QueueTest(QueueBase):
         a = v["agents"][0]
         self.assertEqual((a["hands"], a["queue"], len(a["windows"]), a["by_car"]),
                          (None, [], 3, {"tr-0001:1": c1, "tr-0001:2": c2}))
+        self.assertEqual(a["by_car_text"], {r: effort.fmt(m, self.t.cfg) for r, m in a["by_car"].items()})  # its texts beside
+        self.assertIn("✓ tr-0001:2 (сборка, %s)" % a["by_car_text"]["tr-0001:2"], out)  # the line writes the view's text
 
     def test_next_has_the_gates_of_a_start_and_the_context_ceiling(self):
         dor = ["--set", "gates.dor=" + json.dumps(GATES_ALL["dor"])]

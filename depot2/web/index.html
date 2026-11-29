@@ -18,6 +18,7 @@
   --font-ui: "FreeSans", "Liberation Sans", Arial, Helvetica, sans-serif;
   --mark: #fde68a;  /* a found word */
   --loco: #4a4036; --loco-ink: #fffdf8; --loco-bg: #f4efe4;  /* a locomotive: its plate, the plate's words, its card */
+  --pause: #5a4fcf;  /* a paused run (agents pause): held on purpose, neither working nor in trouble */
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -28,6 +29,7 @@
     --tab-strip: rgb(236 235 230 / 0.07); --tab-hover: rgb(236 235 230 / 0.06); --tab-on: #45433d; --tab-on-ink: #ecebe6; --tab-ink: #cfccc4;
     --mark: #6b5714;
     --loco: #d8c9a8; --loco-ink: #1a1815; --loco-bg: #2a2620;
+    --pause: #a99cff;
   }
 }
 * { box-sizing: border-box; }
@@ -192,7 +194,7 @@ body.with-panel main { margin-right: var(--panel-w); }
 .slot .ag.none { color: var(--muted); }
 .slot-free { margin-top: 6px; font-size: 13px; }
 .ast { font-weight: 600; } .ast.st-working { color: var(--ok); } .ast.st-silent, .ast.st-waiting, .ast.st-unattached, .ast.st-lost { color: var(--warn); }
-.ast.st-finished, .ast.st-stopped { color: var(--muted); }
+.ast.st-finished, .ast.st-stopped { color: var(--muted); } .ast.st-paused { color: var(--pause); }
 .alist { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 0 0 12px; }
 .alist h3 { margin: 0 0 2px; font-size: 15px; } .alist h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
 .arow { padding: 5px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
@@ -933,22 +935,13 @@ function locoRun(ref, lo) {  // the run its signs are read from (locomotive.py m
   lo = lo || locoOf(ref);
   return (lo && lo.run && idx.agent.get(lo.run)) || idx.lastRun.get(ref) || null;
 }
-function numText(x, nd) {  // effort._small and _num: nd decimals, two significant digits below 0.1, no trailing zero
-  const a = Math.abs(x);
-  if (a > 0 && a < 0.1) nd = Math.max(nd, Math.min(8, 1 - Math.floor(Math.log10(a))));
-  return x.toFixed(nd).replace(/0+$/, "").replace(/\.$/, "") || "0";
-}
-function mtokText(m) {  // effort.fmt: MTok as «%UW (MTok)», at the rate of the depot's config (/api/meta usage)
-  if (m === null || m === undefined) return "—";
-  const k = meta && meta.usage ? Number(meta.usage.mtok_per_pct) : 0, mt = numText(m, Math.abs(m) >= 10 ? 1 : 2) + " MTok";
-  return k > 0 ? numText(m / k, 2) + "%UW (" + mt + ")" : mt;
-}
-const ctxK = (n) => (n === null || n === undefined ? "—" : T("ctx.k", { k: Math.round(n / 1000) }));
-function ctxMeter(now, cap) {  // a context against the ceiling (agents.ctx_max) as a bar; no ceiling, no bar
-  if (now === null || now === undefined || !cap) return "";
-  const c = Number(cap);
+// a spend and a context are written as the depot writes them: the views send their texts (`*_text`, effort.fmt and
+// agents.ctx_text), the page formats no number of its own
+function ctxMeter(a) {  // a run's context against the ceiling (agents.ctx_max) as a bar; no ceiling, no bar
+  if (a.ctx === null || a.ctx === undefined || !a.ctx_ceiling) return "";
+  const c = Number(a.ctx_ceiling);
   return '<meter class="ctx" min="0" max="' + c + '" low="' + Math.round(c * CTX_LOW) + '" high="' + Math.round(c * CTX_HIGH) +
-    '" optimum="0" value="' + Math.min(Number(now), c) + '" title="' + esc(T("ctx.title", { now: ctxK(now), cap: ctxK(c) })) + '"></meter>';
+    '" optimum="0" value="' + Math.min(Number(a.ctx), c) + '" title="' + esc(T("ctx.title", { now: a.ctx_text, cap: a.ctx_ceiling_text })) + '"></meter>';
 }
 const agentLink = (id) => '<span class="nw"><a href="#" data-open="' + esc(id) + '">' + hl(id) + "</a>" + cp(id) + "</span>";
 const sign = (mark) => '<span class="sg m-' + esc(mark) + '" title="' + esc(MARK_RU[mark] || "") + '">' + (MARK[mark] || "") + "</span>";
@@ -960,17 +953,17 @@ function locoHead(lo, run, withRun) {  // its plate, model and effort, «pulls k
       n: lo.capacity === null || lo.capacity === undefined ? "∞" : esc(lo.capacity) }) + "</span>"];
   if (withRun && !run) out.push('<span class="muted">' + T("loco.no_run") + "</span>");
   else if (withRun) {
-    if (run.ctx !== null && run.ctx !== undefined) out.push('<span class="nw">' + ctxMeter(run.ctx, run.ctx_ceiling) + " " +
-      T(run.ctx_ceiling ? "loco.ctx" : "loco.ctx_nocap", { now: ctxK(run.ctx), cap: ctxK(run.ctx_ceiling) }) + "</span>");
+    if (run.ctx !== null && run.ctx !== undefined) out.push('<span class="nw">' + ctxMeter(run) + " " +
+      T(run.ctx_ceiling ? "loco.ctx" : "loco.ctx_nocap", { now: esc(run.ctx_text), cap: esc(run.ctx_ceiling_text) }) + "</span>");
     out.push("<span>" + T("loco.spend", { spent: esc(run.spent_text), id: agentLink(run.id) }) + "</span>");
   }
   return '<div class="loco-h"><span class="plate">' + LOCO_I + T("loco.name") + "</span>" + out.join('<span class="sep">·</span>') + "</div>";
 }
 function couplingList(lo, run, skip) {  // its cars in order: the sign, the car, the spend its run booked on it; skip: the ones hanging under it
   if (!lo.cars.length) return '<div class="cpl-list muted">' + T("loco.none") + "</div>";
-  const by = (run && run.by_car) || {}, cars = lo.cars.filter((x) => !(skip && skip.has(x.ref)));
+  const by = (run && run.by_car_text) || {}, cars = lo.cars.filter((x) => !(skip && skip.has(x.ref)));
   return cars.length ? '<div class="cpl-list">' + cars.map((x) => '<div class="cpl">' + sign(x.mark) + " " + linked(x.ref) + " " +
-    hl(clipText(x.title, 70)) + (by[x.ref] !== undefined ? ' <span class="muted">' + esc(mtokText(by[x.ref])) + "</span>" : "") + "</div>").join("") + "</div>" : "";
+    hl(clipText(x.title, 70)) + (by[x.ref] !== undefined ? ' <span class="muted">' + esc(by[x.ref]) + "</span>" : "") + "</div>").join("") + "</div>" : "";
 }
 function ridesText(ref) {  // a pulled car: its sign, «rides LOCO in ag-N» (the locomotive's run)
   const c = idx.cars.get(ref), lead = c && c.rides;
@@ -1265,7 +1258,13 @@ function agentRuns(a) {
   if (isNaN(t0) || isNaN(t1)) return "";
   return a.live ? T("agent.runs", { t: mins((t1 - t0) / 60000) }) : T("agent.ran", { t: mins((t1 - t0) / 60000) });
 }
-const agentState = (a) => '<span class="ast st-' + esc(a.state) + '" title="' + esc(a.state_text) + '">' + hl(a.state === "silent" ? a.state_text : a.state_ru) + "</span>";
+const agentState = (a) => '<span class="ast st-' + esc(a.state) + '" title="' + esc(a.state_text) + '">' + (a.state === "silent" ? hl(a.state_text)
+  : a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, 60)) }) : hl(a.state_ru)) + "</span>";
+function handLine(a, toSaid) {  // a locomotive's rest given whole to another run (agents hand): «taken over from ag-N», «handed over to ag-M»
+  const xs = [a.hand_from ? T("agent.hand_from", { id: agentLink(a.hand_from.agent) }) : null,  // toSaid: its state's words name it already
+    a.stopped && a.stopped.hand_to && !toSaid ? T("agent.hand_to", { id: agentLink(a.stopped.hand_to) }) : null].filter(Boolean);
+  return xs.length ? '<div class="m">' + xs.join(" · ") + "</div>" : "";
+}
 function actionText(x) { return x ? x.name + (x.arg ? ": " + x.arg : "") : "—"; }
 function lastAction(a) {
   const x = a.last_action;
@@ -1290,7 +1289,7 @@ function agentFields(a, inCard) {
     [a.by, 5, 0, T("common.who")], [(a.actions || []).map(actionText).join(" · "), 5, 0, T("find.in_actions")]];
 }
 function queueItems(a) {  // agents.queue_text: its windows in order — ✓ handed in, ▶ in its hands — then ○ its queue; the spend booked on a car at its last window
-  const ws = a.windows || [], last = new Map(ws.map((w, i) => [w.car, i])), by = a.by_car || {};
+  const ws = a.windows || [], last = new Map(ws.map((w, i) => [w.car, i])), by = a.by_car_text || {};
   return ws.map((w, i) => ({ car: w.car, role: w.role, mark: a.hands && i === ws.length - 1 ? "hands" : "done",
     spent: last.get(w.car) === i ? by[w.car] : undefined })).concat((a.queue || []).map((q) => ({ car: q.car, role: q.role, mark: "waits" })));
 }
@@ -1300,17 +1299,17 @@ function queueLine(a) {  // the cars of a run that holds more than one, in a lin
 }
 function ctxShort(a) {  // its context: now (a run that ended: its last), the peak, against the ceiling
   if (a.ctx === null || a.ctx === undefined) return "";
-  return ctxMeter(a.ctx, a.ctx_ceiling) + " " + T(a.ctx_ceiling ? "agent.ctx_cap" : "agent.ctx", { now: ctxK(a.ctx), max: ctxK(a.ctx_max), cap: ctxK(a.ctx_ceiling) });
+  return ctxMeter(a) + " " + T(a.ctx_ceiling ? "agent.ctx_cap" : "agent.ctx", { now: esc(a.ctx_text), max: esc(a.ctx_max_text), cap: esc(a.ctx_ceiling_text) });
 }
 function spentShort(a) {  // what it spent, and what of it is not booked on the cars yet
-  return esc(a.spent_text) + (a.unbooked_turns ? " " + T("agent.unbooked", { left: esc(mtokText(a.unbooked_mtok)) })
+  return esc(a.spent_text) + (a.unbooked_turns ? " " + T("agent.unbooked", { left: esc(a.unbooked_text) })
     : a.live && (a.booked_mtok === null || a.booked_mtok === undefined) && a.spent_mtok ? " " + T("agent.none_booked") : "");
 }
 function agentBlock(a) {
   return '<div class="ag"><div><b>' + named(a.id) + "</b> " + hl(a.role_ru) + " · " + agentState(a) + "</div>" +
     "<div>" + lastAction(a) + "</div>" +
     '<div class="m">' + [agentRuns(a), spentShort(a), a.turns != null ? T("agent.turns", { n: esc(a.turns) }) : null].filter(Boolean).join(" · ") + "</div>" +
-    (a.ctx !== null && a.ctx !== undefined ? '<div class="m">' + ctxShort(a) + "</div>" : "") + queueLine(a) + "</div>";
+    (a.ctx !== null && a.ctx !== undefined ? '<div class="m">' + ctxShort(a) + "</div>" : "") + handLine(a) + queueLine(a) + "</div>";
 }
 function slotCard(c) {
   if (!c.ref) return '<div class="slot free"><div class="sn">' + T("slot.n", { n: c.n }) + "</div><div>" + T("slot.free") + "</div></div>";
@@ -1357,7 +1356,7 @@ function agentRow(a, extra, h) {
     '<div class="m">' + [T("agent.started", { at: esc(when(a.started)) }), agentRuns(a), spentShort(a), ctxShort(a),
       a.slot ? T("agent.stack", { slot: esc(a.slot.n || WHERE_RU[a.slot.where] || a.slot.where), object: hl(a.slot.object) }) : null,
       a.forced ? T("agent.forced") : null].filter(Boolean).join(" · ") + "</div>" +
-    '<div class="m">' + lastAction(a) + (!a.live ? " · " + hl(a.state_text) : "") + "</div>" + queueLine(a) + (h ? h.note : "") + "</div>";
+    '<div class="m">' + lastAction(a) + (!a.live ? " · " + hl(a.state_text) : "") + "</div>" + handLine(a, !a.live) + queueLine(a) + (h ? h.note : "") + "</div>";
 }
 function agentRows(list) {
   let rows = list.map((a) => {
@@ -2125,7 +2124,7 @@ function panelCar(j) {
     [T("panel.size"), j.size ? esc(j.size) : null],
     [T("loco.model_k"), !j.locomotive && carRec && (carRec.model || carRec.effort) ? esc([carRec.model, carRec.effort].filter(Boolean).join(" · ")) +
       (carRec.model_why ? ' <span class="muted">' + esc(T("loco.why", { why: carRec.model_why })) + "</span>" : "") : null],
-    [T("panel.ctx"), j.spend && j.spend.ctx ? ctxCar(j.spend.ctx) : null],
+    [T("panel.ctx"), j.spend && j.spend.ctx ? ctxCar(j.spend) : null],
     [T("panel.effort"), tc && tc.effort ? esc(tc.effort.text) : (r0.est_mtok != null || r0.spent_mtok != null ? esc((r0.est_mtok != null ? r0.est_mtok : "—") + " / " + (r0.spent_mtok != null ? r0.spent_mtok : "—") + " MTok") : null)],
     [T("panel.status"), j.status ? esc(j.status_ru || j.status) : null],
     [T("panel.where"), j.where ? esc(WHERE_RU[j.where] || j.where) : (j.left ? KIND_RU.left : null)],
@@ -2174,10 +2173,10 @@ function panelCar(j) {
   h += '<details><summary class="muted">' + T("panel.raw", { cmd: "car show --json" }) + '</summary><pre class="raw">' + esc(JSON.stringify(j, null, 1)) + "</pre></details>";
   return h;
 }
-function ctxCar(cx) {  // stages.spend_line: a live run's context now, the newest booked turn's, the peak — each with its run
-  return [cx.now !== undefined && cx.now !== null ? T("panel.ctx_now", { n: ctxK(cx.now), by: agentLink(cx.now_by) }) : null,
-    cx.last !== undefined && cx.last !== null ? T("panel.ctx_last", { n: ctxK(cx.last), by: agentLink(cx.last_by) }) : null,
-    cx.max !== undefined && cx.max !== null ? T("panel.ctx_max", { n: ctxK(cx.max), by: agentLink(cx.max_by) }) : null].filter(Boolean).join("; ") || null;
+function ctxCar(sp) {  // stages.spend_line: a live run's context now, the newest booked turn's, the peak — each with its run, in the depot's texts
+  const cx = sp.ctx || {}, tx = sp.ctx_text || {};
+  return [["now", "panel.ctx_now"], ["last", "panel.ctx_last"], ["max", "panel.ctx_max"]].filter(([k]) => tx[k] !== undefined)
+    .map(([k, key]) => T(key, { n: esc(tx[k]), by: agentLink(cx[k + "_by"]) })).join("; ") || null;
 }
 function agentLinks(ref) {
   const as = ((data.agents && data.agents.agents) || []).filter((a) => a.car === ref || queueItems(a).some((x) => x.car === ref)).reverse();
@@ -2188,7 +2187,7 @@ function agentLinks(ref) {
 function queueList(a) {  // the agent's panel: its cars in order, each with its sign, title, role and the spend booked on it
   const roles = new Map(((data.agents && data.agents.roles) || []).map((r) => [r.role, r.ru]));
   return '<ul class="plain cpl-list">' + queueItems(a).map((x) => "<li>" + sign(x.mark) + " " + linked(x.car) + " " + esc(clipText(carTitle(x.car), 70)) +
-    ' <span class="muted">' + esc(roles.get(x.role) || x.role) + (x.spent !== undefined ? ", " + esc(mtokText(x.spent)) : "") + "</span></li>").join("") + "</ul>";
+    ' <span class="muted">' + esc(roles.get(x.role) || x.role) + (x.spent !== undefined ? ", " + esc(x.spent) : "") + "</span></li>").join("") + "</ul>";
 }
 function panelAgent(id) {
   const a = idx && idx.agent.get(id);
@@ -2205,18 +2204,22 @@ function panelAgent(id) {
     [T("agent.by"), esc(a.by)],
     [T("agent.started_k"), esc(when(a.started)) + (a.started ? ' <span class="muted">(' + T("time.ago", { age: age(a.started) }) + ")</span>" : "")],
     end,
+    [T("agent.paused_k"), a.paused ? esc(when(a.paused.ts) + " — " + (a.paused.why || "") + " (" + (a.paused.by || "") + ")") +
+      ' <span class="muted">depot2 agents resume ' + esc(a.id) + "</span>" : null],
+    [T("agent.hand_from_k"), a.hand_from ? agentLink(a.hand_from.agent) + (a.hand_from.why ? ' <span class="muted">' + esc(a.hand_from.why) + "</span>" : "") : null],
+    [T("agent.hand_to_k"), a.stopped && a.stopped.hand_to ? agentLink(a.stopped.hand_to) : null],
     [T("agent.how_long"), esc(agentRuns(a))],
     [T("agent.week_k"), a.usage != null ? esc(T("agent.week", { pct: Math.round(a.usage * 1000) / 10, stop: Math.round((a.stop_at || 0) * 100) })) : null],
     [T("agent.gates_k"), a.forced ? esc(T("agent.gates_forced", { why: a.why || "" }) + (a.gates ? " (" + Object.keys(a.gates).join(", ") + ")" : "")) : null],
     [T("agent.stack_k"), a.slot ? esc((a.slot.n || WHERE_RU[a.slot.where] || a.slot.where) + " ") + named(a.slot.object) : null],
     [T("agent.run_id"), a.agent_id ? named(a.agent_id) + (a.model ? ' <span class="muted">' + esc([a.model, a.effort].filter(Boolean).join(" ")) + "</span>" : "") : '<span class="w">' + T("agent.not_attached") + "</span>: depot2 agents attach " + esc(a.id) + " &lt;agentId&gt;"],
     [T("agent.turns_k"), a.turns != null ? esc(a.turns) + (a.actions_n != null ? " · " + T("agent.actions_n", { n: esc(a.actions_n) }) : "") : null],
-    [T("agent.spent_k"), a.unbooked_turns ? T("agent.spent_part", { spent: esc(a.spent_text), booked: esc(mtokText(a.booked_mtok)), left: esc(mtokText(a.unbooked_mtok)), n: esc(a.unbooked_turns) })
+    [T("agent.spent_k"), a.unbooked_turns ? T("agent.spent_part", { spent: esc(a.spent_text), booked: esc(a.booked_text), left: esc(a.unbooked_text), n: esc(a.unbooked_turns) })
       : a.booked_mtok !== null && a.booked_mtok !== undefined ? T("agent.spent_booked", { spent: esc(a.spent_text) })
       : a.spent_mtok ? T("agent.spent_none", { spent: esc(a.spent_text) }) : esc(a.spent_text)],
     [T("agent.cars_k"), queueItems(a).length > 1 ? queueList(a) : null],
-    [T("agent.ctx_k"), a.ctx !== null && a.ctx !== undefined ? ctxMeter(a.ctx, a.ctx_ceiling) + " " +
-      T(a.ctx_ceiling ? "agent.ctx_full" : "agent.ctx_full_nocap", { now: ctxK(a.ctx), max: ctxK(a.ctx_max), cap: ctxK(a.ctx_ceiling) }) : null],
+    [T("agent.ctx_k"), a.ctx !== null && a.ctx !== undefined ? ctxMeter(a) + " " +
+      T(a.ctx_ceiling ? "agent.ctx_full" : "agent.ctx_full_nocap", { now: esc(a.ctx_text), max: esc(a.ctx_max_text), cap: esc(a.ctx_ceiling_text) }) : null],
     [T("agent.files_k"), a.files ? named(a.files) + " " + T("agent.files", { go: '<a href="#queues" class="go" data-go="queues">' + T("tab.queues") + "</a>" }) : null],
     [T("agent.rules_k"), a.rules && a.rules.length ? '<ul class="plain">' + a.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>" +
       T("agent.rules", { go: '<a href="#rules" class="go" data-go="rules">' + T("tab.rules") + "</a>" }) : null],

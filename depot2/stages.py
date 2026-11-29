@@ -526,7 +526,7 @@ class Car(object):
                             train="%s «%s»" % (tn["name"], tn["title"]) if tn else i18n.t("stages.none")))
             sp = self.spend()
             if sp["spent_mtok"] is not None or sp["ctx"]:
-                L.append(spend_line(sp, self.cfg))
+                L.append(spend_line(sp))
             L += self.tracks.coupling.lines(self.track, self.car)  # a locomotive, or the one it rides
             if ":" in self.ref and self.ref != self.car_ref:
                 L.append(i18n.t("stages.show_old_ref", ref=self.ref, now=self.car_ref))
@@ -560,9 +560,12 @@ class Car(object):
 
     def spend(self):
         """What is booked on the car (`spent_mtok`) and its context (`ctx`): the peak and the newest booked turn of its
-        runs (agents.car_ctx), and `now`/`now_by`: a live run's context now, read from its transcript. None: no car."""
+        runs (agents.car_ctx), and `now`/`now_by`: a live run's context now, read from its transcript; their texts beside
+        them (`spent_text`, `ctx_text`: now, last, max), as every view writes them. None: no car."""
         if self.car is None:
             return None
+        from . import effort
+        from .agents import ctx_text
         cx = dict(self.car.get("ctx") or {})
         if os.path.exists(self.state.path("agents.json")):
             from .agents import Agents
@@ -572,7 +575,9 @@ class Car(object):
                 if rd is not None and rd.get("ctx") is not None:
                     cx.update(now=rd["ctx"], now_by=a["id"])
                     break
-        return {"spent_mtok": self.car.get("spent_mtok"), "ctx": cx or None}
+        texts = {k: ctx_text(cx[k]) for k in ("now", "last", "max") if cx.get(k) is not None}
+        return {"spent_mtok": self.car.get("spent_mtok"), "spent_text": effort.fmt(self.car.get("spent_mtok"), self.cfg),
+                "ctx": cx or None, "ctx_text": texts or None}
 
     def status_ru(self, r):
         s = (r or {}).get("status")
@@ -630,21 +635,13 @@ class Car(object):
         return out
 
 
-def spend_line(sp, cfg):
+def spend_line(sp):
     """`car show`'s line of the spend and the context: booked on the car; its runs' peak, the newest booked turn's,
-    and a live run's now."""
-    from . import effort
-    from .agents import ctx_text
-    cx = sp["ctx"] or {}
-    bits = []
-    if cx.get("now") is not None:
-        bits.append(i18n.t("stages.ctx_now", n=ctx_text(cx["now"]), by=cx["now_by"]))
-    if cx.get("last") is not None:
-        bits.append(i18n.t("stages.ctx_last", n=ctx_text(cx["last"]), by=cx["last_by"]))
-    if cx.get("max") is not None:
-        bits.append(i18n.t("stages.ctx_max", n=ctx_text(cx["max"]), by=cx["max_by"]))
-    return i18n.t("stages.show_spend", spent=effort.fmt(sp["spent_mtok"], cfg),
-                  ctx="; ".join(bits) if bits else "—")
+    and a live run's now — the texts of Show.spend."""
+    cx, tx = sp["ctx"] or {}, sp["ctx_text"] or {}
+    bits = [i18n.t(key, n=tx[k], by=cx[k + "_by"])
+            for k, key in (("now", "stages.ctx_now"), ("last", "stages.ctx_last"), ("max", "stages.ctx_max")) if k in tx]
+    return i18n.t("stages.show_spend", spent=sp["spent_text"], ctx="; ".join(bits) if bits else "—")
 
 
 # --- the one-shot move of the stack and the tracks onto the stages (`queues migrate`) ----------------------------
