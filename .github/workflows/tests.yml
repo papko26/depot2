@@ -1,0 +1,46 @@
+# depot2's own tests: the whole suite on the oldest Python it supports (requires-python) and on a
+# current one. Only the hypharium branch: pull requests into it and pushes to it, nothing else.
+# GitHub-hosted runners only. The suite needs the standard library and git, no secrets and no
+# network: tests/ fakes gh, the executor, rclone, pass and the scan.
+name: tests
+
+on:
+  pull_request:
+    branches: [hypharium]
+  push:
+    branches: [hypharium]
+
+permissions:
+  contents: read
+
+concurrency:
+  # a newer push to the same pull request (or branch) replaces the run in progress
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    name: Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # setup-python has no 3.8 for the newest Ubuntu image, so the floor runs on 24.04
+          - python: "3.8"
+            os: ubuntu-24.04
+          - python: "3.12"
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    # the whole suite takes a few minutes on a runner; a hung test stops here, not at six hours
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Versions
+        run: python3 --version && git --version
+      - name: Tests
+        run: python3 -m unittest discover -s tests

@@ -751,6 +751,9 @@ No test reaches GitHub, a runner or the network: `tests/` has stand-ins for `gh`
 through `$DEPOT2_CONFIG`). `tests/test_demo.py` builds the demo depot and reads it back. `tests/test_cli_docs.py`
 checks that every command this README names exists, and that the «Commands» block above names every command.
 
+CI: `.github/workflows/tests.yml` runs the same suite on GitHub-hosted runners, on Python 3.8 (the floor) and
+3.12, for every pull request into the working branch and every push to it; nothing to install, no secrets.
+
 ## Layout
 
 ```
@@ -762,6 +765,7 @@ examples/demo/       make-demo.sh: an invented project's depot; builder-rules.md
 examples/plugins/    example_checks.py: a neutral plugin
 depot2/catalogs/     the message catalogs: en.py (the default) and ru.py; depot2/i18n.py reads them
 tests/               the tests and their stand-ins
+.github/workflows/    tests.yml: the suite in CI
 ```
 
 ## License
