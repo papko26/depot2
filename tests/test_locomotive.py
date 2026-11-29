@@ -8,7 +8,8 @@ import json
 import os
 
 from helpers import BRIEF_TEXT, GATES_ALL
-from test_agents_queue import QueueBase, RUN
+from test_agents_hand import RUN2
+from test_agents_queue import QueueBase, RUN, at
 from test_marks import GOOD, DepotBase
 from test_merge import MergeBase
 
@@ -137,6 +138,40 @@ class CarryTest(LocoBase):
         out = self.ok("--set", "agents.ctx_max=500000", "tracks", "car", "carry", "tr-0002:1", "tr-0002:3")
         self.assertIn("tr-0002:3 поставлен и в очередь ag-0001, 2 из 2", out)  # the live run gets it too
         self.assertEqual([e["car"] for e in self.agents().get(aid)["queue"]], ["tr-0002:2", "tr-0002:3"])
+
+    def test_a_new_run_of_the_locomotive_queues_only_the_cars_not_delivered(self):
+        self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3", "tr-0002:4")
+        aid = self.start("tr-0002:1", "build")
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        self.clock.m = 5
+        self.ok("agents", "next", aid, "--usage", "0.5")  # car 2 in its hands
+        self.clock.m = 10
+        self.ok("agents", "next", aid, "--usage", "0.5")  # car 2 handed in, car 3 in its hands
+        self.turns([(11, 0)], finished=True)  # car 3 handed back too; then the run is stopped, not given car 4
+        self.clock.m = 12
+        self.ok("agents", "stop", aid, "--why", "потолок")
+        self.assertTrue(self.agents().get(aid)["windows"][-1]["handed"])
+        out = self.ok("agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5")
+        a2 = out.splitlines()[0]
+        self.assertEqual([e["car"] for e in self.agents().get(a2)["queue"]], ["tr-0002:4"])
+        self.assertIn("tr-0002:2 не поставлен в очередь: сдан прогоном %s (2015-11-20 10:10); дать его снова — depot2 "
+                      "agents carry %s tr-0002:2" % (aid, a2), out)
+        self.assertIn("tr-0002:3 не поставлен в очередь: сдан прогоном %s (2015-11-20 10:12)" % aid, out)
+        self.assertIn("%s: вагоны, которые тянет его локомотив, — его очередь (1): tr-0002:4" % a2, out)
+        # stopped while it works on car 4: not delivered, the next run gets it again; given again, it waits again
+        self.turns([(14, 0)], finished=False, run=RUN2)
+        self.ok("agents", "attach", a2, RUN2)
+        self.clock.m = 15
+        self.ok("agents", "next", a2, "--usage", "0.5")
+        self.turns([(16, 0)], finished=False, run=RUN2)
+        self.clock.m = 17
+        self.ok("agents", "stop", a2, "--why", "ушёл не туда")
+        self.assertNotIn("handed", self.agents().get(a2)["windows"][-1])
+        a3 = self.start("tr-0002:1", "build")
+        self.assertEqual([e["car"] for e in self.agents().get(a3)["queue"]], ["tr-0002:4"])
+        self.assertEqual(self.agents().delivered("tr-0002:1"), {"tr-0002:2": (aid, at(10).isoformat()),
+                                                                "tr-0002:3": (aid, at(12).isoformat())})
 
 
 class ModelTest(LocoBase):

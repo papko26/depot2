@@ -2542,6 +2542,8 @@ MESSAGES = {
                            "build)"),
     "agents.own_branch_rides": "он едет за {lead}",
     "agents.lead_not_queued": "{ref} не поставлен в очередь: {why}",
+    "agents.lead_delivered": ("{ref} не поставлен в очередь: сдан прогоном {by} ({at}); дать его снова — depot2 agents "
+                              "carry {id} {ref}"),
     "cli.agent_model": "{car}: модель {model}, усилие {effort} (чем его лучше исполнять)",
     "cli.agent_lead_queue": "{id}: вагоны, которые тянет его локомотив, — его очередь ({n}): {cars}",
     "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",

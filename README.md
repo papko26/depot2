@@ -173,7 +173,7 @@ names its ref) holding its own «Principles check» takes that one, and a priori
 A locomotive keeps what it is best run with: `model` and `effort`, from `locomotive.model` and `locomotive.effort`
 when it first pulls a car; another one only with a reason (`tracks car set REF --model M --effort E --why «…»`, kept
 as `model_why`). `agents start` of a locomotive prints its model and effort, its history keeps them, and the run gets
-the cars it pulls as its queue, in order ([Executors](#executors)). `car show` shows a locomotive's model, «pulls k/N»
+the cars it pulls and its earlier runs did not hand in as its queue, in order ([Executors](#executors)). `car show` shows a locomotive's model, «pulls k/N»
 and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting — and a pulled car «rides LOCO»; `train` and `trains` mark
 the locomotives in their tables and list each with its coupling; `--json` has `locomotive` (`model`, `effort`,
 `pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
@@ -417,7 +417,9 @@ and changes the role (a sketch, then its build) through that role's gates — on
 going into a slot first. Both print the message the orchestrator sends the run (its executor's message to a run
 that rests, e.g. SendMessage): the car, its title, its brief, what to do at its end. The depot still starts and stops
 nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tracks-and-trains)) gets them as its
-queue, in order, in its role (one another live run works on stays there, said); a car coupled later goes into the live
+queue, in order, in its role (one another live run works on stays there, said; one an earlier run of the locomotive
+handed in — moved on from it, or handed it back before its `agents stop` — is delivered and stays out, said with the
+`agents carry` that gives it again); a car coupled later goes into the live
 run's queue too, one uncoupled leaves it; `agents start` prints the model and the effort the locomotive is best run
 with, and its history row keeps them (`model`, `effort`). A pulled car gets no build run of its own, and a run gets
 no car another locomotive pulls (its work lands with that one's PR). The web view's Agents tab shows the same for every

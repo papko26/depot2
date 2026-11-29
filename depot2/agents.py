@@ -140,6 +140,21 @@ def hands(ag):
     return ws[-1] if ws and not ws[-1].get("to") else None
 
 
+def handed_in(ag):
+    """{car: its window} for the cars the run handed in: a car whose last window is followed by another car's (the
+    run moved on: `agents next`, `agents hand --next`), or was marked `handed` at the run's stop (it had handed that
+    car back, `Agents.handed_back`). A window its stop or its end closed with the car unfinished is not: that car is
+    not delivered."""
+    ws = windows_of(ag)
+    out = {}
+    for i, w in enumerate(ws):
+        if any(x["car"] == w["car"] for x in ws[i + 1:]):
+            continue  # given again later: its last window decides
+        if i + 1 < len(ws) or w.get("handed"):
+            out[w["car"]] = w
+    return out
+
+
 def lead_role(ag):
     """The locomotive's role: the role of its newest window."""
     for w in reversed(windows_of(ag)):
@@ -307,6 +322,13 @@ class Agents(object):
         A reading (`agents`, `agents show`, the web view) writes nothing: it shows the run so, with the spend not booked
         yet counted from the log in memory; `agents settle`, or any `agents` command that writes, books it."""
         return ag.get("state") == "live" and rd is not None and rd["finished"] and not self.waits(ag, rd)
+
+    def handed_back(self, ag, rd):
+        """The car in the run's hands is handed back: its log says it finished (its hand-back, not its user's stop),
+        it is not paused (a pause hands back a car half done), and the car was not given after that hand-back
+        (`given`)."""
+        return rd is not None and rd["finished"] and not rd["stopped_by_user"] and not ag.get("paused") and \
+            hands(ag) is not None and not self.given(ag, rd)
 
     def is_live(self, ag, rd=None):
         """Not finished and not stopped: by its record, and by its transcript when it has one (a run that waits for
@@ -804,11 +826,36 @@ class Agents(object):
                    queue=[e["car"] for e in ag.get("queue") or ()] or None)
         return ag
 
+    def delivered(self, lref):
+        """{car: (the run, when)} for the cars the earlier runs of the locomotive `lref` handed in (handed_in), by
+        their records in order: a newer record that had the car and did not hand it in takes it back out."""
+        out = {}
+        for other in self.data["agents"]:
+            if other["car"] != lref:
+                continue
+            done = handed_in(other)
+            for w in windows_of(other):
+                x = done.get(w["car"])
+                if w["car"] == lref:
+                    continue  # the locomotive itself: every run of it has it
+                if x is not None:
+                    out[w["car"]] = (x.get("agent") or other["id"], x.get("to"))
+                else:
+                    out.pop(w["car"], None)
+        return out
+
     def lead_queue(self, ag, c):
-        """A locomotive's start: the cars it pulls, in order, as the run's queue in its role (a car another live run has
-        only in its queue, not started, moves here; one another live run works on stays there, said in `lines`)."""
+        """A locomotive's start: the cars it pulls not delivered yet (`delivered`: handed in by its earlier runs, said
+        in `lines`), in order, as the run's queue in its role (a car another live run has only in its queue, not
+        started, moves here; one another live run works on stays there, said in `lines`)."""
         q = []
+        done = self.delivered(ag["car"])
         for xref in c.get("carries") or ():
+            if xref in done:
+                by, at = done[xref]
+                self.lines.append(t("agents.lead_delivered", ref=xref, by=by, id=ag["id"],
+                                    at=str(at or "")[:16].replace("T", " ")))
+                continue
             busy = self.agent_unmet(xref, moving=True)
             if busy:
                 self.lines.append(t("agents.lead_not_queued", ref=xref, why="; ".join(busy)))
@@ -898,10 +945,13 @@ class Agents(object):
             raise AgentError("agents stop needs a reason: --why «…»")
         if ag.get("state") != "live":
             raise AgentError("%s is %s already" % (aid, STATE_RU.get(ag.get("state"), ag.get("state"))))
+        rd = self.reading(ag)
+        if self.handed_back(ag, rd):  # the car in its hands was handed in before the stop: delivered (handed_in)
+            self._windows(ag)[-1]["handed"] = True
         ag["state"] = "stopped"
         ag["stopped"] = {"ts": now_iso(), "why": why.strip(), "by": (by or t("agents.by_orchestrator")).strip()}
         ag.pop("paused", None)  # its pause is in the history
-        self._book(ag, self.reading(ag), "agents stop", key="agents.booked_stopped")
+        self._book(ag, rd, "agents stop", key="agents.booked_stopped")
         self._close(ag, ag["stopped"]["ts"])
         self._save("stop", ag, why=why.strip(), by=ag["stopped"]["by"], booked=ag.get("booked"))
         return ag

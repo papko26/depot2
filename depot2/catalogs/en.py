@@ -2561,6 +2561,8 @@ MESSAGES = {
                            "build)"),
     "agents.own_branch_rides": "it rides {lead}",
     "agents.lead_not_queued": "{ref} is not in the queue: {why}",
+    "agents.lead_delivered": ("{ref} is not in the queue: handed in by {by} ({at}); to give it again — depot2 agents "
+                              "carry {id} {ref}"),
     "cli.agent_model": "{car}: model {model}, effort {effort} (what it is best run with)",
     "cli.agent_lead_queue": "{id}: the cars its locomotive pulls are its queue ({n}): {cars}",
     "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",
