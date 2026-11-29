@@ -297,8 +297,8 @@ class TranscriptTest(AgentsBase):
         self.assertIn("ходов 2, потрачено", out)
         ag = self.agents().get("ag-0001")
         self.assertEqual((ag["agent_id"], ag["transcript"]), (LIVE, self.path(LIVE)))
-        rc, _, err = self.team("agents", "attach", "ag-0002", LIVE)
-        self.assertIn("%s is ag-0001's already" % LIVE, err)
+        rc, _, err = self.team("agents", "attach", "ag-0002", LIVE)  # a live record's run is its own
+        self.assertIn("%s is ag-0001's, and ag-0001 is live: stop it first" % LIVE, err)
         rc, _, err = self.team("agents", "attach", "ag-0001", DONE)
         self.assertIn("ag-0001 is attached to %s already" % LIVE, err)
         rc, _, err = self.team("agents", "attach", "ag-0001", LIVE)  # the same link again: nothing changes

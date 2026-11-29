@@ -150,6 +150,7 @@ MESSAGES = {
     "migrate.spend_empty": "в расшифровке нет ходов",
     "migrate.spend_short": "в расшифровке {n} ходов, записано {booked}: файл короче записи",
     "migrate.spend_no_car": "вагона {car} нет",
+    "migrate.spend_passed": "его запуск продолжен в {to}: остальное пишет та запись",
     "board.kind.car": "вагон",
     "board.kind.stack": "объект стека",
     "board.kind.left": "вышел из стека",
@@ -274,11 +275,13 @@ MESSAGES = {
     "agents.role.mergefix": "починка к мерджу",
     "agents.state.working": "работает",
     "agents.state.silent": "молчит",
+    "agents.state.waiting": "ждёт",
     "agents.state.finished": "закончил",
     "agents.state.stopped": "остановлен",
     "agents.state.unattached": "не привязан",
     "agents.state.lost": "транскрипт не найден",
-    "agents.state_means": ("работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; "
+    "agents.state_means": ("работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт — "
+                           "сдал вагон, следующий не отдан (agents next); "
                            "закончил — транскрипт закрыт (траты записаны на вагон); остановлен — `agents stop` "
                            "(процесс останавливает оркестратор); не привязан — нет `agents attach`"),
     "agents.st_stopped": "остановлен {at}: {why}",
@@ -313,7 +316,9 @@ MESSAGES = {
                      "Слот |"),
     "agents.forced_mark": "ворота с --force",
     "agents.legend": ("Состояние: {means}. Потрачено — по транскрипту (%UW и MTok, как везде); на вагон — по ходам: "
-                      "по окончании и ещё раз, когда продолжение после сдачи затихло, — ни один ход дважды."),
+                      "по окончании и ещё раз, когда продолжение после сдачи затихло, — ни один ход дважды; у агента с "
+                      "несколькими вагонами каждый ход — вагону, что был у него в руках (локомотиву — начало и "
+                      "хвост)."),
     "agents.show_who": "- кто: {by}; начал {at}",
     "agents.show_who_usage": "- кто: {by}; начал {at}; окно при старте {usage} (стоп {stop})",
     "agents.show_forced": "- ворота пройдены с --force ({why}): {gates}",
@@ -332,6 +337,31 @@ MESSAGES = {
     "agents.cell": "агент {id} ({role}): {state}",
     "agents.cell_last": "агент {id} ({role}): {state}; последнее — {action} ({at})",
     "agents.where_queue": "очередь",
+    "agents.st_waiting": "сдал {car}; дальше — {next} (depot2 agents next {id})",
+    "agents.st_given": "ждёт сообщения: {car} отдан в {at} (agents {by})",
+    "agents.lead_tail": "снова локомотив {car}, его хвост",
+    "agents.booked_part": "{id}: на вагон {car} записано {mtok} за ходов {turns} (всего на вагоне {total})",
+    "agents.busy_queued": "{ref} в очереди {id}, не начат: depot2 agents uncarry {id} {ref} --why «…»",
+    "agents.over_ctx": ("контекст {now} > потолок {max} (agents.ctx_max): остаток {id} — свежему агенту (hand: "
+                        "depot2 agents stop {id} --why «…», свежий агент на локомотив {car} — agents start — и остаток "
+                        "к нему через carry)"),
+    "agents.own_branch": "{ref}: {what} — не его локомотива ({lead}): у агента одна ветка и один PR",
+    "agents.own_branch_b": "ветка {branch}",
+    "agents.target_carry": "очередь {id}",
+    "agents.target_give": "{ref} ({role})",
+    "agents.target_role": "{id}: {role}",
+    "agents.took": ("{id} берёт запуск {other} ({state}, тот же вагон {car}): пишет с хода {n}; {other} больше не "
+                    "пишет"),
+    "agents.moved_why": "переставлен к {id}",
+    "agents.say_brief": " Бриф: {path}.",
+    "agents.say_next": ("Следующий вагон: {ref} «{title}» ({role}).{brief} Когда готов — сдай короткий отчёт по нему; "
+                        "потом получишь следующий (в очереди ещё {left})."),
+    "agents.say_tail": "Очередь пройдена: снова локомотив {ref} «{title}» ({role}). Доведи его и сдай отчёт.",
+    "agents.say_role": "{ref} «{title}»: теперь {role}.{brief} Продолжай в том же запуске; в конце сдай отчёт.",
+    "agents.show_ctx_cap": "- контекст: сейчас {now}, пик {max}, потолок {cap} (agents.ctx_max)",
+    "agents.show_queue": "- вагоны (локомотив {lead}): {items}",
+    "agents.show_took": "- запуск взят у {other} с хода {n}",
+    "agents.show_passed": "- его запуск продолжен в {to}",
     # --- the command line (cli.py) ---
     "cli.note_added": "{id}: заметка {n} — {note}",
     "cli.unlock_decision": "Владелец снял замок {lock} ({id}, условие «{condition}»): {reason}",
@@ -350,6 +380,13 @@ MESSAGES = {
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
     "cli.agent_stopped": "{id} остановлен ({why}): процесс останавливает оркестратор",
+    "cli.agent_next": "{id}: {was} сдан; в руках {car} ({role}); в очереди {left}",
+    "cli.agent_role": "{id}: {car} — теперь {role} (было: {was})",
+    "cli.agent_carried": "{id}: {ref} ({role}) в очереди, {n} из {total}",
+    "cli.agent_moved": "{ref} ушёл из очереди {other} к {id}",
+    "cli.agent_uncarried": "{id}: {ref} убран из очереди ({why}); осталось {left}",
+    "cli.agent_say": "сообщение запуску {to} (SendMessage):",
+    "cli.agent_say_no_run": "{id} (ещё не привязан)",
     "cli.check_either": "либо --from-pr (строки из PR), либо одна отметка вручную (N ок|не касается|нарушен)",
     "cli.checks_empty": "третья проверка пуста: принципов с check: true нет (depot2 principles checks)",
     "in.cli.principle_letter": r"а",
@@ -418,6 +455,17 @@ MESSAGES = {
                              "stage REF docs first); mergefix — приёмка, на путях"),
     "cli.help.agents_by": "who starts it (default: оркестратор)",
     "cli.help.agents_stop_by": "who stops it (default: оркестратор)",
+    "cli.help.agents_next": ("the car in its hands handed in (its window closed, its turns booked), the next one given: "
+                             "the first of its queue, after the queue its локомотив again (its tail); the gates of a "
+                             "start (the window, the context ceiling agents.ctx_max; a car of the queue: its role and "
+                             "DoR, a second agent, one branch); prints the message for the run"),
+    "cli.help.agents_carry": ("a car into the agent's queue (a car another live agent has only in its queue moves "
+                              "here); its own gates come at agents next"),
+    "cli.help.agents_carry_role": "its role (default: the agent's role now)",
+    "cli.help.agents_uncarry": "a car not started out of the agent's queue, with why",
+    "cli.help.agents_role_cmd": ("the same agent, the same car (the one in its hands), a new role — эскиз, then its "
+                                 "сборка — through that role's gates; prints the message for the run"),
+    "cli.help.agents_give_by": "who gives it (default: оркестратор)",
     "cli.help.principles_checks": "the three checks: the owner's words, «Сверка с кодом», the check principles",
     "cli.help.merge_word": "the owner's words, verbatim (e.g. «мердж»)",
     "cli.help.merge_force": "the DoD's principles (its PR's «Проверка по принципам»: priority 1 are gates)",
@@ -785,6 +833,8 @@ MESSAGES = {
     "gates.gate.role": "роль и этап",
     "gates.gate.window": "окно расхода",
     "gates.gate.agent": "агент на вагоне",
+    "gates.gate.context": "потолок контекста",
+    "gates.gate.branch": "одна ветка у агента",
     "gates.section.code": "Сверка с кодом",
     "gates.section.principles": "Проверка по принципам",
     "in.gates.section_code": r"сверк",

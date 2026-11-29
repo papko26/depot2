@@ -536,19 +536,37 @@ def cmd_board(state, cfg, a):
     return 0
 
 
+def _agents_try(state, ags, fn, *args, **kw):
+    """An agents command that writes: refused, it still prints and commits what its settle booked first (an agent
+    that finished meanwhile)."""
+    try:
+        return fn(*args, **kw)
+    except ValueError:
+        for line in ags.lines:
+            print(line)
+        state.commit("team: agents: %s" % "; ".join(ags.lines)[:200])
+        raise
+
+
+def _agents_given(ags, ag, say, forced):
+    """What `agents next|role` print after their first line: the bookings, a forced gate, the run's folder, and the
+    message the orchestrator sends the run."""
+    from .gates import gates_text
+    for line in ags.lines:
+        print(line)
+    if forced:
+        print(t("cli.forced", id=ag["id"], why=forced["why"], gates=gates_text(forced["gates"])))
+    print(t("cli.agent_say", to=ag.get("agent_id") or t("cli.agent_say_no_run", id=ag["id"])))
+    print(say)
+
+
 def cmd_agents(state, cfg, a):
-    from .agents import Agents, parse_usage
+    from .agents import ROLE_RU, Agents, hands, parse_usage
     ags = Agents(state, cfg)
     act = a.action
+    usage = parse_usage(a.usage) if getattr(a, "usage", None) is not None else None
     if act == "start":
-        usage = parse_usage(a.usage) if a.usage is not None else None
-        try:
-            ag = ags.start(a.ref, a.role, by=a.by, usage=usage, force=a.force, why=a.why)
-        except ValueError:  # refused: an agent that finished meanwhile is booked all the same
-            for line in ags.lines:
-                print(line)
-            state.commit("team: agents: %s" % "; ".join(ags.lines)[:200])
-            raise
+        ag = _agents_try(state, ags, ags.start, a.ref, a.role, by=a.by, usage=usage, force=a.force, why=a.why)
         print(ag["id"])  # the first line: the id alone
         for line in ags.lines:
             print(line)
@@ -581,6 +599,46 @@ def cmd_agents(state, cfg, a):
         for line in ags.lines:
             print(line)
         state.commit("team: agents stop %s" % ag["id"])
+        return 0
+    if act == "next":
+        ag, was, say = _agents_try(state, ags, ags.next, a.id, usage=usage, by=a.by, force=a.force, why=a.why)
+        h = hands(ag)
+        print(t("cli.agent_next", id=ag["id"], was=was, car=h["car"], role=ROLE_RU[h["role"]],
+                left=len(ag.get("queue") or [])))
+        _agents_given(ags, ag, say, h if h.get("forced") else None)
+        state.commit("team: agents next %s %s" % (ag["id"], h["car"]))
+        return 0
+    if act == "role":
+        ag, was, say = _agents_try(state, ags, ags.role, a.id, a.role, usage=usage, by=a.by, force=a.force, why=a.why)
+        h = hands(ag)
+        print(t("cli.agent_role", id=ag["id"], car=h["car"], role=ROLE_RU[h["role"]], was=ROLE_RU[was]))
+        shown, why = ags.files_made
+        if shown or why:
+            ags.lines.append(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        _agents_given(ags, ag, say, h if h.get("forced") else None)
+        state.commit("team: agents role %s %s %s" % (ag["id"], h["car"], h["role"]))
+        return 0
+    if act == "carry":
+        ag, entry, left = _agents_try(state, ags, ags.carry, a.id, a.ref, role=a.role, at=a.at, by=a.by,
+                                      force=a.force, why=a.why)
+        for line in ags.lines:
+            print(line)
+        q = ag["queue"]
+        print(t("cli.agent_carried", id=ag["id"], ref=entry["car"], role=ROLE_RU[entry["role"]],
+                n=q.index(entry) + 1, total=len(q)))
+        for other in left:
+            print(t("cli.agent_moved", ref=entry["car"], other=other, id=ag["id"]))
+        if entry.get("forced"):
+            from .gates import gates_text
+            print(t("cli.forced", id=ag["id"], why=entry["why"], gates=gates_text(entry["gates"])))
+        state.commit("team: agents carry %s %s" % (ag["id"], entry["car"]))
+        return 0
+    if act == "uncarry":
+        ag = _agents_try(state, ags, ags.uncarry, a.id, a.ref, a.why, by=a.by)
+        for line in ags.lines:
+            print(line)
+        print(t("cli.agent_uncarried", id=ag["id"], ref=a.ref, why=a.why.strip(), left=len(ag.get("queue") or [])))
+        state.commit("team: agents uncarry %s %s" % (ag["id"], a.ref))
         return 0
     # reading: an agent that finished is booked on its car first (once), under the state's lock for that write alone;
     # the table is read without it (the transcripts, seconds to read, would keep every other command waiting)
@@ -1993,7 +2051,33 @@ def build_parser():
     q.add_argument("id", metavar="AG")
     q.add_argument("--why", required=True)
     q.add_argument("--by", help=t("cli.help.agents_stop_by"))
-    p.set_defaults(fn=cmd_agents, mutates=False)  # start, attach, stop write (main); a reading locks for its booking
+    usage_help = "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at)"
+    q = asub.add_parser("next", help=t("cli.help.agents_next"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("--usage", metavar="SHARE", help=usage_help)
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    _force_args(q, "the gates (the window, the context ceiling; a car of the queue: its role and DoR, a second "
+                   "agent, one branch)")
+    q = asub.add_parser("carry", help=t("cli.help.agents_carry"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("ref", help="the car, tr-NNNN:N (or its stack object st-NNNN)")
+    q.add_argument("--role", choices=AGENT_ROLES, help=t("cli.help.agents_carry_role"))
+    q.add_argument("--at", type=int, metavar="N", help="its place in the queue, 1 = next (default: last)")
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    _force_args(q, "the gates (a second agent, one branch)")
+    q = asub.add_parser("uncarry", help=t("cli.help.agents_uncarry"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("ref", help="the car in its queue, tr-NNNN:N")
+    q.add_argument("--why", required=True)
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    q = asub.add_parser("role", help=t("cli.help.agents_role_cmd"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("role", choices=AGENT_ROLES, help=t("cli.help.agents_role"))
+    q.add_argument("--usage", metavar="SHARE", help=usage_help)
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
+    _force_args(q, "the gates (the role and the car's stage, the window, the context ceiling; a build of the "
+                   "locomotive: its DoR and the slots)")
+    p.set_defaults(fn=cmd_agents, mutates=False)  # every action writes (main) but show; a reading locks for its booking
 
     p = sub.add_parser("web", help="depot2's web view, eight tabs: tracks, trains, board, merge queue, agents, "
                                    "decisions and principles, queues, rules; search, copy icons, a car's panel and "
@@ -2223,9 +2307,11 @@ def main(argv=None):
     a, extra = ap.parse_known_args(argv)
     if extra:
         ap.error(_unrecognized(argv, extra))
+    act = getattr(a, "action", None)
     if a.cmd in ("stack", "ballots", "tstack", "tracks", "trains", "queues", "principles", "principle", "agents",
-                 "agent") and getattr(a, "action", None) not in (None, "next", "show", "checks"):
-        a.mutates = True  # an action changes the file; printing it does not
+                 "agent") and act not in (None, "show", "checks") and not (act == "next" and a.cmd not in ("agents",
+                                                                                                       "agent")):
+        a.mutates = True  # an action changes the file; printing it does not (`trains next` prints; `agents next` gives)
     if a.cmd == "merge" and (a.action in ("add", "move", "handoff", "resume", "drop", "rerun") or
                              (a.action == "resolve" and getattr(a, "res_action", None) in ("add", "drop"))):
         a.mutates = True  # `merge run` takes the state's lock for each write itself: it runs for hours

@@ -104,7 +104,9 @@ DEFAULTS = {
         "sizes": {"doc": 0.4, "S": 0.3, "M": 1.0, "L": 1.4},
         "stop_at": 0.9,                # no new agent past this share of the usage window
     },
-    "agents": {"projects": None, "silent_min": 20, "tail": 10},  # projects: where the executor keeps the runs' logs
+    # projects: where the executor keeps the runs' logs. ctx_max: the context ceiling, in tokens, of a run that gets
+    # its next car (`agents next|role`): over it the rest goes to a fresh run (a soft gate); null: off.
+    "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None},
     "trains": {"default_slots": "max 1"},
     # The archive track (tracks.py), tr-NNNN: the one track an arrived car may move to (`tracks car move REF --to` it,
     # `tracks close ID --archive`), its old ref finding it; null: off, an arrived car stays on its track.
@@ -462,6 +464,9 @@ def check(cfg):
         raise ValueError("agents.silent_min must be a number of minutes > 0")
     if isinstance(ag.get("tail"), bool) or not isinstance(ag.get("tail"), int) or ag["tail"] < 1:
         raise ValueError("agents.tail must be a whole number >= 1")
+    cap = ag.get("ctx_max")
+    if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
+        raise ValueError("agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off")
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
             raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)

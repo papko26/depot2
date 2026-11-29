@@ -151,6 +151,7 @@ MESSAGES = {
     "migrate.spend_empty": "the transcript has no turns",
     "migrate.spend_short": "the transcript has {n} turns, {booked} booked: shorter than its booking",
     "migrate.spend_no_car": "no car {car}",
+    "migrate.spend_passed": "its run went on in {to}: that record books the rest",
     "board.kind.car": "car",
     "board.kind.stack": "stack object",
     "board.kind.left": "left the stack",
@@ -279,12 +280,13 @@ MESSAGES = {
     "agents.role.mergefix": "merge fix",
     "agents.state.working": "working",
     "agents.state.silent": "silent",
+    "agents.state.waiting": "waiting",
     "agents.state.finished": "finished",
     "agents.state.stopped": "stopped",
     "agents.state.unattached": "not attached",
     "agents.state.lost": "transcript not found",
     "agents.state_means": ("working — new lines in the transcript; silent — not a line for longer than "
-                           "agents.silent_min; finished — the transcript is closed (the spend is booked on the car); "
+                           "agents.silent_min; waiting — it handed in a car and has more to get (agents next); finished — the transcript is closed (the spend is booked on the car); "
                            "stopped — `agents stop` (the orchestrator stops the process); not attached — no `agents "
                            "attach`"),
     "agents.st_stopped": "stopped {at}: {why}",
@@ -318,7 +320,9 @@ MESSAGES = {
     "agents.table": "| Agent | Car | Role | Who | Started | State | Turns | Spent | Last action | Slot |",
     "agents.forced_mark": "gates with --force",
     "agents.legend": ("State: {means}. Spent — by the transcript (%UW and MTok, as everywhere); on the car by its "
-                      "turns: when it ends, and again when a run resumed after its hand-back rests — never twice."),
+                      "turns: when it ends, and again when a run resumed after its hand-back rests — never twice; a "
+                      "run with several cars books each turn on the car in its hands then (its locomotive: its start "
+                      "and its tail)."),
     "agents.show_who": "- who: {by}; started {at}",
     "agents.show_who_usage": "- who: {by}; started {at}; window at the start {usage} (stop {stop})",
     "agents.show_forced": "- gates passed with --force ({why}): {gates}",
@@ -337,6 +341,32 @@ MESSAGES = {
     "agents.cell": "agent {id} ({role}): {state}",
     "agents.cell_last": "agent {id} ({role}): {state}; last — {action} ({at})",
     "agents.where_queue": "queue",
+    "agents.st_waiting": "{car} handed in; next — {next} (depot2 agents next {id})",
+    "agents.st_given": "waiting for its message: {car} given at {at} (agents {by})",
+    "agents.lead_tail": "the locomotive {car} again, its tail",
+    "agents.booked_part": "{id}: {mtok} booked on the car {car} for {turns} turns (on the car in all {total})",
+    "agents.busy_queued": "{id} has {ref} in its queue, not started: depot2 agents uncarry {id} {ref} --why «…»",
+    "agents.over_ctx": ("context {now} > ceiling {max} (agents.ctx_max): hand the rest of {id} to a fresh agent (hand: "
+                        "depot2 agents stop {id} --why «…», a fresh agent on the locomotive {car} — agents start — "
+                        "and the rest carried to it)"),
+    "agents.own_branch": "{ref}: {what} — not its locomotive's ({lead}): an agent has one branch and one PR",
+    "agents.own_branch_b": "branch {branch}",
+    "agents.target_carry": "the queue of {id}",
+    "agents.target_give": "{ref} ({role})",
+    "agents.target_role": "{id}: {role}",
+    "agents.took": ("{id} takes the run of {other} ({state}, the same car {car}): it books from turn {n} on; {other} "
+                    "books no more"),
+    "agents.moved_why": "carried to {id}",
+    "agents.say_brief": " Its brief: {path}.",
+    "agents.say_next": ("Next car: {ref} «{title}» ({role}).{brief} When it is done, hand back a short report on it; "
+                        "then you get the next one ({left} more in the queue)."),
+    "agents.say_tail": ("The queue is done: back to the locomotive {ref} «{title}» ({role}). Finish it and hand back "
+                        "your report."),
+    "agents.say_role": "{ref} «{title}»: now {role}.{brief} Go on in the same run; hand back a report at its end.",
+    "agents.show_ctx_cap": "- context: now {now}, peak {max}, ceiling {cap} (agents.ctx_max)",
+    "agents.show_queue": "- the cars (locomotive {lead}): {items}",
+    "agents.show_took": "- the run taken from {other} at its turn {n}",
+    "agents.show_passed": "- its run went on in {to}",
     # --- the command line (cli.py) ---
     "cli.note_added": "{id}: note {n} — {note}",
     "cli.unlock_decision": "The owner lifted the lock {lock} ({id}, condition «{condition}»): {reason}",
@@ -356,6 +386,13 @@ MESSAGES = {
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
     "cli.agent_stopped": "{id} stopped ({why}): the orchestrator stops the process",
+    "cli.agent_next": "{id}: {was} handed in; in its hands {car} ({role}); {left} in its queue",
+    "cli.agent_role": "{id}: {car} — now {role} (was {was})",
+    "cli.agent_carried": "{id}: {ref} ({role}) in its queue, {n} of {total}",
+    "cli.agent_moved": "{ref} left the queue of {other} for {id}",
+    "cli.agent_uncarried": "{id}: {ref} out of its queue ({why}); {left} left",
+    "cli.agent_say": "the message to the run {to} (SendMessage):",
+    "cli.agent_say_no_run": "of {id} (not attached yet)",
     "cli.check_either": "either --from-pr (the PR's lines) or one mark by hand (N ok|n/a|bad)",
     "cli.checks_empty": "the third check is empty: no principles with check: true (depot2 principles checks)",
     "in.cli.principle_letter": r"[a-z]",
@@ -424,6 +461,17 @@ MESSAGES = {
                              "docs first); mergefix — acceptance, queued"),
     "cli.help.agents_by": "who starts it (default: orchestrator)",
     "cli.help.agents_stop_by": "who stops it (default: orchestrator)",
+    "cli.help.agents_next": ("the car in its hands handed in (its window closed, its turns booked), the next one given: "
+                             "the first of its queue, after the queue its locomotive again (its tail); the gates of a "
+                             "start (the window, the context ceiling agents.ctx_max; a car of the queue: its role and "
+                             "DoR, a second agent, one branch); prints the message for the run"),
+    "cli.help.agents_carry": ("a car into the agent's queue (a car another live agent has only in its queue moves "
+                              "here); its own gates come at agents next"),
+    "cli.help.agents_carry_role": "its role (default: the agent's role now)",
+    "cli.help.agents_uncarry": "a car not started out of the agent's queue, with why",
+    "cli.help.agents_role_cmd": ("the same agent, the same car (the one in its hands), a new role — a sketch, then its "
+                                 "build — through that role's gates; prints the message for the run"),
+    "cli.help.agents_give_by": "who gives it (default: orchestrator)",
     "cli.help.principles_checks": "the three checks: the owner's words, «Check against the code», the check principles",
     "cli.help.merge_word": "the owner's words, verbatim (e.g. «merge»)",
     "cli.help.merge_force": "the DoD's principles (its PR's «Principles check»: priority 1 are gates)",
@@ -795,6 +843,8 @@ MESSAGES = {
     "gates.gate.role": "role and stage",
     "gates.gate.window": "the usage window",
     "gates.gate.agent": "an agent on the car",
+    "gates.gate.context": "the context ceiling",
+    "gates.gate.branch": "one branch per agent",
     "gates.section.code": "Check against the code",
     "gates.section.principles": "Principles check",
     "in.gates.section_code": r"check\s+against\s+(?:the\s+)?code",

@@ -564,7 +564,7 @@ class Car(object):
         if os.path.exists(self.state.path("agents.json")):
             from .agents import Agents
             ags = Agents(self.state, self.cfg, tracks=self.tracks)
-            for a in reversed(ags.on_car(self.car_ref)):
+            for a in reversed(ags.holding(self.car_ref)):  # the run with the car in its hands now
                 rd = ags.reading(a)
                 if rd is not None and rd.get("ctx") is not None:
                     cx.update(now=rd["ctx"], now_by=a["id"])

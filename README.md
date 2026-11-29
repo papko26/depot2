@@ -178,7 +178,7 @@ it; `queues --json` and the web view's Queues tab carry the same rows with the l
 | The team's stack | the team rounds' slots and queue | `tstack add/start` | `tstack done`, or `tstack take` into a car |
 | Trains | named runs of cars from any tracks: design → implementation → merge | `trains add/set/state/car` | `trains done/drop`; `trains next` says what a free slot takes |
 | Tracks | the themes and their cars — every piece of work, the todos and the things to think over too | `tracks add/car add/car set/car move`; the stack and the merge queue move the cars' stages | a car leaves the board arrived or scrapped; its track keeps it |
-| Agents | the executors' runs | `agents start` (its gates), `agents attach` | finished (its log says so, its turns booked on the car), or `agents stop` |
+| Agents | the executors' runs, each with its queue of cars (one in its hands at a time) | `agents start` (its gates), `agents attach`; `agents carry`, `agents next`, `agents role` | finished (its log says so, its turns booked on its cars), or `agents stop` |
 | Ballots | the team rounds' ballots waiting for the owner | `ballots add/point/at` | `ballots done/drop` |
 | Decisions | the owner's decisions, append-only | `decide` (and a lock the owner lifts) | nothing leaves |
 | Principles | the project's design principles, rendered to its Markdown file | `principles add/set` | `principles replace/drop` (in `--all`) |
@@ -260,6 +260,7 @@ The config is read in layers, each deep-merged over the one before:
 | `plugins` | `[]` | the project's hooks (below) |
 | `executor`, `executor_bin`, `model`, `effort` | the bundled adapter, null… | the runner of capped calls and runs (below) |
 | `agents.projects` | null | where the executor keeps its runs' logs |
+| `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next` and `agents role` refuse (soft), the rest goes to a fresh run |
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
@@ -336,6 +337,36 @@ also give the context (the tokens the model read in a turn: input, cache write, 
 `agents --json` have the run's context now and its peak (`ctx`, `ctx_max`) and what is not booked yet
 (`unbooked_turns`, `unbooked_mtok`); a car keeps the peak of its runs and the newest booked turn's (`ctx`), and
 `car show` (and its `--json`, `spend`) adds a live run's context now.
+
+**One run, several cars: its queue.** A run holds one branch and one PR, its locomotive's — the car it starts on —
+and gets every other piece of work as a car of its queue (car and role, in order): `depot2 agents carry ag-N REF
+[--role R] [--at N]` puts a car in (a car another live run has only in its queue, not started, moves here; one
+another run works on, or with a branch or a PR of its own, is refused — soft gates), `depot2 agents uncarry ag-N REF
+--why «…»` takes one not started out. One car is in the run's hands at a time: `depot2 agents next ag-N --usage N`
+closes the window of the car in its hands, books its turns, and gives the next one — the first of the queue, and after
+the queue the locomotive again, for its tail (the PR, its checks, the report). Its gates are a start's: the usage
+window, the context ceiling `agents.ctx_max` (the run's context now, its last turn's; over it the rest goes to a
+fresh run), and for a car of the queue its role and stage, its DoR, one live run per car and one branch; `--force
+--why` passes them, recorded on the window. `depot2 agents role ag-N ROLE` keeps the run and the car in its hands
+and changes the role (a sketch, then its build) through that role's gates — on the locomotive a start's, a build
+going into a slot first. Both print the message the orchestrator sends the run (its executor's message to a run
+that rests, e.g. SendMessage): the car, its title, its brief, what to do at its end. The depot still starts and stops
+nothing.
+
+**The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows`
+on the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's
+turns after its end — goes to the locomotive. So the start and the tail are the locomotive's, each car of the queue
+gets its own work, and a car's `spent_mtok` is the sum of its windows at every run. A booking takes the turns after
+`booked_upto` as before and splits them by car: a history row per car (`agent_spent`, with `windows` and the whole
+booking `of_mtok` when the run has several cars), and `booked.by_car` on the run. A run that hands a car back with
+more to get — a car in its queue, the locomotive's tail, or a car the depot gave it after that hand-back, its message
+not sent yet — is **waiting** (`waiting`), not finished: its turns so far are booked, its slot stays. A record from
+before the windows had its car in its hands from its start to its end.
+
+**One run, one record booking it.** `agents attach` takes the run of a record that is over (finished or stopped) on
+the same car — a sketch and its build by one run, started as two records: the new record books from the turn the old
+one booked up to (`run_from`), the old one books no more (`run_to`), and nothing is booked twice. A live record keeps
+its run (`agents stop` it, or `agents role` it); a record on another car gives none (`agents carry` the car to it).
 
 **Catching up the bookings of before.** A depot that booked a run once, at its first end, missed the turns of a run
 resumed after it. `depot2 migrate --dry-run` prints by car what its runs' logs have beyond their bookings — the
@@ -448,6 +479,9 @@ The command line's words in both languages, with the keys the data use:
 | `arrived` | arrived | прибыл | in production |
 | `scrapped` | scrapped | списан | given up, with a reason |
 | `design`, `impl` | design, implementation | дизайн, имплементация | a train's states before the merge queue |
+| `car` (of a run) | locomotive | локомотив | the car an agent's run starts on and ends with: its branch, its PR, its start and its tail |
+| `queue`, `hands` | queue, in its hands | очередь, в руках | the cars a run gets next (`agents carry`); the one it works on now (`agents next`) |
+| `waiting` | waiting | ждёт | a run that handed a car back and has more to get (`agents next`) |
 | — | defect / claim / repair | брак / рекламация / ремонт | a car sent back after hand-in / a defect found in production / the car that repairs it |
 | — | the owner's word | слово владельца | the word that lets a PR into the merge queue |
 | — | gates, the car's score | ворота, балл вагона | priority 1 principles (gates), the others (the car's score) |
@@ -540,6 +574,10 @@ depot2 agents start                # the gates (the role and the car's stage, th
 depot2 agents attach               # link it to its transcript: found by the agentId under agents.projects (the …
 depot2 agents show                 # one agent: its fields and its last actions
 depot2 agents stop                 # record its stop (the orchestrator stops the process): its spend so far on the car
+depot2 agents next                 # the car in its hands handed in (its window closed, its turns booked), the next …
+depot2 agents carry                # a car into the agent's queue (a car another live agent has only in its queue …
+depot2 agents uncarry              # a car not started out of the agent's queue, with why
+depot2 agents role                 # the same agent, the same car (the one in its hands), a new role — a sketch, then …
 depot2 web                         # depot2's web view, eight tabs: tracks, trains, board, merge queue, agents, …
 depot2 principles                  # the design principles (principles.json): PRINCIPLES.md is rendered from them, …
 depot2 principles add              # a new principle: the next number (never reused)
