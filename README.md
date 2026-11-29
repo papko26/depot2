@@ -76,6 +76,8 @@ commands, starts the executors' runs and reads the reports. depot2 itself only k
 **The depot** is a directory of JSON files (the current state of each queue) and append-only JSONL files (every change
 of it), committed to the depot's own git after every command that writes. Every write is read back and compared;
 nothing deletes a record; one lock serialises the writers. The web view and every `--json` output read the same files.
+A running `depot2 web` follows its own code on disk, committed or not: a change of any `.py` of the package (the
+strings' catalogs too) or of `depot2/web/` re-executes it on the same port, unless the new code does not compile.
 
 **Tracks and cars.** A track (`tr-NNNN`) is a theme of the project; a car (`tr-NNNN:N`) is one piece of work on it — a
 design document, a pull request, a measurement. A car moves along a route of stages:
@@ -208,6 +210,11 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
 A failure stops the queue until `merge resume` or `merge drop`, and so does any error the runner hits inside a ride (a
 `gh` call that fails, a bug): the entry is stopped with its reason, never left riding with no runner. GitHub not
 starting a job is no failure: the entry waits («waiting for GitHub») and the runner reruns what GitHub left unstarted.
+A transient failure is no stop at first either: a `git fetch`/`push` or a `gh` call that the network failed (a
+timeout, a hang-up, TLS) or GitHub itself did (a 50x, GraphQL's «Something went wrong») is tried again
+`merge.net_retries` times (15), `merge.net_retry_s` apart (60 s), with a line that says who failed it and how; before
+each new try of `gh pr merge` the PR is looked at (merged after all: done). Past the last try the entry stops with
+the count and the text.
 While one PR rides, the next ones are tried on top of it on branches of their own (`merge.presync_depth`,
 `merge.trial_prefix`), so their CI runs early. The one riding has its trial too: at its CI step, once its own CI is
 green, its head (synced with the base) goes to `mq/<PR>` as it is (GitHub has it: no scan of its own), or the trial
@@ -219,7 +226,9 @@ stop keeps the stopped PR's own trial: a resume with the same tree waits for tha
 failed by chance), a new head gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
 the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
 the jobs to a spare pool through a repository variable and move them back after the run. After a merge the PR's
-worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. A command waits 10 s
+worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. Where git refuses a
+worktree for its submodules alone, it goes with `--force` only when its status (the submodules' changes counted) is
+still empty and no submodule holds a commit none of its remotes has; the line says it was forced. A command waits 10 s
 for the state's lock; when another one holds it longer (a team round holds it for its whole run), a write of the
 runner waits up to `merge.lock_wait_s` (30 min), with a line in its log, and goes on; past that the runner leaves and
 `merge run --ensure` goes on from the same step.
@@ -247,7 +256,9 @@ A depot of schema 5 kept three more queues — wishes (`wl-`), things to think o
 name: every open entry becomes a car there, named by its entry's number where that is free, with `from` naming the
 entry and its text, date and place in the car's note; a track whose title (before a colon) is the name is used, else
 one is added. The closed and taken entries stay in an archive (`wishes-v5.json`, `think-v5.json`, `todo-v5.json`
-and their histories) that an old ref still reads: a car's `from` shows the entry, and where it moved.
+and their histories) that an old ref still reads: a car's `from` shows the entry, and where it moved. The schema is
+told by `trains.json` (stamped last, the gate), by `tracks.json` in a depot that never wrote a train, and by the
+queues of before while they are still there; `migrate` names the file it went by.
 
 ## The cars' files
 

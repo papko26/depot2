@@ -14,6 +14,9 @@
   sets went through: 0 refuses every one);
 - "usage_runs", "usage_jobs", "artifacts": what the Actions minutes and storage read;
 - "failed_log": {"<branch>": text}: what `run view <id> --log-failed` prints for a run on that branch;
+- "net_fail": {"<cmd> <sub>": n}: the next n such calls fail on the network; "gh_error": {"<cmd> <sub>": [text, …]}:
+  each next call fails with the next text and does nothing (GitHub's own error); "gh_error_late": the same, but the
+  call is done first (GitHub did it and answered with an error anyway);
 Every call is a JSON line in $FAKE_GH_LOG. Its "now" is the tests' clock ($FAKE_GH_NOW).
 """
 
@@ -277,9 +280,12 @@ def main():
             f.write(json.dumps(argv) + "\n")
     nf = d.get("net_fail", {})
     key = " ".join(argv[:2])
+    errs, late = d.get("gh_error", {}).get(key), d.get("gh_error_late", {}).get(key)
     if nf.get(key):
         nf[key] -= 1
         rc = fail("error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com")
+    elif errs:
+        rc = fail(errs.pop(0))
     elif argv[:2] == ["pr", "view"]:
         rc = pr_view(d, argv[2], argv)
     elif argv[:2] == ["pr", "merge"]:
@@ -300,6 +306,8 @@ def main():
         rc = api(d, argv)
     else:
         rc = fail("fake gh: unknown command %s" % argv)
+    if rc == 0 and late:
+        rc = fail(late.pop(0))
     with open(path + ".tmp", "w") as f:
         json.dump(d, f)
     os.replace(path + ".tmp", path)

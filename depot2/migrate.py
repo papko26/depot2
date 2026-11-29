@@ -32,14 +32,27 @@ class MigrateError(ValueError):
     pass
 
 
-def version(state):
-    """The depot's data format: 1 for a trains.json from before the tracks, SCHEMA for today's; None: no data yet. A
-    depot with no trains.json that kept the queues of before is schema 5: their step is due."""
+def version_of(state):
+    """(the depot's data format, the file that tells it). Every step stamps its schema on both trains.json and
+    tracks.json, trains.json last (the gate): its schema first (1: from before the tracks); a depot with no trains.json
+    (no train ever written) by tracks.json's (2: the first it had) — but while the queues of before are still there,
+    their step is due (schema 5 at most: a run of it cut short wrote tracks.json before it took them away); a depot
+    with neither, by those queues alone (schema 5). (None, None): none of these files — no data to tell by."""
+    from .queues import OLD_QUEUES
+    old = [q[0] + ".json" for q in OLD_QUEUES if os.path.exists(state.path(q[0] + ".json"))]
     d = read_json(state.path("trains.json"))
-    if d is None:
-        from .queues import OLD_QUEUES
-        return 5 if any(os.path.exists(state.path(q[0] + ".json")) for q in OLD_QUEUES) else None
-    return d.get("schema", 1)
+    if d is not None:
+        return d.get("schema", 1), "trains.json"
+    d = read_json(state.path("tracks.json"))
+    if d is not None and not (old and d.get("schema", 2) >= 5):
+        return d.get("schema", 2), "tracks.json"
+    return (5, old[0]) if old else (None, None)
+
+
+def version(state):
+    """The depot's data format: 1 for a trains.json from before the tracks, SCHEMA for today's; None: no data yet
+    (version_of: by which file)."""
+    return version_of(state)[0]
 
 
 def pending(state):
@@ -165,9 +178,9 @@ def history_rows(state):
 
 
 def run(state, cfg, dry_run=False, names=None):
-    v = version(state)
+    v, by = version_of(state)
     if v is None or v >= SCHEMA:
-        return [t("migrate.nothing", v=v) if v is not None else t("migrate.nothing_no_data")], 0
+        return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data")], 0
     from .merge import lock_held
     pid = lock_held(state)
     if pid:

@@ -1330,6 +1330,77 @@ class WorktreeTest(MergeBase):
         self.assertIn("удалены (0, освобождено 0.0 MB):", out)
 
 
+class SubmoduleWorktreeTest(MergeBase):
+    """git worktree remove refuses a worktree with submodules, whatever else is true; --force only when nothing can be
+    lost: its status (with the submodules' changes, whatever their `ignore`) empty, no commit only in a submodule."""
+
+    def wt_of(self, branch):
+        return os.path.join(self.wt, branch)
+
+    def setUp(self):
+        super(SubmoduleWorktreeTest, self).setUp()
+        self.sub = os.path.join(self.tmp, "sub")
+        self.g(self.tmp, "init", "-q", self.sub)
+        self.write(self.sub, {"s.txt": "s\n"})
+        self.g(self.sub, "add", "s.txt")
+        self.g(self.sub, "commit", "-q", "-m", "sub")
+        self.g(self.seed, "-c", "protocol.file.allow=always", "submodule", "add", "-q", self.sub, "sub")
+        self.g(self.seed, "config", "-f", ".gitmodules", "submodule.sub.ignore", "all")  # plain status: never dirty
+        self.g(self.seed, "add", ".gitmodules")
+        self.g(self.seed, "commit", "-q", "-m", "a submodule")
+        self.g(self.seed, "push", "-q", "origin", "main")
+
+    def with_sub(self, n, branch):
+        self.pr(n, branch, {"%s.txt" % branch: "x\n"}, stack=False)
+        self.g(self.wt_of(branch), "-c", "protocol.file.allow=always", "submodule", "update", "--init", "-q")
+        return os.path.join(self.wt_of(branch), "sub")
+
+    def test_after_the_merge_a_clean_worktree_with_a_submodule_goes_with_force_and_the_line_says_so(self):
+        self.with_sub(301, "feat-a")
+        refused = subprocess.run([self.git_bin, "-C", self.clone, "worktree", "remove", self.wt_of("feat-a")],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertIn("containing submodules", refused.stderr)  # what git says without --force
+        self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.lexists(self.wt_of("feat-a")))
+        self.assertNotIn(self.wt_of("feat-a"), self.g(self.clone, "worktree", "list"))
+        w = self.entry(301)["wt"]
+        self.assertEqual((w["removed"], w["forced"]), (True, "submodules"))
+        self.assertIn("рабочая копия %s удалена: освобождено " % self.wt_of("feat-a"), out)
+        self.assertIn("(ветка feat-a осталась); с --force: git отказал только из-за сабмодулей", out)
+
+    def test_prune_forces_only_where_nothing_in_the_submodules_can_be_lost(self):
+        self.with_sub(301, "feat-a")                                 # clean: goes, with --force
+        sub_b = self.with_sub(302, "feat-b")                         # a commit only in its submodule: stays
+        self.g(sub_b, "checkout", "-q", "-b", "local")
+        self.write(sub_b, {"y.txt": "y\n"})
+        self.g(sub_b, "add", "y.txt")
+        self.g(sub_b, "commit", "-q", "-m", "only here")
+        self.g(sub_b, "checkout", "-q", "--detach", "HEAD~1")
+        self.assertEqual(self.g(self.wt_of("feat-b"), "status", "--porcelain"), "")  # git status sees nothing
+        sub_c = self.with_sub(303, "feat-c")                         # its submodule changed, `ignore = all`: stays
+        self.write(sub_c, {"notes.txt": "n\n"})
+        self.assertEqual(self.g(self.wt_of("feat-c"), "status", "--porcelain"), "")
+        for n in (301, 302, 303):
+            self.merged_on_github(n)
+        self.g(self.clone, "fetch", "-q", "origin")
+        rc, out, err = self.team("merge", "prune-worktrees")
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.lexists(self.wt_of("feat-a")))
+        self.assertIn("  - feat-a: PR #301 слит; ", out)
+        self.assertIn("; с --force: git отказал только из-за сабмодулей, а в них нет ничего, чего нет на их remote", out)
+        self.assertIn("  - feat-b: git worktree remove: fatal: working trees containing submodules cannot be moved or "
+                      "removed (без --force: в сабмодуле коммиты, которых нет ни на одном его remote: sub (1))", out)
+        self.assertIn("  - feat-c: грязная: M sub", out)
+        self.assertTrue(os.path.exists(os.path.join(sub_b, "s.txt")))
+        self.assertEqual(self.g(sub_b, "rev-list", "--count", "local"), "2")  # the commit only there is still there
+        self.assertTrue(os.path.exists(os.path.join(sub_c, "notes.txt")))
+
+    def merged_on_github(self, n):
+        sh(self.tmp, "gh", "pr", "merge", str(n), "-R", "x/y", "--merge")
+
+
 class DryRunTest(MergeBase):
     def test_the_dry_run_plans_on_top_of_the_ones_ahead_and_writes_nothing(self):
         self.pr(302, "feat-b", {"a.txt": "from b\n"})

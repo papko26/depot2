@@ -251,14 +251,16 @@ def meta(state, cfg, code=None):
 # --- the code it runs: what it is, whether it changed -----------------------------------------------------------
 
 def code_files(root=CODE_ROOT):
-    """The files the server's code is: depot2/*.py, depot2/executors/*.py and depot2/web/* (sorted)."""
+    """The files the server's code is, as they are on disk (committed or not): every .py of the package, at any depth
+    (depot2/*.py, executors/, the strings' catalogs/ — what /api/meta and the page's texts come from), and every file
+    of depot2/web/ (sorted). __pycache__ is Python's own, not the code."""
     out = []
-    for sub, keep in (("depot2", lambda n: n.endswith(".py")), (os.path.join("depot2", "executors"),
-                                                                 lambda n: n.endswith(".py")),
-                      (os.path.join("depot2", "web"), lambda n: True)):
-        d = os.path.join(root, sub)
-        if os.path.isdir(d):
-            out += [os.path.join(d, n) for n in sorted(os.listdir(d)) if keep(n) and os.path.isfile(os.path.join(d, n))]
+    pkg = os.path.join(root, "depot2")
+    web = os.path.join(pkg, "web")
+    for d, dirs, names in os.walk(pkg):
+        dirs[:] = sorted(n for n in dirs if n != "__pycache__")
+        out += [os.path.join(d, n) for n in sorted(names)
+                if (n.endswith(".py") or d == web) and os.path.isfile(os.path.join(d, n))]
     return out
 
 

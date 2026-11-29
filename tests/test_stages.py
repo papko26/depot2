@@ -456,7 +456,7 @@ class MigrateArrivalsTest(Base):
                          [(5, {"tr-0001:1": "mq-0001", "tr-0001:2": "mq-0002"}, "mq-0002"), (6, None, None)])
         snap = {f: slurp(self.t.state.path(f)) for f in before}
         self.assertEqual(migrate.run(self.t.state, self.t.cfg),
-                         (["миграция данных депо: нечего переносить (схема %d)" % migrate.SCHEMA], 0))
+                         (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA], 0))
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, snap)
         lines = migrate.step_arrivals(self.t.state, self.t.cfg, dry_run=True)  # cut short and run again: nothing left
         self.assertIn("последняя выкатка мердж-очереди: #302 (mq-0002), слит 2015-11-18 12:00; вагонов «в пути» до "

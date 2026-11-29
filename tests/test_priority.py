@@ -263,7 +263,7 @@ class MigrateTest(PBase):
         self.assertIn("| 2 | P8 | из заметки (2015-11-06: prio: high — из заметки) (+1) |", out)
         snap = {f: slurp(self.t.state.path(f)) for f in self.AFTER}
         self.assertEqual(migrate.run(self.t.state, self.t.cfg),
-                         (["миграция данных депо: нечего переносить (схема %d)" % SCHEMA], 0))
+                         (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % SCHEMA], 0))
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in self.AFTER}, snap)
 
     def run_team(self, state_dir, *argv):
