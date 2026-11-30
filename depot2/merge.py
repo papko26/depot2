@@ -2501,7 +2501,7 @@ def overview_row(state):
         last = last_merged(q)
         head = [i18n.t("merge.overview_last", pr=last["pr"], sha=((last.get("merged") or {}).get("sha") or "?")[:7])] \
             if last else []
-    return (i18n.t("merge.overview_title"), count, head, "merge", None)
+    return (i18n.t("merge.overview_title"), count, head, "merge", None, sum(c.values()))
 
 
 def report_entry(e):

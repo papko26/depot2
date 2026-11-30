@@ -157,7 +157,9 @@ class OverviewTest(QBase):
                          ["Стек агентов", "Мердж-очередь", "Стек команды", "Поезда", "Треки", "Агенты", "Бюллетени",
                           "Решения", "Принципы", "Файлы вагонов"])
         self.assertEqual([r["key"] for r in rows], list(ROWS))
-        self.assertEqual(sorted(rows[0]), ["command", "head", "key", "means", "open", "priority", "queue"])
+        self.assertEqual(sorted(rows[0]), ["command", "head", "key", "means", "n", "open", "priority", "queue"])
+        # `n`: the row's main number as a number (the web view's board names a queue with 0 in its empty line)
+        self.assertTrue(all(isinstance(r["n"], int) or r["n"] is None for r in rows))
         self.assertTrue(rows[1]["means"].startswith("PR, впущенные владельцем, с его словом дословно"))
         self.assertIn("вагон уходит с доски прибывшим или списанным", rows[4]["means"])
         self.assertEqual([r["priority"] for r in rows], [None] * 10)

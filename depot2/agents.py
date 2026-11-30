@@ -378,7 +378,7 @@ class Agents(object):
                    unbooked_turns=len(left) if booked or unsettled else None, unsettled=unsettled,
                    ctx=src.get("ctx"), ctx_max=src.get("ctx_max"),
                    ctx_ceiling=cap, ctx_text=ctx_text(src.get("ctx")), ctx_max_text=ctx_text(src.get("ctx_max")),
-                   ctx_ceiling_text=ctx_text(cap),
+                   ctx_ceiling_text=ctx_text(cap), ctx_part_text=ctx_part_text(src.get("ctx"), cap),
                    last_action=acts[-1] if acts else None, last_at=(rd or {}).get("last_at"),
                    actions=acts, actions_n=(rd or {}).get("actions_n"), model=(rd or {}).get("model"),
                    effort=(rd or {}).get("effort"), slot=self.slot_of(ag),
@@ -1474,6 +1474,7 @@ class Agents(object):
     def to_json(self, include_all=False, now=None):
         return {"v": 1, "generated": now_iso(), "all": bool(include_all), "silent_min": self.cfg["agents"]["silent_min"],
                 "stop_at": self.cfg["usage"]["stop_at"], "ctx_max": self.cfg["agents"].get("ctx_max"),
+                "ctx_max_text": ctx_text(self.cfg["agents"].get("ctx_max")),
                 "roles": [{"role": r, "ru": ROLE_RU[r]} for r in ROLES], "agents": self.views(include_all, now)}
 
 
@@ -1532,6 +1533,14 @@ def car_ctx(c, aid, rd, turns=None):
 def ctx_text(n):
     """A context in tokens -> thousands, in the run's language (agents.ctx_k); None -> «—»."""
     return t("agents.ctx_k", k=int(round(n / 1000.0))) if n is not None else "—"
+
+
+def ctx_part_text(n, cap):
+    """A context's share of the ceiling (agents.ctx_max) in whole percent, in the run's language (agents.ctx_part): the
+    words inside the web view's ring; no context or no ceiling -> None."""
+    if n is None or not cap:
+        return None
+    return t("agents.ctx_part", pct=int(round(100.0 * n / cap)))
 
 
 def car_cell(v):

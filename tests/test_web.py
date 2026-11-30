@@ -724,8 +724,8 @@ class WebLocomotiveTest(WebBase):
         js, html = self.script(), self.html
         # its look: a plate with its icon, its own frame and ground by the theme's tokens, in both themes
         self.assertEqual(html.count("--loco: #"), 2)
-        for part in ('<symbol id="loco-i"', ".plate {", ".car.loco {", ".car.pulled {", ".slot.loco {", ".engine {", ".wagon.pulled {",
-                     ".tok.lo {", "meter.ctx {", "meter.ctx::-webkit-meter-suboptimum-value", ".loco-box {"):
+        for part in ('<symbol id="loco-i"', ".plate {", ".car.loco {", ".car.pulled {", ".trk .engine {", ".engine {", ".wagon.pulled {",
+                     ".tok.lo {", "meter.ctx {", "meter.ctx::-webkit-meter-suboptimum-value"):
             self.assertIn(part, html)
         # one rule for every view: the card carries the model and effort, «pulls k/N», the run's context and spend, its cars
         for part in ("function locoHead(lo, run, withRun)", 'T("loco.pulls", { k: esc(lo.pulls)', "ctxMeter(run)",
@@ -735,8 +735,8 @@ class WebLocomotiveTest(WebBase):
         # where it is drawn: the trains (a consist on its rail), the tracks, the board's scheme, the lines, the panels
         for part in ("const top = hang(rows, (r) => r.x.ref);", "carRow(p.x, other, p.h, { lead: r.x, fin: finStage(r.x.stage) })",
                      "return { c, rows, top: hang(rows, (r) => r.x.ref) };", "r.under.map((p) => tk(p.x, { mark: markOf(p.x.ref) }))",
-                     '(opt.lo ? LOCO_I : "")', "locoHead(lo, null, false) + couplingList(lo, a || locoRun(c.ref, lo), null)",
-                     "ridesText(j.car)", "'<div class=\"loco-box\">' + locoHead(j.locomotive, run, true)"):
+                     '(opt.lo ? LOCO_I : "")', "yard([consist(car, { bare: true })])", "passConsist(j.car || j.ref)",
+                     "ridesText(j.car)", "couplingList(j.locomotive, locoRun(j.car || j.ref, j.locomotive), null)"):
             self.assertIn(part, js)
         # the agents: the cars of a run (✓ ▶ ○ as agents.queue_text), its context against the ceiling, booked or not yet,
         # its files and rules; and the old «booked» word that said so of a spend with turns not booked is gone
@@ -778,7 +778,7 @@ class WebLocomotiveTest(WebBase):
         self.assertIn('a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, PAUSE_WHY)) })', js)
         # a locomotive's rest handed to another run: «taken over from» / «handed over to» on the card and in the panel
         for part in ("function handLine(a, toSaid)", 'T("agent.hand_from", { id: agentLink(a.hand_from.agent) })',
-                     'T("agent.hand_to", { id: agentLink(a.stopped.hand_to) })', "handLine(a) + queueLine(a)",
+                     'T("agent.hand_to", { id: agentLink(a.stopped.hand_to) })', 'handLine(a) + "</div>"',
                      "handLine(a, !a.live) + queueLine(a)", 'T("agent.paused_k"), a.paused ?',
                      'T("agent.hand_from_k"), a.hand_from ?', 'T("agent.hand_to_k"), a.stopped && a.stopped.hand_to ?'):
             self.assertIn(part, js)
@@ -875,7 +875,7 @@ class WebFrameTest(WebBase):
         for part in ('help("col:" + c.stage, esc(c.means))', 'help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command))',
                      'help("q:" + def.name, cmds(def.command))', 'help("mq:queue", inline(mqMeta().means || ""))',
                      'help("mq:done", cmds("depot2 merge report --last " + MERGES_SHOWN))', 'help("rules", cmds("depot2 rules"))',
-                     'cmds("depot2 artifacts"))', 'help("tracks", T("tracks.hint"))', 'help("agents", T("agents.legend"',
+                     'cmds("depot2 artifacts"))', 'help("tracks", T("tracks.hint"))', 'help("agents", info)', 'T("agents.legend", { silent:',
                      'help("queues", ui.all ? T("q.hint") : T("q.hint_closed"))', 'aria-expanded="\' + open + \'"',
                      'if (e.key === "Escape" && ui.help) { ui.help = null; render(); return; }',
                      'if (ui.help && !e.target.closest(".pop")) { ui.help = null; render(); }', '"data-help"]'):
@@ -889,15 +889,16 @@ class WebFrameTest(WebBase):
     def test_an_empty_thing_is_one_line(self):
         # an empty queue: its name in the one line «Пусто: …», never a column of its own; the board's empty stages and the
         # free lines the same way
-        for part in ('if (!open.length && !closed.length) { empties.push("<b>" + esc(def.title) + "</b>"); continue; }',
+        for part in ('if (!open.length && !closed.length) { if (!ovKeys.has(def.name)) empties.push("<b>" + esc(def.title) + "</b>"); continue; }',
                      "emptyLine(empties)", "emptyLine(cols.filter((x) => !x.rows.length).map((x) => stg(x.c.stage, x.c.ru)))",
                      'const shown = cols.filter((x) => x.rows.length && (x.c.stage !== "bogie" || bogieOpen));',
-                     'T("slot.free_line", { ns: freeNs.join(" · ") })', "sl.cells.filter((c) => c.ref).map(slotCard)",
+                     '\'<div class="trk free"><div class="no"><span>\' + T("lines.free_k")', "sl.cells.filter((c) => c.ref).map(lineRow)",
+                     "const full = rows.filter((r) => r.n !== 0), empty = rows.filter((r) => r.n === 0);", 'T("q.board_empty", { list: names.join(" · ") })',
                      'T(find.on ? "empty.not_found" : "empty.line", { list: names.join(" · ") })'):
             self.assertIn(part, self.js)
-        for gone in ('class="qcol empty', "\" empty\")", 'class="slot free"', "T(\"slot.free\")"):
+        for gone in ('class="qcol empty', "\" empty\")", 'class="slot free"', "T(\"slot.free\")", "function slotCard(", 'T("slot.free_line"'):
             self.assertNotIn(gone, self.js)
-        self.assertEqual((self.msgs["empty.line"], self.msgs["slot.free_line"]), ("Пусто: {list}", "свободны пути: {ns}"))
+        self.assertEqual((self.msgs["empty.line"], self.msgs["q.board_empty"], self.msgs["lines.free"]), ("Пусто: {list}", "пусто: {list}", "свободны"))
         # the team's queues here are empty: the API gives them so, the page puts them in its line
         for name in ("ballots", "orders", "brainstorms"):
             code, q = self.web.json("/api/queue/" + name)
@@ -906,7 +907,7 @@ class WebFrameTest(WebBase):
     def test_the_arrived_are_folded(self):
         for part in ("const foldLine = (key, arrived, scrapped, open) =>", 'T("car.fin_show", { arrived, scrapped })',
                      "const tog = arrived + scrapped && !ui.all && !done ? foldLine(key, arrived, scrapped, open) : \"\";",
-                     'foldLine("artfin", nFin("arrived"), nFin("scrapped"), finOpen)'):
+                     'foldLine("agf:" + g.key, g.arrived, g.scrapped, finOpen)', 'data-more="artidle"'):
             self.assertIn(part, self.js)
         self.assertEqual(self.msgs["car.fin_show"], "прибыли {arrived} · списаны {scrapped} · показать")
         self.assertNotIn("fin-toggle", self.html)
@@ -1010,6 +1011,119 @@ class WebConsistTest(WebBase):
         new = self.part("// --- the consist: a locomotive", "function costNote()") + self.part("// --- the board: a scheme", "const NEXT_ORDER")
         self.assertNotRegex(new, r"""\sstyle\s*=""")  # the CSP: widths and shares by classes and SVG attributes
         self.assertNotIn("setAttribute(\"style\"", new)
+
+
+class WebLinesTest(WebBase):
+    """The lines, the passport and the queues' board in the direction «Lines»: a busy line is a row — its number, its
+    agent with the ring of its context, its consist (the trains' component, bare) or its car; the free lines one row; the
+    live agents off the lines the sidings; the car's passport centred over the page (its stations, consist, gate and
+    facts); the queues as a board, the empty ones in one line; the cars' files by train. Every number is the depot's
+    (the ring's share, the queues' counts); the markup has no style."""
+
+    def setUp(self):
+        super(WebLinesTest, self).setUp()
+        self.html = self.web.get("/")[2].decode("utf-8")
+        self.msgs = page_messages(self.html)
+        self.css = self.html[self.html.index("<style>"):self.html.index("</style>")]
+        self.js = self.html[self.html.index("<script>") + len("<script>"):self.html.index("</script>\n</body>")]
+
+    def part(self, start, end):
+        return self.js[self.js.index(start):self.js.index(end)]
+
+    def test_the_depot_gives_the_rings_share_and_the_queues_count(self):
+        from depot2 import agents as agents_mod
+        self.assertEqual((agents_mod.ctx_part_text(175000, 350000), agents_mod.ctx_part_text(420000, 350000)), ("50%", "120%"))
+        self.assertEqual((agents_mod.ctx_part_text(None, 350000), agents_mod.ctx_part_text(1000, None)), (None, None))
+        fx = os.path.join(HERE, "transcripts", "-work-depot", "sess-0001", "subagents")
+        live = os.path.join(self.scratch, "live.jsonl")
+        shutil.copy(os.path.join(fx, "agent-b1e2d3c4f5a6b7c80.jsonl"), live)
+        rc, out, err = self.team("agents", "start", "tr-0001:0", "--role", "sketch", "--usage", "0.5", "--force", "--why", "проба")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = self.team("agents", "attach", out.splitlines()[0], "b1e2d3c4f5a6b7c80", "--transcript", live)
+        self.assertEqual(rc, 0, err)
+        code, got = self.web.json("/api/agents")
+        self.assertEqual(code, 200, got)
+        a, cap = got["agents"][0], got["ctx_max"]
+        self.assertEqual(got["ctx_max_text"], agents_mod.ctx_text(cap))
+        self.assertEqual(a["ctx_part_text"], agents_mod.ctx_part_text(a["ctx"], cap))
+        self.assertEqual(json.loads(self.team("agents", "--json")[1])["ctx_max_text"], got["ctx_max_text"])  # the --json command's
+        # the queues' rows: `n`, the main number (0: an empty queue, named in the board's empty line)
+        code, rows = self.web.json("/api/queues")
+        n = {r["key"]: r["n"] for r in rows}
+        self.assertEqual((n["stack"], n["merge"], n["ballots"], n["agents"]), (3, 0, 0, 1))  # the stack: 1 on a line, 2 waiting
+        self.assertEqual(rows, json.loads(self.team("queues", "--json")[1]))
+
+    def test_the_lines_tab(self):
+        lines = self.part("// --- the lines (the stack's slots)", "function agentRow(a, extra, h)") + self.part("function renderAgents()", "// --- the merge queue")
+        for part in ("function lineRow(c)", "function freeRow(sl)", "function sideRow(a, h)", "function who(a, ref)", "function soloCar(c)",
+                     # a busy line: its number and time, its agent (ring, chip, state and role, context and spend), its consist or car
+                     'T("lines.k")', "esc(c.n)", "esc(age(c.in_slot))", "who(a, c.kind === \"car\" ? c.ref : null) + carBody(c)",
+                     "esc(a.ctx_part_text)", "ctxRing(a)", "esc(a.ctx_text)", "esc(a.spent_text)", "agentState(a)", "unsettledBadge(a)",
+                     "car && car.locomotive ? yard([consist(car, { bare: true })]) : soloCar(c)",
+                     # the free lines: one row, the cars that take them as chips, the others by their count
+                     "const ns = sl.cells.filter((c) => !c.ref)", 'T("lines.free")', 'T("slot.all_taken", { max: sl.max })', 'T("lines.n_show", { n: es.length })',
+                     # the sidings: the live agents off the lines; the runs that ended folded in one line
+                     'T("agents.out")', "outRows.map((r) => sideRow(r.x, r.h))", 'data-more="ag-ended"', 'T("lines.recent_show"',
+                     'agentList("ag-ended", T("agents.recent"), ended, endedRows)',
+                     # the ring's ceiling: the depot's text
+                     'T("lines.ring_note", { cap: esc(j.ctx_max_text) })'):
+            self.assertIn(part, lines)
+        self.assertNotRegex(lines, r"toFixed|toLocaleString|/ 1e|\* 1000|ctx / ")  # the share is the depot's (ctx_part_text)
+        self.assertIn("(opt.bare ? \"\" : ctx)", self.js)  # a line's row shows its agent's ring, the engine none of its own
+        for sel in (".who[data-ref]", ".solo[data-ref]"):  # a click and Enter open them
+            self.assertIn(sel, self.js[self.js.index("const CARDS = "):][:400])
+        for part in (".trk {", ".trk.free {", ".side {", ".ringw b {", ".who {", ".solo {"):
+            self.assertIn(part, self.css)
+        en = page_messages(webui.page_html(open(webui.PAGE, encoding="utf-8").read(), "en"))
+        self.assertEqual((self.msgs["lines.k"], self.msgs["lines.free_k"], self.msgs["agents.out"]), ("путь", "пути", "Запасные пути — живые вне путей"))
+        self.assertEqual((en["lines.k"], en["lines.free_k"], en["agents.out"]), ("line", "lines", "Sidings — live outside the lines"))
+        # the old cards are gone
+        for gone in ("function slotCard(", "function renderSlots(", "function agentBlock(", 'class="slot-row'):
+            self.assertNotIn(gone, self.js)
+
+    def test_the_passport(self):
+        pas = self.part("// --- the car's passport", "function ctxCar(sp)")
+        for part in ("function passRoute(j, it)", "function passConsist(ref)", "function checkList(list)", "function gateRows(g)",
+                     # its stations: passed, the one it is on (since when), a skipped optional, the ones ahead
+                     'i === cur ? " cur" : past ? (skip ? " skip" : " done") : " z"', 'T("pass.since", { at: clock(since) })',
+                     # its consist, its gate a line for each thing not met, its facts
+                     "head ? yard([consist(head)]) : \"\"", "g.unmet.map((u) => ({ w: true, t: u }))", "waits(tc, it, true)",
+                     'T("pass.gate_h", { gate: esc(g.name), stage: esc(ru(g.to)) })', '<div class="cols2"><section class="ticket">',
+                     '\'<section class="ticket"><h4>\' + T("pass.facts_h")'):
+            self.assertIn(part, pas)
+        self.assertIn("' <span class=\"muted pk\">· ' + T(\"pass.name\")", self.js)  # its header says what it is
+        # centred over the dimmed page (a phone: the whole screen); a click beside it, Esc or ✕ closes it
+        for part in (".panel { position: fixed; top: 32px; left: 50%;", "transform: translateX(-50%);", ".dim { position: fixed; inset: 0;",
+                     ".panel { top: 0; left: 0; width: 100%;", ".cols2 {", ".ticket {", "ul.ck {"):
+            self.assertIn(part, self.css)
+        self.assertIn('<div id="dim" class="dim" hidden></div>', self.html)
+        self.assertIn('$("#dim").addEventListener("click", closePanel);', self.js)
+        self.assertNotIn("margin-right: var(--panel-w)", self.css)
+        self.assertEqual((self.msgs["pass.name"], self.msgs["pass.gate_h"], self.msgs["pass.facts_h"]),
+                         ("паспорт вагона", "Ворота {gate} → {stage}", "Сведения"))
+
+    def test_the_queues_board_and_the_files_by_train(self):
+        q = self.part("// the queues' board:", "function renderPrinciples()")
+        for part in ('<div class="dep hd">', "r.n !== 0", 'T("q.board_empty", { list: names.join(" · ") })',
+                     'help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command))'):
+            self.assertIn(part, q)
+        art = self.part("function artRow(f, h)", "// the project's rules for its builders")
+        for part in ("function artGroups(rows)", "function artGroup(g)", 'const key = c && c.train ? "t:" + c.train : m ? "k:" + m[1] : "-";',
+                     'named(g.train, "train")', 'named(g.track, "track")', 'T("art.group_n", { live: g.live.length, arrived: g.arrived })',
+                     'isOpen(k, g.live.length > 0)', 'data-more="artidle"', 'data-ax="\' + esc(f.folder)', 'T("art.files_size", { n: (f.cut ? "≥" : "") + f.files, size: f.size })'):
+            self.assertIn(part, art)
+        self.assertIn('const ax = e.target.closest("[data-ax]");', self.js)
+        for part in (".board2 {", ".dep {", ".empt {", ".fg {", ".fr {"):
+            self.assertIn(part, self.css)
+        self.assertEqual((self.msgs["q.overview_h"], self.msgs["art.by_train"]), ("Табло очередей", "по поездам · прибывшие свёрнуты"))
+        # the board's data: the team's empty queues, and the merge queue with nothing open, go to its empty line
+        _, rows = self.web.json("/api/queues")
+        self.assertEqual([r["key"] for r in rows if r["n"] == 0], ["merge", "tstack", "agents", "ballots", "decisions", "principles"])
+
+    def test_no_style_anywhere(self):
+        # the CSP lets no style attribute in: none in the markup, none in a string the script builds
+        self.assertNotRegex(self.html, r"""\sstyle\s*=\s*["'\\]""")
+        self.assertNotIn('setAttribute("style"', self.js)
 
 
 class ReexecTest(unittest.TestCase):

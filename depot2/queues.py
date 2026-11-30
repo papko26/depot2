@@ -240,7 +240,9 @@ def means(key):
 
 
 def overview_rows(state, cfg, now=None):
-    """The overview's rows, in ROWS's order: (name, open, head, command, priority counts or None)."""
+    """The overview's rows, in ROWS's order: (name, open, head, command, priority counts or None, n). `n` is the row's
+    main number as a number (the lines taken, the open entries, the live trains, the open tracks, the live agents, the
+    decisions, the principles in force, the folders; None when there is none to count): 0 is an empty queue."""
     from .agents import Agents
     from .decisions import listing
     from .principles import Principles
@@ -258,11 +260,12 @@ def overview_rows(state, cfg, now=None):
 
     rows.append((t("queues.ov.stack"), t("queues.ov.stack_count", s=len(stk.in_slots()), sn=stk.slots_n,
                                          p=len(stk.posted()), pn=stk.post_max, q=len(stk.queue()), qn=stk.queue_max),
-                 stack_head(stk), "stack", None))
+                 stack_head(stk), "stack", None, len(stk.in_slots()) + len(stk.posted()) + len(stk.queue())))
     from .merge import overview_row
     rows.append(overview_row(state))
     rows.append((t("queues.ov.tstack"), t("queues.ov.tstack_count", s=len(tst.in_slots()), sn=tst.slots_n,
-                                          q=len(tst.queue()), qn=tst.queue_max), stack_head(tst), "tstack", None))
+                                          q=len(tst.queue()), qn=tst.queue_max), stack_head(tst), "tstack", None,
+                 len(tst.in_slots()) + len(tst.queue())))
     live = tr.trains(include_done=False)
     nx = tr.next(now)
     by = {}
@@ -274,25 +277,26 @@ def overview_rows(state, cfg, now=None):
     head += [t("queues.ov.to_merge", list=", ".join(ready))] if ready else []
     head += ["%s (%s)" % (tn["name"], STATE_RU[tn["state"]]) for tn in live[:3]]
     states = ", ".join("%s %d" % (STATE_RU[k], by[k]) for k in ("design", "impl", "merge") if k in by)
-    rows.append((t("queues.ov.trains"), "%d (%s)" % (len(live), states) if live else "0", head, "trains", None))
+    rows.append((t("queues.ov.trains"), "%d (%s)" % (len(live), states) if live else "0", head, "trains", None, len(live)))
     open_tracks = [tk_ for tk_ in tk.tracks() if not (tk.done(tk_) or tk.closed(tk_))]
     rows.append((t("queues.ov.tracks"), t("queues.ov.tracks_count", n=len(open_tracks), total=len(tk.tracks())),
                  ["%s %s (%d)" % (tk_["id"], _clip(tk_["title"], 40), len([c for c in tk_["cars"]
                                                                           if tk.stage_of(c) not in stages.TERMINAL]))
-                  for tk_ in open_tracks[:3]], "tracks", None))
+                  for tk_ in open_tracks[:3]], "tracks", None, len(open_tracks)))
     ags = [a for a in Agents(state, cfg, tracks=tk).agents() if a.get("state") not in ("finished", "stopped")]
     rows.append((t("queues.ov.agents"), t("queues.ov.agents_count", n=len(ags)),
-                 ["%s %s" % (a["id"], a["car"]) for a in ags[:3]], "agents", None))
+                 ["%s %s" % (a["id"], a["car"]) for a in ags[:3]], "agents", None, len(ags)))
     open_b = Ballots(state).entries(open_only=True)
     rows.append((t("queues.ov.ballots"), str(len(open_b)),
                  ["%s%s" % (e["round"], t("queues.ov.at_point", point=e["at_point"]) if e.get("at_point") else "")
-                  for e in open_b[:3]], "ballots", None))
+                  for e in open_b[:3]], "ballots", None, len(open_b)))
     decs, _, n_decs = listing(state, limit=3)
     rows.append((t("queues.ov.decisions"), t("queues.ov.decisions_count", n=n_decs),
-                 ["%s %s" % (d["id"], _clip(d.get("text"), 50)) for d in decs], "decisions", None))
+                 ["%s %s" % (d["id"], _clip(d.get("text"), 50)) for d in decs], "decisions", None, n_decs))
     pc = Principles(state, cfg)
     rows.append((t("queues.ov.principles"), t("queues.ov.principles_count", n=len(pc.entries(True))),
-                 ["③ %s %s" % (e["id"], _clip(pc.headline(e), 60)) for e in pc.checked()[:3]], "principles", None))
+                 ["③ %s %s" % (e["id"], _clip(pc.headline(e), 60)) for e in pc.checked()[:3]], "principles", None,
+                 len(pc.entries(True))))
     from .artifacts import overview_row as artifacts_row
     rows.append(artifacts_row(cfg))
     return rows
@@ -300,7 +304,7 @@ def overview_rows(state, cfg, now=None):
 
 def overview_json(state, cfg, now=None):
     """`queues --json` and the web view's: one object per row, with the line of what it is."""
-    return [{"key": r[3], "queue": r[0], "open": r[1], "head": r[2], "command": r[3], "priority": r[4],
+    return [{"key": r[3], "queue": r[0], "open": r[1], "n": r[5], "head": r[2], "command": r[3], "priority": r[4],
              "means": means(r[3])} for r in overview_rows(state, cfg, now)]
 
 
@@ -309,7 +313,7 @@ def overview(state, cfg, now=None):
     L = [t("queues.ov.heading", ts=now_iso()[:16].replace("T", " ")), ""]
     L.append(t("queues.ov.header"))
     L.append("|---|---|---|---|---|")
-    for name, count, head, cmd, prio in rows:
+    for name, count, head, cmd, prio, _ in rows:
         L.append("| %s | %s | %s | %s | `depot2 %s --md` |" % (name, count, prio_cell(prio) if prio is not None else "—",
                                                                _cell("; ".join(head) or "—"), cmd))
     L.append("")

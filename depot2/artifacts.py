@@ -351,7 +351,7 @@ def overview_row(cfg):
     j = _head(cfg)
     bad = None if j["exists"] else t("queues.ov.artifacts_off" if not j["on"] else "queues.ov.artifacts_missing")
     if bad:
-        return (t("queues.ov.artifacts"), bad, [], "artifacts", None)
+        return (t("queues.ov.artifacts"), bad, [], "artifacts", None, None)
     names = sorted(_names(j["path"]), key=lambda x: (x[1], x[0]), reverse=True)
     return (t("queues.ov.artifacts"), t("queues.ov.artifacts_count", n=len(names)), [n for n, _ in names[:3]],
-            "artifacts", None)
+            "artifacts", None, len(names))
