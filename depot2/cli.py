@@ -304,7 +304,7 @@ def cmd_stack(state, cfg, a):
             print("%s → slot (%d/%d)%s" % (o["id"], len(stk.in_slots()), stk.slots_n,
                                            ", back from the post-stack for work" if was == "post" else ""))
         link = Tracks(state, cfg).on_stack("start" if o["where"] == "slot" else "requeue", a.id, reason=a.reason,
-                                           forced=stk.last_forced, why=a.why)
+                                           forced=stk.last_forced, why=a.why, branch=a.branch)
     elif act == "post":
         tr = Tracks(state, cfg)
         _closed_car_object(state, cfg, a.id, "post")
@@ -337,8 +337,9 @@ def cmd_stack(state, cfg, a):
         print("%s updated" % a.id)
         if a.note is not None:
             print(t("cli.note_added", id=a.id, n=len(o["notes"]), note=o["notes"][-1]))
-        if a.pr or spent is not None or a.priority is not None:
-            link = Tracks(state, cfg).on_stack("set", a.id, pr=a.pr, spent_mtok=spent, priority=a.priority)
+        if a.pr or spent is not None or a.priority is not None or a.branch:
+            link = Tracks(state, cfg).on_stack("set", a.id, pr=a.pr, spent_mtok=spent, priority=a.priority,
+                                               branch=a.branch)
     elif act == "move":
         stk.move(a.id, a.at)
         print("%s → queue position %d" % (a.id, [o["id"] for o in stk.queue()].index(a.id) + 1))
@@ -1081,7 +1082,7 @@ def _cmd_car(state, cfg, tr, a):
                           branch=a.branch, pr=a.pr, status=a.status, st=a.st, note=a.note,
                           note_replace=a.note_replace,
                           docs=_yes_no(a.docs, "--docs"), priority=a.priority, by_hand=True, area=a.area,
-                          model=a.model, effort=a.effort, why=a.why)
+                          model=a.model, effort=a.effort, why=a.why, force=a.force)
         for line in before:
             if line:
                 print(line)
@@ -1922,6 +1923,7 @@ def build_parser():
     c.add_argument("--model", help=t("cli.help.car_model"))
     c.add_argument("--effort", help=t("cli.help.car_effort"))
     c.add_argument("--why", help=t("cli.help.car_model_why"))
+    c.add_argument("--force", action="store_true", help=t("cli.help.car_branch_force"))
     pri.add_arg(c)  # its live stack object takes it too (one car)
     c = csub.add_parser("move", help="its place on the track (--at K); or to another track (--to tr-NNNN) or name "
                                      "(--n NEW), with all its history, the old ref finding it")

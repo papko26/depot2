@@ -735,15 +735,20 @@ class Tracks(object):
     def car_set(self, ref, title=None, after=None, no_after=False, size=None, est_mtok=None, clear_est=False,
                 spent_mtok=None, brief=None, branch=None, pr=None, status=None, st=None, note=None, note_replace=None,
                 docs=None, priority=None, by="tracks car set", by_hand=False, area=None, model=None, effort=None,
-                why=None):
+                why=None, force=False):
+        """A car's fields by hand. A locomotive's new branch goes to the cars it pulls (locomotive.py `rebranch`); a
+        pulled car's own one other than its locomotive's is a soft gate (`force`, `why`: `branch_gate`)."""
         t, c = self.car(ref)
         if by_hand:
             self.hand_checks(t, c, status=status, st=st)
+        if force and branch is None:
+            raise TrackError(i18n.t("tracks.force_with_branch"))
+        forced = self.coupling.branch_gate(t, c, branch, force, why) if branch is not None else None
         changed = {}
         self.stage_lines = []
         if area is not None:
             c["area"] = changed["area"] = area.strip() or None
-        self._set_model(c, model, effort, why, changed)
+        self._set_model(c, model, effort, None if force and model is None and effort is None else why, changed)
         if title is not None:
             c["title"] = changed["title"] = title.strip()
         if no_after:
@@ -767,10 +772,16 @@ class Tracks(object):
             c["brief"] = changed["brief"] = os.path.abspath(os.path.expanduser(brief))
         if branch is not None:
             c["branch"] = changed["branch"] = branch
+            if forced:
+                changed.update(forced=True, why=why.strip(), gates=forced)
+                self.stage_lines.append(i18n.t("loco.branch_forced", ref="%s:%s" % (t["id"], c["n"]), branch=branch,
+                                               lead=c["in"], why=why.strip()))
         if pr is not None:
             c["pr"] = changed["pr"] = int(pr)
         if (pr is not None or branch is not None) and c.get("st") and self.stack._dep_open(c["st"]):
             self.stack.set(c["st"], pr=int(pr) if pr is not None else None, branch=branch)
+        if branch is not None and c.get("carries"):  # its cars ride it (their rows and lines go with the save below)
+            self.coupling.rebranch(t, c, by)
         if docs is not None:
             c["docs"] = changed["docs"] = bool(docs)
         if priority is not None:
@@ -1108,11 +1119,12 @@ class Tracks(object):
                                items=[i for i in gates.dor_items(self.cfg) if i != "after"])
 
     def on_stack(self, event, oid, reason=None, pr=None, car_status=None, spent_mtok=None, by=None, forced=None,
-                 why=None, priority=None):
+                 why=None, priority=None, branch=None):
         """The stack link: what a stack command means for the car whose object it is. Returns lines
         to print; nothing when the object is no track's car. The car's stage follows its object's (the
         stack moved it first): one car. forced: what the object's move forced past its gate (gates.py). A car
-        merged or dropped may bring its train in (trains.py `car_closed`)."""
+        merged or dropped may bring its train in (trains.py `car_closed`). branch: the object's new branch
+        (`stack set|start --branch`): the car's too (`object_branch`)."""
         t, c = self.car_by_stack(oid)
         if c is None:
             return []
@@ -1124,7 +1136,7 @@ class Tracks(object):
             out.append(i18n.t("tracks.on_start", ref=ref, oid=oid))
             out += self.trains.car_started(ref)
         elif event == "set":
-            if pr is None and spent_mtok is None and priority is None:
+            if pr is None and spent_mtok is None and priority is None and not branch:
                 return []
             if pr is not None:
                 c["pr"] = int(pr)
@@ -1171,6 +1183,9 @@ class Tracks(object):
                 out.append("%s → %s (%s)" % (ref, CAR_RU[car_status], reason or ""))
         else:
             return []
+        branch_was = c.get("branch") if branch and c.get("branch") != branch else None
+        if branch and event in ("start", "requeue", "set"):
+            out += self.object_branch(t, c, oid, branch, by or "stack " + ("set" if event == "set" else "start"))
         target = self.object_stage(oid)
         row = None
         if target:
@@ -1179,10 +1194,24 @@ class Tracks(object):
             if line:
                 out.append(line)
         self._save("stack_" + event, t["id"], car=c["n"], st=oid, reason=reason, pr=pr, spent_mtok=spent_mtok,
-                   priority=priority, car_status=car_status if event == "done" else None, stage=stages.hist(row))
+                   priority=priority, car_status=car_status if event == "done" else None, stage=stages.hist(row),
+                   branch=branch or None, branch_was=branch_was)
         out += self.pop_follow_lines()  # the cars it pulls followed it
         if event == "done" and car_status in CAR_DONE:
             out += self.trains.car_closed(ref, by or "stack done")
+        return out
+
+    def object_branch(self, t, c, oid, branch, by):
+        """Its live stack object's new branch (`stack set|start --branch`) is the car's (one car, as its PR; it keeps it
+        when the object leaves): a branch of its own other than it gives way, said; a locomotive's cars ride it
+        (locomotive.py `rebranch`). In memory — the caller saves. → the lines."""
+        ref = "%s:%s" % (t["id"], c["n"])
+        out = []
+        if c.get("branch") and c["branch"] != branch:
+            out.append(i18n.t("tracks.on_branch", ref=ref, branch=branch, oid=oid, was=c["branch"]))
+        c["branch"] = branch
+        if c.get("carries"):
+            self.coupling.rebranch(t, c, by)
         return out
 
     # --- the locomotive (locomotive.py): the cars it pulls follow it --------------------------------------------

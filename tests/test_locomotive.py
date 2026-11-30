@@ -254,6 +254,76 @@ class BranchTest(LocoBase):
         self.assertEqual((c.get("pr"), c["coupled"]["pr_was"], c["coupled"]["forced"]), (None, 7, True))
         self.run_takes("tr-0002:2")
 
+    # --- a locomotive's new branch: its cars ride it, by the same rule -------------------------------------------------
+
+    def coupled_on(self, branch):
+        """tr-0002:1 on `branch` pulls 2 (a branch of its own, taken) and 3 (none)."""
+        tr = Tracks(self.t.state, self.t.cfg)
+        tr.car_set("tr-0002:1", branch=branch)
+        tr.car_set("tr-0002:2", branch="feat-own")
+        self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3")
+        self.assertEqual(self.car("tr-0002:2")["branch"], branch)
+
+    def branch_rows(self):
+        return [(h["car"], h["lead"], h["branch"], h["branch_was"], h["by"])
+                for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "car_branch"]
+
+    def branches(self):
+        return [self.car(r).get("branch") for r in ("tr-0002:1", "tr-0002:2", "tr-0002:3")]
+
+    def test_a_new_branch_by_car_set_goes_to_its_cars_and_the_run_takes_them(self):
+        self.coupled_on("loco-b")
+        out = self.ok("tracks", "car", "set", "tr-0002:1", "--branch", "loco-c")
+        self.assertIn("tr-0002:2 едет в новой ветке tr-0002:1 — loco-c (прежняя, loco-b, осталась в его сцепке и "
+                      "истории)", out)
+        self.assertIn("tr-0002:3 едет в ветке tr-0002:1 — loco-c", out)  # none of its own: nothing written, said
+        self.assertEqual(self.branches(), ["loco-c", "loco-c", None])
+        self.assertEqual(self.car("tr-0002:2")["coupled"]["branch_was"], "loco-b")
+        self.assertEqual(self.branch_rows(), [("2", "tr-0002:1", "loco-c", "loco-b", "tracks car set")])
+        self.run_takes("tr-0002:2", "tr-0002:3")
+
+    def test_a_new_branch_on_its_stack_object_by_stack_start_and_stack_set_goes_to_its_cars(self):
+        self.coupled_on("loco-b")
+        self.ok("tracks", "car", "stack", "tr-0002:1")  # its object st-0001, in the queue
+        out = self.ok("stack", "start", "st-0001", "--branch", "loco-s")
+        self.assertIn("tr-0002:1 берёт ветку loco-s своего объекта st-0001 (его прежняя, loco-b, осталась в истории)",
+                      out)
+        self.assertIn("tr-0002:2 едет в новой ветке tr-0002:1 — loco-s (прежняя, loco-b,", out)
+        self.assertIn("tr-0002:3 едет в ветке tr-0002:1 — loco-s", out)
+        self.assertEqual(self.branches(), ["loco-s", "loco-s", None])
+        out = self.ok("stack", "set", "st-0001", "--branch", "loco-t")
+        self.assertIn("tr-0002:2 едет в новой ветке tr-0002:1 — loco-t (прежняя, loco-s,", out)
+        self.assertIn("tr-0002:3 едет в ветке tr-0002:1 — loco-t", out)
+        self.assertEqual(self.branches(), ["loco-t", "loco-t", None])
+        self.assertEqual(self.branch_rows(), [("2", "tr-0002:1", "loco-s", "loco-b", "stack start"),
+                                              ("2", "tr-0002:1", "loco-t", "loco-s", "stack set")])
+        rows = [(h["event"], h.get("branch"), h.get("branch_was"))
+                for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] in ("stack_start",
+                                                                                             "stack_set")]
+        self.assertEqual(rows, [("stack_start", "loco-s", "loco-b"), ("stack_set", "loco-t", "loco-s")])
+        self.run_takes("tr-0002:2", "tr-0002:3")
+
+    def test_a_pulled_cars_own_branch_is_refused_softly_and_passes_with_a_reason(self):
+        self.coupled_on("loco-b")
+        err = self.refused("tracks", "car", "set", "tr-0002:3", "--branch", "feat-x")
+        self.assertIn("tr-0002:3 едет с tr-0002:1: его ветка — ветка tr-0002:1, loco-b: у локомотива и его вагонов одна "
+                      "ветка", err)
+        self.assertIn("Другая ветка ему одному — только с причиной: depot2 tracks car set tr-0002:3 --branch feat-x "
+                      "--force --why «…»", err)
+        self.assertIsNone(self.car("tr-0002:3").get("branch"))  # a refusal writes nothing
+        self.assertIn("--force — только с причиной",
+                      self.refused("tracks", "car", "set", "tr-0002:3", "--branch", "feat-x", "--force"))
+        self.assertIn("--force — вместе с --branch",
+                      self.refused("tracks", "car", "set", "tr-0002:3", "--title", "x", "--force"))
+        self.ok("tracks", "car", "set", "tr-0002:3", "--branch", "loco-b")  # its locomotive's: no gate
+        out = self.ok("tracks", "car", "set", "tr-0002:3", "--branch", "feat-x", "--force", "--why", "отдельная проба")
+        self.assertIn("tr-0002:3: своя ветка feat-x, не tr-0002:1 — с --force (отдельная проба); agents next даст его "
+                      "прогону тоже только с --force", out)
+        self.assertEqual(self.car("tr-0002:3")["branch"], "feat-x")
+        row = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "car_set"][-1]
+        self.assertEqual((row["car"], row["branch"], row["forced"], row["why"], list(row["gates"])),
+                         ("3", "feat-x", True, "отдельная проба", ["branch"]))
+
 
 class ModelTest(LocoBase):
     def test_the_model_by_default_another_with_a_reason_and_the_start_prints_it(self):

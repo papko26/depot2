@@ -160,6 +160,10 @@ The depot answers each car «pulls» (`tr-0001:1 pulls tr-0001:2 — 1 of 4`) or
 A pulled car with a branch of its own rides the locomotive's: `carry` gives it the locomotive's branch (its own, else
 its stack object's, else the name rule, `tr-0001-1` for tr-0001:1, then written on the locomotive too) and says so;
 the branch it had stays in its coupling (`branch_was`) and history. So the run's gate «one branch per agent» lets it in.
+It is one rule for every command that changes the locomotive's branch — `tracks car set --branch` on it, `stack set
+--branch` and `stack start --branch` on its stack object (the car takes its object's branch): its cars ride the new
+one, each with its line in the answer, the branch it had in its coupling and history. `tracks car set --branch` on a
+pulled car other than its locomotive's is refused softly, with the ready `--force --why` command.
 
 The gates are soft: `--force --why «…»` passes them, recorded on the car and in the history; `--dry-run` gives the
 answer and writes nothing. What no `--force` passes: a car that rides another locomotive, a locomotive itself, a car
@@ -430,7 +434,8 @@ number goes out with its text beside it, as the tables write it (`spent_text`, `
 **One run, several cars: its queue.** A run holds one branch and one PR, its locomotive's — the car it starts on —
 and gets every other piece of work as a car of its queue (car and role, in order): `depot2 agents carry ag-N REF
 [--role R] [--at N]` puts a car in (a car another live run has only in its queue, not started, moves here; one
-another run works on, or with a branch or a PR of its own, is refused — soft gates), `depot2 agents uncarry ag-N REF
+another run works on, or with a PR of its own, is refused — soft gates; a branch of its own gives way to the run's, by
+the locomotive's rule, said in the answer), `depot2 agents uncarry ag-N REF
 --why «…»` takes one not started out. One car is in the run's hands at a time: `depot2 agents next ag-N --usage N`
 closes the window of the car in its hands, books its turns, and gives the next one — the first of the queue, and after
 the queue the locomotive again, for its tail (the PR, its checks, the report). Its gates are a start's: the usage

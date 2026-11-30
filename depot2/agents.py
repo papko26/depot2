@@ -751,15 +751,17 @@ class Agents(object):
         from .locomotive import branch_of
         return branch_of(self.tracks, c)
 
-    def branch_unmet(self, ag, ref, c):
-        """One branch and one PR per run, its locomotive's: a car with a branch or a PR of its own is not given to it."""
+    def branch_unmet(self, ag, ref, c, own_branch=True):
+        """One branch and one PR per run, its locomotive's (locomotive.py `lead_branch`, the coupling's rule): a car with
+        a branch or a PR of its own is not given to it. own_branch=False (`agents carry`): a branch of its own is no
+        reason — the carry gives it the run's (`ride`); a PR of its own and a car that rides another locomotive are."""
         try:
             _, lead = self.tracks.car(ag["car"])
-            lb, lpr = self.branch_of(lead)
+            lb, lpr, _ = self.tracks.coupling.lead_branch(ag["car"], lead)
         except ValueError:
             lb, lpr = None, None
         b, pr = self.branch_of(c)
-        what = ([t("agents.own_branch_b", branch=b)] if b and b != lb else []) + \
+        what = ([t("agents.own_branch_b", branch=b)] if own_branch and b and b != lb else []) + \
                (["PR #%s" % pr] if pr and pr != lpr else []) + \
                ([t("agents.own_branch_rides", lead=c["in"])] if c.get("in") and c["in"] != ag["car"] else [])
         return [t("agents.own_branch", ref=ref, what=", ".join(what), lead=ag["car"])] if what else []
@@ -994,7 +996,8 @@ class Agents(object):
     def carry(self, aid, ref, role=None, at=None, by=None, force=False, why=None):
         """A car into the run's queue (at `at`, 1 = next; default: last), in `role` (default: the run's role now).
         Gates (soft): one live run per car (a car another live run has only in its queue, not started, moves here) and
-        one branch per run. The car's own gates come when it is given (`agents next`). Returns (the run, its queue's
+        one PR per run; a branch of its own gives way to the run's (`carry_branch`, the coupling's rule). The car's own
+        gates come when it is given (`agents next`). Returns (the run, its queue's
         entry, the runs whose queue it left)."""
         self.settle(by="agents carry")
         ag = self.get(aid)
@@ -1012,13 +1015,16 @@ class Agents(object):
             raise AgentError("%s is in the hands of %s now" % (ref, aid))
         if at is not None and not 1 <= int(at) <= len(q) + 1:
             raise AgentError("--at is a place in the queue, 1–%d" % (len(q) + 1))
-        unmet = {"agent": self.agent_unmet(ref, ag, moving=True), "branch": self.branch_unmet(ag, ref, c)}
+        unmet = {"agent": self.agent_unmet(ref, ag, moving=True),
+                 "branch": self.branch_unmet(ag, ref, c, own_branch=False)}
         passed = gates.check(unmet, force, why, ref, t("agents.target_carry", id=aid),
                              "depot2 agents carry %s %s" % (aid, ref), error=AgentError)
         who = (by or t("agents.by_orchestrator")).strip()
         entry = {"car": ref, "role": role, "at": now_iso(), "by": who}
         if passed:
             entry.update(forced=True, why=why.strip(), gates=passed)
+        ride = self.carry_branch(ag, trk, c, ref, who, pr="branch" in (passed or {}))
+        entry.update({k: ride[k] for k in ("branch_was", "pr_was") if ride[k]})
         left = []
         for other in self.data["agents"]:
             if other is not ag and any(x["car"] == ref for x in other.get("queue") or ()) and \
@@ -1030,8 +1036,34 @@ class Agents(object):
         ag["queue"] = q
         reopened = self._reopen(ag)
         self._save("carry", ag, give=ref, role=role, at=q.index(entry) + 1, by=who, reopened=reopened,
-                   moved_from=left or None, forced=entry.get("forced"), why=entry.get("why"), gates=passed)
+                   moved_from=left or None, forced=entry.get("forced"), why=entry.get("why"), gates=passed,
+                   branch=ride["branch"], branch_was=ride["branch_was"], pr_was=ride["pr_was"],
+                   branch_named=ride["branch_named"])
         return ag, entry, left
+
+    def carry_branch(self, ag, trk, c, ref, by, pr=False):
+        """`agents carry`: the car rides the run's branch, its locomotive's — the coupling's code (locomotive.py `ride`):
+        a branch of its own gives way (pr: a PR of its own forced past the gate too), the locomotive with none takes
+        the name rule's; what it had goes into its queue entry and the history rows, a line for each change. A car that
+        rides another locomotive keeps that one's. → {"branch", "branch_was", "pr_was", "branch_named"}, None each
+        when nothing changed."""
+        out = dict.fromkeys(("branch", "branch_was", "pr_was", "branch_named"))
+        if c.get("in") and c["in"] != ag["car"]:
+            return out
+        tr = self.tracks
+        try:
+            lt, lc = tr.car(ag["car"])
+        except ValueError:
+            return out
+        lb, _, was, named = tr.coupling.ride(ag["car"], lc, [(trk, c)], pr=pr)
+        w = was[ref]
+        if not w:
+            return out
+        out.update(branch=lb, branch_was=w.get("branch"), pr_was=w.get("pr"), branch_named=named)
+        tr._save("car_branch", trk["id"], car=c["n"], lead=ag["car"], branch=lb if "branch" in w else None,
+                 branch_was=w.get("branch"), pr_was=w.get("pr"), by=by, agent=ag["id"], branch_named=named)
+        self.lines += tr.coupling.ride_lines(ag["car"], lb, was, named)
+        return out
 
     def uncarry(self, aid, ref, why, by=None):
         """A car not started out of the run's queue, with why; a started one (it was in its hands) stays: its turns

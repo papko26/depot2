@@ -750,6 +750,8 @@ MESSAGES = {
     "tracks.on_start": "{ref} → running ({oid} in a slot)",
     "tracks.on_spent": "{ref}: spent {spent}",
     "tracks.on_priority": "{ref}: priority P{p} (the car and its object {oid})",
+    "tracks.on_branch": "{ref} takes the branch {branch} of its object {oid} (its own, {was}, is kept in the history)",
+    "tracks.force_with_branch": "--force goes with --branch: a pulled car's branch other than its locomotive's",
     "tracks.on_park": "{ref} → PR #{pr} open, parked on the track ({oid} left the stack, the slot is free)",
     "tracks.on_post": "{ref} → PR #{pr} open, in the post-stack: waits for the owner's merge ({oid}, the slot is free)",
     "tracks.on_requeue": "{ref} → ready ({oid} at the head of the stack queue, for more work; PR #{pr})",
@@ -2526,6 +2528,14 @@ MESSAGES = {
     "loco.branch_taken": "{ref} rides {lead}'s branch {branch} (its own, {was}, is kept in its history)",
     "loco.pr_left": "{ref}: its own PR #{pr} is kept in its history; its PR is {lead}'s",
     "loco.branch_named": "{lead} had no branch: {branch}, by the name rule — the one its cars ride",
+    "loco.branch_follows": ("{ref} rides {lead}'s new branch {branch} (its previous one, {was}, is kept in its "
+                            "coupling and history)"),
+    "loco.branch_rides": "{ref} rides {lead}'s branch {branch}",
+    "loco.branch_own": ("{ref} rides {lead}: its branch is {lead}'s, {lead_branch} — a locomotive and its cars ride "
+                        "one branch"),
+    "loco.branch_force_hint": "Another branch for it alone only with a reason: {cmd} --force --why «…»",
+    "loco.branch_forced": ("{ref}: a branch of its own, {branch}, not {lead}'s — forced ({why}); agents next gives it "
+                           "to the run only with --force too"),
     "loco.other_area": "another area: {ref} is «{area}», {lead} pulls «{lead_area}» (depot2 tracks car set REF --area …)",
     "loco.size": "size {size}: {ref} — a locomotive pulls {sizes} (locomotive.sizes)",
     "loco.no_size": "none",
@@ -2585,7 +2595,10 @@ MESSAGES = {
     "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",
     "cli.help.car_model": "the model it is best run with as a locomotive ('' clears; not the default: with --why)",
     "cli.help.car_effort": "the effort it is best run with as a locomotive ('' clears; not the default: with --why)",
-    "cli.help.car_model_why": "why another model or effort than the default (locomotive.model, locomotive.effort)",
+    "cli.help.car_model_why": ("why another model or effort than the default (locomotive.model, locomotive.effort), "
+                               "or, with --force, why a pulled car's branch is not its locomotive's"),
+    "cli.help.car_branch_force": ("with --branch and --why: a pulled car's own branch, other than its locomotive's "
+                                  "(a soft gate, recorded as forced)"),
     "cli.help.car_carry": ("couple cars to a locomotive: it pulls them in one branch, one slot and one PR; the answer "
                            "«pulls» or «won't pull: why» (the fit, the pulled car's DoR, the capacity), soft gates"),
     "cli.help.car_uncarry": "a car off its locomotive, with why: back on its track, its own status and stage",

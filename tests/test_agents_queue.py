@@ -199,11 +199,12 @@ class QueueTest(QueueBase):
         self.assertEqual([(h["agent"], h["give"], h["to"]) for h in moved], [("ag-0001", "tr-0001:2", "ag-0002")])
         err = self.refused("agents", "carry", a2, "tr-0001:1")
         self.assertIn("агент на вагоне — ag-0001 (сборка) уже на вагоне", err)
-        # one branch per run: a car with a branch of its own is not carried
-        Tracks(self.t.state, self.t.cfg).car_set("tr-0001:3", branch="feat-other")
+        # one branch and one PR per run: a car with a PR of its own is not carried (a branch of its own gives way:
+        # test_carry_gives_a_car_the_runs_branch_and_refuses_only_a_pr_of_its_own)
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0001:3", pr=9)
         err = self.refused("agents", "carry", a2, "tr-0001:3")
-        self.assertIn("одна ветка у агента — tr-0001:3: ветка feat-other — не его локомотива (tr-0001:0): у агента "
-                      "одна ветка и один PR", err)
+        self.assertIn("одна ветка у агента — tr-0001:3: PR #9 — не его локомотива (tr-0001:0): у агента одна ветка и "
+                      "один PR", err)
         # a start on a car another run has in its queue: refused, with how to take it out
         err = self.refused("agents", "start", "tr-0001:3", "--role", "build", "--usage", "0.5")
         self.assertIn("tr-0001:3 в очереди ag-0001, не начат: depot2 agents uncarry ag-0001 tr-0001:3 --why «…»", err)
@@ -214,6 +215,45 @@ class QueueTest(QueueBase):
         self.assertIn("tr-0001:1 was in the hands of ag-0001: a started car stays with its run",
                       self.refused("agents", "uncarry", a1, "tr-0001:1", "--why", "x"))
         self.assertEqual([e for e, a in self.events() if a == a1], ["start", "carry", "carry", "uncarry", "uncarry"])
+
+    def test_carry_gives_a_car_the_runs_branch_and_refuses_only_a_pr_of_its_own(self):
+        tr = Tracks(self.t.state, self.t.cfg)
+        tr.car_set("tr-0001:2", branch="feat-two")
+        tr.car_set("tr-0001:3", pr=9)
+        aid = self.start("tr-0001:1", "build")
+        # a branch of its own gives way to the run's, its locomotive's: by the name rule, written on the locomotive
+        out = self.ok("agents", "carry", aid, "tr-0001:2")
+        self.assertIn("у tr-0001:1 не было ветки: tr-0001-1, по правилу имени — в ней едут его вагоны", out)
+        self.assertIn("tr-0001:2 едет в ветке tr-0001:1 — tr-0001-1 (его своя, feat-two, осталась в его истории)", out)
+        self.assertIn("ag-0001: tr-0001:2 (сборка) в очереди, 1 из 1", out)
+        lead = self.car("tr-0001:1")
+        self.assertEqual((lead["branch"], self.car("tr-0001:2")["branch"]), ("tr-0001-1", "tr-0001-1"))
+        self.assertEqual(Tracks(self.t.state, self.t.cfg).stack.get(lead["st"])["branch"], "tr-0001-1")
+        self.assertEqual(self.agents().get(aid)["queue"][0]["branch_was"], "feat-two")
+        rows = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "carry"]
+        self.assertEqual([(h["give"], h.get("branch"), h.get("branch_was"), h.get("branch_named"), h.get("pr_was"))
+                          for h in rows], [("tr-0001:2", "tr-0001-1", "feat-two", "tr-0001-1", None)])
+        rows = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "car_branch"]
+        self.assertEqual([(h["car"], h["lead"], h["branch"], h["branch_was"], h["agent"]) for h in rows],
+                         [("2", "tr-0001:1", "tr-0001-1", "feat-two", aid)])
+        # a PR of its own: a soft refusal with the ready command; forced, it takes the run's (none yet)
+        err = self.refused("agents", "carry", aid, "tr-0001:3")
+        self.assertIn("одна ветка у агента — tr-0001:3: PR #9 — не его локомотива (tr-0001:1)", err)
+        self.assertIn("depot2 agents carry %s tr-0001:3 --force --why «…»" % aid, err)
+        self.assertEqual(len(self.agents().get(aid)["queue"]), 1)
+        out = self.ok("agents", "carry", aid, "tr-0001:3", "--force", "--why", "старый PR закрыт")
+        self.assertIn("tr-0001:3: его свой PR #9 остался в его истории; его PR — PR tr-0001:1", out)
+        self.assertNotIn("tr-0001:3 едет в ветке", out)  # no branch of its own: nothing to take
+        self.assertEqual(self.car("tr-0001:3").get("pr"), None)
+        self.assertEqual(self.agents().get(aid)["queue"][1]["pr_was"], 9)
+        # the run takes both: no «one branch per agent» at agents next
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        for i, ref in enumerate(("tr-0001:2", "tr-0001:3")):
+            self.clock.m = 5 * (i + 1)
+            out = self.ok("agents", "next", aid, "--usage", "0.5")
+            self.assertNotIn("одна ветка у агента", out)
+            self.assertEqual(self.agents().get(aid)["windows"][-1]["car"], ref)
 
 
 class RoleTest(QueueBase):
