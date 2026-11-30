@@ -1401,6 +1401,86 @@ class SubmoduleWorktreeTest(MergeBase):
         sh(self.tmp, "gh", "pr", "merge", str(n), "-R", "x/y", "--merge")
 
 
+class LaggingSubmoduleTest(MergeBase):
+    """A PR's worktree whose submodule checkout only lags the commit its index records (main moved the submodule and
+    was merged in; `git merge` leaves the checkout where it was): `git status` says « M sub», yet nothing was edited.
+    The run brings it to the index and says so, the dry run says it will; edits inside the submodule still stop it."""
+
+    def setUp(self):
+        super(LaggingSubmoduleTest, self).setUp()
+        self.sub = os.path.join(self.tmp, "sub")
+        self.g(self.tmp, "init", "-q", self.sub)
+        self.write(self.sub, {"s.txt": "s\n"})
+        self.g(self.sub, "add", "s.txt")
+        self.g(self.sub, "commit", "-q", "-m", "sub 1")
+        self.g(self.seed, "-c", "protocol.file.allow=always", "submodule", "add", "-q", self.sub, "sub")
+        self.g(self.seed, "commit", "-q", "-m", "a submodule")
+        self.g(self.seed, "push", "-q", "origin", "main")
+        self.wt_a = os.path.join(self.wt, "feat-a")
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.g(self.wt_a, "-c", "protocol.file.allow=always", "submodule", "update", "--init", "-q")
+        self.old = self.g(os.path.join(self.wt_a, "sub"), "rev-parse", "HEAD")
+
+    def main_moves_the_submodule(self):
+        """A new commit of the submodule, recorded on main; main merged into the PR's branch, pushed: its index has the
+        new commit, its checkout the old one."""
+        self.write(self.sub, {"s.txt": "s2\n"})
+        self.g(self.sub, "commit", "-q", "-am", "sub 2")
+        new = self.g(self.sub, "rev-parse", "HEAD")
+        self.g(os.path.join(self.seed, "sub"), "fetch", "-q", "origin")
+        self.g(os.path.join(self.seed, "sub"), "checkout", "-q", new)
+        self.g(self.seed, "add", "sub")
+        self.g(self.seed, "commit", "-q", "-m", "main moves the submodule")
+        self.g(self.seed, "push", "-q", "origin", "main")
+        self.g(self.wt_a, "fetch", "-q", "origin")
+        self.g(self.wt_a, "merge", "-q", "--no-edit", "origin/main")
+        self.g(self.wt_a, "push", "-q", "origin", "feat-a")
+        self.assertEqual(self.g(self.wt_a, "status", "--porcelain"), "M sub")  # git's « M sub», stripped
+        return new
+
+    def test_a_submodule_that_only_lags_its_index_is_brought_to_it_and_the_queue_rides(self):
+        new = self.main_moves_the_submodule()
+        self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
+        rc, out, err = self.team("merge", "run", "--dry-run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("  сабмодуль sub отстал от индекса (%s, в индексе %s): прогон приведёт его к индексу (git "
+                      "submodule update -- sub) — это не правка" % (self.old[:7], new[:7]), out)
+        self.assertIn("worktree: %s, on feat-a, clean," % self.wt_a, out)
+        self.assertEqual(self.g(os.path.join(self.wt_a, "sub"), "rev-parse", "HEAD"), self.old)  # the dry run: as is
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("сабмодуль sub отстал от индекса (%s, в индексе %s): приведён к нему, git -C %s submodule update "
+                      "-- sub" % (self.old[:7], new[:7], self.wt_a), out)
+        self.assertNotIn("is dirty", out)
+        self.assertEqual(self.entry(301)["status"], "merged")
+        self.assertIn("приведён к нему", "\n".join(self.entry(301)["log"]))
+
+    def test_edits_inside_the_submodule_stop_the_queue_with_the_cause_and_the_command(self):
+        self.write(os.path.join(self.wt_a, "sub"), {"s.txt": "edited\n"})
+        self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("the worktree of feat-a is dirty: M sub — правки внутри сабмодуля sub: git -C %s/sub status"
+                      % self.wt_a, out)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
+        with open(os.path.join(self.wt_a, "sub", "s.txt")) as f:
+            self.assertEqual(f.read(), "edited\n")  # nothing inside it touched
+
+    def test_a_commit_of_its_own_in_the_submodule_stops_the_queue_and_names_it(self):
+        d = os.path.join(self.wt_a, "sub")
+        self.write(d, {"own.txt": "o\n"})
+        self.g(d, "add", "own.txt")
+        self.g(d, "commit", "-q", "-m", "only here")
+        own = self.g(d, "rev-parse", "HEAD")
+        self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("— сабмодуль sub на %s, не позади %s из индекса: свои коммиты — git -C %s/sub log %s..%s"
+                      % (own[:7], self.old[:7], self.wt_a, self.old[:7], own[:7]), out)
+        self.assertEqual(self.g(d, "rev-parse", "HEAD"), own)
+
+
 class DryRunTest(MergeBase):
     def test_the_dry_run_plans_on_top_of_the_ones_ahead_and_writes_nothing(self):
         self.pr(302, "feat-b", {"a.txt": "from b\n"})

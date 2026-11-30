@@ -1568,6 +1568,18 @@ MESSAGES = {
     "merge.plan_entry": "{i}. {id} PR #{pr} {title} ({branch}) — {status}{step}; the owner's word: «{word}»",
     "merge.conflict_with": "with {other} in {file}",
     "merge.conflict_n": "#{n}: conflict {conflicts}",
+    "merge.sub_synced": ("the submodule {path} lagged its index ({head}, the index {want}): brought to it, git -C {wt} "
+                         "submodule update -- {path}"),
+    "merge.sub_lags_check": ("the submodule {path} lags its index ({head}, the index {want}): the run brings it to it "
+                             "(git submodule update -- {path}) — no edit"),
+    "merge.sub_update_failed": "the submodule {path}: git -C {wt} submodule update -- {path} failed: {err}",
+    "merge.sub_staged": ("the index records another commit for the submodule {path} than HEAD: commit it or unstage it "
+                         "(git -C {wt} reset -q -- {path})"),
+    "merge.sub_edits": "edits inside the submodule {path}: git -C {wt}/{path} status",
+    "merge.sub_unknown": ("the submodule {path} has no commit {want}, the one its index records: git -C {wt}/{path} "
+                          "fetch, then the queue again"),
+    "merge.sub_own": ("the submodule {path} is on {head}, not behind the index's {want}: commits of its own — git -C "
+                      "{wt}/{path} log {want}..{head}"),
     "merge.plan_car_merged": " ({car} → merged)",
     "merge.plan_parked_merged": "car {car} → merged",
     "merge.no_word": ("a merge only on the owner's word: --word «the words» (verbatim); without them no PR goes into "

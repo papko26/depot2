@@ -218,6 +218,13 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
    `smoke_verdict`, else from its exit code;
 6. **usage** — the plugins' `after_merge` lines for the report.
 
+A worktree must be clean for the sync and the main clone for its fast-forward (`git status`, untracked files aside).
+A submodule whose checkout only lags the commit its index records — nothing edited, staged or untracked inside it, its
+HEAD behind that commit (a merge of the base moved it and left the checkout where it was) — is no edit: the runner
+brings it to the index (`git submodule update -- PATH`) and says so, and the dry run says it will. Edits inside a
+submodule, a commit of its own there, or another commit staged for it still stop, with the cause and the command to
+look.
+
 A failure stops the queue until `merge resume` or `merge drop`, and so does any error the runner hits inside a ride (a
 `gh` call that fails, a bug): the entry is stopped with its reason, never left riding with no runner. GitHub not
 starting a job is no failure: the entry waits («waiting for GitHub») and the runner reruns what GitHub left unstarted.

@@ -1547,6 +1547,18 @@ MESSAGES = {
     "merge.plan_entry": "{i}. {id} PR #{pr} {title} ({branch}) — {status}{step}; слово владельца: «{word}»",
     "merge.conflict_with": "с {other} в {file}",
     "merge.conflict_n": "#{n}: конфликт {conflicts}",
+    "merge.sub_synced": ("сабмодуль {path} отстал от индекса ({head}, в индексе {want}): приведён к нему, git -C {wt} "
+                         "submodule update -- {path}"),
+    "merge.sub_lags_check": ("сабмодуль {path} отстал от индекса ({head}, в индексе {want}): прогон приведёт его к "
+                             "индексу (git submodule update -- {path}) — это не правка"),
+    "merge.sub_update_failed": "сабмодуль {path}: git -C {wt} submodule update -- {path} не прошёл: {err}",
+    "merge.sub_staged": ("в индексе у сабмодуля {path} другой коммит, чем в HEAD: закоммить или убери из индекса "
+                         "(git -C {wt} reset -q -- {path})"),
+    "merge.sub_edits": "правки внутри сабмодуля {path}: git -C {wt}/{path} status",
+    "merge.sub_unknown": ("в сабмодуле {path} нет коммита {want}, записанного в индексе: git -C {wt}/{path} fetch, "
+                          "потом очередь снова"),
+    "merge.sub_own": ("сабмодуль {path} на {head}, не позади {want} из индекса: свои коммиты — git -C {wt}/{path} "
+                      "log {want}..{head}"),
     "merge.plan_car_merged": " ({car} → слит)",
     "merge.plan_parked_merged": "car {car} → слит",
     "merge.no_word": "мердж только по слову владельца: --word «его слова» (дословно); без них PR в очередь не встаёт",

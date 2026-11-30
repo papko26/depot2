@@ -526,6 +526,61 @@ class Rider(TrialsMixin, WorktreesMixin):
     def is_ancestor(self, cwd, a, b):
         return self.git(cwd, "merge-base", "--is-ancestor", a, b)[0] == 0
 
+    def dirty(self, wt, eid=None, said=None):
+        """What keeps a worktree from being clean, one rule for the sync, the main clone's fast-forward and the dry run
+        (`merge run --dry-run`): its `git status --porcelain` lines, untracked files aside. A submodule whose checkout
+        only lags the commit its index records is no edit (`lagging`): the run (eid) brings it to the index, `git
+        submodule update -- PATH`, and says so; the dry run (said: a list) only says what the run will do. → (the
+        dirty lines, their causes: for each submodule that stays, why and the command to look)."""
+        def status():
+            return [ln for ln in self.git(wt, "status", "--porcelain")[1].splitlines()
+                    if ln and not ln.startswith("??")]
+        lines = status()
+        if not lines:
+            return [], []
+        lag, causes = self.lagging(wt)
+        for path, (head, want) in sorted(lag.items()):
+            if said is not None:
+                said.append(i18n.t("merge.sub_lags_check", path=path, head=head[:7], want=want[:7]))
+                continue
+            code, _, err = self.git(wt, "submodule", "update", "--no-fetch", "-q", "--", path, timeout=300)
+            if code != 0:
+                causes.append(i18n.t("merge.sub_update_failed", path=path, err=clip(err, 160), wt=wt))
+                continue
+            self.say(eid, i18n.t("merge.sub_synced", path=path, head=head[:7], want=want[:7], wt=wt))
+        if said is not None:
+            return [ln for ln in lines if ln[3:] not in lag], causes
+        return (status() if lag else lines), causes
+
+    def lagging(self, wt):
+        """The submodules of a worktree whose checkout only lags its index: `git status --porcelain=v2` says their
+        commit changed and nothing else (no edit, no untracked file inside, nothing staged), and their HEAD is an
+        ancestor of the commit the index records (fetched into the submodule when it lacks it). → ({path: (its HEAD,
+        the index's commit)}, the causes of the other changed submodules: why, and the command to look)."""
+        lag, causes = {}, []
+        for ln in self.git(wt, "status", "--porcelain=v2")[1].splitlines():
+            f = ln.split(" ", 8)
+            if f[0] != "1" or len(f) < 9 or not f[2].startswith("S") or f[2] == "S...":
+                continue
+            xy, sub, want, path = f[1], f[2], f[7], f[8]
+            d = os.path.join(wt, path)
+            if xy[0] != ".":
+                causes.append(i18n.t("merge.sub_staged", path=path, wt=wt))
+                continue
+            if sub != "SC..":
+                causes.append(i18n.t("merge.sub_edits", path=path, wt=wt))
+                continue
+            head = self.rev(d, "HEAD")
+            if head and not self.rev(d, want):
+                self.git(d, "fetch", "-q", timeout=300)
+            if not (head and self.rev(d, want)):
+                causes.append(i18n.t("merge.sub_unknown", path=path, want=want[:7], wt=wt))
+            elif self.is_ancestor(d, head, want):
+                lag[path] = (head, want)
+            else:
+                causes.append(i18n.t("merge.sub_own", path=path, head=head[:7], want=want[:7], wt=wt))
+        return lag, causes
+
     def gh(self, *args, timeout=120, net=True):
         """gh; a network failure is tried again (net_retry), but never `pr merge` (step_merge looks first)."""
         def run():
@@ -1105,9 +1160,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         cur = self.git(wt, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
         if cur != br:
             raise Stop("the worktree %s is on %s, not %s" % (wt, cur or "a detached HEAD", br))
-        dirty = [ln for ln in self.git(wt, "status", "--porcelain")[1].splitlines() if ln and not ln.startswith("??")]
+        dirty, causes = self.dirty(wt, eid)
         if dirty:
-            raise Stop("the worktree of %s is dirty: %s" % (br, clip("; ".join(dirty), 160)))
+            raise Stop("the worktree of %s is dirty: %s%s" % (br, clip("; ".join(dirty), 160),
+                                                              "".join(" — " + c for c in causes)))
         code, _, err = self.git(wt, "fetch", "-q", self.remote, timeout=300)
         if code != 0:
             raise Stop("git fetch in %s failed: %s" % (wt, clip(err, 160)))
@@ -1656,9 +1712,10 @@ class Rider(TrialsMixin, WorktreesMixin):
             return
         self.git(c, "fetch", "-q", self.remote, timeout=300)
         cur = self.git(c, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
-        dirty = [ln for ln in self.git(c, "status", "--porcelain")[1].splitlines() if ln and not ln.startswith("??")]
+        dirty, causes = self.dirty(c, eid) if cur == self.base else ([], [])
         if cur != self.base or dirty:
-            self.say(eid, "the main clone %s is %s: not fast-forwarded" % (c, "dirty" if dirty else "on " + (cur or "?")))
+            self.say(eid, "the main clone %s is %s: not fast-forwarded%s" % (
+                c, "dirty" if dirty else "on " + (cur or "?"), "".join(" — " + x for x in causes)))
             return
         if self.git(c, "merge", "-q", "--ff-only", "%s/%s" % (self.remote, self.base))[0] == 0:
             self.say(eid, "the main clone → %s" % (self.rev(c, "HEAD") or "?")[:7])
@@ -1770,7 +1827,9 @@ class Rider(TrialsMixin, WorktreesMixin):
             L.append("  worktree: none at %s — the real run stops here" % wt)
         else:
             cur = self.git(wt, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
-            dirty = [ln for ln in self.git(wt, "status", "--porcelain")[1].splitlines() if ln and not ln.startswith("??")]
+            said = []
+            dirty, causes = self.dirty(wt, said=said)
+            L += ["  " + x for x in said + causes]
             local, ob = self.rev(wt, "HEAD"), self.rev(wt, "%s/%s" % (self.remote, br))
             if local == ob:
                 rel = "= %s/%s" % (self.remote, br)
