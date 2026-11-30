@@ -6,6 +6,7 @@ import os
 from test_extras import Base
 
 from depot2.stack import Stack
+from depot2.store import read_jsonl
 from depot2.tracks import TrackError, Tracks
 from depot2.trains import Trains
 
@@ -294,6 +295,64 @@ class StackLinkTest(TracksBase):
         self.assertEqual([c["title"] for c in self.tracks().get("tr-0003")["cars"]], ["b", "a"])
         self.assertEqual(self.team("tracks", "car", "move", "tr-0003:1", "--at", "2")[0], 0)
         self.assertEqual([c["title"] for c in self.tracks().get("tr-0003")["cars"]], ["a", "b"])
+
+
+class ClearPrTest(TracksBase):
+    """`tracks car set REF --pr none`: the car has no PR, nor its live stack object (one car); the one it had stays in
+    `pr_was` and the history rows."""
+
+    def setUp(self):
+        super(ClearPrTest, self).setUp()
+        tr = self.tracks()
+        a = tr.add("Поиск")
+        tr.car_add(a["id"], "индекс", size="M", branch="search-index")
+        tr.car_add(a["id"], "фильтры", size="M")
+
+    def refused_by_argparse(self, *argv):
+        import contextlib
+        import io
+        from depot2 import cli as team
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as cm:
+                team.main(["--state", self.t.dir] + list(argv))
+        return cm.exception.code, err.getvalue()
+
+    def rows(self, name, event):
+        return [h for h in read_jsonl(self.t.state.path(name)) if h["event"] == event]
+
+    def test_pr_none_clears_the_cars_pr_and_its_objects_and_keeps_the_old_one(self):
+        self.assertEqual(self.team("tracks", "car", "stack", "tr-0001:0", "--start")[0], 0)
+        self.assertEqual(self.team("tracks", "car", "set", "tr-0001:0", "--pr", "601")[0], 0)
+        self.assertEqual(Stack(self.t.state, self.t.cfg).get("st-0001")["pr"], 601)
+        rc, out, err = self.team("tracks", "car", "set", "tr-0001:0", "--pr", "none")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("tr-0001:0: PR больше нет, и у его объекта st-0001; #601 остался в pr_was и в его истории", out)
+        c = self.tracks().car("tr-0001:0")[1]
+        self.assertEqual((c.get("pr"), c["pr_was"]), (None, 601))
+        self.assertIsNone(Stack(self.t.state, self.t.cfg).get("st-0001").get("pr"))
+        row = self.rows("tracks-history.jsonl", "car_set")[-1]
+        self.assertEqual((row["car"], row.get("pr"), row["pr_was"], row["pr_cleared"]), ("0", None, 601, True))
+        row = self.rows("stack-history.jsonl", "set")[-1]
+        self.assertEqual((row["object"], row.get("pr"), row["pr_was"], row["pr_cleared"]), ("st-0001", None, 601, True))
+        # nothing left to clear: refused, nothing written
+        rc, _, err = self.team("tracks", "car", "set", "tr-0001:0", "--pr", "none")
+        self.assertEqual(rc, 1)
+        self.assertIn("у tr-0001:0 нет PR — очищать нечего", err)
+        self.assertEqual(len(self.rows("tracks-history.jsonl", "car_set")), 2)
+
+    def test_a_car_with_no_object_clears_its_own_and_a_word_that_is_no_number_is_refused(self):
+        self.assertEqual(self.team("tracks", "car", "set", "tr-0001:1", "--pr", "7")[0], 0)
+        rc, out, err = self.team("tracks", "car", "set", "tr-0001:1", "--pr", "None", "--note", "старый PR закрыт")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("tr-0001:1: PR больше нет; #7 остался в pr_was и в его истории", out)
+        c = self.tracks().car("tr-0001:1")[1]
+        self.assertEqual((c.get("pr"), c["pr_was"], c["notes"][-1][12:]), (None, 7, "старый PR закрыт"))
+        rc, err = self.refused_by_argparse("tracks", "car", "set", "tr-0001:1", "--pr", "seven")
+        self.assertEqual(rc, 2)
+        self.assertIn("номер PR или none, а не «seven»", err)
+        self.assertEqual(self.team("tracks", "car", "set", "tr-0001:1", "--pr", "8")[0], 0)  # a number, as before
+        self.assertEqual(self.tracks().car("tr-0001:1")[1]["pr"], 8)
 
 
 class ImportTest(TracksBase):

@@ -735,14 +735,17 @@ class Tracks(object):
     def car_set(self, ref, title=None, after=None, no_after=False, size=None, est_mtok=None, clear_est=False,
                 spent_mtok=None, brief=None, branch=None, pr=None, status=None, st=None, note=None, note_replace=None,
                 docs=None, priority=None, by="tracks car set", by_hand=False, area=None, model=None, effort=None,
-                why=None, force=False):
+                why=None, force=False, clear_pr=False):
         """A car's fields by hand. A locomotive's new branch goes to the cars it pulls (locomotive.py `rebranch`); a
-        pulled car's own one other than its locomotive's is a soft gate (`force`, `why`: `branch_gate`)."""
+        pulled car's own one other than its locomotive's is a soft gate (`force`, `why`: `branch_gate`). clear_pr
+        (`--pr none`): no PR; the one it had goes into `pr_was` and the history row (`_clear_pr`)."""
         t, c = self.car(ref)
         if by_hand:
             self.hand_checks(t, c, status=status, st=st)
         if force and branch is None:
             raise TrackError(i18n.t("tracks.force_with_branch"))
+        if clear_pr and not self.pr_now(c):
+            raise TrackError(i18n.t("tracks.no_pr_to_clear", ref="%s:%s" % (t["id"], c["n"])))
         forced = self.coupling.branch_gate(t, c, branch, force, why) if branch is not None else None
         changed = {}
         self.stage_lines = []
@@ -780,6 +783,8 @@ class Tracks(object):
             c["pr"] = changed["pr"] = int(pr)
         if (pr is not None or branch is not None) and c.get("st") and self.stack._dep_open(c["st"]):
             self.stack.set(c["st"], pr=int(pr) if pr is not None else None, branch=branch)
+        if clear_pr:
+            self._clear_pr(t, c, changed)
         if branch is not None and c.get("carries"):  # its cars ride it (their rows and lines go with the save below)
             self.coupling.rebranch(t, c, by)
         if docs is not None:
@@ -835,6 +840,24 @@ class Tracks(object):
         if changed.get("status") in CAR_DONE:
             self.stage_lines += self.trains.car_closed("%s:%s" % (t["id"], c["n"]), by)
         return t, c
+
+    def pr_now(self, c):
+        """A car's PR: its own, else its live stack object's (locomotive.branch_of, the coupling's rule)."""
+        from .locomotive import branch_of
+        return branch_of(self, c)[1]
+
+    def _clear_pr(self, t, c, changed):
+        """`tracks car set --pr none`: the car has no PR, nor its live stack object (one car); the one it had goes into
+        `pr_was` and the history row, and a line says so."""
+        was = self.pr_now(c)
+        c["pr"] = None
+        c["pr_was"] = changed["pr_was"] = was
+        changed["pr_cleared"] = True
+        obj = c.get("st") if c.get("st") and self.stack._dep_open(c["st"]) else None
+        if obj and self.stack.get(obj).get("pr"):
+            self.stack.clear_pr(obj, by="tracks car set")
+        self.stage_lines.append(i18n.t("tracks.pr_cleared_obj" if obj else "tracks.pr_cleared",
+                                       ref="%s:%s" % (t["id"], c["n"]), pr=was, oid=obj))
 
     def _set_model(self, c, model, effort, why, changed):
         """`--model`, `--effort`: what the car is best run with as a locomotive; one other than the config's default

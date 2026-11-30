@@ -430,6 +430,7 @@ MESSAGES = {
     "cli.agent_next": "{id}: {was} handed in; in its hands {car} ({role}); {left} in its queue",
     "cli.agent_role": "{id}: {car} — now {role} (was {was})",
     "cli.agent_carried": "{id}: {ref} ({role}) in its queue, {n} of {total}",
+    "cli.pr_or_none": "a PR number or none, not «{value}»",
     "cli.agent_moved": "{ref} left the queue of {other} for {id}",
     "cli.agent_uncarried": "{id}: {ref} out of its queue ({why}); {left} left",
     "cli.agent_say": "the message to the run {to} (SendMessage):",
@@ -752,6 +753,9 @@ MESSAGES = {
     "tracks.on_priority": "{ref}: priority P{p} (the car and its object {oid})",
     "tracks.on_branch": "{ref} takes the branch {branch} of its object {oid} (its own, {was}, is kept in the history)",
     "tracks.force_with_branch": "--force goes with --branch: a pulled car's branch other than its locomotive's",
+    "tracks.no_pr_to_clear": "{ref} has no PR to clear",
+    "tracks.pr_cleared": "{ref}: no PR now; #{pr} is kept in pr_was and its history",
+    "tracks.pr_cleared_obj": "{ref}: no PR now, nor its object {oid}; #{pr} is kept in pr_was and its history",
     "tracks.on_park": "{ref} → PR #{pr} open, parked on the track ({oid} left the stack, the slot is free)",
     "tracks.on_post": "{ref} → PR #{pr} open, in the post-stack: waits for the owner's merge ({oid}, the slot is free)",
     "tracks.on_requeue": "{ref} → ready ({oid} at the head of the stack queue, for more work; PR #{pr})",
@@ -2599,6 +2603,7 @@ MESSAGES = {
                                "or, with --force, why a pulled car's branch is not its locomotive's"),
     "cli.help.car_branch_force": ("with --branch and --why: a pulled car's own branch, other than its locomotive's "
                                   "(a soft gate, recorded as forced)"),
+    "cli.help.car_pr": "its PR (its live stack object's too); none clears it, the old one kept in pr_was",
     "cli.help.car_carry": ("couple cars to a locomotive: it pulls them in one branch, one slot and one PR; the answer "
                            "«pulls» or «won't pull: why» (the fit, the pulled car's DoR, the capacity), soft gates"),
     "cli.help.car_uncarry": "a car off its locomotive, with why: back on its track, its own status and stage",

@@ -155,7 +155,8 @@ The depot answers each car «pulls» (`tr-0001:1 pulls tr-0001:2 — 1 of 4`) or
 - **the capacity** — `locomotive.capacity`, the cars a locomotive pulls by its model (`{"*": 4}`: four whatever the
   model), and the context ceiling `agents.ctx_max` of the live run that pulls it.
 - **one branch** — a pulled car with a PR of its own (one that is not the locomotive's): coupled, it takes the
-  locomotive's PR, and its own stays in its coupling and history.
+  locomotive's PR, and its own stays in its coupling and history. A PR that is no longer the car's is cleared by
+  `tracks car set REF --pr none` (its live stack object's too); the old one stays in `pr_was` and its history.
 
 A pulled car with a branch of its own rides the locomotive's: `carry` gives it the locomotive's branch (its own, else
 its stack object's, else the name rule, `tr-0001-1` for tr-0001:1, then written on the locomotive too) and says so;

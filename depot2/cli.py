@@ -1079,8 +1079,8 @@ def _cmd_car(state, cfg, tr, a):
         before = [tr.moved_note(a.ref), tr.closed_note(*tr.car(a.ref))]  # the car as it was, before the write
         t, c = tr.car_set(a.ref, title=a.title, after=a.after, no_after=a.no_after, size=a.size,
                           est_mtok=_est(cfg, a), clear_est=_clears(a), spent_mtok=_spent(a), brief=a.brief,
-                          branch=a.branch, pr=a.pr, status=a.status, st=a.st, note=a.note,
-                          note_replace=a.note_replace,
+                          branch=a.branch, pr=None if a.pr == "none" else a.pr, status=a.status, st=a.st,
+                          note=a.note, note_replace=a.note_replace, clear_pr=a.pr == "none",
                           docs=_yes_no(a.docs, "--docs"), priority=a.priority, by_hand=True, area=a.area,
                           model=a.model, effort=a.effort, why=a.why, force=a.force)
         for line in before:
@@ -1524,6 +1524,16 @@ def _unrecognized(argv, extra):
         " ".join(argv[i:k]), opt, opt, " ".join(words))
 
 
+def _pr_or_none(text):
+    """`--pr N`, or `--pr none`: no PR (the one it had is kept, `pr_was`)."""
+    if str(text).strip().lower() == "none":
+        return "none"
+    try:
+        return int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(t("cli.pr_or_none", value=text))
+
+
 def _force_args(q, what):
     q.add_argument("--force", action="store_true", help="past %s (soft): only with --why, recorded as forced" % what)
     q.add_argument("--why", help="why it goes past the gate (with --force)")
@@ -1912,7 +1922,7 @@ def build_parser():
         c.add_argument(f)
     c.add_argument("--note", help="append a dated line to the car's notes")
     c.add_argument("--note-replace", metavar="TEXT", help="replace every note line by this one ('' clears them)")
-    c.add_argument("--pr", type=int)
+    c.add_argument("--pr", type=_pr_or_none, metavar="N|none", help=t("cli.help.car_pr"))
     c.add_argument("--status", choices=("waiting", "ready", "running", "pr", "merged", "dropped"),
                    help="by hand, for a car with no object in the stack; refused while its object is there (the "
                         "stack's commands move both: stack done --car, stack start, stack park)")

@@ -451,6 +451,15 @@ class Stack(object):
                    **changed)
         return o
 
+    def clear_pr(self, oid, by="tracks car set"):
+        """Its car's PR cleared (`tracks car set --pr none`): the object has none either (one car); the one it had goes
+        into the history row (`pr_was`)."""
+        o = self.get(oid)
+        was = o.get("pr")
+        o["pr"] = None
+        self._save("set", oid, pr_cleared=True, pr_was=was, by=by)
+        return was
+
     @staticmethod
     def _handed(dod):
         from .gates import handed
