@@ -17,8 +17,8 @@ While a PR waits for its CI or the deploy, the next ones are tried on top of it 
 offline can be swapped through a repository variable (merge.cd_fallback, merge.ci_fallback). A transient failure of git
 or gh — the network's, or GitHub's own (a 50x, GraphQL's «Something went wrong») — is tried again (merge.net_retries,
 merge.net_retry_s; the merge looks at the PR first; past the last try the stop names the tries and the pause); after
-the merge the PR is looked at for its merge commit by single calls (MERGED_LOOKS); a CI run that failed only on the
-network is rerun (merge.ci_net_patterns).
+the merge the PR is looked at for its merge commit, and after a push for its new head, by single calls (MERGED_LOOKS,
+HEAD_LOOKS); a CI run that failed only on the network is rerun (merge.ci_net_patterns).
 A write of the runner waits for the state's lock another command holds up to merge.lock_wait_s (Rider.state_lock).
 A failure stops the queue until `merge resume` or `merge drop`, any error of the runner's inside a ride too (it is
 never left «riding» with no runner); GitHub not starting a job is no failure.
@@ -450,12 +450,13 @@ def git_subcommand(args):
 
 
 NET_GIT = ("fetch", "push", "ls-remote")
-# After `gh pr merge` went through, the PR is looked at until GitHub shows its merge commit: MERGED_LOOKS looks at
-# most, MERGED_LOOK_S seconds apart at most (merge.poll_s when it is shorter). Each look is one call with no tries of
-# its own (Rider.look_merged), so a GitHub that fails right after a merge stops the ride in about a minute, never
-# after looks × merge.net_retries tries; `merge resume` then reads the merge commit.
+# GitHub may lag: the PR is looked at until it shows the head just pushed (HEAD_LOOKS looks at most) and, after `gh pr
+# merge` went through, its merge commit (MERGED_LOOKS). The looks are LOOK_S seconds apart at most (merge.poll_s when
+# it is shorter), and each is one call with no tries of its own (Rider.look_until): a GitHub that fails then stops
+# the ride in a minute or less, never after looks × merge.net_retries tries; `merge resume` goes on from there.
+HEAD_LOOKS = 6
 MERGED_LOOKS = 12
-MERGED_LOOK_S = 5.0
+LOOK_S = 5.0
 
 
 class Rider(TrialsMixin, WorktreesMixin):
@@ -1113,9 +1114,12 @@ class Rider(TrialsMixin, WorktreesMixin):
         head, ob = self.rev(wt, "HEAD"), self.rev(wt, "%s/%s" % (self.remote, br))
         if not ob:
             raise Stop("no %s/%s" % (self.remote, br))
-        if pr.get("headRefOid") and not self.pr_head_is(e["pr"], ob, pr):
-            raise Stop("PR #%d's head on GitHub is %s, %s/%s is %s" % (e["pr"], pr["headRefOid"][:7], self.remote, br,
-                                                                      ob[:7]))
+        if pr.get("headRefOid"):
+            shown, why = self.pr_head(e["pr"], ob, pr)
+            if shown != ob:
+                raise Stop("PR #%d's head on GitHub is %s, %s/%s is %s%s" % (
+                    e["pr"], (shown or "?")[:7], self.remote, br, ob[:7], " (%d looks, %d s apart, one call each; the "
+                    "last failed: %s)" % (HEAD_LOOKS, self.look_s(), why) if why else ""))
         ahead = []
         if head != ob:
             if self.is_ancestor(wt, head, ob):
@@ -1197,15 +1201,15 @@ class Rider(TrialsMixin, WorktreesMixin):
             raise Stop("git push of %s failed: %s" % (br, clip(err, 200)))
         self.update(eid, "pushed", head=head, pushed=True, say=say)
 
-    def pr_head_is(self, n, sha, pr=None):
-        """GitHub's PR head is sha (it may lag a push by a few seconds: asked again a few times)."""
-        for i in range(6):
-            if pr is None or i:
-                pr = self.pr_view(n)
-            if pr.get("headRefOid") == sha:
-                return True
-            self.sleep(min(5.0, float(self.m["poll_s"])))
-        return False
+    def pr_head(self, n, sha, pr):
+        """The PR's head as GitHub shows it: sha, or what the last look read. GitHub may lag a push by a few seconds:
+        a head that is not sha yet is looked at again after the pause (look_until, HEAD_LOOKS looks at most).
+        → (that head, why the last look failed or None)."""
+        if pr.get("headRefOid") == sha:
+            return sha, None
+        self.sleep(self.look_s())
+        seen, why = self.look_until(n, "headRefOid", lambda p: p.get("headRefOid") == sha, "the PR's head", HEAD_LOOKS)
+        return (seen or pr).get("headRefOid"), why
 
     def remote_head(self, wt, br):
         """The branch's head on the remote itself (git ls-remote), not a local ref."""
@@ -1499,7 +1503,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             pr, why = self.look_merged(n, pr)
             if why:
                 raise Stop("#%d is merged, but GitHub did not show its merge commit: %d looks, %d s apart, one call "
-                           "each; the last failed (%s)" % (n, MERGED_LOOKS, self.merged_look_s(), why))
+                           "each; the last failed (%s)" % (n, MERGED_LOOKS, self.look_s(), why))
         sha = (pr.get("mergeCommit") or {}).get("oid")
         if pr["state"] != "MERGED" or not sha:
             raise Stop("#%d: no merge commit after the merge (%s)" % (n, pr["state"]))
@@ -1510,33 +1514,41 @@ class Rider(TrialsMixin, WorktreesMixin):
         self.after_merge_worktree(eid)
         return "deploy"
 
-    def merged_look_s(self):
-        return min(MERGED_LOOK_S, float(self.m["poll_s"]))
+    def look_s(self):
+        return min(LOOK_S, float(self.m["poll_s"]))
 
-    def look_merged(self, n, pr):
-        """After `gh pr merge` went through: the PR looked at until GitHub shows its merge commit, MERGED_LOOKS looks
-        at most. Each look is one call with no tries of its own (net=False, as pr_merge's look); a failed one says so
-        and the next look comes after the pause. → (the PR as the last look that answered read it, or pr as it was;
-        why the last look failed, or None when it answered)."""
-        pause, why = self.merged_look_s(), None
-        for i in range(MERGED_LOOKS):
+    def look_until(self, n, fields, done, what, looks):
+        """The PR looked at until done(the fields read) holds, `looks` looks at most, look_s() apart. Each look is one
+        `gh pr view` call with no tries of its own (net=False, as pr_merge's look); a failed one says so and the next
+        comes after the pause. → (the fields the last look that answered read, or None; why the last look failed, or
+        None when it answered)."""
+        pause, seen, why = self.look_s(), None, None
+        for i in range(looks):
             if i:
                 self.sleep(pause)
-            code, out, err = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state,mergeCommit", net=False)
+            code, out, err = self.gh("pr", "view", str(n), "-R", self.repo, "--json", fields, net=False)
             try:
-                seen = json.loads(out or "null") if code == 0 else None
+                got = json.loads(out or "null") if code == 0 else None
             except ValueError:
-                seen = None
-            if isinstance(seen, dict) and seen.get("state"):
-                pr, why = dict(pr, **seen), None
-                if pr["state"] == "MERGED" and (pr.get("mergeCommit") or {}).get("oid"):
+                got = None
+            if isinstance(got, dict):
+                seen, why = got, None
+                if done(got):
                     break
                 continue
             why = ("no answer in time" if code is None else "exit %s: %s" % (code, clip(err or out, 140)) if code
                    else "not JSON: %s" % clip(out, 120))
-            self.out("#%d: look %d of %d at the merged PR failed (%s)%s" % (
-                n, i + 1, MERGED_LOOKS, why, ": again in %d s" % pause if i + 1 < MERGED_LOOKS else ""))
-        return pr, why
+            self.out("#%d: look %d of %d at %s failed (%s)%s" % (
+                n, i + 1, looks, what, why, ": again in %d s" % pause if i + 1 < looks else ""))
+        return seen, why
+
+    def look_merged(self, n, pr):
+        """After `gh pr merge` went through: the PR looked at until GitHub shows its merge commit (look_until,
+        MERGED_LOOKS looks at most). → (the PR as the last look that answered read it, or pr as it was; why the last
+        look failed, or None when it answered)."""
+        seen, why = self.look_until(n, "state,mergeCommit", lambda p: p.get("state") == "MERGED" and bool(
+            (p.get("mergeCommit") or {}).get("oid")), "the merged PR", MERGED_LOOKS)
+        return (dict(pr, **seen) if seen else pr), why
 
     def pr_merge(self, n, head):
         """gh pr merge; a transient failure of it (the network's, or GitHub's own: a 50x, GraphQL's «Something went

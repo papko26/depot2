@@ -14,11 +14,13 @@
   sets went through: 0 refuses every one);
 - "usage_runs", "usage_jobs", "artifacts": what the Actions minutes and storage read;
 - "failed_log": {"<branch>": text}: what `run view <id> --log-failed` prints for a run on that branch;
-- "net_fail": {"<cmd> <sub>": n}: the next n such calls fail on the network; "gh_error": {"<cmd> <sub>": [text, …]}:
+- "net_fail": {"<cmd> <sub>": n}: the next n such calls fail on the network ("<cmd> <sub> --json <fields>": only
+  the calls that ask for exactly those fields); "gh_error": {"<cmd> <sub>": [text, …]}:
   each next call fails with the next text and does nothing (GitHub's own error); "gh_error_late": the same, but the
   call is done first (GitHub did it and answered with an error anyway);
 - "after_merge": {"net_fail": {…}, "gh_error": {…}}: put into the state once a `pr merge` went through (GitHub
-  fails right after a merge);
+  fails right after a merge); "head_lag": {"301": n}: the next n `pr view` calls of the open PR show the parent of
+  its head (GitHub has not seen the last push yet);
 Every call is a JSON line in $FAKE_GH_LOG. Its "now" is the tests' clock ($FAKE_GH_NOW).
 """
 
@@ -131,7 +133,10 @@ def pr_view(d, n, argv=()):
     pr.setdefault("url", "https://github.com/x/y/pull/%s" % n)
     pr.setdefault("mergeCommit", None)
     if pr["state"] == "OPEN" and d.get("bare"):
-        pr["headRefOid"] = head_of(d, pr["headRefName"])
+        lag = d.get("head_lag", {})
+        pr["headRefOid"] = head_of(d, pr["headRefName"] + ("^" if lag.get(str(n)) else ""))
+        if lag.get(str(n)):
+            lag[str(n)] -= 1
     return out(pr)
 
 
@@ -285,6 +290,9 @@ def main():
     nf = d.get("net_fail", {})
     key = " ".join(argv[:2])
     errs, late = d.get("gh_error", {}).get(key), d.get("gh_error_late", {}).get(key)
+    fields = "%s --json %s" % (key, opt(argv, "--json")) if "--json" in argv else None
+    if fields and nf.get(fields):  # "pr view --json headRefOid": only the calls that ask for these fields
+        key = fields
     if nf.get(key):
         nf[key] -= 1
         rc = fail("error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com")

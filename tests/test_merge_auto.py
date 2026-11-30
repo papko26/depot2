@@ -625,6 +625,44 @@ class NetworkTest(AutoBase):
         e = self.entry(301)
         self.assertEqual((e["status"], e["merged"]["sha"]), ("merged", sha))
 
+    def head_looks(self):
+        return [c for c in self.gh_calls("pr", "view") if c[-1] == "headRefOid"]
+
+    def test_a_head_github_shows_late_is_looked_at_again_by_single_calls(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["head_lag"] = {"301": 3}  # the step's own view, then two looks show the head before the last push
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(len(self.head_looks()), 3)
+        self.assertNotIn("network: gh pr view failed", out)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_github_down_while_its_head_lags_stops_after_the_looks_not_after_their_tries(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["head_lag"] = {"301": 1}  # the step's own view shows the head before the last push
+        self.gh["net_fail"] = {"pr view --json headRefOid": 6}  # and every look at the head fails
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(len(self.head_looks()), 6)  # six calls, not six times merge.net_retries + 1
+        self.assertIn("#301: look 1 of 6 at the PR's head failed (%s): again in 0 s" % self.NET, out)
+        self.assertIn("#301: look 6 of 6 at the PR's head failed (%s)\n" % self.NET, out)
+        head = self.g(self.bare, "rev-parse", "refs/heads/feat-a").strip()
+        old = self.g(self.bare, "rev-parse", "refs/heads/feat-a^").strip()
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
+        self.assertEqual(e["stop"]["reason"], "PR #301's head on GitHub is %s, origin/feat-a is %s (6 looks, 0 s apart, "
+                         "one call each; the last failed: %s)" % (old[:7], head[:7], self.NET))
+        self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
     def test_a_gh_read_past_its_tries_stops_with_the_tries_and_the_pause(self):
         self.sets += ["merge.net_retries=2", "merge.net_retry_s=60"]
         self.pr(301, "feat-a", {"a.txt": "A\n"})

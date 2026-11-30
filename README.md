@@ -214,9 +214,10 @@ A transient failure is no stop at first either: a `git fetch`/`push` or a `gh` c
 timeout, a hang-up, TLS) or GitHub itself did (a 50x, GraphQL's «Something went wrong») is tried again
 `merge.net_retries` times (15), `merge.net_retry_s` apart (60 s), with a line that says who failed it and how; before
 each new try of `gh pr merge` the PR is looked at (merged after all: done). Past the last try the entry stops with
-the count, the pause, who failed it and the text, for a `gh` read as for the merge. After the merge the PR is looked at
-until GitHub shows its merge commit: 12 looks up to 5 s apart, each one call with no tries of its own. A GitHub that
-fails right after a merge stops the entry in about a minute, with the last look's text; `merge resume` reads the commit.
+the count, the pause, who failed it and the text, for a `gh` read as for the merge. Where GitHub may lag, the PR is
+looked at again: after a push until it shows the new head (6 looks), after the merge until it shows the merge commit
+(12 looks); the looks are up to 5 s apart, each one call with no tries of its own. A GitHub that fails then stops the
+entry in a minute or less, with the last look's text; `merge resume` goes on from there (a merged PR: its commit).
 While one PR rides, the next ones are tried on top of it on branches of their own (`merge.presync_depth`,
 `merge.trial_prefix`), so their CI runs early. The one riding has its trial too: at its CI step, once its own CI is
 green, its head (synced with the base) goes to `mq/<PR>` as it is (GitHub has it: no scan of its own), or the trial
