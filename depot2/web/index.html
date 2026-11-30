@@ -99,6 +99,12 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 #stamp { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #stamp::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
 #stamp.stale::before { background: var(--warn); }  /* the last refresh failed: what is shown is older */
+.lang { display: inline-flex; align-items: center; gap: 1px; color: var(--muted); }  /* RU · EN: the viewer's language */
+.lang button { padding: 0 3px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: 600 11.5px/18px var(--font-ui);
+  letter-spacing: 0.04em; cursor: pointer; }
+.lang button:hover { color: var(--ink); background: var(--soft); }
+.lang button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) { .lang button { min-width: 32px; min-height: 32px; } }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .err { margin: 10px 24px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 10px; color: var(--bad); background: var(--card); }
@@ -729,7 +735,7 @@ pre.raw { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft
     </div>
     <label class="chk"><input type="checkbox" id="all"> <span class="long" id="all-l" data-t="top.all_fin">arrived and scrapped</span><span class="short" data-t="top.all_short">all</span></label>
     <button type="button" class="btn" id="refresh" data-t="top.refresh">Refresh</button>
-    <span class="fresh"><span id="stamp" data-t="common.loading">loading…</span><span id="code" class="code" title="the code that serves this page" data-t-title="code.title_short"></span><span class="ro" data-t="top.ro">view only · 127.0.0.1</span></span>
+    <span class="fresh"><span id="stamp" data-t="common.loading">loading…</span><span id="code" class="code" title="the code that serves this page" data-t-title="code.title_short"></span><span class="ro" data-t="top.ro">view only · 127.0.0.1</span><span class="lang" role="group" aria-label="the web view's language" data-t-aria-label="top.lang"><button type="button" data-lang="ru" aria-pressed="false" title="Russian" data-t-title="lang.ru">RU</button><span aria-hidden="true">·</span><button type="button" data-lang="en" aria-pressed="false" title="English" data-t-title="lang.en">EN</button></span></span>
   </div>
 </header>
 <div id="err" class="err" role="status" hidden></div>
@@ -774,6 +780,16 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39
 const esc = (v) => String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ESC[c]);
 // the page's texts: the catalogs' `web.` keys in the run's language, which webui.py writes into #messages (and <html lang>)
 const LANG = document.documentElement.lang || "en";
+// the viewer's language: the page and its API in it (?lang=), the choice kept in this browser (localStorage; none there,
+// or no storage: the run's language); a choice not in the URL yet loads the page in it
+const LANGS = ["ru", "en"], LANG_KEY = "depot2.lang";
+const LANG_Q = (() => { const l = new URLSearchParams(location.search).get("lang"); return LANGS.includes(l) ? l : null; })();
+function langChoice() { try { const l = localStorage.getItem(LANG_KEY); return LANGS.includes(l) ? l : null; } catch (e) { return null; } }
+function chooseLang(l) {
+  try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* no storage: the choice lives in the URL alone */ }
+  if (l !== LANG || LANG_Q !== l) location.href = location.pathname + "?lang=" + l + location.hash;
+}
+if (!LANG_Q && langChoice() && langChoice() !== LANG) location.replace(location.pathname + "?lang=" + langChoice() + location.hash);
 const MSG = (() => { try { return JSON.parse($("#messages").textContent || "{}"); } catch (e) { return {}; } })();
 // T(key, fields): the message with its {field}s filled in (a doubled brace is a brace), nothing else; no message: the key.
 // A message may hold markup (<b>, <code>); a field is put in as given, so the caller escapes what is text.
@@ -790,6 +806,7 @@ function translatePage() {
     for (const el of document.querySelectorAll("[data-t-" + a + "]")) el.setAttribute(a, T(el.getAttribute("data-t-" + a)));
 }
 translatePage();
+for (const b of document.querySelectorAll(".lang [data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
 const WHERE_RU = labels("where", ["slot", "post", "queue", "parked", "track", "merge"]);
 const KIND_RU = labels("kind", ["car", "stack", "left", "merge"]);
 const STATE_RU = labels("state", ["design", "impl", "merge", "arrived", "scrapped"]);
@@ -807,6 +824,7 @@ let panelCache = { ref: null, car: null, brief: null, briefErr: null, doc: null,
 
 // --- fetching ---------------------------------------------------------------------------------------------
 async function get(path) {
+  if (LANG_Q) path += (path.includes("?") ? "&" : "?") + "lang=" + LANG_Q;  // its texts in the page's language
   const r = await fetch(path, { cache: "no-store", headers: { Accept: "application/json" } });
   let j = null;
   try { j = await r.json(); } catch (e) { j = null; }
@@ -2953,6 +2971,8 @@ function goTo(go) {
 
 // --- events -------------------------------------------------------------------------------------------------
 document.addEventListener("click", (e) => {
+  const lb = e.target.closest(".lang [data-lang]");
+  if (lb) { chooseLang(lb.dataset.lang); return; }
   const cpb = e.target.closest("button.cp");
   if (cpb) { e.preventDefault(); e.stopPropagation(); copyName(cpb); return; }  // the name alone: the card, row or summary under it stays as it was
   const ib = e.target.closest("[data-help]");  // (i): opens its help (the open one closes); a click elsewhere closes it and does its own

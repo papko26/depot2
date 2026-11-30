@@ -2642,4 +2642,7 @@ MESSAGES = {
     "web.art.idle_show": "поезда и треки без работы: {n} (папок: {folders}) · показать",
     "web.art.idle_hide": "поезда и треки без работы · свернуть",
     "web.art.none_n": "папок: {n}",
+    "web.top.lang": "язык веб-вида",
+    "web.lang.ru": "русский",
+    "web.lang.en": "английский",
 }

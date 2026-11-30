@@ -8,7 +8,9 @@ docs are served only as .md files inside `web.docs.dirs`, and so are the project
 `rules.files`; no request names a path). Of the cars' files (`artifacts.dir`) it shows the names, sizes and dates
 alone, never a file, and a folder only as one its listing found there; it never makes a folder. A change of the code's
 files re-executes the server on its socket. The texts are the message catalogs': the server's own through i18n.t
-(`webui.` keys), the page's as the `web.` keys it is served with, in the run's language (page_html).
+(`webui.` keys), the page's as the `web.` keys it is served with, in the run's language (page_html) or the one its
+viewer chose: `?lang=` on the page and on every API call (lang_of), kept in the viewer's browser; the texts people wrote
+into the depot stay as they were written, and the choice writes nothing.
 """
 
 import base64
@@ -64,6 +66,13 @@ class NotFound(Exception):
 
 def now_stamp():
     return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def lang_of(q):
+    """The language a request asks for (?lang=, one of i18n.LANGS), else None: the run's. Anything else is not a
+    language and is read as none."""
+    v = (q.get("lang") or [""])[-1].strip().lower()
+    return v if v in i18n.LANGS else None
 
 
 def _flag(q, key):
@@ -462,13 +471,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
         self.close_connection = True
 
-    def send_page(self):
+    def send_page(self, q=None):
         try:
             self.server.cfg()  # the run's language as the config says it now
         except Exception:
             pass  # a config that does not load: the page still comes (in the language of the start), its API says why
         with open(PAGE, encoding="utf-8") as f:
-            html = page_html(f.read())
+            html = page_html(f.read(), lang_of(q or {}))
         body = html.encode("utf-8")
         self.send_response(200)
         self.headers_common(len(body), "text/html; charset=utf-8")
@@ -484,7 +493,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         path, q = u.path, urllib.parse.parse_qs(u.query)
         if path in ("/", "/index.html"):
-            return self.send_page()
+            return self.send_page(q)
         if not path.startswith("/api/"):
             return self.send_json(404, {"error": i18n.t("webui.no_page", path=path)})
         code, data = self.server.answer(urllib.parse.unquote(path[5:]), q)
@@ -630,6 +639,10 @@ class Server(http.server.ThreadingHTTPServer):
         return None
 
     def answer(self, name, q):
+        with i18n.using(lang_of(q)):  # the texts in the viewer's language, its data as written
+            return self._answer(name, q)
+
+    def _answer(self, name, q):
         fn = self.route(name, q)
         if fn is None:
             return 404, {"error": i18n.t("webui.no_api", name=name)}

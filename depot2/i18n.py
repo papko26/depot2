@@ -13,10 +13,12 @@ section, yes and no): each catalog holds a regular-expression fragment, and rx(k
 so a depot reads what was written in any of them.
 """
 
+import contextlib
 import importlib
 import os
 import re
 import string
+import threading
 
 LANGS = ("en", "ru")
 DEFAULT = "en"
@@ -26,6 +28,7 @@ INPUT = "in."  # the prefix of the words depot2 reads
 
 _catalogs = {}
 _lang = [None]  # the run's language once configure() ran; None: $DEPOT2_LANG or the default
+_here = threading.local()  # a thread's own language for a while (using): the web view's request in its viewer's choice
 
 
 def check_language(lang, where="language"):
@@ -42,10 +45,25 @@ def configure(cfg_language=None):
 
 
 def language():
+    own = getattr(_here, "lang", None)
+    if own:
+        return own
     if _lang[0] is None:
         env = os.environ.get(ENV, "").strip().lower()
         return env if env in LANGS else DEFAULT
     return _lang[0]
+
+
+@contextlib.contextmanager
+def using(lang):
+    """Every text this thread makes in `lang` until the block ends (the web view answers a request in the language its
+    viewer chose, the run's own and the other threads' untouched); None: the run's language, as without it."""
+    was = getattr(_here, "lang", None)
+    _here.lang = check_language(lang) if lang else was
+    try:
+        yield
+    finally:
+        _here.lang = was
 
 
 def catalog(lang):

@@ -2663,4 +2663,7 @@ MESSAGES = {
     "web.art.idle_show": "trains and tracks with no work: {n} (folders: {folders}) · show",
     "web.art.idle_hide": "trains and tracks with no work · fold",
     "web.art.none_n": "folders: {n}",
+    "web.top.lang": "the web view's language",
+    "web.lang.ru": "Russian",
+    "web.lang.en": "English",
 }

@@ -1126,6 +1126,74 @@ class WebLinesTest(WebBase):
         self.assertNotIn('setAttribute("style"', self.js)
 
 
+class WebLangTest(WebBase):
+    """The viewer's language: a small «RU · EN» switch in the top line; the page and its API answer in the language
+    asked (?lang=), the run's when none; the texts people wrote into the depot stay as written; the choice lives in the
+    viewer's browser and writes nothing to the depot."""
+
+    def test_the_page_and_its_api_in_the_language_asked(self):
+        from depot2 import stages
+        for lang in i18n.LANGS:
+            html = self.web.get("/?lang=" + lang)[2].decode("utf-8")
+            self.assertIn('<html lang="%s">' % lang, html)
+            self.assertEqual(page_messages(html), i18n.web_messages(lang))
+            code, m = self.web.json("/api/meta?lang=" + lang)
+            self.assertEqual(code, 200, m)
+            with i18n.using(lang):
+                want = [stages.ru(s) for s in stages.STAGES]
+            self.assertEqual([x["ru"] for x in m["stages"]], want)
+        self.assertEqual([x["ru"] for x in self.web.json("/api/meta?lang=en")[1]["stages"] if x["stage"] == "build"], ["build"])
+        # none asked, or not a language: the run's (Russian here); the run's language itself is untouched
+        for q in ("", "?lang=xx", "?lang="):
+            self.assertIn('<html lang="ru">', self.web.get("/" + q)[2].decode("utf-8"))
+            self.assertEqual([x["ru"] for x in self.web.json("/api/meta" + q)[1]["stages"] if x["stage"] == "build"], ["сборка"])
+        self.assertEqual(i18n.language(), "ru")
+        # the data people wrote stay as written: a car's title is the same in both
+        en, ru = self.web.json("/api/tracks?lang=en")[1], self.web.json("/api/tracks?lang=ru")[1]
+        self.assertEqual([c["title"] for t in en["tracks"] for c in t["cars"]], [c["title"] for t in ru["tracks"] for c in t["cars"]])
+        self.assertIn("вагон 0", [c["title"] for t in en["tracks"] for c in t["cars"]])
+        # the CSP hashes the same blocks whatever the language
+        self.assertEqual(self.web.get("/?lang=en")[1]["Content-Security-Policy"], self.web.get("/?lang=ru")[1]["Content-Security-Policy"])
+
+    def test_a_threads_language_is_its_own(self):
+        seen = {}
+        def other():
+            with i18n.using("en"):
+                seen["in"] = i18n.language()
+            seen["after"] = i18n.language()
+        th = threading.Thread(target=other)
+        with i18n.using("ru"):
+            th.start()
+            th.join()
+            seen["here"] = i18n.language()
+        self.assertEqual((seen["in"], seen["here"]), ("en", "ru"))
+        with i18n.using(None):  # none: the run's, as without it
+            self.assertEqual(i18n.language(), i18n.language())
+
+    def test_the_switch_is_in_the_top_line_and_the_choice_writes_nothing(self):
+        html = self.web.get("/")[2].decode("utf-8")
+        top = html[html.index('<header class="top">'):html.index("</header>")]
+        fresh = top[top.index('<span class="fresh">'):]
+        self.assertIn('<span class="lang" role="group"', fresh)  # beside the time and «view only»
+        self.assertEqual(re.findall(r'data-lang="([a-z]+)"', top), sorted(i18n.LANGS, reverse=True))  # RU · EN
+        js = html[html.index("<script>") + len("<script>"):html.index("</script>\n</body>")]
+        for part in ('const LANGS = ["ru", "en"], LANG_KEY = "depot2.lang";',
+                     "try { const l = localStorage.getItem(LANG_KEY); return LANGS.includes(l) ? l : null; } catch (e) { return null; }",
+                     "try { localStorage.setItem(LANG_KEY, l); } catch (e) {",
+                     'if (LANG_Q) path += (path.includes("?") ? "&" : "?") + "lang=" + LANG_Q;',
+                     'const lb = e.target.closest(".lang [data-lang]");'):
+            self.assertIn(part, js)
+        self.assertEqual(sorted(LANGS for LANGS in re.search(r"const LANGS = \[([^\]]*)\]", js).group(1).replace('"', "").split(", ")),
+                         sorted(i18n.LANGS))
+        self.assertEqual((page_messages(html)["top.lang"], page_messages(html)["lang.en"]), ("язык веб-вида", "английский"))
+        before = tree_hash(self.t.dir)
+        for path in ("/?lang=en", "/api/meta?lang=en", "/api/board?lang=en", "/api/agents?lang=en", "/api/queues?lang=en",
+                     "/api/trains?lang=ru", "/api/car/tr-0001:0?lang=en"):
+            self.assertEqual(self.web.get(path)[0], 200, path)
+        self.assertEqual(tree_hash(self.t.dir), before)  # nothing written
+        self.assertEqual(i18n.language(), "ru")  # the run's language as it was
+
+
 class ReexecTest(unittest.TestCase):
 
     def test_a_code_change_re_executes_the_server_on_its_socket(self):
