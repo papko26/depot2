@@ -240,7 +240,7 @@ class MigrateTest(PBase):
         self.assertIn("приоритет 5 (по умолчанию): поездов 1, вагонов треков 1, объектов стека 2, стека команды 1 "
                       "(объект вагона — как у его вагона)", lines)
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in self.FILES}, before)  # a dry run writes nothing
-        rc, out, err = self.team("track", "tr-0004")  # any command migrates first
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 3 → 4", err)
         self.assertEqual(migrate.version(self.t.state), SCHEMA)
@@ -260,6 +260,8 @@ class MigrateTest(PBase):
                          [({"td-0001": "later", "td-0002": "high", "td-0003": None, "td-0004": "high"}, ["td-0002"])])
         row = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h.get("schema") == 4]
         self.assertEqual([h["priority"]["todo"] for h in row], [4])
+        rc, out, err = self.team("track", "tr-0004")  # the reading, once the data are migrated
+        self.assertEqual(rc, 0, err)
         self.assertIn("| 2 | P8 | из заметки (2015-11-06: prio: high — из заметки) (+1) |", out)
         snap = {f: slurp(self.t.state.path(f)) for f in self.AFTER}
         self.assertEqual(migrate.run(self.t.state, self.t.cfg),

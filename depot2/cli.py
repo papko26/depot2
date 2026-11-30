@@ -1551,12 +1551,29 @@ def _effort_args(q, spent=False):
                        help="… or summed from an agent's transcript (.jsonl or a task's .output)")
 
 
+# The commands outside the data's migration: seed and init make the data, `web` answers 503 itself while it waits,
+# `migrate` runs it, `config` prints the configuration, `backup` copies the state whatever its form.
+MIGRATE_FREE = ("seed", "init", "web", "migrate", "config", "backup")
+
+
+def _writes(a):
+    """The command writes the depot's data: its `mutates` (main sets it per action), or `merge run` and `merge
+    prune-worktrees`, which take the state's lock for each write themselves. A --dry-run never writes."""
+    if getattr(a, "dry_run", False):
+        return False
+    return bool(a.mutates) or (a.cmd == "merge" and getattr(a, "action", None) in ("run", "prune-worktrees"))
+
+
 def _migrate_first(state, cfg, a):
-    """The depot's data from before today's form are brought to it once, before any command (migrate.py); the web
-    view never writes (it says the depot waits), `migrate` runs it itself."""
+    """The depot's data from before today's form are brought to it once (migrate.py): by the first command that writes,
+    before it, or by `migrate` itself. A reading never writes: while a migration waits it says so and reads nothing,
+    as the web view answers 503. → None, or the exit code of a reading that waits."""
     from . import migrate
-    if a.cmd in ("seed", "init", "web", "migrate") or not migrate.pending(state):
-        return
+    if a.cmd in MIGRATE_FREE or not migrate.pending(state):
+        return None
+    if not _writes(a):
+        print(t("cli.migrate_pending", old=migrate.version(state), new=migrate.SCHEMA), file=sys.stderr)
+        return 1
     with state.lock():
         lines, n = migrate.run(state, cfg)
         if n:
@@ -2440,7 +2457,9 @@ def main(argv=None):
         cfg = config.load(state.root, a.set) if os.path.isdir(state.root) else config.load("/nonexistent", a.set)
         if a.cmd in TEAM_COMMANDS:
             characters.require()
-        _migrate_first(state, cfg, a)
+        waits = _migrate_first(state, cfg, a)
+        if waits is not None:
+            return waits
         if a.mutates and not getattr(a, "dry_run", False):
             with state.lock():
                 return a.fn(state, cfg, a)

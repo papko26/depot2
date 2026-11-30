@@ -466,6 +466,9 @@ MESSAGES = {
     "cli.principle_dropped": "{id} → dropped",
     "cli.queues_migrate_dry": "DRY RUN: would move {n} entries and objects",
     "cli.queues_migrate": "moved: {n} entries and objects",
+    "cli.migrate_pending": ("the depot waits for migrate: its data are schema {old}, this depot2 reads {new}. A reading "
+                            "writes nothing and reads nothing until then: `depot2 migrate`, or any command that writes, "
+                            "brings the data to today's form first"),
     "cli.train_state_arrived": ("arrived is not reached by trains state: depot2 trains done NAME (every car merged or "
                                 "dropped; past the gate: --force --why «…»)"),
     "cli.train_state_scrapped": "scrapped is not reached by trains state: depot2 trains drop NAME --why «…»",
@@ -2030,7 +2033,7 @@ MESSAGES = {
     "webui.code_outside_git": "code outside git ({stamp})",
     "webui.no_api": "no such API: /api/{name}",
     "webui.migrate_pending": ("the depot's data wait for a migration (schema {old} → {new}): the next depot command "
-                              "does it, `depot2 migrate`; the view writes nothing"),
+                              "that writes does it, or `depot2 migrate`; the view writes nothing"),
     "webui.read_failed": ("the depot's state cannot be read right now ({kind}: {error}); the page tries again at the "
                           "next refresh"),
     "webui.no_brief": "{ref} has no brief",

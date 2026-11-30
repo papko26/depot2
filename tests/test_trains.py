@@ -512,7 +512,7 @@ class MigrateTest(TracksBase):
         # cut short before the gate flipped: trains.json still the old one, everything else written
         shutil.copy(self.t.state.path(migrate.ARCHIVE_TRAINS), self.t.state.path("trains.json"))
         self.assertTrue(migrate.pending(self.t.state))
-        rc, out, err = self.team("stack", "--md")  # any command migrates first, once
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first, once
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 1 → 2", err)
         self.assertFalse(migrate.pending(self.t.state))

@@ -457,6 +457,9 @@ MESSAGES = {
     "cli.principle_dropped": "{id} → снят",
     "cli.queues_migrate_dry": "DRY RUN: перенёс бы {n} записей и объектов",
     "cli.queues_migrate": "перенесено: {n} записей и объектов",
+    "cli.migrate_pending": ("депо ждёт migrate: его данные — схема {old}, этот depot2 читает {new}. Чтение ничего не "
+                            "пишет и до тех пор ничего не показывает: `depot2 migrate` или любая пишущая команда "
+                            "сначала приводят данные к сегодняшнему виду"),
     "cli.train_state_arrived": ("arrived (прибыл) is not reached by trains state: depot2 trains done NAME (every car "
                                 "merged or dropped; past the gate: --force --why «…»)"),
     "cli.train_state_scrapped": "scrapped (списан) is not reached by trains state: depot2 trains drop NAME --why «…»",
@@ -2010,8 +2013,8 @@ MESSAGES = {
     "webui.code_dirty": "код {commit} от {date}, с правками",
     "webui.code_outside_git": "код вне git ({stamp})",
     "webui.no_api": "нет такого API: /api/{name}",
-    "webui.migrate_pending": ("данные депо ждут миграции (схема {old} → {new}): её делает первая команда депо, "
-                              "`depot2 migrate`; показ данных не пишет"),
+    "webui.migrate_pending": ("данные депо ждут миграции (схема {old} → {new}): её делает первая пишущая команда "
+                              "депо или `depot2 migrate`; показ данных не пишет"),
     "webui.read_failed": ("состояние депо сейчас не дочитать ({kind}: {error}); страница повторит при следующем "
                           "обновлении"),
     "webui.no_brief": "у {ref} нет брифа",

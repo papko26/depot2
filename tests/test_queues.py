@@ -209,10 +209,16 @@ class PriorityMigrateTest(QBase):
                       "из заметки «prio: …»: th-0002", out)
         self.assertIn("хотелки: prio → priority у 1 (high 8, normal 5, later 2; без слова — 5): P8 1", out)
         self.assertEqual(self.files(), before)  # wrote nothing
-        rc, out, err = self.team("queues", "migrate", "--dry-run")  # any command migrates the data first
+        rc, out, err = self.team("queues", "migrate", "--dry-run")  # a dry run is a reading: it waits for migrate
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("депо ждёт migrate: его данные — схема 3, этот depot2 читает %d" % SCHEMA, err)
+        self.assertEqual(self.files(), before)
+        rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
-        self.assertIn("миграция данных депо: схема 3 → 4", err)
-        self.assertIn("миграция данных депо: схема 5 → 6", err)
+        self.assertIn("миграция данных депо: схема 3 → 4", out)
+        self.assertIn("миграция данных депо: схема 5 → 6", out)
+        rc, out, err = self.team("queues", "migrate", "--dry-run")
+        self.assertEqual(rc, 0, err)
         self.assertIn("DRY RUN: перенёс бы 1 записей и объектов", out)
         self.assertIn("- stack: autostart = нет записан явно у 1 объектов: st-0001", out)
         rc, out, err = self.team("queues", "migrate")
@@ -295,7 +301,7 @@ class QueuesToTracksTest(QBase):
         self.assertTrue(migrate.pending(self.t.state))
 
     def test_open_entries_become_cars_the_rest_an_archive(self):
-        rc, out, err = self.team("tracks")  # any command migrates first
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 5 → 6", err)
         self.assertEqual((migrate.version(self.t.state), SCHEMA), (6, 6))
@@ -371,7 +377,7 @@ class QueuesToTracksTest(QBase):
     def test_a_run_cut_short_moves_nothing_twice(self):
         keep = {f: slurp(self.t.state.path(f)) for f in ("wishes.json", "think.json", "todo.json",
                                                           "todo-history.jsonl")}
-        self.assertEqual(self.team("tracks")[0], 0)
+        self.assertEqual(self.team("agents", "settle")[0], 0)  # a command that writes migrates first
         cars = slurp(self.t.state.path("tracks.json"))
         for f, text in keep.items():  # the cars are written, the files of before are back: the run was cut short
             write(self.t.dir, f, text)
@@ -409,7 +415,7 @@ class QueuesOnlyTest(QBase):
         old_queue(self.t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         self.assertFalse(os.path.exists(self.t.state.path("trains.json")))
         self.assertTrue(migrate.pending(self.t.state))
-        rc, out, err = self.team("tracks")
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("todo: записей 1 — открытые 1 → вагоны нового трека «todo»", err)
         self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
@@ -474,6 +480,50 @@ class SchemaByFileTest(QBase):
 
 class QueuesToTracksGitTest(QBase):
     """The depot's git takes the archive and the removal of the files of before in one commit."""
+
+    READINGS = (("tracks",), ("track", "tr-0001"), ("board",), ("stack", "--md"), ("trains",), ("trains", "next"),
+                ("queues",), ("queues", "--json"), ("agents",), ("agents", "--all", "--json"), ("decisions",),
+                ("merge",), ("artifacts",), ("queues", "migrate", "--dry-run"), ("merge", "run", "--dry-run"))
+
+    def test_a_reading_waits_for_migrate_and_changes_no_file_and_no_head(self):
+        """A reading never migrates: while a migration waits it says «the depot waits for migrate» and reads nothing
+        (as the web view answers 503). Every file stays as it was, HEAD too; a command that writes migrates first."""
+        st = self.t.state
+        st.init_git()
+        old_queue(st, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
+        at_schema(st, 5)
+        st.git("add", "--", ".")
+        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "schema 5")
+        head = st.git("rev-parse", "HEAD").stdout
+
+        def files():
+            out = {}
+            for d, subs, names in os.walk(st.root):
+                subs[:] = [x for x in subs if x != ".git"]
+                for n in names:
+                    p = os.path.join(d, n)
+                    out[os.path.relpath(p, st.root)] = (slurp(p) if not n.endswith(".lock") else "",
+                                                        os.stat(p).st_mtime_ns)
+            return out
+        before = files()
+        for argv in self.READINGS:
+            rc, out, err = self.team(*argv)
+            self.assertEqual((rc, out), (1, ""), argv)
+            self.assertIn("депо ждёт migrate: его данные — схема 5, этот depot2 читает %d" % SCHEMA, err, argv)
+            self.assertNotIn("миграция данных депо", err, argv)
+        self.assertTrue(migrate.pending(st))
+        self.assertEqual(files(), before)
+        self.assertEqual(st.git("rev-parse", "HEAD").stdout, head)
+        self.assertEqual(st.git("status", "--porcelain").stdout, "")
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first, and commits
+        self.assertEqual(rc, 0, err)
+        self.assertIn("миграция данных депо: схема 5 → 6", err)
+        self.assertFalse(migrate.pending(st))
+        self.assertNotEqual(st.git("rev-parse", "HEAD").stdout, head)
+        self.assertEqual(st.git("status", "--porcelain").stdout, "")
+        rc, out, err = self.team("tracks")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("депо ждёт migrate", err)
 
     def test_the_removal_is_committed(self):
         t = TempState(git=True)

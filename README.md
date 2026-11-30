@@ -255,8 +255,9 @@ it; `queues --json` and the web view's Queues tab carry the same rows with the l
 | The cars' files | the files the cars' runs leave (screenshots, builds, logs), a folder per car under `artifacts.dir` ([below](#the-cars-files)) | the runs, into the folder `agents start` makes | only by the owner's word, by hand |
 
 A depot of schema 5 kept three more queues — wishes (`wl-`), things to think over (`th-`) and todos (`td-`).
-`depot2 migrate` (any command runs it first; `--dry-run` says what it would do) makes each one a track of the same
-name: every open entry becomes a car there, named by its entry's number where that is free, with `from` naming the
+`depot2 migrate` (any command that writes runs it first; a reading says «the depot waits for migrate» and reads
+nothing, as the web view does; `--dry-run` says what it would do) makes each one a track of the same name: every open
+entry becomes a car there, named by its entry's number where that is free, with `from` naming the
 entry and its text, date and place in the car's note; a track whose title (before a colon) is the name is used, else
 one is added. The closed and taken entries stay in an archive (`wishes-v5.json`, `think-v5.json`, `todo-v5.json`
 and their histories) that an old ref still reads: a car's `from` shows the entry, and where it moved. The schema is

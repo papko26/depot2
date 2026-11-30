@@ -419,7 +419,8 @@ class WebTest(WebBase):
         old_queue(self.t.state, "wishes", [entry("wl-0001", "waiting", title="из очереди в трек", area="tools")])
         at_schema(self.t.state, 5)
         self.assertEqual(self.web.json("/api/tracks")[0], 503)  # the view waits for the migration, writes nothing
-        rc, out, err = self.team("tracks")
+        self.assertEqual(self.team("tracks")[0], 1)  # so does a reading
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("схема 5 → 6", err)
         _, car = self.web.json("/api/car/tr-0003%3A1")
@@ -676,7 +677,8 @@ class WebTest(WebBase):
         self.assertTrue(c["commit"] is None or len(c["commit"]) >= 7)
 
     def test_a_depot_waiting_for_its_migration_is_answered_503_and_never_written(self):
-        """The view never writes: a depot from before the tracks and the trains (schema 1) waits for its first command."""
+        """The view never writes: a depot from before the tracks and the trains (schema 1) waits for its first command
+        that writes."""
         from depot2.migrate import SCHEMA
         from depot2.store import write_json
         old = {"next": 2, "trains": [{"id": "tr-0001", "title": "Поезд", "status": "running", "cars": []}]}

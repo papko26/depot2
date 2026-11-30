@@ -473,7 +473,7 @@ class MigrateMarksTest(GateBase):
         self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
         self.assertIn("сданные слова «legacy check» сняты с объектов стека: %s (ok)" % oid, lines)
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, before)  # a dry run writes nothing
-        rc, out, err = self.team("stack", "--md")  # any command migrates first
+        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 2 → 3", err)
         self.assertEqual(migrate.version(self.t.state), SCHEMA)

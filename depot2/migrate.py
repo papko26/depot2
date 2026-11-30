@@ -1,7 +1,9 @@
-"""The depot's data, brought to today's form once: the schema migrations (1 → 6), run before any command.
+"""The depot's data, brought to today's form once: the schema migrations (1 → 6), run by `migrate` or before the
+first command that writes (cli._migrate_first).
 
 Each step reads the data of one schema and writes the next, with a history row that keeps what it moved; a step that
-has nothing to move says so. The web view never migrates: it answers 503 until the next command does.
+has nothing to move says so. A reading never migrates: the web view answers 503 and a reading command says «the depot
+waits for migrate», until a command that writes (or `migrate`) does it.
 """
 
 import os
