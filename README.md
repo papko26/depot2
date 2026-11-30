@@ -401,7 +401,8 @@ folder and the builders' rules to hand to it;
 `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
 on the car by its turns. A reading (`agents`, `agents show`, their `--json`, the web view) reads the logs of the runs it
 shows (the live ones and those over, not settled; `--all`: every one) without the state's lock and writes nothing: a
-run that is over shows «not settled», with the spend not booked yet counted from its log. `depot2 agents settle` books
+run that is over shows «not settled», with the spend not booked yet counted from its log (the web view: a badge of its
+own beside the state). `depot2 agents settle` books
 it under the lock and commits, and so does every `agents` action that writes, first thing.
 The runs themselves may be given `agents` and `agents show`: they never write to the depot.
 

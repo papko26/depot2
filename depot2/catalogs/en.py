@@ -2263,6 +2263,7 @@ MESSAGES = {
     "web.slot.next_none": "no one next: trains next is empty",
     "web.agent.runs": "running {t}",
     "web.agent.ran": "ran {t}",
+    "web.agent.unsettled": "not settled",
     "web.agent.no_actions": "no actions yet",
     "web.agent.last": "last: {action}",
     "web.agent.run_id": "run id",
@@ -2321,7 +2322,8 @@ MESSAGES = {
     "web.agents.recent": "Recent",
     "web.agents.none_ended": "no finished agents yet: depot2 agents --all",
     "web.agents.legend": ("State: working — new lines in the transcript; silent — no line for over {silent} min "
-                          "(agents.silent_min); finished — the transcript is closed, the spend is booked to the car; "
+                          "(agents.silent_min); finished — the transcript is closed, the spend is booked to the car "
+                          "(not settled — not booked yet: depot2 agents settle); "
                           "stopped — depot2 agents stop; not attached — no depot2 agents attach. The spend is from "
                           "the transcript, in %UW and MTok."),
     "web.dec.count_found": "found {n} of {total}",

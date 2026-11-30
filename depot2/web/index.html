@@ -19,6 +19,7 @@
   --mark: #fde68a;  /* a found word */
   --loco: #4a4036; --loco-ink: #fffdf8; --loco-bg: #f4efe4;  /* a locomotive: its plate, the plate's words, its card */
   --pause: #5a4fcf;  /* a paused run (agents pause): held on purpose, neither working nor in trouble */
+  --unsettled: #8c5d00; --unsettled-bg: #fdf3dc;  /* a run over, not settled: its spend not on the car yet (agents settle) */
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -30,6 +31,7 @@
     --mark: #6b5714;
     --loco: #d8c9a8; --loco-ink: #1a1815; --loco-bg: #2a2620;
     --pause: #a99cff;
+    --unsettled: #f0c35a; --unsettled-bg: #3a3018;
   }
 }
 * { box-sizing: border-box; }
@@ -195,6 +197,7 @@ body.with-panel main { margin-right: var(--panel-w); }
 .slot-free { margin-top: 6px; font-size: 13px; }
 .ast { font-weight: 600; } .ast.st-working { color: var(--ok); } .ast.st-silent, .ast.st-waiting, .ast.st-unattached, .ast.st-lost { color: var(--warn); }
 .ast.st-finished, .ast.st-stopped { color: var(--muted); } .ast.st-paused { color: var(--pause); }
+.badge.unsettled { color: var(--unsettled); background: var(--unsettled-bg); font-weight: 600; }
 .alist { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 0 0 12px; }
 .alist h3 { margin: 0 0 2px; font-size: 15px; } .alist h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
 .arow { padding: 5px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
@@ -1261,6 +1264,8 @@ function agentRuns(a) {
 }
 const agentState = (a) => '<span class="ast st-' + esc(a.state) + '" title="' + esc(a.state_text) + '">' + (a.state === "silent" ? hl(a.state_text)
   : a.state === "paused" && a.paused ? T("agent.paused", { why: hl(clipText(a.paused.why, PAUSE_WHY)) }) : hl(a.state_ru)) + "</span>";
+// a run that is over and not settled: its own badge beside its state, the state's words (what is not booked) on hover
+const unsettledBadge = (a) => a.unsettled ? ' <span class="badge unsettled" title="' + esc(a.state_text) + '">' + T("agent.unsettled") + "</span>" : "";
 function handLine(a, toSaid) {  // a locomotive's rest given whole to another run (agents hand): «taken over from ag-N», «handed over to ag-M»
   const xs = [a.hand_from ? T("agent.hand_from", { id: agentLink(a.hand_from.agent) }) : null,  // toSaid: its state's words name it already
     a.stopped && a.stopped.hand_to && !toSaid ? T("agent.hand_to", { id: agentLink(a.stopped.hand_to) }) : null].filter(Boolean);
@@ -1353,7 +1358,7 @@ function renderSlots(sl) {
 function agentRow(a, extra, h) {
   const t = carTitle(a.car), tc = trackCar(a.car);
   return '<div class="arow' + (extra ? " extra" : "") + (ui.car === a.id ? " sel" : "") + '" data-ref="' + esc(a.id) + '" tabindex="0" role="button">' +
-    "<div><b>" + named(a.id) + "</b> " + agentState(a) + " · " + hl(a.role_ru) + " · " + named(a.car) + (tc && tc.priority ? " " + prioTag(tc.priority) : "") + (t ? " " + hl(clipText(t, 70)) : "") + "</div>" +
+    "<div><b>" + named(a.id) + "</b> " + agentState(a) + unsettledBadge(a) + " · " + hl(a.role_ru) + " · " + named(a.car) + (tc && tc.priority ? " " + prioTag(tc.priority) : "") + (t ? " " + hl(clipText(t, 70)) : "") + "</div>" +
     '<div class="m">' + [T("agent.started", { at: esc(when(a.started)) }), agentRuns(a), spentShort(a), ctxShort(a),
       a.slot ? T("agent.stack", { slot: esc(a.slot.n || WHERE_RU[a.slot.where] || a.slot.where), object: hl(a.slot.object) }) : null,
       a.forced ? T("agent.forced") : null].filter(Boolean).join(" · ") + "</div>" +
@@ -2197,7 +2202,7 @@ function panelAgent(id) {
   const brief = (tc && tc.brief) || (it && it.brief) || null, d = brief ? docPath(brief) : null;
   const pr = (tc && tc.pr) || (it && it.pr) || null, branch = (tc && tc.branch) || (it && it.branch) || null;
   let h = "<h2>" + esc(a.id + " — " + a.role_ru + ", " + a.car) + "</h2>";
-  h += "<p>" + agentState(a) + (a.state_text !== a.state_ru ? ' <span class="muted">' + esc(a.state_text) + "</span>" : "") + "</p>";
+  h += "<p>" + agentState(a) + unsettledBadge(a) + (a.state_text !== a.state_ru ? ' <span class="muted">' + esc(a.state_text) + "</span>" : "") + "</p>";
   const end = a.finished ? [T("agent.finished"), esc(when(a.finished))] : a.stopped ? [T("agent.stopped"), esc(when(a.stopped.ts) + " — " + (a.stopped.why || "") + " (" + (a.stopped.by || "") + ")")] : null;
   h += "<h4>" + T("agent.h") + "</h4>" + dl([
     [T("panel.car"), '<a href="#" data-open="' + esc(a.car) + '">' + esc(a.car) + "</a>" + cp(a.car) + (carTitle(a.car) ? " " + esc(carTitle(a.car)) : "")],

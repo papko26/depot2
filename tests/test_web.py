@@ -752,6 +752,20 @@ class WebLocomotiveTest(WebBase):
                          ("локомотив", "тянет {k}/{n}", "едет за {lead} у {id}", "сейчас {now}, пик {max}, потолок {cap} (agents.ctx_max)"))
         self.assertEqual([msgs["loco.mark." + k] for k in ("done", "hands", "waits")], ["сдан", "в руках прогона", "ждёт"])
 
+    def test_a_run_not_settled_has_its_own_badge_in_both_themes(self):
+        js, html = self.script(), self.html
+        # its colours are the theme's tokens, light and dark; the badge stands beside its state, in its row and its card
+        self.assertEqual(html.count("--unsettled: #"), 2)
+        self.assertEqual(html.count("--unsettled-bg: #"), 2)
+        self.assertIn(".badge.unsettled { color: var(--unsettled); background: var(--unsettled-bg); font-weight: 600; }", html)
+        self.assertIn("const unsettledBadge = (a) => a.unsettled ? ' <span class=\"badge unsettled\" title=\"' + "
+                      "esc(a.state_text) + '\">' + T(\"agent.unsettled\") + \"</span>\" : \"\";", js)
+        self.assertIn('"</b> " + agentState(a) + unsettledBadge(a) + " · "', js)  # its row
+        self.assertIn('h += "<p>" + agentState(a) + unsettledBadge(a) + (a.state_text', js)  # its card
+        msgs = page_messages(html)
+        self.assertEqual(msgs["agent.unsettled"], "не сведён")
+        self.assertIn("(не сведён — ещё не записаны: depot2 agents settle)", msgs["agents.legend"])
+
     def test_the_page_formats_no_spend_and_shows_the_pause_and_the_hand(self):
         js, html = self.script(), self.html
         # one place writes a spend and a context: the depot (effort.fmt, agents.ctx_text); the page's twins are gone

@@ -2245,6 +2245,7 @@ MESSAGES = {
     "web.slot.next_none": "дальше никого: trains next пуст",
     "web.agent.runs": "идёт {t}",
     "web.agent.ran": "шёл {t}",
+    "web.agent.unsettled": "не сведён",
     "web.agent.no_actions": "действий ещё нет",
     "web.agent.last": "последнее: {action}",
     "web.agent.run_id": "id запуска",
@@ -2303,7 +2304,8 @@ MESSAGES = {
     "web.agents.recent": "Недавние",
     "web.agents.none_ended": "закончивших агентов ещё нет: depot2 agents --all",
     "web.agents.legend": ("Состояние: работает — новые строки в транскрипте; молчит — ни строки дольше {silent} мин "
-                          "(agents.silent_min); закончил — транскрипт закрыт, траты записаны на вагон; остановлен — "
+                          "(agents.silent_min); закончил — транскрипт закрыт, траты записаны на вагон (не сведён — "
+                          "ещё не записаны: depot2 agents settle); остановлен — "
                           "depot2 agents stop; не привязан — нет depot2 agents attach. Траты — по транскрипту, в %UW "
                           "и MTok."),
     "web.dec.count_found": "найдено {n} из {total}",
