@@ -747,13 +747,9 @@ class Agents(object):
         return [t("agents.over_ctx", now=ctx_text(now), max=ctx_text(cap), id=ag["id"], cmd=cmd)]
 
     def branch_of(self, c):
-        """(branch, PR) of a car: its own, else its live stack object's."""
-        b, pr = c.get("branch"), c.get("pr")
-        stk = self.tracks.stack
-        if c.get("st") and stk._dep_open(c["st"]):
-            o = stk.get(c["st"])
-            b, pr = b or o.get("branch"), pr or o.get("pr")
-        return b, pr
+        """(branch, PR) of a car: its own, else its live stack object's (locomotive.branch_of, the coupling's rule)."""
+        from .locomotive import branch_of
+        return branch_of(self.tracks, c)
 
     def branch_unmet(self, ag, ref, c):
         """One branch and one PR per run, its locomotive's: a car with a branch or a PR of its own is not given to it."""

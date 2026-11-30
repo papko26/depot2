@@ -154,6 +154,12 @@ The depot answers each car «pulls» (`tr-0001:1 pulls tr-0001:2 — 1 of 4`) or
   that names its ref), no open question, its `after` met or a car earlier in the same coupling;
 - **the capacity** — `locomotive.capacity`, the cars a locomotive pulls by its model (`{"*": 4}`: four whatever the
   model), and the context ceiling `agents.ctx_max` of the live run that pulls it.
+- **one branch** — a pulled car with a PR of its own (one that is not the locomotive's): coupled, it takes the
+  locomotive's PR, and its own stays in its coupling and history.
+
+A pulled car with a branch of its own rides the locomotive's: `carry` gives it the locomotive's branch (its own, else
+its stack object's, else the name rule, `tr-0001-1` for tr-0001:1, then written on the locomotive too) and says so;
+the branch it had stays in its coupling (`branch_was`) and history. So the run's gate «one branch per agent» lets it in.
 
 The gates are soft: `--force --why «…»` passes them, recorded on the car and in the history; `--dry-run` gives the
 answer and writes nothing. What no `--force` passes: a car that rides another locomotive, a locomotive itself, a car

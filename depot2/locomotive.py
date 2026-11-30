@@ -52,6 +52,16 @@ def model_of(c, cfg):
     return c.get("model") or m, c.get("effort") or e
 
 
+def branch_of(tr, c):
+    """(branch, PR) of a car: its own, else its live stack object's. One rule for the coupling (a pulled car rides its
+    locomotive's branch) and for the run's gate «one branch per agent» (agents.branch_unmet)."""
+    b, pr = c.get("branch"), c.get("pr")
+    if c.get("st") and tr.stack._dep_open(c["st"]):
+        o = tr.stack.get(c["st"])
+        b, pr = b or o.get("branch"), pr or o.get("pr")
+    return b, pr
+
+
 def capacity(cfg, model):
     """How many cars a locomotive run with `model` pulls (`locomotive.capacity`: its model's, else "*"), or None: no
     limit. A model's name is matched without regard to case."""
@@ -164,7 +174,7 @@ class Coupling(object):
         coupling (its `after` may name them); pulled: how many cars the locomotive pulls with this one."""
         tr, cfg = self.tracks, self.cfg
         lref, xref = ref_of(lt, lc), ref_of(xt, x)
-        out = {"fit": [], "DoR": [], "capacity": [], "context": []}
+        out = {"fit": [], "DoR": [], "capacity": [], "context": [], "branch": []}
         la, xa = area_of(lt, lc), area_of(xt, x)
         if la != xa:
             out["fit"].append(t("loco.other_area", ref=xref, area=xa, lead=lref, lead_area=la))
@@ -184,7 +194,19 @@ class Coupling(object):
         run = self.lead_run(lref)
         if run is not None and self.agents is not None:
             out["context"] = self.agents.ctx_unmet(run)
+        (_, lpr), (_, pr) = branch_of(tr, lc), branch_of(tr, x)
+        if pr and pr != lpr:  # its branch it takes from the locomotive (carry); a PR of its own it would leave behind
+            out["branch"].append(t("loco.own_pr", ref=xref, pr=pr, lead=lref))
         return out
+
+    def lead_branch(self, lref, lc):
+        """The branch a locomotive's cars ride: its own, else its live stack object's, else the name rule
+        (artifacts.base_name: tr-0001-0 for tr-0001:0). → (branch, its PR or None, True when the rule named it)."""
+        b, pr = branch_of(self.tracks, lc)
+        if b:
+            return b, pr, False
+        from .artifacts import base_name
+        return base_name(lref), pr, True
 
     def dor_unmet(self, lt, lc, xt, x, before, after=True):
         """A pulled car's DoR (the items of `gates.dor` it has): its own section in the locomotive's brief, no open
@@ -280,19 +302,45 @@ class Coupling(object):
         if effort and not lc.get("effort"):
             lc["effort"] = effort
         lc["carries"] = q[:pos] + added + q[pos:]
+        # one branch and one PR: a pulled car with a branch (or, forced, a PR) of its own takes its locomotive's, so the
+        # run's gate «one branch per agent» (agents next) lets it in; what it had stays in its coupling and history
+        lb, lpr, ruled = self.lead_branch(lref, lc)
+
+        def own(x):  # what a pulled car has of its own: a branch, or a PR, other than its locomotive's
+            return {k: v for k, v, lead_v in (("branch", x.get("branch"), lb), ("pr", x.get("pr"), lpr))
+                    if v and v != lead_v}
+        was = {xref: own(x) for (_, x), xref in zip(cars, added)}
+        named = None
+        if ruled and any("branch" in w for w in was.values()):
+            lc["branch"] = named = lb
+            if lc.get("st") and tr.stack._dep_open(lc["st"]):
+                tr.stack.set(lc["st"], branch=lb)
         for (xt, x), xref in zip(cars, added):
             x["in"] = lref
+            if "branch" in was[xref]:
+                x["branch"] = lb
+            if "pr" in was[xref]:
+                x["pr"] = lpr
             x["coupled"] = {k: v for k, v in (("at", now), ("by", by), ("forced", True if xref in missing else None),
                                               ("why", why.strip() if xref in missing else None),
-                                              ("gates", missing.get(xref))) if v}
+                                              ("gates", missing.get(xref)), ("branch_was", was[xref].get("branch")),
+                                              ("pr_was", was[xref].get("pr"))) if v}
         tr._save("car_carry", lt["id"], car=lc["n"], give=added, at=pos + 1, by=by, model=lc.get("model"),
                  effort=lc.get("effort"), forced=True if missing else None, why=why.strip() if missing else None,
-                 gates=missing or None)
+                 gates=missing or None, branch_named=named)
         for (xt, x), xref in zip(cars, added):
             tr._hist("car_carried", xt["id"], car=x["n"], lead=lref, at=lc["carries"].index(xref) + 1, by=by,
                      forced=True if xref in missing else None, why=why.strip() if xref in missing else None,
-                     gates=missing.get(xref))
+                     gates=missing.get(xref), branch=lb if was[xref] else None, branch_was=was[xref].get("branch"),
+                     pr_was=was[xref].get("pr"))
         lines = [answer(i, r, True) for i, r in enumerate(added)]
+        if named:
+            lines.append(t("loco.branch_named", lead=lref, branch=lb))
+        for xref in added:
+            if "branch" in was[xref]:
+                lines.append(t("loco.branch_taken", ref=xref, branch=lb, lead=lref, was=was[xref]["branch"]))
+            if "pr" in was[xref]:
+                lines.append(t("loco.pr_left", ref=xref, pr=was[xref]["pr"], lead=lref))
         lines += tr.pop_follow_lines()
         lines += self.queue_follows(lref, added)
         return lines

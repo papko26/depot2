@@ -2521,6 +2521,11 @@ MESSAGES = {
     "loco.own_object": ("{ref} has a stack object of its own, {st}: it rides alone (depot2 stack done {st} --car back "
                         "first)"),
     "loco.own_run": "{ref} is {status} on its own: it rides alone",
+    "loco.own_pr": ("{ref} has a PR of its own, #{pr}: a locomotive has one PR ({lead}'s); coupled, it takes "
+                    "{lead}'s and leaves #{pr} in its history"),
+    "loco.branch_taken": "{ref} rides {lead}'s branch {branch} (its own, {was}, is kept in its history)",
+    "loco.pr_left": "{ref}: its own PR #{pr} is kept in its history; its PR is {lead}'s",
+    "loco.branch_named": "{lead} had no branch: {branch}, by the name rule — the one its cars ride",
     "loco.other_area": "another area: {ref} is «{area}», {lead} pulls «{lead_area}» (depot2 tracks car set REF --area …)",
     "loco.size": "size {size}: {ref} — a locomotive pulls {sizes} (locomotive.sizes)",
     "loco.no_size": "none",

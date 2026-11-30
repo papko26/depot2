@@ -197,6 +197,64 @@ class CarryTest(LocoBase):
         self.assertEqual(marks(), [("tr-0002:2", "✓"), ("tr-0002:3", "○")])
 
 
+class BranchTest(LocoBase):
+    """A locomotive's cars ride its branch: carry gives a car with a branch of its own the locomotive's (its own, its
+    stack object's, else the name rule), so the run's gate «one branch per agent» lets it in at `agents next`."""
+
+    def run_takes(self, *refs):
+        aid = self.start("tr-0002:1", "build")
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        for i, ref in enumerate(refs):
+            self.clock.m = 5 * (i + 1)
+            out = self.ok("agents", "next", aid, "--usage", "0.5")
+            self.assertNotIn("одна ветка у агента", out)
+            self.assertEqual(self.agents().get(aid)["windows"][-1]["car"], ref)
+
+    def test_a_lead_with_no_branch_gets_one_by_the_name_rule_and_its_cars_ride_it(self):
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:2", branch="feat-own")
+        out = self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3")
+        self.assertIn("у tr-0002:1 не было ветки: tr-0002-1, по правилу имени — в ней едут его вагоны", out)
+        self.assertIn("tr-0002:2 едет в ветке tr-0002:1 — tr-0002-1 (его своя, feat-own, осталась в его истории)", out)
+        self.assertNotIn("tr-0002:3 едет в ветке", out)  # no branch of its own: nothing to take
+        self.assertEqual([self.car(r).get("branch") for r in ("tr-0002:1", "tr-0002:2", "tr-0002:3")],
+                         ["tr-0002-1", "tr-0002-1", None])
+        self.assertEqual(self.car("tr-0002:2")["coupled"]["branch_was"], "feat-own")
+        rows = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] in ("car_carry",
+                                                                                                "car_carried")]
+        self.assertEqual([(h["event"], h.get("branch_named"), h.get("branch"), h.get("branch_was")) for h in rows],
+                         [("car_carry", "tr-0002-1", None, None), ("car_carried", None, "tr-0002-1", "feat-own"),
+                          ("car_carried", None, None, None)])
+        self.run_takes("tr-0002:2", "tr-0002:3")
+
+    def test_a_lead_with_a_branch_gives_it_and_one_with_none_and_cars_with_none_writes_nothing(self):
+        tr = Tracks(self.t.state, self.t.cfg)
+        tr.car_set("tr-0002:1", branch="loco-b")
+        tr.car_set("tr-0002:2", branch="feat-own")
+        out = self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2")
+        self.assertIn("tr-0002:2 едет в ветке tr-0002:1 — loco-b (его своя, feat-own, осталась в его истории)", out)
+        self.assertNotIn("не было ветки", out)
+        self.assertEqual([self.car(r).get("branch") for r in ("tr-0002:1", "tr-0002:2")], ["loco-b", "loco-b"])
+        self.run_takes("tr-0002:2")
+        out = self.ok("tracks", "car", "carry", "tr-0003:1", "tr-0002:4", "--force", "--why", "другое место")
+        self.assertNotIn("ветк", out)  # neither has a branch: one branch already, nothing written
+        self.assertEqual([self.car(r).get("branch") for r in ("tr-0003:1", "tr-0002:4")], [None, None])
+
+    def test_a_pr_of_its_own_is_refused_at_once_with_the_ready_command(self):
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:2", pr=7)
+        err = self.refused("tracks", "car", "carry", "tr-0002:1", "tr-0002:2")
+        self.assertIn("tr-0002:1 не потянет tr-0002:2: одна ветка у агента — у tr-0002:2 свой PR #7: у локомотива один "
+                      "PR (tr-0002:1); сцепленный, он берёт PR tr-0002:1, а #7 остаётся в его истории", err)
+        self.assertIn("depot2 tracks car carry tr-0002:1 tr-0002:2 --force --why «…»", err)
+        self.assertEqual((self.carried(), self.car("tr-0002:2").get("in")), ([], None))  # a refusal couples nothing
+        out = self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "--force", "--why", "старый PR закрыт")
+        self.assertIn("tr-0002:2: его свой PR #7 остался в его истории; его PR — PR tr-0002:1", out)
+        self.assertNotIn("едет в ветке", out)  # no branch of its own: none to take, none named
+        c = self.car("tr-0002:2")
+        self.assertEqual((c.get("pr"), c["coupled"]["pr_was"], c["coupled"]["forced"]), (None, 7, True))
+        self.run_takes("tr-0002:2")
+
+
 class ModelTest(LocoBase):
     def test_the_model_by_default_another_with_a_reason_and_the_start_prints_it(self):
         sets = ("--set", "locomotive.model=m-big", "--set", "locomotive.effort=high")

@@ -2501,6 +2501,11 @@ MESSAGES = {
     "loco.car_done": "{ref} — {status}: тянуть нечего",
     "loco.own_object": ("у {ref} свой объект стека {st}: он едет сам (сначала depot2 stack done {st} --car back)"),
     "loco.own_run": "{ref} — {status} сам по себе: он едет сам",
+    "loco.own_pr": ("у {ref} свой PR #{pr}: у локомотива один PR ({lead}); сцепленный, он берёт PR {lead}, а #{pr} "
+                    "остаётся в его истории"),
+    "loco.branch_taken": "{ref} едет в ветке {lead} — {branch} (его своя, {was}, осталась в его истории)",
+    "loco.pr_left": "{ref}: его свой PR #{pr} остался в его истории; его PR — PR {lead}",
+    "loco.branch_named": "у {lead} не было ветки: {branch}, по правилу имени — в ней едут его вагоны",
     "loco.other_area": ("другая область: у {ref} «{area}», {lead} тянет «{lead_area}» (depot2 tracks car set REF "
                         "--area …)"),
     "loco.size": "размер {size}: {ref} — локомотив тянет {sizes} (locomotive.sizes)",
