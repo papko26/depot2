@@ -75,7 +75,7 @@ class StartGateTest(AgentsBase):
                       "«тележка», а роль берёт этапы: «эскиз», «проект»", err)
         self.assertIn("depot2 agents start tr-0001:0 --role plan --force --why «…»", err)
         rc, _, err = self.team("agents", "start", "tr-0001:1", "--role", "mergefix", "--usage", "0.5")
-        self.assertIn("роль «починка к мерджу»: вагон на этапе «эскиз», а роль берёт этапы: «приёмка», «на путях»", err)
+        self.assertIn("роль «починка к мерджу»: вагон на этапе «эскиз», а роль берёт этапы: «приёмка», «в очереди»", err)
         self.assertFalse(os.path.exists(self.t.state.path("agents.json")))  # nothing written by a refusal
         # the usage window: no reading, no pass; at or over usage.stop_at, no pass
         rc, _, err = self.team("agents", "start", "tr-0001:0", "--role", "sketch")
@@ -144,14 +144,14 @@ class BuildTest(AgentsBase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(out.splitlines()[0], "ag-0001")
         self.assertIn("tr-0001:1 → st-0001 in the stack queue", out)
-        self.assertIn("tr-0001:1 → в работе (st-0001 в слоте)", out)
+        self.assertIn("tr-0001:1 → в работе (st-0001 на пути)", out)
         c = self.car("tr-0001:1")
         self.assertEqual((c["status"], c["stage"], c["st"]), ("running", "build", "st-0001"))
         self.assertEqual([o["id"] for o in Stack(self.t.state, self.t.cfg).in_slots()], ["st-0001"])
         self.assertEqual(self.agents().get("ag-0001")["st"], "st-0001")
         rc, out, _ = self.team("agents")
         self.assertIn("| ag-0001 | tr-0001:1 | сборка | оркестратор |", out)
-        self.assertIn("| С1 st-0001 |", out)
+        self.assertIn("| П1 st-0001 |", out)
         # a car in a slot already: a new build agent once the first is done, no second object
         self.team("agents", "stop", "ag-0001", "--why", "упал на тестах")
         self.assertEqual(self.start("tr-0001:1", "build"), "ag-0002")
@@ -160,7 +160,7 @@ class BuildTest(AgentsBase):
         self.team("stack", "add", "--title", "другое")
         self.team("stack", "start", "st-0002")
         rc, _, err = self.team("agents", "start", "tr-0001:2", "--role", "build", "--usage", "0.4")
-        self.assertIn("лимит колонки — no free slot (2/2), stack.slots", err)
+        self.assertIn("лимит колонки — no free line (2/2), stack.slots", err)
         self.assertIsNone(self.car("tr-0001:2").get("st"))
 
     def test_mergefix_takes_a_pr_in_the_acceptance(self):
@@ -173,14 +173,14 @@ class BuildTest(AgentsBase):
         self.assertIn("роль «сборка»: вагон на этапе «приёмка»", err)
         self.assertEqual(self.start("tr-0001:1", "mergefix"), "ag-0001")
         rc, out, _ = self.team("agents")
-        self.assertIn("| П1 st-0001 |", out)
+        self.assertIn("| ПС1 st-0001 |", out)
 
     def test_docs_take_the_car_on_the_docs_in_its_slot(self):
         self.start("tr-0001:1", "build")
         rc, _, err = self.team("agents", "start", "tr-0001:1", "--role", "docs", "--usage", "0.5")
         self.assertEqual(rc, 1)
         self.assertIn("ворота: tr-0001:1 → «агент: документация» не пройдены: роль и этап — роль «документация»: вагон "
-                      "на этапе «сборка», а роль берёт этап «документация» (он держит слот сборки): depot2 car stage "
+                      "на этапе «сборка», а роль берёт этап «документация» (он держит путь сборки): depot2 car stage "
                       "tr-0001:1 docs", err)
         self.assertIn("агент на вагоне — ag-0001 (сборка) уже на вагоне", err)
         rc, _, err = self.team("car", "stage", "tr-0001:1", "docs")
@@ -197,7 +197,7 @@ class BuildTest(AgentsBase):
         self.assertEqual(Tracks(self.t.state, self.t.cfg).stage_of(self.car("tr-0001:1")), "docs")
         rc, out, _ = self.team("agents")
         self.assertIn("| ag-0002 | tr-0001:1 | документация | оркестратор |", out)
-        self.assertIn("| С1 st-0001 |", out)
+        self.assertIn("| П1 st-0001 |", out)
         # its spend goes on the same car, after the build's
         self.team("agents", "attach", "ag-0002", LIVE)
         rc, out, err = self.team("agents", "stop", "ag-0002", "--why", "доки готовы")
@@ -208,7 +208,7 @@ class BuildTest(AgentsBase):
         # a car put on the docs out of a slot (only --force does it): the slot first, then the docs
         self.team("car", "stage", "tr-0001:2", "docs", "--force", "--why", "поправка")
         rc, _, err = self.team("agents", "start", "tr-0001:2", "--role", "docs", "--usage", "0.5")
-        self.assertIn("роль «документация»: этап «документация» держит слот сборки, а tr-0001:2 не в слоте; в слот — "
+        self.assertIn("роль «документация»: этап «документация» держит путь сборки, а tr-0001:2 не на пути; на путь — "
                       "depot2 tracks car stack tr-0001:2 --start, затем depot2 car stage tr-0001:2 docs", err)
 
 
@@ -503,7 +503,7 @@ class JsonTest(AgentsBase):
                   "spent_mtok", "spent_text", "last_action", "last_at", "actions", "agent_id", "transcript", "slot"):
             self.assertIn(k, a)
         self.assertEqual((a["id"], a["state"], a["turns"], a["spent_mtok"]), ("ag-0001", "silent", 2, 0.0265))
-        self.assertEqual(a["slot"], {"object": "st-0001", "where": "slot", "n": "С1"})
+        self.assertEqual(a["slot"], {"object": "st-0001", "where": "slot", "n": "П1"})
         rc, out, err = self.team("agents", "show", "ag-0001", "--json")
         self.assertEqual(json.loads(out)["last_action"]["name"], "Edit")
         rc, out, err = self.team("stack", "--json")
@@ -513,7 +513,7 @@ class JsonTest(AgentsBase):
                          {"id": "ag-0001", "role": "build", "state": "silent", "turns": 2, "spent_mtok": 0.0265})
         self.assertEqual(o["agent"]["last_action"]["arg"], "/work/app/main.py")
         rc, out, err = self.team("stack", "--md")
-        row = [x for x in out.splitlines() if x.startswith("| С1 | слот | st-0001 ")][0]
+        row = [x for x in out.splitlines() if x.startswith("| П1 | путь | st-0001 ")][0]
         self.assertRegex(row, r"\| агент ag-0001 \(сборка\): молчит [^|]*; последнее — Edit: /work/app/main\.py "
                               r"\(\d\d:\d\d\) \|")
         # done: no live agent on the object
@@ -521,5 +521,5 @@ class JsonTest(AgentsBase):
         o = json.loads(self.team("stack", "--json")[1])["in_slots"][0]
         self.assertIsNone(o["agent"])
         self.assertIsNone(read_json(self.t.state.path("stack.json"))["objects"][0].get("agent"))  # never stored
-        row = [x for x in self.team("stack", "--md")[1].splitlines() if x.startswith("| С1 | слот | st-0001 ")][0]
+        row = [x for x in self.team("stack", "--md")[1].splitlines() if x.startswith("| П1 | путь | st-0001 ")][0]
         self.assertNotIn("ag-0001", row)  # no live agent: the status as stored

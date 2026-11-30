@@ -2087,7 +2087,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         Stack(state, cfg).set(o["id"], status=status)
         lines.append("%s → %s%s" % (o["id"], status, " — car %s" % car if car else ""))
         if o["where"] == "slot":
-            lines.append("note: %s is in a slot: its agent must be done with %s before the ride (a dirty worktree "
+            lines.append("note: %s is on a line: its agent must be done with %s before the ride (a dirty worktree "
                          "stops it)" % (o["id"], wt))
     elif car:
         lines.append("no stack object: car %s (parked) is marked merged after the merge" % car)

@@ -17,12 +17,12 @@ MESSAGES = {
     "init.done_no_team": "депо создано в {root}: без команды (команда — ключ `characters` в config.json)",
 
     # --- стек (stack.py) ---
-    "stack.lock_means": ("объект в очереди не стартует; объект в слоте не мерджится (его агент может работать дальше, "
+    "stack.lock_means": ("объект в очереди не стартует; объект на пути не мерджится (его агент может работать дальше, "
                          "чтобы выполнить условие); держится до `stack unlock --met` или `--owner`"),
 
     # --- приоритет (priority.py) ---
     "priority.means": ("приоритет 1–10 (10 — важнее всего, по умолчанию 5): `depot2 priority ID N` или `--priority N` "
-                       "у add/set; свободный слот берёт по приоритету поезда, затем вагона, при равенстве — по порядку"),
+                       "у add/set; свободный путь берёт по приоритету поезда, затем вагона, при равенстве — по порядку"),
 
     # --- слово автора (первые строки README; конец `depot2 --help`) ---
     "about.note": ("Я знаю что есть готовые оркестраторы навроде herdr, и вам наверняка нужно выбрать один из них, "
@@ -155,27 +155,27 @@ MESSAGES = {
     "board.kind.stack": "объект стека",
     "board.kind.left": "вышел из стека",
     "board.kind.merge": "PR в мердж-очереди",
-    "board.where.slot": "слот",
+    "board.where.slot": "путь",
     "board.where.post": "пост-стек",
     "board.where.queue": "очередь стека",
     "board.where.parked": "запаркован",
     "board.where.track": "на треке",
     "board.where.merge": "мердж-очередь",
     "board.legend": ("Колонки — этапы вагона (Kanban); вагон целиком — `depot2 car show ID`. Лимиты мягкие: сборка — "
-                     "слоты (stack.slots), приёмка — места пост-стека (stack.post_max); их держат и вагоны, что уже "
-                     "встали на пути из слота или пост-стека. Сверх лимита и мимо ворот (DoR — вход в сборку, DoD — "
+                     "пути (stack.slots), приёмка — места пост-стека (stack.post_max); их держат и вагоны, что уже "
+                     "встали в очередь с пути или из пост-стека. Сверх лимита и мимо ворот (DoR — вход в сборку, DoD — "
                      "вход в приёмку) — только `--force --why «…»`, в истории этапа — forced (⚑). Документация — "
-                     "необязательный этап после сборки: держит слот сборки; вагону, которому она нужна (`tracks car "
+                     "необязательный этап после сборки: держит путь сборки; вагону, которому она нужна (`tracks car "
                      "set --docs yes` или строка эскиза «Документация: нужна»), DoD не даёт в приёмку прямо из сборки "
                      "— сперва `depot2 car stage ID docs`. У вагона: «брак N» — возвратов в сборку, «рекламаций N» — "
                      "дефектов на проде, «ремонт» — вагон-ремонт (`depot2 claims`)."),
     "board.why_repair": "ремонт, вне очереди",
     "board.why_autostart": "автозапуск",
     "board.why_train": "поезд {name}",
-    "board.slots_free": "### Слоты — {used}/{max} (свободно {free})",
-    "board.slots_over": "### Слоты — {used}/{max} ⚠ сверх лимита",
-    "board.slots_full": "### Слоты — {used}/{max} (все заняты)",
-    "board.slots_table": "| Слот | Вагон | Что | Поезд | Трек | В слоте | Ворота дальше |",
+    "board.slots_free": "### Пути — {used}/{max} (свободно {free})",
+    "board.slots_over": "### Пути — {used}/{max} ⚠ сверх лимита",
+    "board.slots_full": "### Пути — {used}/{max} (все заняты)",
+    "board.slots_table": "| Путь | Вагон | Что | Поезд | Трек | На пути | Ворота дальше |",
     "board.slot_free_row": "| {n} | свободен | — | — | — | — | — |",
     "board.more": "… и ещё {n}",
     "board.next": "Дальше (`depot2 trains next`): {parts}.",
@@ -185,8 +185,8 @@ MESSAGES = {
     "board.empty": "(пусто)",
     "board.cars_table": "| Вагон | Приоритет | Что | Поезд | Трек | Размер | Где | На этапе | Ворота дальше |",
     "board.more_limit": "… и ещё {n} (`depot2 board --limit 0`).",
-    "board.next_state.now": "сейчас (свободный слот берёт)",
-    "board.next_state.next": "когда освободится слот",
+    "board.next_state.now": "сейчас (свободный путь берёт)",
+    "board.next_state.next": "когда освободится путь",
     "board.next_state.gated": "ждут ворот DoR",
     "board.next_state.owner": "ждут слова владельца",
     "board.limit_over": "{what} {used}/{max} ⚠ сверх лимита",
@@ -197,8 +197,8 @@ MESSAGES = {
     "board.mark_claims": "рекламаций {n}",
     "board.where_in_merge": "мердж-очередь {id}",
     "board.gate_passed": "{name} пройдены",
-    "board.summary": ("Доска (`depot2 board`): {counts}; стек — её вид: сборка, документация, приёмка, на путях и "
-                      "очередь стека."),
+    "board.summary": ("Доска (`depot2 board`): {counts}; стек — её вид: сборка, документация, приёмка, в очереди "
+                      "(мердж-очередь) и очередь стека."),
     # --- returns and claims (claims.py) ---
     "claims.what.car": "вагон",
     "claims.what.culprit": "виновник",
@@ -281,7 +281,7 @@ MESSAGES = {
     "agents.state.unattached": "не привязан",
     "agents.state.lost": "транскрипт не найден",
     "agents.state_means": ("работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт — "
-                           "сдал вагон, следующий не отдан (agents next); пауза — `agents pause`: слот за ним, "
+                           "сдал вагон, следующий не отдан (agents next); пауза — `agents pause`: путь за ним, "
                            "работы нет до `agents resume`; "
                            "закончил — транскрипт закрыт (траты записаны на вагон; «не сведён» — ещё нет: "
                            "`agents settle`); остановлен — `agents stop` "
@@ -293,8 +293,8 @@ MESSAGES = {
     "agents.st_finished_by_user": "закончил (остановлен пользователем)",
     "agents.st_silent": "молчит {age}",
     "agents.st_unsettled": "{was}, не сведён: на вагон ещё не записано {mtok} — чтение не пишет (depot2 agents settle)",
-    "agents.slot_n": "С{n}",
-    "agents.post_n": "П{n}",
+    "agents.slot_n": "П{n}",
+    "agents.post_n": "ПС{n}",
     "agents.booked_finished": "{id} закончил: на вагон {car} записано {mtok} (всего на вагоне {total})",
     "agents.booked_stopped": "{id} остановлен: на вагон {car} записано {mtok} (всего на вагоне {total})",
     "agents.no_car": "{id}: {mtok} не записано — вагона {car} нет ({why})",
@@ -302,9 +302,9 @@ MESSAGES = {
                            "{total})"),
     "agents.role_build_stage": ("роль «{role}»: вагон на этапе «{stage}» — в сборку идёт из эскиза, проекта или сборки "
                                 "(запаркованный PR)"),
-    "agents.role_docs_stage": ("роль «{role}»: вагон на этапе «{stage}», а роль берёт этап «{docs}» (он держит слот "
+    "agents.role_docs_stage": ("роль «{role}»: вагон на этапе «{stage}», а роль берёт этап «{docs}» (он держит путь "
                                "сборки): depot2 car stage {ref} docs"),
-    "agents.role_docs_slot": ("роль «{role}»: этап «{docs}» держит слот сборки, а {st} не в слоте; в слот — depot2 "
+    "agents.role_docs_slot": ("роль «{role}»: этап «{docs}» держит путь сборки, а {st} не на пути; на путь — depot2 "
                               "tracks car stack {ref} --start, затем depot2 car stage {ref} docs"),
     "agents.role_stages": "роль «{role}»: вагон на этапе «{stage}», а роль берёт этапы: {stages}",
     "agents.no_usage": "нет показания окна расхода: --usage X (доля или %), стоп {stop} (usage.stop_at)",
@@ -316,7 +316,7 @@ MESSAGES = {
     "agents.none": "Живых агентов нет.",
     "agents.none_live": "Живых агентов нет (`depot2 agents --all`: все).",
     "agents.table": ("| Агент | Вагон | Роль | Кто | Начал | Состояние | Ходов | Потрачено | Последнее действие | "
-                     "Слот |"),
+                     "Путь |"),
     "agents.forced_mark": "ворота с --force",
     "agents.legend": ("Состояние: {means}. Потрачено — по транскрипту (%UW и MTok, как везде); на вагон — по ходам: "
                       "по окончании и ещё раз, когда продолжение после сдачи затихло, — ни один ход дважды; у агента с "
@@ -427,7 +427,7 @@ MESSAGES = {
     "cli.agent_uncarried": "{id}: {ref} убран из очереди ({why}); осталось {left}",
     "cli.agent_say": "сообщение запуску {to} (SendMessage):",
     "cli.agent_say_no_run": "{id} (ещё не привязан)",
-    "cli.agent_paused": "{id}: пауза ({why}), слот за ним; работу снова даёт depot2 agents resume {id} --usage N",
+    "cli.agent_paused": "{id}: пауза ({why}), путь за ним; работу снова даёт depot2 agents resume {id} --usage N",
     "cli.agent_paused_rests": "он уже сдал: сообщение не нужно",
     "cli.agent_resumed": "{id}: снова в работе — в руках {car} ({role}); в очереди {left}",
     "cli.agent_handed": ("{id} → {to}: остаток локомотива {car} — сдано {done}, в руках {hands}, в очереди {left}; "
@@ -470,8 +470,8 @@ MESSAGES = {
     "cli.help.queues_json": "the entries as data (the web's «Очереди»)",
     "cli.help.car_docs": ("its docs are needed: with yes it goes into the acceptance only through the stage "
                           "«документация» (car stage REF docs); it wins over its sketch's line «Документация: нужна»"),
-    "cli.help.car_stack": ("put the car into the agents' stack (linked); --start: into a free slot now (a car of a "
-                           "live train: its train in «имплементация», within its slots)"),
+    "cli.help.car_stack": ("put the car into the agents' stack (linked); --start: onto a free line now (a car of a "
+                           "live train: its train in «имплементация», within its lines)"),
     "cli.help.car_check": ("its marks by the principles: print them; --from-pr reads its PR's «Проверка по "
                            "принципам»; N MARK sets one by hand (it wins over the PR's line)"),
     "cli.help.check_rest": "a principle's number and ок | не касается | нарушен (ok, n/a, bad)",
@@ -481,7 +481,7 @@ MESSAGES = {
     "cli.help.owner_word": "its way into «имплементация» is the owner's word",
     "cli.help.owner_word_set": ("yes (the flag alone, as on add) or no: its way into «имплементация» is the owner's "
                                 "word"),
-    "cli.help.trains_next": ("what a free slot takes now: a repair out of turn, then the trains in «имплементация» by "
+    "cli.help.trains_next": ("what a free line takes now: a repair out of turn, then the trains in «имплементация» by "
                              "priority (their cars past the DoR), then the stack's autostart queue"),
     "cli.help.car": ("one car (tr-NNNN:N or st-NNNN): its stage, show, its open questions, the stage «проект» "
                      "required"),
@@ -490,7 +490,7 @@ MESSAGES = {
     "cli.help.needs_project": ("the stage «проект» is required (the data model, the server, privacy and policy; size "
                                "L is by itself): the DoR asks for it"),
     "cli.help.needs_why": "why, e.g. «схема данных»",
-    "cli.help.board_view": "stack: the stack's view (сборка, приёмка, на путях, the queue): stack --md",
+    "cli.help.board_view": "stack: the stack's view (сборка, приёмка, в очереди, the queue): stack --md",
     "cli.help.repair": ("брак и рекламации: a claim on a car on production and its repair car (repair add --of …), "
                         "its culprit found later (repair link)"),
     "cli.help.repair_title": "default: «ремонт: <the culprit or the bug>»",
@@ -499,12 +499,12 @@ MESSAGES = {
     "cli.help.agents_settle": ("book the runs that are over (their log says they finished) and the resumed ones that "
                                "rest on their cars, and commit; a reading (agents, agents show) writes nothing"),
     "cli.help.agents_start": ("the gates (the role and the car's stage, the usage window's stop, one live agent per "
-                              "car; a build: its slot or the DoR, then into a slot; docs: the stage «документация», "
-                              "in the build's slot), then ag-NNNN: its id, the first line; then the run's "
+                              "car; a build: its line or the DoR, then onto a line; docs: the stage «документация», "
+                              "on the build's line), then ag-NNNN: its id, the first line; then the run's "
                               "folder (artifacts.dir) and the builders' rules (rules.files) to hand to the run"),
-    "cli.help.agents_role": ("the stages it takes: sketch — тележка, эскиз; plan — эскиз, проект; build — its car in "
-                             "a slot, or into one through the DoR; docs — документация (in the build's slot: car "
-                             "stage REF docs first); mergefix — приёмка, на путях"),
+    "cli.help.agents_role": ("the stages it takes: sketch — тележка, эскиз; plan — эскиз, проект; build — its car on "
+                             "a line, or onto one through the DoR; docs — документация (on the build's line: car "
+                             "stage REF docs first); mergefix — приёмка, в очереди"),
     "cli.help.agents_by": "who starts it (default: оркестратор)",
     "cli.help.agents_stop_by": "who stops it (default: оркестратор)",
     "cli.help.agents_next": ("the car in its hands handed in (its window closed, its turns booked), the next one given: "
@@ -518,7 +518,7 @@ MESSAGES = {
     "cli.help.agents_role_cmd": ("the same agent, the same car (the one in its hands), a new role — эскиз, then its "
                                  "сборка — through that role's gates; prints the message for the run"),
     "cli.help.agents_give_by": "who gives it (default: оркестратор)",
-    "cli.help.agents_pause": ("the agent gets nothing until agents resume, its slot kept: it brings the car in its "
+    "cli.help.agents_pause": ("the agent gets nothing until agents resume, its line kept: it brings the car in its "
                               "hands to a commit, pushes and hands back; prints the message for the run when it works"),
     "cli.help.agents_pause_by": "who pauses it (default: оркестратор)",
     "cli.help.agents_resume": ("a paused agent gets the car in its hands again, through the gates of agents next (the "
@@ -547,10 +547,12 @@ MESSAGES = {
     "stage.build": "сборка",
     "stage.docs": "документация",
     "stage.acceptance": "приёмка",
-    "stage.queued": "на путях",
+    "stage.queued": "в очереди",
     "stage.rolling": "в пути",
     "stage.arrived": "прибыл",
     "stage.scrapped": "списан",
+    # прежнее имя этапа, читается, если его набрали (до путей этап «в очереди» звался «на путях»)
+    "in.stage_was.queued": r"на\s+путях",
     "stage_means.bogie": "хотелка: слова владельца, без брифа",
     "stage_means.sketch": "бриф: что, зачем, рамки, размер, открытые вопросы",
     "stage_means.project": "сверка с кодом, поездами и принципами",
@@ -561,13 +563,13 @@ MESSAGES = {
     "stage_means.rolling": "смерджен, выкатывается",
     "stage_means.arrived": "на проде",
     "stage_means.scrapped": "отказались, с причиной",
-    "stages.move_note.build_queued": "«мердж» владельца прямо из сборки (запаркованный PR, PR в слоте)",
+    "stages.move_note.build_queued": "«мердж» владельца прямо из сборки (запаркованный PR, PR на пути)",
     "stages.move_note.build_arrived": "без PR: сдан, выкатывать нечего",
-    "stages.move_note.build_docs": "документация: необязательный этап, держит слот сборки (car stage)",
-    "stages.move_note.docs_queued": "«мердж» владельца прямо из документации (PR в слоте)",
+    "stages.move_note.build_docs": "документация: необязательный этап, держит путь сборки (car stage)",
+    "stages.move_note.docs_queued": "«мердж» владельца прямо из документации (PR на пути)",
     "stages.move_note.queued_docs": "снят с мердж-очереди назад в документацию, откуда встал",
     "stages.move_note.acceptance_rolling": "смерджен мимо мердж-очереди",
-    "stages.where.slot": "в слоте",
+    "stages.where.slot": "на пути",
     "stages.where.post": "в пост-стеке",
     "stages.where.queue": "в очереди",
     "stages.no_stage_list": "нет этапа {text!r}; этапы: {stages}",
@@ -590,7 +592,7 @@ MESSAGES = {
     "stages.left_no_record": "{ref} вышел из стека без записи объекта",
     "stages.bad_ref": "вагон — это st-NNNN или tr-NNNN:N; не {ref!r}",
     "stages.label_object": "{car} (объект {obj})",
-    "stages.owned_queued": "на путях ставит мердж-очередь: depot2 merge add <PR> --word «слова владельца»",
+    "stages.owned_queued": "на этап «в очереди» ставит мердж-очередь: depot2 merge add <PR> --word «слова владельца»",
     "stages.owned_back_to_brief": ("{oid} {where}: назад к брифу — depot2 stack done {oid} --car back (вагон) "
                                    "или stack park {oid}"),
     "stages.owned_obj_build": "сборка — depot2 stack start {oid}",
@@ -607,7 +609,7 @@ MESSAGES = {
     "stages.next_arrive_mq": "Дальше: «прибыл» поставит мердж-очередь, когда {id} #{pr} выкатится.",
     "stages.next_line": "Дальше: {hint}.",
     "stages.force_needs_why": "--force — только с причиной: --why «…»",
-    "stages.docs_needs_slot": "{ref}: «документация» держит слот сборки, а {obj} не в слоте; сначала в слот: {cmd}",
+    "stages.docs_needs_slot": "{ref}: «документация» держит путь сборки, а {obj} не на пути; сначала на путь: {cmd}",
     "stages.owned_by_command": "{ref}: «{cur}» → «{to}» делает команда, не car stage: {cmd}",
     "stages.left_no_asks": "{ref} вышел из стека: вопросы и отметка проекта — только у живого вагона",
     "stages.empty_question": "вопрос пустой",
@@ -697,7 +699,7 @@ MESSAGES = {
     "tracks.no_object_team": "нет объекта {oid} в стеке команды",
     "tracks.object_left": "{oid} вышел из стека: в вагон берётся объект, что в нём стоит",
     "tracks.object_left_team": "{oid} вышел из стека команды: в вагон берётся объект, что в нём стоит",
-    "tracks.team_in_slot": ("{oid} в слоте команды: идёт его раунд, он пишет в этот объект (round --item); в вагон "
+    "tracks.team_in_slot": ("{oid} на пути команды: идёт его раунд, он пишет в этот объект (round --item); в вагон "
                             "берётся объект из очереди команды"),
     "tracks.taken_reason": "взят в вагон {ref}",
     "tracks.taken_team": "{oid} → {ref}: новый вагон «{title}» ({stage}); {oid} вышел из стека команды",
@@ -732,14 +734,14 @@ MESSAGES = {
     "tracks.not_closed": "{track} не закрыт: открывать нечего",
     "tracks.moved": ("{old} → {new}: перенесён со всей историей (этапы, заметки, траты, ветка, PR, бриф, оценки); "
                      "на старом месте указатель «перенесён в {new}» — старый номер находит его"),
-    "tracks.moved_slot": "{new}: слот и PR при нём ({st})",
-    "tracks.moved_slot_pr": "{new}: слот и PR при нём ({st}, PR #{pr})",
+    "tracks.moved_slot": "{new}: путь и PR при нём ({st})",
+    "tracks.moved_slot_pr": "{new}: путь и PR при нём ({st}, PR #{pr})",
     "tracks.moved_waits": "ждут его под новым номером (after): {waits}",
     "tracks.obj_renamed_title": "объект стека {id}: «{title}»",
     "tracks.obj_renamed_links": "объект стека {id}: ремонт и рекламации — на {new}",
     "tracks.stack_why": "вагон {ref}",
     "tracks.forced_gates": "{ref}: ворота пройдены с --force ({why}): {gates}",
-    "tracks.on_start": "{ref} → в работе ({oid} в слоте)",
+    "tracks.on_start": "{ref} → в работе ({oid} на пути)",
     "tracks.on_spent": "{ref}: потрачено {spent}",
     "tracks.on_priority": "{ref}: приоритет P{p} (вагон и его объект {oid})",
     "tracks.on_branch": "{ref} берёт ветку {branch} своего объекта {oid} (его прежняя, {was}, осталась в истории)",
@@ -747,8 +749,8 @@ MESSAGES = {
     "tracks.no_pr_to_clear": "у {ref} нет PR — очищать нечего",
     "tracks.pr_cleared": "{ref}: PR больше нет; #{pr} остался в pr_was и в его истории",
     "tracks.pr_cleared_obj": "{ref}: PR больше нет, и у его объекта {oid}; #{pr} остался в pr_was и в его истории",
-    "tracks.on_park": "{ref} → PR #{pr} открыт, запаркован на треке ({oid} вышел из стека, слот свободен)",
-    "tracks.on_post": "{ref} → PR #{pr} открыт, в пост-стеке: ждёт мерджа владельца ({oid}, слот свободен)",
+    "tracks.on_park": "{ref} → PR #{pr} открыт, запаркован на треке ({oid} вышел из стека, путь свободен)",
+    "tracks.on_post": "{ref} → PR #{pr} открыт, в пост-стеке: ждёт мерджа владельца ({oid}, путь свободен)",
     "tracks.on_requeue": "{ref} → готов ({oid} в голове очереди стека, на доработку; PR #{pr})",
     "tracks.on_back": ("{ref} → {status}, назад на трек как был: бриф и ветка при нём, связь со стеком снята "
                        "({oid} вышел); снова в стек: depot2 tracks car stack {ref}"),
@@ -760,14 +762,14 @@ MESSAGES = {
     "tracks.md_empty": "| — | (пусто) | | | | |",
     "tracks.md_hidden": "Пройденных треков не показано: {n} (`depot2 tracks --all`).",
     "tracks.md_hidden_closed": "Закрытых треков не показано: {n} (`depot2 tracks --all`).",
-    "tracks.md_legend": "Трек — тема и её вагоны; кто за кем едет и сколько слотов берёт — поезда (`depot2 trains --md`).",
+    "tracks.md_legend": "Трек — тема и её вагоны; кто за кем едет и сколько путей берёт — поезда (`depot2 trains --md`).",
     "tracks.car_md_heading": "## Трек {id} {title}",
     "tracks.car_md_state": "Состояние: {state}. Effort (ожидаемо / потрачено): {effort}.",
     "tracks.car_md_header": ("| Вагон | Приоритет | Что | После | Размер: effort (оценка / факт) | Ветка / PR | Стек "
                              "| Поезд | Статус | Этап |"),
     "tracks.car_md_empty": "| — | | (вагонов нет) | | | | | | | |",
     "tracks.car_md_moved": "Перенесены отсюда (старый номер находит вагон): {moved}.",
-    "tracks.parked_list": "Запаркованы (слот не держат): {list}.",
+    "tracks.parked_list": "Запаркованы (путь не держат): {list}.",
     "tracks.car_md_older": "Прежние заметки вагонов (в таблице — последняя):",
     "tracks.stage_docs_needed": "{stage} (нужна документация)",
     "tracks.status_waits": "ждёт: {blockers}",
@@ -783,12 +785,12 @@ MESSAGES = {
     "tracks.note_obj": "из {id} — объект стека ({where}; добавлен {added}): {title}",
     "tracks.by_cars": "(по вагонам ≈ {sum})",
     "tracks.dropped_n": "(+{n} снят)",
-    "tracks.stage_legend": ("Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → на путях → в пути "
+    "tracks.stage_legend": ("Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → в очереди → в пути "
                             "→ прибыл, или списан; документация — `depot2 car stage tr-…:N docs`, нужна ли — "
                             "`tracks car set --docs yes|no` или строка эскиза «Документация: нужна»; история — "
                             "`depot2 car show tr-…:N`."),
     "tracks.post_item": "{id}{car} PR #{pr} (CI {ci}, ждёт {age})",
-    "tracks.post_line": "Пост-стек — ждут мерджа владельца ({n}/{cap}, слот не держат): {items}.",
+    "tracks.post_line": "Пост-стек — ждут мерджа владельца ({n}/{cap}, путь не держат): {items}.",
 
     # --- поезда (trains.py) ---
     "trains.state.design": "дизайн",
@@ -796,8 +798,8 @@ MESSAGES = {
     "trains.state.merge": "мердж-очередь",
     "trains.state.arrived": "прибыл",
     "trains.state.scrapped": "списан",
-    "trains.state_means.design": "вагоны идут по эскизу; свободный слот их не берёт",
-    "trains.state_means.impl": "вагоны берут свободные слоты по порядку поезда, не больше его слотов",
+    "trains.state_means.design": "вагоны идут по эскизу; свободный путь их не берёт",
+    "trains.state_means.impl": "вагоны берут свободные пути по порядку поезда, не больше его путей",
     "trains.state_means.merge": "PR вагонов в мердж-очереди по порядку поезда",
     "trains.state_means.arrived": "все вагоны слиты или сняты",
     "trains.state_means.scrapped": "поезд снят; вагоны остались на треках",
@@ -823,9 +825,9 @@ MESSAGES = {
     "trains.gate_passed_owner": "в «{state}»: ворота пройдены — `depot2 trains state {name} {to}` (слово владельца)",
     "trains.gate_passed_word": "в «{state}»: ворота пройдены — `depot2 trains state {name} {to}` --word «…»",
     "trains.gate_waits": "в «{state}» ждёт: {miss}",
-    "trains.slot_only_impl": ("поезд {name} — «{state}»: его вагоны берут слот только в «имплементации» "
+    "trains.slot_only_impl": ("поезд {name} — «{state}»: его вагоны берут путь только в «имплементации» "
                               "(`depot2 trains state {name} impl`)"),
-    "trains.slots_full": "поезд {name} держит слотов уже {busy} из {n} ({cars})",
+    "trains.slots_full": "поезд {name} держит путей уже {busy} из {n} ({cars})",
     "trains.why_parked": "запаркован: {reason}",
     "trains.why_owner_word": "ждёт слова владельца (автозапуск — нет)",
     "trains.scrap_needs_why": "снять поезд — с причиной: --why «…»",
@@ -847,9 +849,9 @@ MESSAGES = {
     "trains.take_back_failed": "- {ref}: {id} PR #{pr} не снят ({err}) — снять руками: `depot2 merge drop {pr} --reason «{why}»`",
     "trains.renamed_car": "поезд {name}: {old} → {new}, на том же месте ({pos})",
     "trains.renamed_after": "поезд {name}: старт после {old} → после {new}",
-    "trains.taken_by_hand": "note: поезд {name} — «{state}»: {ref} взят в слот вручную",
+    "trains.taken_by_hand": "note: поезд {name} — «{state}»: {ref} взят на путь вручную",
     "trains.taken_with_lead": "note: поезд {name} — «{state}»: {ref} поехал за локомотивом {lead}",
-    "trains.over_slots": "warning: поезд {name} держит {busy} слотов, его слотов ≤ {n}",
+    "trains.over_slots": "warning: поезд {name} держит путей: {busy}, а его путей ≤ {n}",
     "trains.last_car_closed": "последний вагон {ref} закрыт",
     "trains.closed_line": "поезд {name} → «{state}» ({why})",
     "trains.since": "с {date}",
@@ -857,27 +859,27 @@ MESSAGES = {
     "trains.at_once": "сразу",
     "trains.status_busy": "{state}: в работе {cars}",
     "trains.md_heading": "## Поезда",
-    "trains.md_header": ("| № | Поезд | Приоритет | Состояние | Старт | Вагонов (готово / всего) | Слоты "
+    "trains.md_header": ("| № | Поезд | Приоритет | Состояние | Старт | Вагонов (готово / всего) | Пути "
                          "| Effort (ожидаемо / потрачено) | Дальше | Этапы вагонов |"),
     "trains.md_empty": "| — | (пусто) | | | | | | | | |",
-    "trains.free_slots": "Свободных слотов в стеке: {free}/{slots}.",
+    "trains.free_slots": "Свободных путей в стеке: {free}/{slots}.",
     "trains.repairs": "Вне очереди — ремонт: {list}.",
     "trains.can_now": "Можно сейчас: {list}.",
     "trains.pick_item": "{track}:{n} «{title}» (поезд {train} {tp}, вагон {cp}) — `{cmd}`",
     "trains.then_stack": "Потом из очереди стека: {list}.",
     "trains.can_now_nothing": "Можно сейчас: ничего.",
-    "trains.can_now_nothing_full": "Можно сейчас: ничего (свободных слотов нет).",
-    "trains.when_free": "Когда освободится слот: {list}.",
+    "trains.can_now_nothing_full": "Можно сейчас: ничего (свободных путей нет).",
+    "trains.when_free": "Когда освободится путь: {list}.",
     "trains.ready_impl": "В «имплементацию» можно: {list}.",
     "trains.ready_item_owner": "{name} — `{cmd}` (слово владельца)",
-    "trains.ready_merge": "Готово к мерджу (слот не нужен): {list}.",
-    "trains.gated": "Ждут ворот DoR (слот их сам не возьмёт): {list}.",
+    "trains.ready_merge": "Готово к мерджу (путь не нужен): {list}.",
+    "trains.gated": "Ждут ворот DoR (путь их сам не возьмёт): {list}.",
     "trains.gated_item": "{ref} «{title}» — {dor} (`{cmd}`, или с --force --why «…»)",
-    "trains.owner_word_head": "Очередь стека, слот их сам не возьмёт:",
+    "trains.owner_word_head": "Очередь стека, путь их сам не возьмёт:",
     "trains.order": ("Порядок: ремонт вне очереди, потом поезда в «имплементации» по приоритету поезда, в поезде — по "
                      "приоритету вагона, потом очередь стека по приоритету; при равенстве — по порядку (P10 — первым)."),
     "trains.car_md_heading": "## Поезд {name} «{title}»",
-    "trains.car_md_state": ("Состояние: {state}. Приоритет: {p}. Старт: {start}. Слоты: {slots}. "
+    "trains.car_md_state": ("Состояние: {state}. Приоритет: {p}. Старт: {start}. Пути: {slots}. "
                             "Effort (ожидаемо / потрачено): {effort}. Дальше: {next}."),
     "trains.car_md_header": "| # | Вагон | Приоритет | Трек | Что | Ветка / PR | Стек | Статус | Этап |",
     "trains.car_md_empty": "| — | (вагонов нет) | | | | | | | |",
@@ -886,9 +888,9 @@ MESSAGES = {
                              "`depot2 trains state ИМЯ impl|merge` (с --force --why «…» мимо них), назад — без ворот."),
     "trains.freed_repair": "{id} (ремонт, вне очереди) — `depot2 stack start {id}`",
     "trains.freed_pick": "{track}:{n} (поезд {train} {tp}, вагон {cp}) — `{cmd}`",
-    "trains.freed_takes": "Свободный слот берёт (trains next): {list}",
-    "trains.freed_nothing": "Свободный слот (trains next): с автозапуском брать нечего",
-    "trains.freed_nothing_word": "Свободный слот (trains next): с автозапуском брать нечего; ждут слова владельца: {ids}",
+    "trains.freed_takes": "Свободный путь берёт (trains next): {list}",
+    "trains.freed_nothing": "Свободный путь (trains next): с автозапуском брать нечего",
+    "trains.freed_nothing_word": "Свободный путь (trains next): с автозапуском брать нечего; ждут слова владельца: {ids}",
 
     # === стек, стек команды, ворота, очереди, extras, push, бэкап ===
     # --- ворота (gates.py) ---
@@ -943,34 +945,34 @@ MESSAGES = {
     "gates.open_questions": "открытые вопросы: {n} ({list})",
     "gates.after_unmet": "after не выполнен: {blockers}",
     "gates.project_required": "проект обязателен ({need}), этапа «проект» не было (depot2 car stage … project)",
-    "gates.post_full_slot": ("пост-стек полон ({used}/{cap}): {oid} stays in its slot; the owner merges one first "
+    "gates.post_full_slot": ("пост-стек полон ({used}/{cap}): {oid} stays on its line; the owner merges one first "
                              "(stack done), or one goes back for work (stack start)"),
     "gates.post_full_queue": ("пост-стек полон ({used}/{cap}): {oid} stays in the queue; the owner merges one first "
                               "(stack done), or one goes back for work (stack start)"),
-    "gates.limit_slots": "слоты",
+    "gates.limit_slots": "пути",
     "gates.limit_post": "пост-стек",
     "gates.refused": ("ворота: {ref} → «{target}» не пройдены: {text}. Пройти всё равно — только с причиной: {cmd} "
                       "--force --why «…» (в истории этапа: forced)"),
     "gates.force_needs_why": "--force — только с причиной: --why «…» (не пройдено: {text})",
     # --- стек (stack.py) ---
-    "stack.autostart_means": ("да — первый свободный слот берёт объект сам (`trains next`, после поездов); нет (по "
-                              "умолчанию) — ждёт слова владельца, `stack start`; вагон — объект вагона трека: его слот "
+    "stack.autostart_means": ("да — первый свободный путь берёт объект сам (`trains next`, после поездов); нет (по "
+                              "умолчанию) — ждёт слова владельца, `stack start`; вагон — объект вагона трека: его путь "
                               "берёт его поезд в «имплементации» (или `tracks car stack --start`), флаг не читается"),
-    "stack.post_means": ("PR готов (CI зелёный) и ждёт только «мердж» владельца; слота не держит (`stack post`); после "
-                         "мерджа — `stack done`, на доработку — `stack start` (в слот, или в голову очереди, если "
-                         "слота нет)"),
-    "stack.stage_legend": ("Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → на путях → в пути → "
-                           "прибыл, или списан; документация держит слот сборки, а вагон, которому она нужна (`tracks "
+    "stack.post_means": ("PR готов (CI зелёный) и ждёт только «мердж» владельца; пути не держит (`stack post`); после "
+                         "мерджа — `stack done`, на доработку — `stack start` (на путь, или в голову очереди, "
+                         "если свободного пути нет)"),
+    "stack.stage_legend": ("Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → в очереди → в пути → "
+                           "прибыл, или списан; документация держит путь сборки, а вагон, которому она нужна (`tracks "
                            "car set --docs yes` или строка эскиза «Документация: нужна»), идёт в приёмку только через "
                            "неё (`depot2 car stage ID docs`); история — `depot2 car show ID`."),
     "in.stack.yes": r"да",
     "in.stack.no": r"нет",
     "stack.queue_full": ("очередь полна ({n}): место освобождает depot2 stack done ID --reason «…» (что уже не нужно) "
-                         "или stack start ID (голова очереди — в слот)"),
+                         "или stack start ID (голова очереди — на путь)"),
     "stack.running": "агент работает",
-    "stack.waiting": "ждёт слота",
+    "stack.waiting": "ждёт пути",
     "stack.stage_needs_docs": "{stage} (нужна документация)",
-    "stack.why_slot": "в слоте",
+    "stack.why_slot": "на пути",
     "stack.why_post": "в пост-стеке",
     "stack.why_parked": "запаркован",
     "stack.why_parked_pr": "запаркован, PR #{pr}",
@@ -981,27 +983,27 @@ MESSAGES = {
     "stack.why_unpost": "из пост-стека на доработку",
     "stack.why_restore": "запаркованный PR снова в работу",
     "stack.no_stage": "нет этапа {stage}",
-    "stack.park_full": ("очередь полна ({n}): a parked object goes to the head of the queue; {oid} stays in its slot "
+    "stack.park_full": ("очередь полна ({n}): a parked object goes to the head of the queue; {oid} stays on its line "
                         "(stack done one of the queue first)"),
-    "stack.park_full_post": ("очередь полна ({n}): a parked object goes to the head of the queue; {oid} stays in its "
-                             "slot (stack done one of the queue first, or stack post {oid} if its PR waits only for the "
+    "stack.park_full_post": ("очередь полна ({n}): a parked object goes to the head of the queue; {oid} stays on its "
+                             "line (stack done one of the queue first, or stack post {oid} if its PR waits only for the "
                              "merge)"),
-    "stack.num_slot": "С{n}",
-    "stack.num_slot_over": "С+",
-    "stack.num_post": "П{n}",
-    "stack.where.slot": "слот",
+    "stack.num_slot": "П{n}",
+    "stack.num_slot_over": "П+",
+    "stack.num_post": "ПС{n}",
+    "stack.where.slot": "путь",
     "stack.where.post": "пост",
     "stack.where.queue": "очередь",
     "stack.heading": "## Стек",
     "stack.header": ("| № | Где | Задача | Приоритет | Ветка / PR | Статус | Автозапуск | Effort (ожидаемо / потрачено) "
                      "| Зависит от | Замок | Этап |"),
     "stack.header_places": " Поезд | Трек |",
-    "stack.part_build_board": "Сборка — в слотах",
-    "stack.part_slots": "В слотах",
+    "stack.part_build_board": "Сборка — на путях",
+    "stack.part_slots": "На путях",
     "stack.part_post_board": "Приёмка — пост-стек, ждут мерджа владельца",
     "stack.part_post": "Пост-стек — ждут мерджа владельца",
-    "stack.part_queue_board": "Очередь — ждёт слота",
-    "stack.part_queue": "Ждёт слота",
+    "stack.part_queue_board": "Очередь — ждёт пути",
+    "stack.part_queue": "Ждёт пути",
     "stack.over_limit": " ⚠ сверх лимита",
     "stack.empty": "(пусто)",
     "stack.free": "свободен",
@@ -1047,7 +1049,7 @@ MESSAGES = {
     "tstack.heading": "## Стек команды",
     "tstack.header": ("| № | Где | Что | Приоритет | Вид | Кто | Вход | Раунд | Статус | Effort (ожидаемо / потрачено) "
                       "| Зависит от |"),
-    "tstack.footer": ("Слоты команды идут параллельно со стеком агентов: раунды лёгкие. Потрачено — по токенам вызовов "
+    "tstack.footer": ("Пути команды идут параллельно со стеком агентов: раунды лёгкие. Потрачено — по токенам вызовов "
                       "самого раунда (costs.json)."),
     "in.tstack.all": r"все",
     "tstack.all": "все",
@@ -1089,12 +1091,12 @@ MESSAGES = {
     "queues.source_moved": "перенесён в {to}",
     "queues.migrate_autostart": "stack: autostart = нет записан явно у {n} объектов{list}",
     "queues.migrate_nothing": "нечего переносить: миграция уже прошла",
-    "queues.ov.tag_slot": " (слот)",
+    "queues.ov.tag_slot": " (путь)",
     "queues.ov.tag_post": " (пост-стек)",
     "queues.ov.stack": "Стек агентов",
-    "queues.ov.stack_count": "слоты {s}/{sn}, пост-стек {p}/{pn}, ждёт {q}/{qn}",
+    "queues.ov.stack_count": "пути {s}/{sn}, пост-стек {p}/{pn}, ждёт {q}/{qn}",
     "queues.ov.tstack": "Стек команды",
-    "queues.ov.tstack_count": "слоты {s}/{sn}, ждёт {q}/{qn}",
+    "queues.ov.tstack_count": "пути {s}/{sn}, ждёт {q}/{qn}",
     "queues.ov.can_now": "можно сейчас: {list}",
     "queues.ov.to_merge": "к мерджу: {list}",
     "queues.ov.trains": "Поезда",
@@ -1107,16 +1109,16 @@ MESSAGES = {
     "queues.ov.decisions": "Решения",
     "queues.ov.decisions_count": "всего {n}",
     # что такое каждая очередь обзора, одной строкой: что держит, кто в неё пишет, как из неё выходят
-    "queues.means.stack": ("слоты исполнителей, пост-стек (PR, которые ждут только мерджа владельца) и задачи, "
-                           "ждущие слота; пишут `stack` и `tracks car stack`; объект выходит по `stack done` или "
+    "queues.means.stack": ("пути исполнителей, пост-стек (PR, которые ждут только мерджа владельца) и задачи, "
+                           "ждущие пути; пишут `stack` и `tracks car stack`; объект выходит по `stack done` или "
                            "когда мердж-очередь сливает его PR"),
     "queues.means.merge": ("PR, впущенные владельцем, с его словом дословно, по порядку; пишут `merge add` (слово), "
                            "`merge move|resume|drop`; один исполнитель (`merge run`) сливает их по одному, слитый "
                            "уходит в `merge report`"),
-    "queues.means.tstack": ("слоты и очередь раундов команды; пишут `tstack add|start`; выходят по `tstack done` или "
+    "queues.means.tstack": ("пути и очередь раундов команды; пишут `tstack add|start`; выходят по `tstack done` или "
                             "`tstack take` (в вагон)"),
     "queues.means.trains": ("именованные прогоны вагонов из любых треков: дизайн → имплементация → мердж; пишут "
-                            "`trains add|set|state|car`; `trains next` говорит, что берёт свободный слот; поезд "
+                            "`trains add|set|state|car`; `trains next` говорит, что берёт свободный путь; поезд "
                             "выходит по `trains done|drop`"),
     "queues.means.tracks": ("темы и их вагоны — вся работа, в том числе todo и то, о чём подумать; пишут `tracks "
                             "add|car add|car set|car move`, этапы вагонов двигают стек и мердж-очередь; вагон уходит с "
@@ -1445,7 +1447,7 @@ MESSAGES = {
     "mergewt.line_removed": "рабочая копия {path} удалена: освобождено {size} (ветка {branch} осталась)",
     "mergewt.line_kept": "рабочая копия {path} не тронута: {reason}",
     "mergewt.busy_queue": "в мердж-очереди: {id} #{pr} ({status})",
-    "mergewt.busy_slot": "в слоте: {id}",
+    "mergewt.busy_slot": "на пути: {id}",
     "mergewt.no_dir": "каталога нет",
     "mergewt.not_a_worktree": "не рабочая копия {clone}",
     "mergewt.on_branch": "на ветке {cur}, не на {branch}",
@@ -1508,7 +1510,7 @@ MESSAGES = {
     "merge.step.deploy": "CI/CD main, выкатка, сайт",
     "merge.step.smoke": "smoke",
     "merge.step.usage": "минуты и хранилка",
-    "merge.where.slot": "слот",
+    "merge.where.slot": "путь",
     "merge.where.post": "пост-стек",
     "merge.where.queue": "очередь",
     "merge.smoke.ok": "ок",
@@ -1602,7 +1604,7 @@ MESSAGES = {
     "merge.md_trials": "Пробы (ветки {prefix}<PR>, глубина {depth}): {trials}.",
     "merge.md_last": "Последний мердж: {last}.",
     "merge.now": "сейчас: {state}",
-    "merge.stack_heading": "| **На путях — мердж-очередь, едут по одному ({n})** | | | | | | | | | | |",
+    "merge.stack_heading": "| **В очереди — мердж-очередь, едут по одному ({n})** | | | | | | | | | | |",
     "merge.stack_empty": "| — | мердж | (пусто) | | | | | | | | |",
     "merge.stack_row": "М{n}",
     "merge.stack_kind": "мердж",
@@ -1766,11 +1768,11 @@ MESSAGES = {
         "inner_thought: 1-2 предложения себе."),
     "prompts.r3_lock": (
         "`lock` (по желанию, иначе не заполняй): замок на один объект стека (его id — в пакете, таблица «Стек»). "
-        "Цена {price} ток. Замок значит: объект в очереди не стартует, объект в слоте не мерджится, пока условие "
+        "Цена {price} ток. Замок значит: объект в очереди не стартует, объект на пути не мерджится, пока условие "
         "не выполнено или владелец не снимет замок."),
     "prompts.r3_lock_paid": (
         "`lock` (по желанию, иначе не заполняй): замок на один объект стека (его id — в пакете, таблица «Стек»). "
-        "Цена {price} ток., не возвращается. Замок значит: объект в очереди не стартует, объект в слоте не "
+        "Цена {price} ток., не возвращается. Замок значит: объект в очереди не стартует, объект на пути не "
         "мерджится, пока условие не выполнено или владелец не снимет замок."),
     "prompts.reflect_rules": (
         "You maintain the self-portrait of one character of a {n}-character advisory team.\n"
@@ -1836,7 +1838,7 @@ MESSAGES = {
     "round.quarantine": "{file}: сырой поток в карантине ({why}): {to}",
     "round.orders_results": "Результаты заказов (замеры и прогоны)",
     "round.orders_results_what": "результаты заказов",
-    "round.stack": "Стек: слоты агентов и очередь задач",
+    "round.stack": "Стек: пути агентов и очередь задач",
     "round.stack_what": "стек",
     "round.ballots": "Очередь бюллетеней владельца (ещё не решены)",
     "round.ballots_what": "очередь бюллетеней",
@@ -2536,7 +2538,7 @@ MESSAGES = {
     "web.slot.free_line": "свободны пути: {ns}",
     "web.top.all_short": "все",
     "web.chip.open": "открыть {name}",
-    # --- локомотив (locomotive.py): вагон, который везёт другие в одной ветке, одном слоте, одном PR ---
+    # --- локомотив (locomotive.py): вагон, который везёт другие в одной ветке, на одном пути, в одном PR ---
     "gates.gate.fit": "совместимость",
     "gates.gate.capacity": "ёмкость",
     "loco.lead_rides": "{lead} сам едет за {other}: прицепленный вагон никого не тянет",
@@ -2587,7 +2589,7 @@ MESSAGES = {
                            "сам запуск"),
     "loco.not_queued": "{ref} не поставлен в очередь {id}: {why}",
     "loco.queued": "{ref} поставлен и в очередь {id}, {n} из {total}",
-    "loco.show_rides": "Едет за {lead} «{title}»: слот, ветка и PR — локомотива; статус и этап — за ним.",
+    "loco.show_rides": "Едет за {lead} «{title}»: путь, ветка и PR — локомотива; статус и этап — за ним.",
     "loco.show_model": "Модель: {model}, усилие {effort}{why}.",
     "loco.why_part": " (причина: {why})",
     "loco.ctx_part": "; контекст {now} из {max} ({id})",
@@ -2627,7 +2629,7 @@ MESSAGES = {
     "cli.help.car_branch_force": ("with --branch and --why: a pulled car's own branch, other than its locomotive's "
                                   "(a soft gate, recorded as forced)"),
     "cli.help.car_pr": "its PR (its live stack object's too); none clears it, the old one kept in pr_was",
-    "cli.help.car_carry": ("couple cars to a locomotive: it pulls them in one branch, one slot and one PR; the answer "
+    "cli.help.car_carry": ("couple cars to a locomotive: it pulls them in one branch, one line and one PR; the answer "
                            "«pulls» or «won't pull: why» (the fit, the pulled car's DoR, the capacity), soft gates"),
     "cli.help.car_uncarry": "a car off its locomotive, with why: back on its track, its own status and stage",
     "marks.read_carried": "{ref} (прицеплен): раздел PR — {text}",

@@ -15,12 +15,12 @@ MESSAGES = {
     "init.done_no_team": "depot initialised at {root}: no team (set `characters` in config.json to have one)",
 
     # --- the stack (stack.py) ---
-    "stack.lock_means": ("an object in the queue does not start; an object in a slot is not merged (its agent may go on "
+    "stack.lock_means": ("an object in the queue does not start; an object on a line is not merged (its agent may go on "
                          "working to meet the condition); it holds until `stack unlock --met` or `--owner`"),
 
     # --- the priority (priority.py) ---
     "priority.means": ("priority 1–10 (10 is the most important, 5 by default): `depot2 priority ID N` or `--priority N` "
-                       "on add/set; a free slot takes by the train's priority, then the car's, on a tie in order"),
+                       "on add/set; a free line takes by the train's priority, then the car's, on a tie in order"),
 
     # --- the author's note (README's first lines; the end of `depot2 --help`) ---
     "about.note": ("A note first: I know there are ready-made orchestrators, such as herdr, and you will most likely "
@@ -156,28 +156,28 @@ MESSAGES = {
     "board.kind.stack": "stack object",
     "board.kind.left": "left the stack",
     "board.kind.merge": "PR in the merge queue",
-    "board.where.slot": "slot",
+    "board.where.slot": "line",
     "board.where.post": "post-stack",
     "board.where.queue": "stack queue",
     "board.where.parked": "parked",
     "board.where.track": "on the track",
     "board.where.merge": "merge queue",
     "board.legend": ("Columns are the car's stages (Kanban); the whole car — `depot2 car show ID`. The limits are "
-                     "soft: the build — the slots (stack.slots), the acceptance — the post-stack's places "
-                     "(stack.post_max); the cars already queued from a slot or the post-stack hold them too. Past a "
+                     "soft: the build — the lines (stack.slots), the acceptance — the post-stack's places "
+                     "(stack.post_max); the cars already queued from a line or the post-stack hold them too. Past a "
                      "limit or a gate (DoR — into the build, DoD — into the acceptance) only with `--force --why "
                      "«…»`; the stage's history marks it forced (⚑). The docs are an optional stage after the build: "
-                     "they hold a build slot; a car that needs them (`tracks car set --docs yes` or the sketch's line "
+                     "they hold a build line; a car that needs them (`tracks car set --docs yes` or the sketch's line "
                      "«Docs: needed») is not let into the acceptance straight from the build by its DoD — first "
                      "`depot2 car stage ID docs`. On a car: «defect N» — returns to the build, «claims N» — defects "
                      "in production, «repair» — a repair car (`depot2 claims`)."),
     "board.why_repair": "repair, out of turn",
     "board.why_autostart": "autostart",
     "board.why_train": "train {name}",
-    "board.slots_free": "### Slots — {used}/{max} ({free} free)",
-    "board.slots_over": "### Slots — {used}/{max} ⚠ over the limit",
-    "board.slots_full": "### Slots — {used}/{max} (all taken)",
-    "board.slots_table": "| Slot | Car | What | Train | Track | In the slot | Next gate |",
+    "board.slots_free": "### Lines — {used}/{max} ({free} free)",
+    "board.slots_over": "### Lines — {used}/{max} ⚠ over the limit",
+    "board.slots_full": "### Lines — {used}/{max} (all taken)",
+    "board.slots_table": "| Line | Car | What | Train | Track | On the line | Next gate |",
     "board.slot_free_row": "| {n} | free | — | — | — | — | — |",
     "board.more": "… and {n} more",
     "board.next": "Next (`depot2 trains next`): {parts}.",
@@ -187,8 +187,8 @@ MESSAGES = {
     "board.empty": "(empty)",
     "board.cars_table": "| Car | Priority | What | Train | Track | Size | Where | On the stage | Next gate |",
     "board.more_limit": "… and {n} more (`depot2 board --limit 0`).",
-    "board.next_state.now": "now (a free slot takes)",
-    "board.next_state.next": "when a slot frees",
+    "board.next_state.now": "now (a free line takes)",
+    "board.next_state.next": "when a line frees",
     "board.next_state.gated": "waiting for the DoR gate",
     "board.next_state.owner": "waiting for the owner's word",
     "board.limit_over": "{what} {used}/{max} ⚠ over the limit",
@@ -287,7 +287,7 @@ MESSAGES = {
     "agents.state.lost": "transcript not found",
     "agents.state_means": ("working — new lines in the transcript; silent — not a line for longer than "
                            "agents.silent_min; waiting — it handed in a car and has more to get (agents next); "
-                           "paused — `agents pause`: its slot kept, it gets nothing until `agents resume`; finished "
+                           "paused — `agents pause`: its line kept, it gets nothing until `agents resume`; finished "
                            "— the transcript is closed (the spend is booked on the car; «not settled» — not yet: "
                            "`agents settle`); "
                            "stopped — `agents stop` (the orchestrator stops the process); not attached — no `agents "
@@ -300,7 +300,7 @@ MESSAGES = {
     "agents.st_silent": "silent {age}",
     "agents.st_unsettled": ("{was}, not settled: {mtok} not booked on the car yet — a reading writes nothing "
                             "(depot2 agents settle)"),
-    "agents.slot_n": "S{n}",
+    "agents.slot_n": "L{n}",
     "agents.post_n": "PS{n}",
     "agents.booked_finished": "{id} finished: {mtok} booked on the car {car} (on the car in all {total})",
     "agents.booked_stopped": "{id} stopped: {mtok} booked on the car {car} (on the car in all {total})",
@@ -310,9 +310,9 @@ MESSAGES = {
     "agents.role_build_stage": ("role «{role}»: the car is on the stage «{stage}» — the build starts from a sketch, a "
                                 "project or a build (a parked PR)"),
     "agents.role_docs_stage": ("role «{role}»: the car is on the stage «{stage}», and the role takes the stage "
-                               "«{docs}» (it holds the build's slot): depot2 car stage {ref} docs"),
-    "agents.role_docs_slot": ("role «{role}»: the stage «{docs}» holds the build's slot, and {st} is not in a slot; "
-                              "into a slot — depot2 tracks car stack {ref} --start, then depot2 car stage {ref} docs"),
+                               "«{docs}» (it holds the build's line): depot2 car stage {ref} docs"),
+    "agents.role_docs_slot": ("role «{role}»: the stage «{docs}» holds the build's line, and {st} is not on a line; "
+                              "onto a line — depot2 tracks car stack {ref} --start, then depot2 car stage {ref} docs"),
     "agents.role_stages": "role «{role}»: the car is on the stage «{stage}», and the role takes the stages: {stages}",
     "agents.no_usage": "no usage window reading: --usage X (a share or %), stop {stop} (usage.stop_at)",
     "agents.over_stop": "window {usage} ≥ stop {stop} (usage.stop_at)",
@@ -322,7 +322,7 @@ MESSAGES = {
     "agents.heading": "## Agents",
     "agents.none": "No live agents.",
     "agents.none_live": "No live agents (`depot2 agents --all`: all).",
-    "agents.table": "| Agent | Car | Role | Who | Started | State | Turns | Spent | Last action | Slot |",
+    "agents.table": "| Agent | Car | Role | Who | Started | State | Turns | Spent | Last action | Line |",
     "agents.forced_mark": "gates with --force",
     "agents.legend": ("State: {means}. Spent — by the transcript (%UW and MTok, as everywhere); on the car by its "
                       "turns: when it ends, and again when a run resumed after its hand-back rests — never twice; a "
@@ -435,7 +435,7 @@ MESSAGES = {
     "cli.agent_uncarried": "{id}: {ref} out of its queue ({why}); {left} left",
     "cli.agent_say": "the message to the run {to} (SendMessage):",
     "cli.agent_say_no_run": "of {id} (not attached yet)",
-    "cli.agent_paused": ("{id}: paused ({why}), its slot kept; it gets its work again by depot2 agents resume {id} "
+    "cli.agent_paused": ("{id}: paused ({why}), its line kept; it gets its work again by depot2 agents resume {id} "
                          "--usage N"),
     "cli.agent_paused_rests": "it has handed back: no message to send",
     "cli.agent_resumed": "{id}: working again — in its hands {car} ({role}); {left} in its queue",
@@ -479,8 +479,8 @@ MESSAGES = {
     "cli.help.queues_json": "the entries as data (the web's «Queues»)",
     "cli.help.car_docs": ("its docs are needed: with yes it goes into the acceptance only through the stage «docs» "
                           "(car stage REF docs); it wins over its sketch's line «Docs: needed»"),
-    "cli.help.car_stack": ("put the car into the agents' stack (linked); --start: into a free slot now (a car of a "
-                           "live train: its train in «implementation», within its slots)"),
+    "cli.help.car_stack": ("put the car into the agents' stack (linked); --start: onto a free line now (a car of a "
+                           "live train: its train in «implementation», within its lines)"),
     "cli.help.car_check": ("its marks by the principles: print them; --from-pr reads its PR's «Principles check»; N "
                            "MARK sets one by hand (it wins over the PR's line)"),
     "cli.help.check_rest": "a principle's number and ok | n/a | bad",
@@ -490,7 +490,7 @@ MESSAGES = {
     "cli.help.owner_word": "its way into «implementation» is the owner's word",
     "cli.help.owner_word_set": ("yes (the flag alone, as on add) or no: its way into «implementation» is the owner's "
                                 "word"),
-    "cli.help.trains_next": ("what a free slot takes now: a repair out of turn, then the trains in «implementation» "
+    "cli.help.trains_next": ("what a free line takes now: a repair out of turn, then the trains in «implementation» "
                              "by priority (their cars past the DoR), then the stack's autostart queue"),
     "cli.help.car": ("one car (tr-NNNN:N or st-NNNN): its stage, show, its open questions, the stage «project» "
                      "required"),
@@ -508,11 +508,11 @@ MESSAGES = {
     "cli.help.agents_settle": ("book the runs that are over (their log says they finished) and the resumed ones that "
                                "rest on their cars, and commit; a reading (agents, agents show) writes nothing"),
     "cli.help.agents_start": ("the gates (the role and the car's stage, the usage window's stop, one live agent per "
-                              "car; a build: its slot or the DoR, then into a slot; docs: the stage «docs», in the "
-                              "build's slot), then ag-NNNN: its id, the first line; then the run's folder "
+                              "car; a build: its line or the DoR, then onto a line; docs: the stage «docs», on the "
+                              "build's line), then ag-NNNN: its id, the first line; then the run's folder "
                               "(artifacts.dir) and the builders' rules (rules.files) to hand to the run"),
-    "cli.help.agents_role": ("the stages it takes: sketch — bogie, sketch; plan — sketch, project; build — its car in "
-                             "a slot, or into one through the DoR; docs — docs (in the build's slot: car stage REF "
+    "cli.help.agents_role": ("the stages it takes: sketch — bogie, sketch; plan — sketch, project; build — its car on "
+                             "a line, or onto one through the DoR; docs — docs (on the build's line: car stage REF "
                              "docs first); mergefix — acceptance, queued"),
     "cli.help.agents_by": "who starts it (default: orchestrator)",
     "cli.help.agents_stop_by": "who stops it (default: orchestrator)",
@@ -527,7 +527,7 @@ MESSAGES = {
     "cli.help.agents_role_cmd": ("the same agent, the same car (the one in its hands), a new role — a sketch, then its "
                                  "build — through that role's gates; prints the message for the run"),
     "cli.help.agents_give_by": "who gives it (default: orchestrator)",
-    "cli.help.agents_pause": ("the agent gets nothing until agents resume, its slot kept: it brings the car in its "
+    "cli.help.agents_pause": ("the agent gets nothing until agents resume, its line kept: it brings the car in its "
                               "hands to a commit, pushes and hands back; prints the message for the run when it works"),
     "cli.help.agents_pause_by": "who pauses it (default: orchestrator)",
     "cli.help.agents_resume": ("a paused agent gets the car in its hands again, through the gates of agents next (the "
@@ -560,6 +560,9 @@ MESSAGES = {
     "stage.rolling": "rolling",
     "stage.arrived": "arrived",
     "stage.scrapped": "scrapped",
+    # a stage's former name, still read when typed (the Russian name of queued changed when the stack's slots became
+    # lines: stages.WAS)
+    "in.stage_was.queued": r"queued",
     "stage_means.bogie": "a wish: the owner's words, no brief yet",
     "stage_means.sketch": "a brief: what, why, the frame, the size, open questions",
     "stage_means.project": "checked against the code, the trains and the principles",
@@ -570,13 +573,13 @@ MESSAGES = {
     "stage_means.rolling": "merged, rolling out",
     "stage_means.arrived": "in production",
     "stage_means.scrapped": "given up, with a reason",
-    "stages.move_note.build_queued": "the owner's «merge» straight from the build (a parked PR, a PR in a slot)",
+    "stages.move_note.build_queued": "the owner's «merge» straight from the build (a parked PR, a PR on a line)",
     "stages.move_note.build_arrived": "no PR: handed in, nothing to roll out",
-    "stages.move_note.build_docs": "docs: an optional stage, it holds the build's slot (car stage)",
-    "stages.move_note.docs_queued": "the owner's «merge» straight from the docs (a PR in a slot)",
+    "stages.move_note.build_docs": "docs: an optional stage, it holds the build's line (car stage)",
+    "stages.move_note.docs_queued": "the owner's «merge» straight from the docs (a PR on a line)",
     "stages.move_note.queued_docs": "taken off the merge queue back into the docs, where it came from",
     "stages.move_note.acceptance_rolling": "merged past the merge queue",
-    "stages.where.slot": "in a slot",
+    "stages.where.slot": "on a line",
     "stages.where.post": "in the post-stack",
     "stages.where.queue": "in the queue",
     "stages.no_stage_list": "no stage {text!r}; the stages: {stages}",
@@ -616,7 +619,7 @@ MESSAGES = {
     "stages.next_arrive_mq": "Next: the merge queue sets «arrived» when {id} #{pr} rolls out.",
     "stages.next_line": "Next: {hint}.",
     "stages.force_needs_why": "--force needs a reason: --why «…»",
-    "stages.docs_needs_slot": "{ref}: «docs» holds the build's slot, and {obj} is in no slot; into a slot first: {cmd}",
+    "stages.docs_needs_slot": "{ref}: «docs» holds the build's line, and {obj} is on no line; onto a line first: {cmd}",
     "stages.owned_by_command": "{ref}: «{cur}» → «{to}» is made by a command, not car stage: {cmd}",
     "stages.left_no_asks": "{ref} left the stack: questions and the project mark are a live car's only",
     "stages.empty_question": "the question is empty",
@@ -706,7 +709,7 @@ MESSAGES = {
     "tracks.no_object_team": "no object {oid} in the team's stack",
     "tracks.object_left": "{oid} left the stack: a car takes an object that stands in it",
     "tracks.object_left_team": "{oid} left the team's stack: a car takes an object that stands in it",
-    "tracks.team_in_slot": ("{oid} is in the team's slot: its round runs and writes into this object (round --item); "
+    "tracks.team_in_slot": ("{oid} is on the team's line: its round runs and writes into this object (round --item); "
                             "a car takes an object from the team's queue"),
     "tracks.taken_reason": "taken into the car {ref}",
     "tracks.taken_team": "{oid} → {ref}: a new car «{title}» ({stage}); {oid} left the team's stack",
@@ -741,14 +744,14 @@ MESSAGES = {
     "tracks.not_closed": "{track} is not closed: nothing to reopen",
     "tracks.moved": ("{old} → {new}: moved with all its history (stages, notes, spend, branch, PR, brief, marks); "
                      "its old place holds a pointer «moved to {new}» — the old ref finds it"),
-    "tracks.moved_slot": "{new}: the slot and the PR go with it ({st})",
-    "tracks.moved_slot_pr": "{new}: the slot and the PR go with it ({st}, PR #{pr})",
+    "tracks.moved_slot": "{new}: the line and the PR go with it ({st})",
+    "tracks.moved_slot_pr": "{new}: the line and the PR go with it ({st}, PR #{pr})",
     "tracks.moved_waits": "waiting for it under the new ref (after): {waits}",
     "tracks.obj_renamed_title": "stack object {id}: «{title}»",
     "tracks.obj_renamed_links": "stack object {id}: the repairs and the claims now on {new}",
     "tracks.stack_why": "car {ref}",
     "tracks.forced_gates": "{ref}: the gates passed with --force ({why}): {gates}",
-    "tracks.on_start": "{ref} → running ({oid} in a slot)",
+    "tracks.on_start": "{ref} → running ({oid} on a line)",
     "tracks.on_spent": "{ref}: spent {spent}",
     "tracks.on_priority": "{ref}: priority P{p} (the car and its object {oid})",
     "tracks.on_branch": "{ref} takes the branch {branch} of its object {oid} (its own, {was}, is kept in the history)",
@@ -756,8 +759,8 @@ MESSAGES = {
     "tracks.no_pr_to_clear": "{ref} has no PR to clear",
     "tracks.pr_cleared": "{ref}: no PR now; #{pr} is kept in pr_was and its history",
     "tracks.pr_cleared_obj": "{ref}: no PR now, nor its object {oid}; #{pr} is kept in pr_was and its history",
-    "tracks.on_park": "{ref} → PR #{pr} open, parked on the track ({oid} left the stack, the slot is free)",
-    "tracks.on_post": "{ref} → PR #{pr} open, in the post-stack: waits for the owner's merge ({oid}, the slot is free)",
+    "tracks.on_park": "{ref} → PR #{pr} open, parked on the track ({oid} left the stack, the line is free)",
+    "tracks.on_post": "{ref} → PR #{pr} open, in the post-stack: waits for the owner's merge ({oid}, the line is free)",
     "tracks.on_requeue": "{ref} → ready ({oid} at the head of the stack queue, for more work; PR #{pr})",
     "tracks.on_back": ("{ref} → {status}, back on its track as it was: the brief and the branch kept, the stack link "
                        "cleared ({oid} left); into the stack again: depot2 tracks car stack {ref}"),
@@ -769,7 +772,7 @@ MESSAGES = {
     "tracks.md_empty": "| — | (empty) | | | | |",
     "tracks.md_hidden": "Done tracks not shown: {n} (`depot2 tracks --all`).",
     "tracks.md_hidden_closed": "Closed tracks not shown: {n} (`depot2 tracks --all`).",
-    "tracks.md_legend": ("A track is a theme and its cars; who rides after whom and how many slots they take — the "
+    "tracks.md_legend": ("A track is a theme and its cars; who rides after whom and how many lines they take — the "
                          "trains (`depot2 trains --md`)."),
     "tracks.car_md_heading": "## Track {id} {title}",
     "tracks.car_md_state": "State: {state}. Effort (expected / spent): {effort}.",
@@ -777,7 +780,7 @@ MESSAGES = {
                              "| Train | Status | Stage |"),
     "tracks.car_md_empty": "| — | | (no cars) | | | | | | | |",
     "tracks.car_md_moved": "Moved from here (the old ref finds the car): {moved}.",
-    "tracks.parked_list": "Parked (they hold no slot): {list}.",
+    "tracks.parked_list": "Parked (they hold no line): {list}.",
     "tracks.car_md_older": "The cars' earlier notes (the table shows the last):",
     "tracks.stage_docs_needed": "{stage} (docs needed)",
     "tracks.status_waits": "waits for: {blockers}",
@@ -798,7 +801,7 @@ MESSAGES = {
                             "`tracks car set --docs yes|no` or the sketch's line «Docs: needed»; the history — "
                             "`depot2 car show tr-…:N`."),
     "tracks.post_item": "{id}{car} PR #{pr} (CI {ci}, waiting {age})",
-    "tracks.post_line": "The post-stack — waiting for the owner's merge ({n}/{cap}, they hold no slot): {items}.",
+    "tracks.post_line": "The post-stack — waiting for the owner's merge ({n}/{cap}, they hold no line): {items}.",
 
     # --- the trains (trains.py) ---
     "trains.state.design": "design",
@@ -806,8 +809,8 @@ MESSAGES = {
     "trains.state.merge": "merge queue",
     "trains.state.arrived": "arrived",
     "trains.state.scrapped": "scrapped",
-    "trains.state_means.design": "the cars follow their sketches; a free slot does not take them",
-    "trains.state_means.impl": "the cars take free slots in the train's order, no more than its slots",
+    "trains.state_means.design": "the cars follow their sketches; a free line does not take them",
+    "trains.state_means.impl": "the cars take free lines in the train's order, no more than its lines",
     "trains.state_means.merge": "the cars' PRs in the merge queue, in the train's order",
     "trains.state_means.arrived": "every car merged or dropped",
     "trains.state_means.scrapped": "the train is scrapped; its cars stay on their tracks",
@@ -833,9 +836,9 @@ MESSAGES = {
     "trains.gate_passed_owner": "to «{state}»: the gates passed — `depot2 trains state {name} {to}` (the owner's word)",
     "trains.gate_passed_word": "to «{state}»: the gates passed — `depot2 trains state {name} {to}` --word «…»",
     "trains.gate_waits": "to «{state}» waits for: {miss}",
-    "trains.slot_only_impl": ("train {name} — «{state}»: its cars take a slot in «implementation» only "
+    "trains.slot_only_impl": ("train {name} — «{state}»: its cars take a line in «implementation» only "
                               "(`depot2 trains state {name} impl`)"),
-    "trains.slots_full": "train {name} holds {busy} of {n} slots already ({cars})",
+    "trains.slots_full": "train {name} holds {busy} of {n} lines already ({cars})",
     "trains.why_parked": "parked: {reason}",
     "trains.why_owner_word": "waits for the owner's word (autostart — no)",
     "trains.scrap_needs_why": "scrapping a train needs a reason: --why «…»",
@@ -859,9 +862,9 @@ MESSAGES = {
                                 "`depot2 merge drop {pr} --reason «{why}»`"),
     "trains.renamed_car": "train {name}: {old} → {new}, in the same place ({pos})",
     "trains.renamed_after": "train {name}: start after {old} → after {new}",
-    "trains.taken_by_hand": "note: train {name} — «{state}»: {ref} taken into a slot by hand",
+    "trains.taken_by_hand": "note: train {name} — «{state}»: {ref} taken onto a line by hand",
     "trains.taken_with_lead": "note: train {name} — «{state}»: {ref} went with its locomotive {lead}",
-    "trains.over_slots": "warning: train {name} holds {busy} slots, its slots ≤ {n}",
+    "trains.over_slots": "warning: train {name} holds {busy} lines, its lines ≤ {n}",
     "trains.last_car_closed": "the last car {ref} closed",
     "trains.closed_line": "train {name} → «{state}» ({why})",
     "trains.since": "since {date}",
@@ -869,28 +872,28 @@ MESSAGES = {
     "trains.at_once": "at once",
     "trains.status_busy": "{state}: running {cars}",
     "trains.md_heading": "## Trains",
-    "trains.md_header": ("| # | Train | Priority | State | Start | Cars (done / all) | Slots "
+    "trains.md_header": ("| # | Train | Priority | State | Start | Cars (done / all) | Lines "
                          "| Effort (expected / spent) | Next | The cars' stages |"),
     "trains.md_empty": "| — | (empty) | | | | | | | | |",
-    "trains.free_slots": "Free slots in the stack: {free}/{slots}.",
+    "trains.free_slots": "Free lines in the stack: {free}/{slots}.",
     "trains.repairs": "Out of turn — repairs: {list}.",
     "trains.can_now": "Can start now: {list}.",
     "trains.pick_item": "{track}:{n} «{title}» (train {train} {tp}, car {cp}) — `{cmd}`",
     "trains.then_stack": "Then from the stack queue: {list}.",
     "trains.can_now_nothing": "Can start now: nothing.",
-    "trains.can_now_nothing_full": "Can start now: nothing (no free slots).",
-    "trains.when_free": "When a slot frees: {list}.",
+    "trains.can_now_nothing_full": "Can start now: nothing (no free lines).",
+    "trains.when_free": "When a line frees: {list}.",
     "trains.ready_impl": "Into «implementation» now: {list}.",
     "trains.ready_item_owner": "{name} — `{cmd}` (the owner's word)",
-    "trains.ready_merge": "Ready to merge (no slot needed): {list}.",
-    "trains.gated": "Waiting for the DoR gate (a slot does not take them by itself): {list}.",
+    "trains.ready_merge": "Ready to merge (no line needed): {list}.",
+    "trains.gated": "Waiting for the DoR gate (a line does not take them by itself): {list}.",
     "trains.gated_item": "{ref} «{title}» — {dor} (`{cmd}`, or with --force --why «…»)",
-    "trains.owner_word_head": "The stack queue, a slot does not take them by itself:",
+    "trains.owner_word_head": "The stack queue, a line does not take them by itself:",
     "trains.order": ("The order: repairs out of turn, then the trains in «implementation» by the train's priority, "
                      "within a train by the car's priority, then the stack queue by priority; on a tie, in order "
                      "(P10 first)."),
     "trains.car_md_heading": "## Train {name} «{title}»",
-    "trains.car_md_state": ("State: {state}. Priority: {p}. Start: {start}. Slots: {slots}. "
+    "trains.car_md_state": ("State: {state}. Priority: {p}. Start: {start}. Lines: {slots}. "
                             "Effort (expected / spent): {effort}. Next: {next}."),
     "trains.car_md_header": "| # | Car | Priority | Track | What | Branch / PR | Stack | Status | Stage |",
     "trains.car_md_empty": "| — | (no cars) | | | | | | | |",
@@ -899,9 +902,9 @@ MESSAGES = {
                              "`depot2 trains state NAME impl|merge` (with --force --why «…» past them), back — no gates."),
     "trains.freed_repair": "{id} (a repair, out of turn) — `depot2 stack start {id}`",
     "trains.freed_pick": "{track}:{n} (train {train} {tp}, car {cp}) — `{cmd}`",
-    "trains.freed_takes": "A free slot takes (trains next): {list}",
-    "trains.freed_nothing": "A free slot (trains next): nothing with autostart to take",
-    "trains.freed_nothing_word": "A free slot (trains next): nothing with autostart to take; waiting for the owner's word: {ids}",
+    "trains.freed_takes": "A free line takes (trains next): {list}",
+    "trains.freed_nothing": "A free line (trains next): nothing with autostart to take",
+    "trains.freed_nothing_word": "A free line (trains next): nothing with autostart to take; waiting for the owner's word: {ids}",
 
     # === the stack, the team stack, gates, queues, extras, push, backup ===
     # --- the gates (gates.py) ---
@@ -957,35 +960,35 @@ MESSAGES = {
     "gates.after_unmet": "after not met: {blockers}",
     "gates.project_required": ("the project is required ({need}), there was no stage «project» "
                                "(depot2 car stage … project)"),
-    "gates.post_full_slot": ("the post-stack is full ({used}/{cap}): {oid} stays in its slot; the owner merges one first "
+    "gates.post_full_slot": ("the post-stack is full ({used}/{cap}): {oid} stays on its line; the owner merges one first "
                              "(stack done), or one goes back for work (stack start)"),
     "gates.post_full_queue": ("the post-stack is full ({used}/{cap}): {oid} stays in the queue; the owner merges one "
                               "first (stack done), or one goes back for work (stack start)"),
-    "gates.limit_slots": "slots",
+    "gates.limit_slots": "lines",
     "gates.limit_post": "post-stack",
     "gates.refused": ("gates: {ref} → «{target}» not passed: {text}. To pass anyway, give a reason: {cmd} --force "
                       "--why \"…\" (recorded in the stage history: forced)"),
     "gates.force_needs_why": "--force only with a reason: --why \"…\" (not passed: {text})",
     # --- the stack (stack.py) ---
-    "stack.autostart_means": ("yes — the first free slot takes the object itself (`trains next`, after the trains); no "
+    "stack.autostart_means": ("yes — the first free line takes the object itself (`trains next`, after the trains); no "
                               "(the default) — it waits for the owner's word, `stack start`; car — a track car's object: "
-                              "its slot is taken by its train in «implementation» (or `tracks car stack --start`), the "
+                              "its line is taken by its train in «implementation» (or `tracks car stack --start`), the "
                               "flag is not read"),
-    "stack.post_means": ("the PR is ready (CI green) and waits only for the owner's «merge»; it holds no slot (`stack "
-                         "post`); after the merge — `stack done`, back for work — `stack start` (into a slot, or to the "
-                         "head of the queue when no slot is free)"),
+    "stack.post_means": ("the PR is ready (CI green) and waits only for the owner's «merge»; it holds no line (`stack "
+                         "post`); after the merge — `stack done`, back for work — `stack start` (onto a line, or to the "
+                         "head of the queue when no line is free)"),
     "stack.stage_legend": ("Stage: bogie → sketch → (project) → build → (docs) → acceptance → queued → rolling → "
-                           "arrived, or scrapped; the docs hold the build's slot, and a car that needs them (`tracks car "
+                           "arrived, or scrapped; the docs hold the build's line, and a car that needs them (`tracks car "
                            "set --docs yes` or the sketch's line «Docs: needed») goes to the acceptance only through "
                            "them (`depot2 car stage ID docs`); the history — `depot2 car show ID`."),
     "in.stack.yes": r"yes|y|true|1|on",
     "in.stack.no": r"no|n|false|0|off",
     "stack.queue_full": ("the queue is full ({n}): make room with depot2 stack done ID --reason \"…\" (what is no longer "
-                         "needed) or stack start ID (the head of the queue into a slot)"),
+                         "needed) or stack start ID (the head of the queue onto a line)"),
     "stack.running": "agent working",
-    "stack.waiting": "waiting for a slot",
+    "stack.waiting": "waiting for a line",
     "stack.stage_needs_docs": "{stage} (docs needed)",
-    "stack.why_slot": "in a slot",
+    "stack.why_slot": "on a line",
     "stack.why_post": "in the post-stack",
     "stack.why_parked": "parked",
     "stack.why_parked_pr": "parked, PR #{pr}",
@@ -996,27 +999,27 @@ MESSAGES = {
     "stack.why_unpost": "from the post-stack back for work",
     "stack.why_restore": "a parked PR back to work",
     "stack.no_stage": "no stage {stage}",
-    "stack.park_full": ("the queue is full ({n}): a parked object goes to the head of the queue; {oid} stays in its "
-                        "slot (stack done one of the queue first)"),
-    "stack.park_full_post": ("the queue is full ({n}): a parked object goes to the head of the queue; {oid} stays in "
-                             "its slot (stack done one of the queue first, or stack post {oid} if its PR waits only for "
+    "stack.park_full": ("the queue is full ({n}): a parked object goes to the head of the queue; {oid} stays on its "
+                        "line (stack done one of the queue first)"),
+    "stack.park_full_post": ("the queue is full ({n}): a parked object goes to the head of the queue; {oid} stays on "
+                             "its line (stack done one of the queue first, or stack post {oid} if its PR waits only for "
                              "the merge)"),
-    "stack.num_slot": "S{n}",
-    "stack.num_slot_over": "S+",
+    "stack.num_slot": "L{n}",
+    "stack.num_slot_over": "L+",
     "stack.num_post": "PS{n}",
-    "stack.where.slot": "slot",
+    "stack.where.slot": "line",
     "stack.where.post": "post",
     "stack.where.queue": "queue",
     "stack.heading": "## Stack",
     "stack.header": ("| # | Where | Task | Priority | Branch / PR | Status | Autostart | Effort (expected / spent) "
                      "| Depends on | Lock | Stage |"),
     "stack.header_places": " Train | Track |",
-    "stack.part_build_board": "Build — in slots",
-    "stack.part_slots": "In slots",
+    "stack.part_build_board": "Build — on lines",
+    "stack.part_slots": "On lines",
     "stack.part_post_board": "Acceptance — the post-stack, waiting for the owner's merge",
     "stack.part_post": "Post-stack — waiting for the owner's merge",
-    "stack.part_queue_board": "Queue — waiting for a slot",
-    "stack.part_queue": "Waiting for a slot",
+    "stack.part_queue_board": "Queue — waiting for a line",
+    "stack.part_queue": "Waiting for a line",
     "stack.over_limit": " ⚠ over the limit",
     "stack.empty": "(empty)",
     "stack.free": "free",
@@ -1063,7 +1066,7 @@ MESSAGES = {
     "tstack.heading": "## The team's stack",
     "tstack.header": ("| # | Where | What | Priority | Kind | Who | Input | Round | Status | Effort (expected / spent) "
                       "| Depends on |"),
-    "tstack.footer": ("The team's slots run beside the agents' stack: the rounds are light. Spent — by the tokens of "
+    "tstack.footer": ("The team's lines run beside the agents' stack: the rounds are light. Spent — by the tokens of "
                       "the round's own calls (costs.json)."),
     "in.tstack.all": r"all",
     "tstack.all": "all",
@@ -1105,12 +1108,12 @@ MESSAGES = {
     "queues.source_moved": "moved to {to}",
     "queues.migrate_autostart": "stack: autostart = no written out for {n} objects{list}",
     "queues.migrate_nothing": "nothing to move: the migration ran already",
-    "queues.ov.tag_slot": " (slot)",
+    "queues.ov.tag_slot": " (line)",
     "queues.ov.tag_post": " (post-stack)",
     "queues.ov.stack": "The agents' stack",
-    "queues.ov.stack_count": "slots {s}/{sn}, post-stack {p}/{pn}, waiting {q}/{qn}",
+    "queues.ov.stack_count": "lines {s}/{sn}, post-stack {p}/{pn}, waiting {q}/{qn}",
     "queues.ov.tstack": "The team's stack",
-    "queues.ov.tstack_count": "slots {s}/{sn}, waiting {q}/{qn}",
+    "queues.ov.tstack_count": "lines {s}/{sn}, waiting {q}/{qn}",
     "queues.ov.can_now": "can start now: {list}",
     "queues.ov.to_merge": "to merge: {list}",
     "queues.ov.trains": "Trains",
@@ -1123,16 +1126,16 @@ MESSAGES = {
     "queues.ov.decisions": "Decisions",
     "queues.ov.decisions_count": "{n} in all",
     # what each queue of the overview is, in one line: what it holds, who writes into it, how a thing leaves it
-    "queues.means.stack": ("the executors' slots, the post-stack (PRs waiting only for the owner's merge) and the "
-                           "tasks waiting for a slot; written by `stack` and `tracks car stack`; an object leaves by "
+    "queues.means.stack": ("the executors' lines, the post-stack (PRs waiting only for the owner's merge) and the "
+                           "tasks waiting for a line; written by `stack` and `tracks car stack`; an object leaves by "
                            "`stack done`, or when the merge queue merges its PR"),
     "queues.means.merge": ("the PRs the owner let in, with his word verbatim, in their order; written by `merge add` "
                            "(the word), `merge move|resume|drop`; the one runner (`merge run`) merges them one at a "
                            "time, and a merged one leaves for `merge report`"),
-    "queues.means.tstack": ("the team rounds' slots and queue; written by `tstack add|start`; an item leaves by "
+    "queues.means.tstack": ("the team rounds' lines and queue; written by `tstack add|start`; an item leaves by "
                             "`tstack done` or `tstack take` (a car)"),
     "queues.means.trains": ("named runs of cars from any tracks, design → implementation → merge; written by `trains "
-                            "add|set|state|car`; `trains next` says what a free slot takes; a train leaves by `trains "
+                            "add|set|state|car`; `trains next` says what a free line takes; a train leaves by `trains "
                             "done|drop`"),
     "queues.means.tracks": ("the themes and their cars — every piece of work, the todos and the things to think over "
                             "too; written by `tracks add|car add|car set|car move`, the stack and the merge queue move "
@@ -1466,7 +1469,7 @@ MESSAGES = {
     "mergewt.line_removed": "worktree {path} removed: {size} freed (the branch {branch} stays)",
     "mergewt.line_kept": "worktree {path} kept: {reason}",
     "mergewt.busy_queue": "in the merge queue: {id} #{pr} ({status})",
-    "mergewt.busy_slot": "in a slot: {id}",
+    "mergewt.busy_slot": "on a line: {id}",
     "mergewt.no_dir": "no directory",
     "mergewt.not_a_worktree": "not a worktree of {clone}",
     "mergewt.on_branch": "on the branch {cur}, not on {branch}",
@@ -1529,7 +1532,7 @@ MESSAGES = {
     "merge.step.deploy": "CI/CD of main, the deploy, the site",
     "merge.step.smoke": "smoke",
     "merge.step.usage": "minutes and storage",
-    "merge.where.slot": "slot",
+    "merge.where.slot": "line",
     "merge.where.post": "the post-stack",
     "merge.where.queue": "the queue",
     "merge.smoke.ok": "ok",
@@ -1790,12 +1793,12 @@ MESSAGES = {
         "inner_thought: 1-2 sentences to yourself."),
     "prompts.r3_lock": (
         "`lock` (optional, else leave it empty): a lock on one stack object (its id is in the bundle, the table "
-        "«The stack»). The price is {price} tokens. A lock means: an object in the queue does not start, an object in "
-        "a slot is not merged, until the condition is met or the owner lifts the lock."),
+        "«The stack»). The price is {price} tokens. A lock means: an object in the queue does not start, an object on "
+        "a line is not merged, until the condition is met or the owner lifts the lock."),
     "prompts.r3_lock_paid": (
         "`lock` (optional, else leave it empty): a lock on one stack object (its id is in the bundle, the table "
         "«The stack»). The price is {price} tokens, not returned. A lock means: an object in the queue does not "
-        "start, an object in a slot is not merged, until the condition is met or the owner lifts the lock."),
+        "start, an object on a line is not merged, until the condition is met or the owner lifts the lock."),
     "prompts.reflect_rules": (
         "You maintain the self-portrait of one character of a {n}-character advisory team.\n"
         "{project}\n"
@@ -1859,7 +1862,7 @@ MESSAGES = {
     "round.quarantine": "{file}: the raw stream is quarantined ({why}): {to}",
     "round.orders_results": "Order results (measurements and runs)",
     "round.orders_results_what": "the order results",
-    "round.stack": "The stack: agent slots and the task queue",
+    "round.stack": "The stack: agent lines and the task queue",
     "round.stack_what": "the stack",
     "round.ballots": "The owner's ballot queue (not decided yet)",
     "round.ballots_what": "the ballot queue",
@@ -2556,7 +2559,7 @@ MESSAGES = {
     "web.slot.free_line": "free lines: {ns}",
     "web.top.all_short": "all",
     "web.chip.open": "open {name}",
-    # --- the locomotive (locomotive.py): a car that pulls others in one branch, one slot, one PR ---
+    # --- the locomotive (locomotive.py): a car that pulls others in one branch, one line, one PR ---
     "gates.gate.fit": "the fit",
     "gates.gate.capacity": "the capacity",
     "loco.lead_rides": "{lead} rides {other}: a pulled car pulls none",
@@ -2607,7 +2610,7 @@ MESSAGES = {
                            "are the run's to revert"),
     "loco.not_queued": "{ref} is not in the queue of {id}: {why}",
     "loco.queued": "{ref} is in the queue of {id} too, {n} of {total}",
-    "loco.show_rides": "Rides {lead} «{title}»: its locomotive's slot, branch and PR; its status and stage follow it.",
+    "loco.show_rides": "Rides {lead} «{title}»: its locomotive's line, branch and PR; its status and stage follow it.",
     "loco.show_model": "Model: {model}, effort {effort}{why}.",
     "loco.why_part": " (why: {why})",
     "loco.ctx_part": "; context {now} of {max} ({id})",
@@ -2647,7 +2650,7 @@ MESSAGES = {
     "cli.help.car_branch_force": ("with --branch and --why: a pulled car's own branch, other than its locomotive's "
                                   "(a soft gate, recorded as forced)"),
     "cli.help.car_pr": "its PR (its live stack object's too); none clears it, the old one kept in pr_was",
-    "cli.help.car_carry": ("couple cars to a locomotive: it pulls them in one branch, one slot and one PR; the answer "
+    "cli.help.car_carry": ("couple cars to a locomotive: it pulls them in one branch, one line and one PR; the answer "
                            "«pulls» or «won't pull: why» (the fit, the pulled car's DoR, the capacity), soft gates"),
     "cli.help.car_uncarry": "a car off its locomotive, with why: back on its track, its own status and stage",
     "marks.read_carried": "{ref} (pulled): the PR's section — {text}",

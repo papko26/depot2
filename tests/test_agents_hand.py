@@ -23,7 +23,7 @@ class PauseTest(QueueBase):
         self.ok("agents", "attach", aid, RUN)
         self.clock.m = 2
         out = self.ok(*(WORKS + ("agents", "pause", aid, "--why", "окно к концу")))
-        self.assertIn("ag-0001: пауза (окно к концу), слот за ним; работу снова даёт depot2 agents resume ag-0001 "
+        self.assertIn("ag-0001: пауза (окно к концу), путь за ним; работу снова даёт depot2 agents resume ag-0001 "
                       "--usage N", out)
         self.assertIn("сообщение запуску %s (SendMessage):\nПауза (окно к концу): доведи tr-0001:1 «эскиз» до "
                       "коммита, запушь и сдай короткий отчёт — что сделано и что осталось. Нового не начинай; "

@@ -63,7 +63,7 @@ class DorTest(GateBase):
         self.assertIn("эскиз → сборка (владелец: срочно, бриф в PR; stack start) [--force, ворота: DoR (вход в сборку) — "
                       "нет брифа]", show)
         board = self.team("board")[1]
-        self.assertRegex(board, r"\| st-0001 \| P5 \| Без брифа \| — \| — \| — \| слот \| [^|]+ \| DoD: [^|]+ · ⚑ --force \|")
+        self.assertRegex(board, r"\| st-0001 \| P5 \| Без брифа \| — \| — \| — \| путь \| [^|]+ \| DoD: [^|]+ · ⚑ --force \|")
 
     def test_the_items_brief_questions_project_after(self):
         missing = os.path.join(self.t.dir, "нет.md")
@@ -162,26 +162,26 @@ class LimitTest(GateBase):
         self.assertEqual(self.team(*(sets + ["stack", "start", "st-0001"]))[0], 0)
         rc, _, err = self.team(*(sets + ["stack", "start", "st-0002"]))
         self.assertEqual(rc, 1)
-        self.assertIn("лимит колонки — no free slot (1/1), stack.slots", err)
+        self.assertIn("лимит колонки — no free line (1/1), stack.slots", err)
         rc, out, err = self.team(*(sets + ["stack", "start", "st-0002", "--force", "--why", "владелец: пятый агент"]))
         self.assertEqual(rc, 0, err)
-        self.assertIn("| **Сборка — в слотах (2/1) ⚠ сверх лимита** |", out)
-        self.assertIn("| С+ | слот | st-0002 b |", out)
+        self.assertIn("| **Сборка — на путях (2/1) ⚠ сверх лимита** |", out)
+        self.assertIn("| П+ | путь | st-0002 b |", out)
         board = self.team(*(sets + ["board"]))[1]
-        self.assertIn("| сборка | 2 | слоты 2/1 ⚠ сверх лимита |", board)
-        self.assertIn("### Сборка — 2 · слоты 2/1 ⚠ сверх лимита", board)
+        self.assertIn("| сборка | 2 | пути 2/1 ⚠ сверх лимита |", board)
+        self.assertIn("### Сборка — 2 · пути 2/1 ⚠ сверх лимита", board)
         lim = json.loads(self.team(*(sets + ["board", "--json"]))[1])["columns"][3]["limit"]
-        self.assertEqual(lim, {"what": "слоты", "key": "stack.slots", "used": 2, "max": 1, "over": True})
+        self.assertEqual(lim, {"what": "пути", "key": "stack.slots", "used": 2, "max": 1, "over": True})
         # the post-stack's places
         for oid, pr in (("st-0001", "301"), ("st-0002", "302")):
             self.team(*(sets + ["stack", "set", oid, "--pr", pr, "--ci", "green", "--heavy", "green", "--scan", "clean",
                                 "--shots", "n/a"]))
         self.assertEqual(self.team(*(sets + ["stack", "post", "st-0001"]))[0], 0)
         rc, _, err = self.team(*(sets + ["stack", "post", "st-0002"]))
-        self.assertIn("пост-стек полон (1/1): st-0002 stays in its slot", err)
+        self.assertIn("пост-стек полон (1/1): st-0002 stays on its line", err)
         self.assertEqual(self.team(*(sets + ["stack", "post", "st-0002", "--force", "--why", "оба ждут слова"]))[0], 0)
         self.assertEqual(self.stk().get("st-0002")["stages"][-1]["gates"],
-                         {"limit": ["пост-стек полон (1/1): st-0002 stays in its slot; the owner merges one first "
+                         {"limit": ["пост-стек полон (1/1): st-0002 stays on its line; the owner merges one first "
                                     "(stack done), or one goes back for work (stack start)"]})
 
 
@@ -200,7 +200,7 @@ class TrainGateTest(GateBase):
         self.assertEqual([p["car"] for p in nx["picks"]], ["tr-0001:1"])  # car 0 has no brief: its DoR holds it
         self.assertEqual(nx["gated"], [{"car": "tr-0001:0", "train": "imports", "id": None, "dor": ["нет брифа"],
                                         "command": "depot2 tracks car stack tr-0001:0 --start"}])
-        self.assertIn("Ждут ворот DoR (слот их сам не возьмёт): tr-0001:0 «парсер» — нет брифа "
+        self.assertIn("Ждут ворот DoR (путь их сам не возьмёт): tr-0001:0 «парсер» — нет брифа "
                       "(`depot2 tracks car stack tr-0001:0 --start`, или с --force --why «…»).",
                       self.team("trains", "next")[1])
         before = (open(self.t.state.path("stack.json")).read() if os.path.exists(self.t.state.path("stack.json"))
@@ -243,10 +243,10 @@ class BoardTest(GateBase):
         self.assertIn("| Этап | Вагонов | Лимит | Дольше всех на этапе |", md)
         self.assertIn("| тележка | 3 | — |", md)
         self.assertIn("| эскиз | 1 | — |", md)
-        self.assertIn("| сборка | 1 | слоты 1/4 |", md)
+        self.assertIn("| сборка | 1 | пути 1/4 |", md)
         self.assertIn("| приёмка | 0 | пост-стек 0/4 | — |", md)
-        self.assertIn("### Сборка — 1 · слоты 1/4", md)
-        self.assertRegex(md, r"\| st-0001 \| P5 \| Импорт \| — \| — \| M \| слот \| [^|]+ \| DoD: CI: не сдано; Heavy: не сдано; "
+        self.assertIn("### Сборка — 1 · пути 1/4", md)
+        self.assertRegex(md, r"\| st-0001 \| P5 \| Импорт \| — \| — \| M \| путь \| [^|]+ \| DoD: CI: не сдано; Heavy: не сдано; "
                              r"скан: не сдано; шоты: не сдано \|")
         self.assertRegex(md, r"\| tr-0001:0 \| P5 \| вагон 0 \| poezd «Поезд» \| tr-0001 Поезд \| — \| на треке \| [^|]+ \| "
                              r"DoR пройдены \|")
@@ -315,10 +315,10 @@ class BoardTest(GateBase):
 
     def test_the_slots_who_is_in_each_and_who_comes_next(self):
         md = self.team("board")[1]
-        self.assertLess(md.index("### Слоты — 1/4 (свободно 3)"), md.index("| Этап | Вагонов |"))
+        self.assertLess(md.index("### Пути — 1/4 (свободно 3)"), md.index("| Этап | Вагонов |"))
         self.assertRegex(md, r"\| 1 \| st-0001 \| Импорт \| — \| — \| [^|]+ \| DoD: CI: не сдано;")
         self.assertIn("| 4 | свободен | — | — | — | — | — |", md)
-        self.assertIn("Дальше (`depot2 trains next`): сейчас (свободный слот берёт) — tr-0001:0 (поезд poezd). ждут слова "
+        self.assertIn("Дальше (`depot2 trains next`): сейчас (свободный путь берёт) — tr-0001:0 (поезд poezd). ждут слова "
                       "владельца — st-0002 (ждёт слова владельца (автозапуск — нет)).", md)
         sl = json.loads(self.team("board", "--json")[1])["slots"]
         self.assertEqual((sl["used"], sl["max"], sl["free"]), (1, 4, 3))
@@ -338,8 +338,8 @@ class BoardTest(GateBase):
             self.assertEqual(self.team("stack", "start", oid)[0], 0)
         sl = json.loads(self.team("board", "--json", "--view", "stack")[1])["slots"]
         self.assertEqual((sl["used"], sl["free"], [e["state"] for e in sl["next"]]), (4, 0, ["next", "owner"]))
-        self.assertIn("### Слоты — 4/4 (все заняты)", self.team("board")[1])
-        self.assertIn("когда освободится слот — tr-0001:0", self.team("board")[1])
+        self.assertIn("### Пути — 4/4 (все заняты)", self.team("board")[1])
+        self.assertIn("когда освободится путь — tr-0001:0", self.team("board")[1])
 
 
 class RouteTest(GateBase):
@@ -391,12 +391,12 @@ class DocsTest(GateBase):
 
     def test_the_sketch_line_gates_the_way_into_the_acceptance(self):
         self.assertRegex(self.team("stack", "--md")[1],
-                         r"\| С1 \| слот \| st-0001 [^\n]* \| сборка \(нужна документация\) \|")
+                         r"\| П1 \| путь \| st-0001 [^\n]* \| сборка \(нужна документация\) \|")
         self.assertRegex(self.team("track", "tr-0001")[1],
                          r"\| 0 \| P5 \| доки \|[^\n]* \| сборка \(нужна документация\) \|")
         rc, out, _ = self.team("car", "show", "tr-0001:0")
         self.assertIn("Документация нужна (эскиз: «Документация: нужна»): не сделана.", out)
-        self.assertIn("Отсюда по маршруту: приёмка, документация, на путях, прибыл, проект, эскиз, списан.", out)
+        self.assertIn("Отсюда по маршруту: приёмка, документация, в очереди, прибыл, проект, эскиз, списан.", out)
         rc, _, err = self.team("stack", "post", "st-0001", *self.HANDED)
         self.assertEqual(rc, 1)
         self.assertIn("ворота: st-0001 → «приёмка» не пройдены: DoD (вход в приёмку) — документация: не сделана (нужна — "
@@ -412,7 +412,7 @@ class DocsTest(GateBase):
         self.assertIn("tr-0001:0 (объект st-0001): сборка → документация", out)
         self.assertEqual((self.car()["stage"], self.stk().get("st-0001")["stage"], self.stk().get("st-0001")["where"]),
                          ("docs", "docs", "slot"))
-        self.assertRegex(self.team("stack", "--md")[1], r"\| С1 \| слот \| st-0001 [^\n]* \| документация \|")
+        self.assertRegex(self.team("stack", "--md")[1], r"\| П1 \| путь \| st-0001 [^\n]* \| документация \|")
         # back to the build needs a reason, and it is car stage's own too (no stack start: the object is in its slot)
         rc, _, err = self.team("car", "stage", "tr-0001:0", "build")
         self.assertIn("шаг назад: нужна причина", err)
@@ -463,7 +463,7 @@ class DocsTest(GateBase):
         self.team("car", "stage", "tr-0001:2", "build", "--force", "--why", "в работе, но не в слоте")
         rc, _, err = self.team("car", "stage", "tr-0001:2", "docs")
         self.assertEqual(rc, 1)
-        self.assertIn("tr-0001:2: «документация» держит слот сборки, а st-0003 не в слоте; сначала в слот: depot2 "
+        self.assertIn("tr-0001:2: «документация» держит путь сборки, а st-0003 не на пути; сначала на путь: depot2 "
                       "tracks car stack tr-0001:2 --start", err)
         self.team("car", "stage", "tr-0001:0", "docs")
         self.assertEqual([o["id"] for o in self.stk().in_slots()], ["st-0001", "st-0002"])
@@ -477,7 +477,7 @@ class DocsTest(GateBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("| документация | 1 | — |", md)
         self.assertIn("### Документация — 1", md)
-        self.assertIn("Документация — необязательный этап после сборки: держит слот сборки", md)
+        self.assertIn("Документация — необязательный этап после сборки: держит путь сборки", md)
         data = json.loads(self.team("board", "--json")[1])
         self.assertEqual([c["stage"] for c in data["columns"]][3:6], ["build", "docs", "acceptance"])
         col = [c for c in data["columns"] if c["stage"] == "docs"][0]

@@ -130,13 +130,13 @@ class StackLinkTest(TracksBase):
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:0", "--start")
         self.assertEqual(rc, 0, err)
         self.assertIn("tr-0001:0 → st-0001 in the stack queue", out)
-        self.assertIn("tr-0001:0 → в работе (st-0001 в слоте)", out)
+        self.assertIn("tr-0001:0 → в работе (st-0001 на пути)", out)
         o = Stack(self.t.state, self.t.cfg).get("st-0001")
         self.assertEqual((o["where"], o["title"], o["branch"]), ("slot", "tr-0001:0 Поиск — индекс", "search-index"))
         # max 1: the second car does not start while the first holds the train's slot
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:1", "--start")
         self.assertEqual(rc, 1)
-        self.assertIn("поезд poisk держит слотов уже 1 из 1 (0)", err)
+        self.assertIn("поезд poisk держит путей уже 1 из 1 (0)", err)
         self.assertEqual(self.team("trains", "done", "poisk")[0], 1)  # a car is in work
         rc, out, err = self.team("stack", "set", "st-0001", "--pr", "201", "--status", "PR открыт, CI")
         self.assertEqual(rc, 0, err)
@@ -249,11 +249,11 @@ class StackLinkTest(TracksBase):
         self.trains().add("pozzhe", "Позже", cars=["tr-0002:0"])
         with self.assertRaises(ValueError) as e:
             self.tracks().car_stack("tr-0002:0", start=True)
-        self.assertIn("поезд pozzhe — «дизайн»: его вагоны берут слот только в «имплементации»", str(e.exception))
+        self.assertIn("поезд pozzhe — «дизайн»: его вагоны берут путь только в «имплементации»", str(e.exception))
         self.t.cfg["stack"]["slots"] = 0
         with self.assertRaises(TrackError) as e:  # the slots: a soft gate (gates.py), refused before anything is written
             self.tracks().car_stack("tr-0001:0", start=True)
-        self.assertIn("no free slot (0/0)", str(e.exception))
+        self.assertIn("no free line (0/0)", str(e.exception))
         self.assertEqual(Stack(self.t.state, self.t.cfg).objects(), [])  # nothing added on a refusal
         # a full queue does not refuse a car that goes straight into a slot
         self.t.cfg["stack"].update(slots=4, queue_max=1)
@@ -429,8 +429,8 @@ class ParkCarTest(TracksBase):
         self.assertEqual(self.trains().next(PAST)["picks"], [])  # max 1: M holds the train's slot
         rc, out, err = self.team("stack", "park", "st-0001", "--reason", "блокирован: вливать после 0b")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 parked: it left the stack, the slot is free (0/4)", out)
-        self.assertIn("tr-0001:M → PR #202 открыт, запаркован на треке (st-0001 вышел из стека, слот свободен)", out)
+        self.assertIn("st-0001 parked: it left the stack, the line is free (0/4)", out)
+        self.assertIn("tr-0001:M → PR #202 открыт, запаркован на треке (st-0001 вышел из стека, путь свободен)", out)
         tr = self.trains()
         c = tr.tracks.car("tr-0001:M")[1]
         self.assertEqual((c["status"], c["pr"], c["branch"], c["st"]), ("pr", 202, "passwords-0.1", "st-0001"))
@@ -446,16 +446,16 @@ class ParkCarTest(TracksBase):
         cm = tr.tracks.car_md("tr-0001", now=PAST)
         self.assertIn("| M | P5 | пароли | 0b | M: ≈ 1%UW (12 MTok) / — | passwords-0.1 / PR #202 | st-0001 | akkaunty | "
                       "PR открыт, запаркован: ждёт: 0b (готов) |", cm)
-        self.assertIn("Запаркованы (слот не держат): tr-0001:M — PR #202 запаркован, ждёт: 0b (готов).", cm)
+        self.assertIn("Запаркованы (путь не держат): tr-0001:M — PR #202 запаркован, ждёт: 0b (готов).", cm)
         self.assertEqual(self.team("trains", "done", "akkaunty")[0], 1)  # a parked PR is not merged
         # 0b lands: M's PR is ready to merge, and a merge needs no slot
         self.tracks().car_set("tr-0001:0b", status="merged")
         tr = self.trains()
         lines = "\n".join(tr.next_lines(PAST))
-        self.assertIn("Готово к мерджу (слот не нужен): tr-0001:M — PR #202 готов к мерджу (после слова владельца).",
+        self.assertIn("Готово к мерджу (путь не нужен): tr-0001:M — PR #202 готов к мерджу (после слова владельца).",
                       lines)
         self.assertIn("PR открыт, запаркован: готов к мерджу (после слова владельца) |", tr.tracks.car_md("tr-0001"))
-        self.assertIn("Готово к мерджу (слот не нужен): tr-0001:M", "\n".join(tr.next_lines(PAST, train=tr.get("akkaunty"))))
+        self.assertIn("Готово к мерджу (путь не нужен): tr-0001:M", "\n".join(tr.next_lines(PAST, train=tr.get("akkaunty"))))
         self.assertIn("к мерджу: tr-0001:M", self.team("queues")[1])
         self.assertEqual(json.loads(self.team("trains", "next", "--json")[1])["parked"],
                          [{"car": "tr-0001:M", "pr": 202, "ready": True, "waits": []}])
@@ -559,7 +559,7 @@ class CarMoveTest(TracksBase):
         rc, out, err = self.team("tracks", "car", "move", "tr-0001:1", "--to", "tr-0002", "--why", "тема другая")
         self.assertEqual(rc, 0, err)
         self.assertIn("tr-0001:1 → tr-0002:1: перенесён со всей историей", out)
-        self.assertIn("tr-0002:1: слот и PR при нём (st-0001, PR #301)", out)
+        self.assertIn("tr-0002:1: путь и PR при нём (st-0001, PR #301)", out)
         self.assertIn("ждут его под новым номером (after): tr-0001:2, tr-0002:0", out)
         self.assertIn("поезд katalog: tr-0001:1 → tr-0002:1, на том же месте (2)", out)
         self.assertIn("поезд next-one: старт после tr-0001:1 → после tr-0002:1", out)

@@ -19,6 +19,9 @@ STAGES = ("bogie", "sketch", "project", "build", "docs", "acceptance", "queued",
 # English name is the code itself.
 STAGE_RU = i18n.Labels("stage", STAGES)
 STAGE_MEANS = i18n.Labels("stage_means", STAGES)
+# A stage renamed in a catalog is still read by its former name (catalog key in.stage_was.<code>): the Russian
+# name of queued meant «on the lines» until the stack's slots became lines, so it changed.
+WAS = {"queued": "in.stage_was.queued"}
 PLANNING = ("bogie", "sketch", "project")
 TERMINAL = ("arrived", "scrapped")
 WORK = ("build", "docs")
@@ -60,10 +63,14 @@ def ru(stage):
 
 
 def parse(text):
-    """A typed stage: its code, or its name in any language (any case, the Russian yo read as ye)."""
+    """A typed stage: its code, or its name in any language (any case, the Russian yo read as ye), or a name it had
+    before (WAS)."""
     typed = i18n.fold(text)
     for s in STAGES:
         if typed == s or any(typed == i18n.fold(f) for f in i18n.forms("stage." + s)):
+            return s
+    for s, key in WAS.items():
+        if i18n.is_word(typed, key):
             return s
     raise StageError(i18n.t("stages.no_stage_list", text=text, stages=", ".join(
         ("%s (%s)" % (s, STAGE_RU[s])) if STAGE_RU[s] != s else s for s in STAGES)))

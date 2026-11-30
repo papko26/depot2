@@ -43,7 +43,8 @@ class RouteTest(unittest.TestCase):
             self.assertIn(text, str(e.exception))
 
     def test_names_and_records(self):
-        self.assertEqual(stages.parse("На путях"), "queued")
+        self.assertEqual(stages.parse("В очереди"), "queued")
+        self.assertEqual(stages.parse("На путях"), "queued")  # its former Russian name is still read
         self.assertEqual(stages.parse("приемка"), "acceptance")
         self.assertEqual(stages.parse("build"), "build")
         with self.assertRaises(stages.StageError):
@@ -131,8 +132,8 @@ class StackStagesTest(Base):
         self.team("stack", "start", "st-0001")
         md = self.team("stack", "--md")[1]
         self.assertIn("| Зависит от | Замок | Этап |", md)
-        self.assertIn("| С1 | слот | st-0001 Импорт | P5 | — | агент работает | нет | — | — | — | сборка |", md)
-        self.assertIn("| **Сборка — в слотах (1/4)** | | | | | | | | | | | | |", md)
+        self.assertIn("| П1 | путь | st-0001 Импорт | P5 | — | агент работает | нет | — | — | — | сборка |", md)
+        self.assertIn("| **Сборка — на путях (1/4)** | | | | | | | | | | | | |", md)
         self.assertIn("Этап: тележка → эскиз → (проект) → сборка", md)
         js = json.loads(self.team("stack", "--json")[1])
         self.assertEqual(js["in_slots"][0]["stage"], "build")
@@ -174,7 +175,7 @@ class TrainStagesTest(Base):
         self.assertEqual(rc, 1)
         self.assertIn("приёмка — depot2 stack post st-0001", err)
         rc, _, err = self.team("car", "stage", "tr-0001:0", "sketch", "--why", "x")
-        self.assertIn("st-0001 в слоте: назад к брифу — depot2 stack done st-0001 --car back", err)
+        self.assertIn("st-0001 на пути: назад к брифу — depot2 stack done st-0001 --car back", err)
         # back to its track with no PR: the stage it had before the build
         t = Tracks(self.t.state, self.t.cfg)
         t.car("tr-0001:0")[1]["pr"] = None
@@ -275,11 +276,11 @@ class MigrateStagesTest(Base):
 
     def test_dry_run_then_once_and_idempotent(self):
         # before the move the views show the place's stage already
-        self.assertIn("| на путях |", self.team("stack", "--md")[1])
+        self.assertIn("| в очереди |", self.team("stack", "--md")[1])
         before = self.files()
         rc, out, err = self.team("queues", "migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
-        self.assertIn("- этапы: стек — записан у 5 объектов (тележка 1 · эскиз 1 · сборка 1 · приёмка 1 · на путях 1)", out)
+        self.assertIn("- этапы: стек — записан у 5 объектов (тележка 1 · эскиз 1 · сборка 1 · приёмка 1 · в очереди 1)", out)
         self.assertEqual(self.files(), before)  # wrote nothing
         rc, out, err = self.team("queues", "migrate")
         self.assertEqual(rc, 0, err)
@@ -313,9 +314,9 @@ class MergeStagesTest(MergeBase):
         self.assertEqual((o["stage"], o["stages"][-1]["why"], o["stages"][-1]["by"]),
                          ("queued", "слово владельца: «301 — мердж» (mq-0001)", "merge add"))
         self.assertEqual(self.entry(301)["prev_stage"], "acceptance")
-        self.assertIn("| М1 | мердж | st-0001 PR 301 | P5 | feat-a / PR #301 | ждёт | — | — | — | — | на путях |",
+        self.assertIn("| М1 | мердж | st-0001 PR 301 | P5 | feat-a / PR #301 | ждёт | — | — | — | — | в очереди |",
                       self.team("stack", "--md")[1])
-        self.assertIn("| на путях |", self.team("merge")[1])
+        self.assertIn("| в очереди |", self.team("merge")[1])
         self.assertEqual(json.loads(self.team("merge", "--json")[1])["entries"][0]["stage"], "queued")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)

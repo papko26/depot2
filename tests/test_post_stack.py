@@ -30,7 +30,7 @@ class PostStackTest(PostStackBase):
         self.in_slots("Импорт", "Обложки", "Закладки", "Рассылка")
         rc, out, err = self.team("stack", "post", "st-0001", "--reason", "перед мерджем подтянуть main")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 → the post-stack (1/4): PR #301 waits for the owner's merge; the slot is free (3/4)", out)
+        self.assertIn("st-0001 → the post-stack (1/4): PR #301 waits for the owner's merge; the line is free (3/4)", out)
         o = self.stk().get("st-0001")
         self.assertEqual((o["where"], o["pr"], o["branch"], o["brief"], o["status"]),
                          ("post", 301, "b1", "/tmp/brief-1.md", "PR #301, CI зелёный"))  # all kept
@@ -47,7 +47,7 @@ class PostStackTest(PostStackBase):
         s.start("st-0005")
         rc, _, err = self.team("stack", "post", "st-0005")
         self.assertEqual(rc, 1)
-        self.assertIn("пост-стек полон (4/4): st-0005 stays in its slot", err)
+        self.assertIn("пост-стек полон (4/4): st-0005 stays on its line", err)
         self.assertEqual(self.stk().get("st-0005")["where"], "slot")
         rc, _, err = self.team("stack", "post", "st-0001")
         self.assertIn("in the post-stack already", err)
@@ -80,8 +80,8 @@ class PostStackTest(PostStackBase):
         self.assertEqual(self.trains().next(PAST)["picks"], [])      # max 1: R0 holds the train's slot
         rc, out, err = self.team("stack", "post", "st-0001")
         self.assertEqual(rc, 0, err)
-        self.assertIn("tr-0001:R0 → PR #206 открыт, в пост-стеке: ждёт мерджа владельца (st-0001, слот свободен)", out)
-        self.assertIn("Свободный слот берёт (trains next): tr-0001:P (поезд reader P5, вагон P5) — `depot2 tracks car stack tr-0001:P "
+        self.assertIn("tr-0001:R0 → PR #206 открыт, в пост-стеке: ждёт мерджа владельца (st-0001, путь свободен)", out)
+        self.assertIn("Свободный путь берёт (trains next): tr-0001:P (поезд reader P5, вагон P5) — `depot2 tracks car stack tr-0001:P "
                       "--start`", out)
         tr = self.tracks()
         t, c = tr.car("tr-0001:R0")
@@ -92,7 +92,7 @@ class PostStackTest(PostStackBase):
         self.assertEqual([p["car"]["n"] for p in self.trains().next(PAST)["picks"]], ["P"])
         self.assertIn("| R0 | P5 | макет | — | M: ≈ 1%UW (12 MTok) / — | reader-mockup / PR #206 | st-0001 | reader | PR открыт, "
                       "в пост-стеке: ждёт мерджа владельца |", tr.car_md("tr-0001", now=PAST))
-        self.assertIn("Пост-стек — ждут мерджа владельца (1/4, слот не держат): st-0001 (tr-0001:R0) PR #206",
+        self.assertIn("Пост-стек — ждут мерджа владельца (1/4, путь не держат): st-0001 (tr-0001:R0) PR #206",
                       "\n".join(self.trains().next_lines(PAST, train=self.trains().get("reader"))))
         self.assertNotIn("Запаркованы", "\n".join(self.trains().next_lines(PAST)))
         rc, _, err = self.team("trains", "done", "reader")
@@ -117,7 +117,7 @@ class PostStackTest(PostStackBase):
         self.assertEqual(rc, 0, err)
         self.assertNotIn("st-0001", [o["id"] for o in self.stk().objects()])
         self.assertEqual(self.tracks().ref_state("#301"), (True, "PR #301 (слит)"))
-        self.assertNotIn("Свободный слот", out)  # it held no slot
+        self.assertNotIn("Свободный путь", out)  # it held no slot
         # a car's object: `--car merged`, as for any car's object
         tr = self.tracks()
         a = tr.add("Т")
@@ -143,8 +143,8 @@ class PostStackTest(PostStackBase):
         # a free slot: back into it, the agent works; the car is running
         rc, out, err = self.team("stack", "start", "st-0001", "--reason", "владелец: доработать подсказку")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 → slot (1/4), back from the post-stack for work", out)
-        self.assertIn("tr-0001:0 → в работе (st-0001 в слоте)", out)
+        self.assertIn("st-0001 → line (1/4), back from the post-stack for work", out)
+        self.assertIn("tr-0001:0 → в работе (st-0001 на пути)", out)
         o = self.stk().get("st-0001")
         self.assertEqual((o["where"], o["pr"], o["branch"], o["status"]), ("slot", 330, "car-b", "агент работает"))
         self.assertNotIn("posted", o)
@@ -160,7 +160,7 @@ class PostStackTest(PostStackBase):
             s.start(oid)
         rc, out, err = self.team("stack", "start", "st-0001")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 ← the post-stack, back for work: no free slot (4/4), the head of the queue", out)
+        self.assertIn("st-0001 ← the post-stack, back for work: no free line (4/4), the head of the queue", out)
         self.assertIn("tr-0001:0 → готов (st-0001 в голове очереди стека, на доработку; PR #330)", out)
         self.assertEqual([o["id"] for o in self.stk().queue()], ["st-0001", "st-0006"])
         self.assertEqual(self.tracks().car("tr-0001:0")[1]["status"], "ready")
@@ -169,7 +169,7 @@ class PostStackTest(PostStackBase):
         self.assertEqual(self.tracks().car("tr-0001:0")[1]["status"], "pr")
         rc, _, err = self.team("--set", "stack.queue_max=1", "stack", "start", "st-0001")
         self.assertEqual(rc, 1)
-        self.assertIn("no free slot (4/4) and the queue is full (1): st-0001 stays in the post-stack", err)
+        self.assertIn("no free line (4/4) and the queue is full (1): st-0001 stays in the post-stack", err)
         self.assertEqual(self.stk().get("st-0001")["where"], "post")
 
     def test_three_sections_in_md_and_json(self):
@@ -183,12 +183,12 @@ class PostStackTest(PostStackBase):
         o["posted"]["ts"], o["ci"] = THEN, {"state": "зелёный", "ts": "2015-11-08T12:58:00+02:00"}
         s._save("test", "st-0002")
         md = self.stk().md(now=LATER)
-        self.assertLess(md.index("**Сборка — в слотах (1/4)**"), md.index("**Приёмка — пост-стек, ждут мерджа владельца (1/4)**"))
-        self.assertLess(md.index("**Приёмка — пост-стек, ждут мерджа владельца (1/4)**"), md.index("**Очередь — ждёт слота (1/10)**"))
-        self.assertIn("| П1 | пост | st-0002 Обложки | P5 | b2 / PR #302 | CI зелёный (2015-11-08 12:58) · ждёт 2 ч 05 мин · "
+        self.assertLess(md.index("**Сборка — на путях (1/4)**"), md.index("**Приёмка — пост-стек, ждут мерджа владельца (1/4)**"))
+        self.assertLess(md.index("**Приёмка — пост-стек, ждут мерджа владельца (1/4)**"), md.index("**Очередь — ждёт пути (1/10)**"))
+        self.assertIn("| ПС1 | пост | st-0002 Обложки | P5 | b2 / PR #302 | CI зелёный (2015-11-08 12:58) · ждёт 2 ч 05 мин · "
                       "PR #302, CI зелёный · подтянуть main с #205 | нет | — | — | — |", md)
-        self.assertIn("| С2 | слот | свободен |", md)  # the slot it held is free
-        self.assertIn("Пост-стек: PR готов (CI зелёный) и ждёт только «мердж» владельца; слота не держит", md)
+        self.assertIn("| П2 | путь | свободен |", md)  # the slot it held is free
+        self.assertIn("Пост-стек: PR готов (CI зелёный) и ждёт только «мердж» владельца; пути не держит", md)
         self.assertIn("**Приёмка — пост-стек", self.team("stack", "--md")[1])
         data = json.loads(self.team("stack", "--json")[1])
         self.assertEqual((data["post_max"], [o["id"] for o in data["post"]], [o["id"] for o in data["in_slots"]]),
@@ -199,8 +199,8 @@ class PostStackTest(PostStackBase):
         self.assertIn("CI красный (", self.stk().md())
         # `trains next`: the free slots without the post-stack, and the post-stack on one line
         lines = "\n".join(self.trains().next_lines(LATER))
-        self.assertIn("Свободных слотов в стеке: 3/4.", lines)
-        self.assertIn("Пост-стек — ждут мерджа владельца (1/4, слот не держат): st-0002 PR #302 (CI красный, ждёт ", lines)
+        self.assertIn("Свободных путей в стеке: 3/4.", lines)
+        self.assertIn("Пост-стек — ждут мерджа владельца (1/4, путь не держат): st-0002 PR #302 (CI красный, ждёт ", lines)
         nx = json.loads(self.team("trains", "next", "--json")[1])
         self.assertEqual((nx["free"], nx["post_max"], [(p["id"], p["pr"], p["car"]) for p in nx["post"]]),
                          (3, 4, [("st-0002", 302, None)]))
@@ -234,11 +234,11 @@ class PostStackTest(PostStackBase):
         s.add("слово владельца")
         rc, out, err = self.team("stack", "post", "st-0003")
         self.assertEqual(rc, 0, err)
-        self.assertIn("Свободный слот берёт (trains next): st-0005 (P5) — `depot2 stack start st-0005`", out)
+        self.assertIn("Свободный путь берёт (trains next): st-0005 (P5) — `depot2 stack start st-0005`", out)
         self.assertEqual([o["id"] for o in self.trains().next(PAST)["stack"]], ["st-0005"])
         self.team("stack", "start", "st-0005")
         rc, out, err = self.team("stack", "post", "st-0004")
-        self.assertIn("Свободный слот (trains next): с автозапуском брать нечего; ждут слова владельца: st-0006", out)
+        self.assertIn("Свободный путь (trains next): с автозапуском брать нечего; ждут слова владельца: st-0006", out)
 
 
 class CarBackTest(PostStackBase):
@@ -356,7 +356,7 @@ class PostStackRowsTest(PostStackBase):
         s.add("в очереди")
         with self.assertRaises(StackError) as e:
             s.park("st-0001", "ждёт замера")
-        self.assertIn("очередь полна (1): a parked object goes to the head of the queue; st-0001 stays in its slot", str(e.exception))
+        self.assertIn("очередь полна (1): a parked object goes to the head of the queue; st-0001 stays on its line", str(e.exception))
         self.assertIn("or stack post st-0001 if its PR waits only for the merge", str(e.exception))
         self.assertEqual(self.stk().get("st-0001")["where"], "slot")
 

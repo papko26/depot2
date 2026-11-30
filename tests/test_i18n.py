@@ -1,6 +1,7 @@
 """The message catalogs (depot2/i18n.py): en and ru hold the same keys with the same fields, every key the code names
 is in them, no Russian text is left outside the Russian catalog, and the language follows the config and $DEPOT2_LANG."""
 
+import argparse
 import glob
 import importlib
 import os
@@ -143,6 +144,76 @@ class LanguageTest(unittest.TestCase):
         self.assertTrue(i18n.is_word("Род: мужской", "in.spec_gender") or
                         re.search(i18n.rx("in.spec_gender"), "Род: мужской"))
         self.assertTrue(re.search(i18n.rx("in.spec_gender"), "Grammatical gender: f"))
+
+
+
+# the English word «slot» as prose: never a {field}, a config key (stack.slots, default_slots), a flag (--slots) or code
+SLOT_WORD = re.compile(r"(?<![{._\w`-])slots?(?![\w}_`])", re.I)
+
+
+def _parsers(p):
+    """The parser and every subparser under it, each once."""
+    yield p
+    for a in p._actions:
+        if isinstance(a, argparse._SubParsersAction):
+            seen = set()
+            for sp in a.choices.values():
+                if id(sp) not in seen:
+                    seen.add(id(sp))
+                    for q in _parsers(sp):
+                        yield q
+
+
+class LinesWordsTest(unittest.TestCase):
+    """The stack's slots are lines («пути») in every message, help and text, not only in the web view, and the stage
+    queued is «в очереди» in Russian («на путях» would say «on the lines»); the data keep `slots` and `queued`."""
+
+    def setUp(self):
+        self.env = os.environ.get(i18n.ENV)
+
+    def tearDown(self):
+        if self.env is None:
+            os.environ.pop(i18n.ENV, None)
+        else:
+            os.environ[i18n.ENV] = self.env
+        i18n.configure()
+
+    def test_no_catalog_string_says_slot(self):
+        for lang in i18n.LANGS:
+            bad = [k for k, m in i18n.catalog(lang).items() if not k.startswith(i18n.INPUT)
+                   for v in variants(m) if "слот" in v.lower() or SLOT_WORD.search(v)]
+            self.assertEqual(bad, [], lang)
+
+    def test_no_cli_help_says_slot(self):
+        from depot2 import cli
+        for lang in i18n.LANGS:
+            os.environ[i18n.ENV] = lang
+            i18n.configure()
+            helps = [p.format_help() for p in _parsers(cli.build_parser())]
+            self.assertGreater(len(helps), 100)
+            bad = [h.split("\n", 1)[0] for h in helps if "слот" in h.lower() or SLOT_WORD.search(h)]
+            self.assertEqual(bad, [], lang)
+            # the old flag still works beside the new word
+            ap = cli.build_parser()
+            for flag in ("--lines", "--slots"):
+                a = ap.parse_args(["trains", "add", "--name", "x", "--title", "x", flag, "max 2"])
+                self.assertEqual(a.slots, "max 2")
+                a = ap.parse_args(["trains", "set", "x", flag, "all-free"])
+                self.assertEqual(a.slots, "all-free")
+
+    def test_the_stage_queued_reads_in_the_queue(self):
+        from depot2 import stages
+        self.assertEqual(i18n.t("stage.queued", lang="ru"), "в очереди")
+        self.assertEqual(i18n.t("stage.queued", lang="en"), "queued")
+        for key in ("tracks.stage_legend", "stack.stage_legend"):
+            self.assertIn("→ приёмка → в очереди → в пути →", i18n.t(key, lang="ru"))
+        self.assertTrue(i18n.t("cli.help.agents_role", lang="ru").endswith("mergefix — приёмка, в очереди"))
+        self.assertIn("**В очереди — мердж-очередь", i18n.t("merge.stack_heading", n=1, lang="ru"))
+        # no Russian message names the stage by its old name any more; the old name typed is still read
+        self.assertEqual([k for k, m in i18n.catalog("ru").items() if not k.startswith(i18n.INPUT) for v in variants(m)
+                          if any(w in v.lower() for w in ("→ на путях", "на путях →", "«на путях»", "приёмка, на путях"))], [])
+        for typed in ("в очереди", "В очереди", "на путях", "На  путях", "queued"):
+            self.assertEqual(stages.parse(typed), "queued", typed)
 
 
 if __name__ == "__main__":

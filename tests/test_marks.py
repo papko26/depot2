@@ -328,7 +328,7 @@ class MergeAddTest(DepotBase):
         self.prs({301: MISSING})  # the PR's section lost a line after the post
         rc, out, err = self.team("merge", "add", "301", "--word", "301 — мердж")
         self.assertEqual(rc, 1)
-        self.assertIn("ворота: PR #301 → «на путях» не пройдены: DoD (вход в приёмку) — принципы, ворота: нет строки — "
+        self.assertIn("ворота: PR #301 → «в очереди» не пройдены: DoD (вход в приёмку) — принципы, ворота: нет строки — "
                       "26. Пройти всё равно — только с причиной: depot2 merge add 301 --word «…» --force --why «…»", err)
         self.assertIn("\nпринципы: PR #301, раздел «Проверка по принципам» — строк 2", err)  # the PR's lines under it
         self.assertEqual(read_json(self.t.state.path("merge-queue.json")), None)  # nothing queued
@@ -414,7 +414,7 @@ class ViewsTest(DepotBase):
         self.assertEqual([(i["label"], i["mark"]) for i in j["principles"]["items"]],
                          [("5", "ok"), ("26", "na"), ("11", "ok"), ("4", "bad"), ("5a", None)])
         self.assertIn("Оценка по принципам", show)
-        self.assertIn("- С1 st-0001 (tr-0001:0): %s" % cell, self.ok("stack", "--md"))
+        self.assertIn("- П1 st-0001 (tr-0001:0): %s" % cell, self.ok("stack", "--md"))
         self.assertIn("- 0: %s" % cell, self.ok("track", "tr-0001"))
         self.assertIn("- tr-0001:0: %s" % cell, self.ok("train", "search"))
         tk = json.loads(self.ok("tracks", "--json"))
@@ -427,7 +427,7 @@ class ViewsTest(DepotBase):
                          (True, ["CI: не сдано", "Heavy: не сдано", "скан: не сдано", "шоты: не сдано"]))
         self.ok("stack", "add", "--title", "второй", "--brief", self.brief)
         self.ok("stack", "start", "st-0002")
-        self.assertIn("- С2 st-0002: не проверен", self.ok("stack", "--md"))
+        self.assertIn("- П2 st-0002: не проверен", self.ok("stack", "--md"))
         b = json.loads(self.ok("board", "--json"))
         item = [i for c in b["columns"] for i in c["items"] if i["ref"] == "st-0002"][0]
         self.assertIn("принципы, ворота: нет строки — 5, 26", item["gate"]["unmet"])

@@ -70,7 +70,7 @@ def parse_slots(text):
         return {"policy": "all-free", "n": None}
     m = re.match(r"^(?:max\s*)?(\d+)$", t)
     if not m or int(m.group(1)) < 1:
-        raise TrainError("a slot policy is `max N` (N ≥ 1) or `all-free`, got %r" % text)
+        raise TrainError("a line policy is `max N` (N ≥ 1) or `all-free`, got %r" % text)
     return {"policy": "max", "n": int(m.group(1))}
 
 

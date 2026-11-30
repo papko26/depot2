@@ -373,7 +373,7 @@ class ModelTest(LocoBase):
                          (2, 4, aid))
         js = json.loads(self.ok("car", "show", "tr-0002:3", "--json"))
         self.assertEqual((js["rides"], js["locomotive"]), ("tr-0002:1", None))
-        self.assertIn("Едет за tr-0002:1 «локомотив»: слот, ветка и PR — локомотива; статус и этап — за ним.",
+        self.assertIn("Едет за tr-0002:1 «локомотив»: путь, ветка и PR — локомотива; статус и этап — за ним.",
                       self.ok("car", "show", "tr-0002:3"))
         # a pulled car gets no build run of its own; it gets its locomotive's branch
         err = self.refused("agents", "start", "tr-0002:2", "--role", "build", "--usage", "0.5")
@@ -419,7 +419,7 @@ class TrainTest(LocoBase):
         out = self.ok("agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5")
         self.assertIn("tr-0002:2 за tr-0002:1: в работе, «сборка»", out)
         self.assertIn("note: поезд south — «дизайн»: tr-0002:2 поехал за локомотивом tr-0002:1", out)
-        self.assertNotIn("взят в слот вручную", out)  # it holds no slot: its locomotive does
+        self.assertNotIn("взят на путь вручную", out)  # it holds no slot: its locomotive does
         self.assertEqual(self.car("tr-0002:2")["status"], "running")
         show = self.ok("car", "show", "tr-0002:2")
         self.assertIn("По маршруту — едет за tr-0002:1: этап двигает локомотив (depot2 car stage tr-0002:1 …); "

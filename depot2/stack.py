@@ -358,7 +358,7 @@ class Stack(object):
         if o["where"] == "post":
             return self._unpost(o, branch, reason, by)
         if o["where"] != "queue":
-            raise StackError("%s is in a slot already" % oid)
+            raise StackError("%s is on a line already" % oid)
         if o.get("lock"):
             raise StackError("%s is locked (%s, %s: %s): a locked object does not start"
                              % (oid, o["lock"]["id"], characters.name(o["lock"]["by"]), o["lock"]["condition"]))
@@ -383,7 +383,7 @@ class Stack(object):
             if waiting:
                 raise StackError("%s depends on %s, not done yet" % (o["id"], ", ".join(waiting)))
             if len(self.in_slots()) >= self.slots_n:
-                raise StackError("no free slot (%d/%d)" % (len(self.in_slots()), self.slots_n))
+                raise StackError("no free line (%d/%d)" % (len(self.in_slots()), self.slots_n))
             return None
         from .tracks import Tracks
         tr = Tracks(self.state, self.cfg)
@@ -402,7 +402,7 @@ class Stack(object):
         oid = o["id"]
         free = len(self.in_slots()) < self.slots_n
         if not free and len(self.queue()) >= self.queue_max:
-            raise StackError("no free slot (%d/%d) and the queue is full (%d): %s stays in the post-stack"
+            raise StackError("no free line (%d/%d) and the queue is full (%d): %s stays in the post-stack"
                              % (len(self.in_slots()), self.slots_n, self.queue_max, oid))
         o.pop("posted", None)
         if branch:
@@ -468,7 +468,7 @@ class Stack(object):
     def move(self, oid, at):
         o = self.get(oid)
         if o["where"] != "queue":
-            raise StackError("%s is in a slot: only the queue has an order" % oid)
+            raise StackError("%s is on a line: only the queue has an order" % oid)
         q = [x for x in self.queue() if x["id"] != oid]
         pos = max(0, min(len(q), int(at) - 1))
         self.data["objects"] = [x for x in self.data["objects"] if x["where"] != "queue"] + q[:pos] + [o] + q[pos:]
@@ -494,7 +494,7 @@ class Stack(object):
         and status; a freed slot never takes it by itself, `stack start` brings it back."""
         o = self.get(oid)
         if o["where"] != "slot":
-            raise StackError("%s is not in a slot: only an object in a slot is parked" % oid)
+            raise StackError("%s is not on a line: only an object on a line is parked" % oid)
         if not (reason or "").strip():
             raise StackError("park needs --reason")
         if leave:

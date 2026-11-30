@@ -261,7 +261,7 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
 
 def slots_unmet(stack):
     used, cap = len(stack.in_slots()), stack.slots_n
-    return ["no free slot (%d/%d), stack.slots" % (used, cap)] if used >= cap else []
+    return ["no free line (%d/%d), stack.slots" % (used, cap)] if used >= cap else []
 
 
 def post_unmet(stack, oid, where):

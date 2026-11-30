@@ -55,8 +55,8 @@ class DemoTest(unittest.TestCase):
         self.assertIn("## Стек", self.depot("stack", "--md", lang="ru"))
         self.assertIn("## Стек", self.depot("--set", "language=ru", "stack", "--md", lang=None))  # the config's key
         self.assertIn("## Stack", self.depot("--set", "language=ru", "stack", "--md", lang="en"))  # the env beats it
-        self.assertIn("| S1 | slot |", self.depot("stack", "--md", lang="en"))
-        self.assertIn("| С1 | слот |", self.depot("stack", "--md", lang="ru"))
+        self.assertIn("| L1 | line |", self.depot("stack", "--md", lang="en"))
+        self.assertIn("| П1 | путь |", self.depot("stack", "--md", lang="ru"))
         self.assertIn("build", self.depot("board", lang="en"))
         self.assertIn("сборка", self.depot("board", lang="ru"))
 

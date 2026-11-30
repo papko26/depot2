@@ -353,7 +353,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                                                                    e["round"], e["topic_file"]))
         out("results of %d done orders go into the bundle%s" % (len(shown), (": " + ", ".join(o["id"] for o in shown))
                                                                  if shown else ""))
-        out("the stack: %d in slots, %d waiting; the lock pass (round 3): %s"
+        out("the stack: %d on lines, %d waiting; the lock pass (round 3): %s"
             % (len(stk.in_slots()), len(stk.queue()), "skipped, the stack is empty" if stk.empty() else
                "up to %d call%s, up to %d tool turns each, cap %s, %d tok. a lock"
                % (len(cast), "" if len(cast) == 1 else "s", cfg["lock"]["max_tool_turns"],

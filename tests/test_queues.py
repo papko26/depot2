@@ -87,11 +87,11 @@ class TeamStackTest(QBase):
         md = TeamStack(self.t.state, self.t.cfg).md()
         self.assertIn("| № | Где | Что | Приоритет | Вид | Кто | Вход | Раунд | Статус | Effort (ожидаемо / потрачено) | "
                       "Зависит от |", md)
-        self.assertIn("| С1 | слот | tm-0001 обсуждение: topic.md | P5 | обсуждение | Копилка | topic.md | "
+        self.assertIn("| П1 | путь | tm-0001 обсуждение: topic.md | P5 | обсуждение | Копилка | topic.md | "
                       "2015-11-06-discuss-solo-keeper | раунд прошёл: 2015-11-06-discuss-solo-keeper | "
                       "≈ 0.3%UW (3 MTok) / 0.075%UW (0.75 MTok) | — |", md)
         self.assertNotIn("$", md)
-        self.assertIn("| **Ждёт слота (2/4)** |", md)
+        self.assertIn("| **Ждёт пути (2/4)** |", md)
         ts.done("tm-0001", "отчёт показан")
         ts.start("tm-0004")
 
@@ -142,9 +142,9 @@ class OverviewTest(QBase):
         self.assertEqual(rc, 0, err)
         self.assertTrue(out.startswith("## Очереди (2015-11-12 10:00)\n"), out[:40])
         self.assertIn("| Очередь | Открыто | Приоритет | Сверху | Команда |", out)
-        self.assertIn("| Стек агентов | слоты 0/4, пост-стек 0/4, ждёт 1/10 | — | st-0001 Импорт 3 | `depot2 stack --md` |", out)
+        self.assertIn("| Стек агентов | пути 0/4, пост-стек 0/4, ждёт 1/10 | — | st-0001 Импорт 3 | `depot2 stack --md` |", out)
         self.assertIn("| Мердж-очередь | 0 | — | — | `depot2 merge --md` |", out)  # right under the agents' stack
-        self.assertIn("| Стек команды | слоты 0/2, ждёт 1/4 | — | tm-0001 лимиты | `depot2 tstack --md` |", out)
+        self.assertIn("| Стек команды | пути 0/2, ждёт 1/4 | — | tm-0001 лимиты | `depot2 tstack --md` |", out)
         self.assertIn("| Поезда | 1 (имплементация 1) | — | можно сейчас: tr-0001:0; poisk (имплементация) | "
                       "`depot2 trains --md` |", out)
         self.assertIn("| Треки | 2 открыто из 2 | — | tr-0001 Поиск (1); tr-0002 todo (1) | `depot2 tracks --md` |", out)

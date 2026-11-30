@@ -808,10 +808,13 @@ class WebFrameTest(WebBase):
         # the web view's words only: no «слот» in its Russian, no «slot» in its English but the fields' names
         self.assertEqual([k for k, v in self.msgs.items() if "слот" in v.lower()], [])
         self.assertEqual([k for k, v in page_messages(en).items() if "slot" in re.sub(r"\{[a-z_]+\}", "", v).lower()], [])
-        # the build column's limit is the slots' (stack.slots): the page names it «пути», the depot's data stay as they are
+        # the build column's limit is the slots' (stack.slots): the depot names it «пути» too, its key stays as it is
         _, b = self.web.json("/api/board")
         lim = [c["limit"] for c in b["columns"] if c["stage"] == "build"][0]
-        self.assertEqual((lim["key"], lim["what"]), ("stack.slots", "слоты"))
+        self.assertEqual((lim["key"], lim["what"]), ("stack.slots", "пути"))
+        # the line of stations: the stage queued is «в очереди» (not «на путях»: the lines are the slots now)
+        _, m = self.web.json("/api/meta")
+        self.assertEqual([x["ru"] for x in m["stages"] if x["stage"] == "queued"], ["в очереди"])
         self.assertIn('const limitWhat = (l) => (l.key === "stack.slots" ? T("limit.paths") : l.what);', self.js)
         self.assertEqual(self.msgs["limit.paths"], "пути")
         self.assertIn("esc(limitWhat(l))", self.js)

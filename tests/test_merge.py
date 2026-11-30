@@ -238,10 +238,10 @@ class AddTest(MergeBase):
         self.assertEqual(rc, 1)
         self.assertIn("in the merge queue already", err)
         md = self.team("stack", "--md")[1]
-        self.assertIn("| **На путях — мердж-очередь, едут по одному (1)** | | | | | | | | | |", md)
+        self.assertIn("| **В очереди — мердж-очередь, едут по одному (1)** | | | | | | | | | |", md)
         self.assertRegex(md, r"\| М1 \| мердж \| st-0001 PR 301 \| P5 \| feat-a / PR #301 \| ждёт \|")
-        self.assertLess(md.index("**Приёмка — пост-стек"), md.index("**На путях — мердж-очередь"))
-        self.assertLess(md.index("**На путях — мердж-очередь"), md.index("**Очередь — ждёт слота"))
+        self.assertLess(md.index("**Приёмка — пост-стек"), md.index("**В очереди — мердж-очередь"))
+        self.assertLess(md.index("**В очереди — мердж-очередь"), md.index("**Очередь — ждёт пути"))
         self.assertIn("Мердж-очередь: PR по слову владельца", md)
         self.assertIn("| Мердж-очередь | ждёт 1 | — | #301 ждёт | `depot2 merge --md` |", self.team("queues", "--md")[1])
         self.assertEqual(json.loads(self.team("stack", "--json")[1])["merge"]["entries"][0]["pr"], 301)
@@ -1315,7 +1315,7 @@ class WorktreeTest(MergeBase):
         head_d = self.g(self.wt_of("feat-d"), "rev-parse", "HEAD")
         for line in ("  - feat-b: грязная: M b.txt", "  - feat-c: открыт PR #303",
                      "  - feat-d: HEAD %s не в origin/main (коммитов сверх: 1)" % head_d[:7],
-                     "  - feat-e: ветка не слита (PR нет)", "  - feat-f: в слоте: %s" % o["id"],
+                     "  - feat-e: ветка не слита (PR нет)", "  - feat-f: на пути: %s" % o["id"],
                      "  - feat-g: заперта (git worktree lock: on a stick)",
                      "  - look: отсоединённая HEAD, не ветка", "  - other-repo: не рабочая копия %s" % self.clone):
             self.assertIn(line, out)

@@ -298,10 +298,10 @@ def cmd_stack(state, cfg, a):
         o = stk.start(a.id, branch=a.branch, reason=a.reason, force=a.force, why=a.why)
         _forced_line(a.id, stk.last_forced, a.why)
         if was == "post" and o["where"] == "queue":
-            print("%s ← the post-stack, back for work: no free slot (%d/%d), the head of the queue"
+            print("%s ← the post-stack, back for work: no free line (%d/%d), the head of the queue"
                   % (o["id"], len(stk.in_slots()), stk.slots_n))
         else:
-            print("%s → slot (%d/%d)%s" % (o["id"], len(stk.in_slots()), stk.slots_n,
+            print("%s → line (%d/%d)%s" % (o["id"], len(stk.in_slots()), stk.slots_n,
                                            ", back from the post-stack for work" if was == "post" else ""))
         link = Tracks(state, cfg).on_stack("start" if o["where"] == "slot" else "requeue", a.id, reason=a.reason,
                                            forced=stk.last_forced, why=a.why, branch=a.branch)
@@ -315,7 +315,7 @@ def cmd_stack(state, cfg, a):
             gate = tr.car_blockers(trk, c, lock=False)
             if gate:
                 raise ValueError("%s is the object of %s:%s, which waits for %s: its PR is blocked, not ready to merge; "
-                                 "stack park %s frees the slot and keeps the PR on its track"
+                                 "stack park %s frees the line and keeps the PR on its track"
                                  % (a.id, trk["id"], c["n"], ", ".join(gate), a.id))
         reading = _post_reading(state, cfg, stk, a.id, pr)
         o = stk.post(a.id, reason=a.reason, ci=a.ci, pr=pr, force=a.force, why=a.why, dod=_dod(a),
@@ -323,7 +323,7 @@ def cmd_stack(state, cfg, a):
         _forced_line(a.id, stk.last_forced, a.why)
         print("%s → the post-stack (%d/%d): PR #%s waits for the owner's merge; %s" % (
             a.id, len(stk.posted()), stk.post_max, o["pr"],
-            "the slot is free (%d/%d)" % (len(stk.in_slots()), stk.slots_n) if was == "slot" else "it left the queue"))
+            "the line is free (%d/%d)" % (len(stk.in_slots()), stk.slots_n) if was == "slot" else "it left the queue"))
         link = tr.on_stack("post", a.id, pr=o["pr"], forced=stk.last_forced, why=a.why)
         if reading:
             reading.save("stack post")  # read fresh from the disk: after the post and its car's link wrote
@@ -379,12 +379,12 @@ def cmd_stack(state, cfg, a):
                                  "(stack set %s --pr N first); a car with no PR goes back to its track with "
                                  "stack done %s --car back" % (a.id, trk["id"], c["n"], a.id, a.id))
             stk.park(a.id, a.reason, leave=True)
-            print("%s parked: it left the stack, the slot is free (%d/%d)" % (a.id, len(stk.in_slots()), stk.slots_n))
+            print("%s parked: it left the stack, the line is free (%d/%d)" % (a.id, len(stk.in_slots()), stk.slots_n))
             link = tr.on_stack("park", a.id, reason=a.reason, pr=pr)
         else:
             stk.park(a.id, a.reason)
-            print("%s parked: slot → the head of the queue, its branch, PR and status kept (%d/%d); "
-                  "a freed slot never takes it by itself: depot2 stack start %s" % (
+            print("%s parked: line → the head of the queue, its branch, PR and status kept (%d/%d); "
+                  "a freed line never takes it by itself: depot2 stack start %s" % (
                       a.id, len(stk.in_slots()), stk.slots_n, a.id))
         link += _freed_slot(state, cfg)
     elif act == "unlock":
@@ -925,7 +925,7 @@ def cmd_tstack(state, cfg, a):
         print("%s added to the team queue (%d/%d), %s" % (o["id"], len(ts.queue()), ts.queue_max, pri.cell(o)))
     elif act == "start":
         o = ts.start(a.id)
-        print("%s → team slot (%d/%d)" % (o["id"], len(ts.in_slots()), ts.slots_n))
+        print("%s → team line (%d/%d)" % (o["id"], len(ts.in_slots()), ts.slots_n))
         cmd = ts.command(o)
         if cmd:
             print("run: %s   (then without --dry-run)" % cmd)
@@ -1607,13 +1607,13 @@ ARG_HELP = {
     "reason": "why, in words (kept in the history)", "why": "why, in words (kept in the history)",
     "note": "a note, kept in its notes", "title": "its title", "brief": "its brief: the file's path",
     "branch": "its git branch", "status": "its status, in words", "at": "its place in the list, from 1",
-    "depends": "an object it waits for, st-/tm-NNNN (repeatable)", "autostart": "yes or no: a freed slot takes it by "
+    "depends": "an object it waits for, st-/tm-NNNN (repeatable)", "autostart": "yes or no: a freed line takes it by "
     "itself (trains next); no — the owner's word, stack start",
     "after": "what it waits for (repeatable): a car of its track (3, B2a), tr-NNNN:N, a track tr-NNNN, a train's name, "
     "st-/tm-NNNN, #PR", "no_after": "it waits for nothing (clears --after)",
-    "start": "into a free slot now: the gate into the build (the DoR, the slots, its train)",
+    "start": "onto a free line now: the gate into the build (the DoR, the lines, its train)",
     "when": "the start's condition in words (shown, never checked)",
-    "slots": "\"max N\" or all-free: the slots its cars may take at once",
+    "slots": "\"max N\" or all-free: the lines its cars may take at once",
     "met": "the condition landed (the reason carries the evidence)",
     "owner": "the owner lifts it (written as his decision about the locker)",
     "kind": "its kind", "input": "the input file the round reads", "who": "all, or one character",
@@ -1731,7 +1731,7 @@ def build_parser():
     q.add_argument("--reason", required=True)
     q.set_defaults(fn=cmd_order, mutates=True)
 
-    p = sub.add_parser("stack", help="the agents' slots, the post-stack and the queue (stack.json); no action: print it")
+    p = sub.add_parser("stack", help="the agents' lines, the post-stack and the queue (stack.json); no action: print it")
     p.add_argument("--json", action="store_true")
     p.add_argument("--md", action="store_true", help="the markdown table (the default)")
     ssub = p.add_subparsers(dest="action")
@@ -1744,19 +1744,19 @@ def build_parser():
     q.add_argument("--depends", action="append", metavar="ST_ID")
     q.add_argument("--at", type=int, help="the queue position, from 1")
     q.add_argument("--autostart", metavar="yes|no",
-                   help="a freed slot takes it by itself (trains next); default no: the owner's word, stack start")
+                   help="a freed line takes it by itself (trains next); default no: the owner's word, stack start")
     q.add_argument("--stage", help="its first stage: bogie, sketch or project (default: sketch with --brief, else bogie)")
     _effort_args(q)
     pri.add_arg(q)
-    q = ssub.add_parser("start", help="queue → slot (whatever its autostart says; a parked object comes back); "
-                                      "post-stack → a slot, or the head of the queue (back for work); refused for "
+    q = ssub.add_parser("start", help="queue → line (whatever its autostart says; a parked object comes back); "
+                                      "post-stack → a line, or the head of the queue (back for work); refused for "
                                       "the object of a merged or dropped car")
     q.add_argument("id")
     q.add_argument("--branch")
     q.add_argument("--reason", help="why it comes back (from the post-stack: the owner's word)")
-    _force_args(q, "the gate into the build: the DoR, the slots")
-    q = ssub.add_parser("post", help="slot → the post-stack: its PR is ready (CI green) and waits only for the "
-                                     "owner's merge; the slot is free (stack.post_max, 4); refused for the object "
+    _force_args(q, "the gate into the build: the DoR, the lines")
+    q = ssub.add_parser("post", help="line → the post-stack: its PR is ready (CI green) and waits only for the "
+                                     "owner's merge; the line is free (stack.post_max, 4); refused for the object "
                                      "of a merged or dropped car")
     q.add_argument("id")
     q.add_argument("--reason")
@@ -1788,7 +1788,7 @@ def build_parser():
     q.add_argument("--car", choices=("merged", "dropped", "back"),
                    help="what it becomes; required for a track's car's object (never guessed): merged, dropped, or "
                         "back (a car with no PR returns to its track as it was, its stack link cleared)")
-    q = ssub.add_parser("park", help="a PR that waits frees its slot: a car's object goes back to its track "
+    q = ssub.add_parser("park", help="a PR that waits frees its line: a car's object goes back to its track "
                                      "(status pr, PR kept); any other object → the head of the queue")
     q.add_argument("id")
     q.add_argument("--reason", required=True)
@@ -1838,7 +1838,7 @@ def build_parser():
     q.add_argument("--status")
     _effort_args(q)
     pri.add_arg(q)
-    q = tsub.add_parser("start", help="queue → team slot (prints the command that runs it)")
+    q = tsub.add_parser("start", help="queue → team line (prints the command that runs it)")
     q.add_argument("id")
     q = tsub.add_parser("set", help="change an item's fields")
     q.add_argument("id")
@@ -1855,7 +1855,7 @@ def build_parser():
     q.add_argument("id")
     q.add_argument("--reason", required=True)
     q = tsub.add_parser("take", help="an item of the team queue becomes a new car of the track (a bogie, from: tm-NNNN) "
-                                     "and leaves the team stack; one in a team slot is refused (its round runs)")
+                                     "and leaves the team stack; one on a team line is refused (its round runs)")
     _take_args(q)
     q.add_argument("--to", required=True, metavar="TRACK", help="tr-NNNN")
     p.set_defaults(fn=cmd_tstack, mutates=False)
@@ -1948,7 +1948,7 @@ def build_parser():
     c = csub.add_parser("stack", help=t("cli.help.car_stack"))
     c.add_argument("ref")
     c.add_argument("--start", action="store_true")
-    _force_args(c, "the gate into the build (with --start): the DoR, the slots")
+    _force_args(c, "the gate into the build (with --start): the DoR, the lines")
     c = csub.add_parser("carry", help=t("cli.help.car_carry"))
     c.add_argument("ref", metavar="LOCO", help="the locomotive, tr-NNNN:N")
     c.add_argument("cars", nargs="+", metavar="REF", help="the cars it pulls, tr-NNNN:N, in order")
@@ -1990,7 +1990,9 @@ def build_parser():
     q.add_argument("--not-before", metavar="ISO", help="e.g. 2031-04-08T15:00 (local time)")
     q.add_argument("--owner-word", action="store_true", help=t("cli.help.owner_word"))
     q.add_argument("--when", metavar="TEXT", help="the start condition in words (shown, not checked)")
-    q.add_argument("--slots", help="max N (default trains.default_slots) or all-free")
+    # --lines is the word the messages use (a stack slot is a line); --slots, the data key's, stays an alias
+    q.add_argument("--lines", "--slots", dest="slots", metavar="LIMIT",
+                   help="max N (default trains.default_slots) or all-free")
     q.add_argument("--est-pct", help="the train's own estimate in %%UW (a number or a range like 8-11)")
     q.add_argument("--est-mtok", help="… or in MTok (a number or a range like 100-130)")
     q.add_argument("--at", type=int, help="the queue position, from 1")
@@ -2006,7 +2008,7 @@ def build_parser():
     q.add_argument("--owner-word", nargs="?", const="yes", choices=("yes", "no"),
                    help=t("cli.help.owner_word_set"))
     q.add_argument("--when", metavar="TEXT")
-    q.add_argument("--slots")
+    q.add_argument("--lines", "--slots", dest="slots", metavar="LIMIT")
     q.add_argument("--est-pct", help="%%UW, a number or a range; 'none' clears it")
     q.add_argument("--est-mtok", help="MTok, a number or a range; 'none' clears it")
     q.add_argument("--at", type=int, help="move it in the queue")
@@ -2062,7 +2064,7 @@ def build_parser():
 
     p = sub.add_parser("priority", help="the priority 1–10 (10 — the most important, default 5) of a train or a car in "
                                         "any form: print it, or set it (the same as --priority N on its "
-                                        "set). A free slot takes the trains by it, then the cars (trains next)")
+                                        "set). A free line takes the trains by it, then the cars (trains next)")
     p.add_argument("id", help="a train's name, tr-NNNN:N, st-/tm-NNNN (a car and its live stack object are one car: "
                               "both get it)")
     p.add_argument("n", nargs="?", help="1–10 (P7 too; high|normal|later = 8 / 5 / 2); left out: print it")
@@ -2075,7 +2077,7 @@ def build_parser():
                                       "each with its command")
     c.add_argument("id", help="st-NNNN or tr-NNNN:N")
     c.add_argument("stage", help="bogie sketch project build docs acceptance queued rolling arrived scrapped (or the "
-                                 "Russian name); build ⇄ docs is car stage's own, in a slot")
+                                 "Russian name); build ⇄ docs is car stage's own, on a line")
     c.add_argument("--why", help="the reason; required for a step back and for scrapped")
     c.add_argument("--by", help=t("cli.help.stage_by"))
     c.add_argument("--force", action="store_true", help="a correction past the route and the commands' moves "
@@ -2162,7 +2164,7 @@ def build_parser():
     q.add_argument("--usage", metavar="SHARE", help="the usage window now, as the orchestrator read it: 0.62, 62 or "
                                                     "62%% (stop at usage.stop_at, 0.99)")
     q.add_argument("--by", help=t("cli.help.agents_by"))
-    _force_args(q, "the gates (the role, the window, a second agent, the DoR and the slots)")
+    _force_args(q, "the gates (the role, the window, a second agent, the DoR and the lines)")
     q = asub.add_parser("attach", help="link it to its transcript: found by the run id under agents.projects "
                                        "(the executor's log dir, agents.projects)")
     q.add_argument("id", metavar="AG")
@@ -2222,7 +2224,7 @@ def build_parser():
     q.add_argument("--usage", metavar="SHARE", help=usage_help)
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
     _force_args(q, "the gates (the role and the car's stage, the window, the context ceiling; a build of the "
-                   "locomotive: its DoR and the slots)")
+                   "locomotive: its DoR and the lines)")
     p.set_defaults(fn=cmd_agents, mutates=False)  # every action writes (main) but show; a reading writes nothing
 
     p = sub.add_parser("web", help="depot2's web view, eight tabs: tracks, trains, board, merge queue, lines (the "

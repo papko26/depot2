@@ -88,5 +88,5 @@ class StackTakeTest(TakeBase):
                       self.ok("car", "show", "tr-0001:1"))
         rc, _, err = self.team("tstack", "take", "tm-0002", "--to", "tr-0001")
         self.assertEqual(rc, 1)
-        self.assertIn("tm-0002 в слоте команды: идёт его раунд", err)
+        self.assertIn("tm-0002 на пути команды: идёт его раунд", err)
 

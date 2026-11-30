@@ -38,7 +38,7 @@ class StackTest(Base):
         with self.assertRaises(StackError) as e:
             s.add("лишняя")
         self.assertEqual(str(e.exception), "очередь полна (3): место освобождает depot2 stack done ID --reason «…» (что уже "
-                                           "не нужно) или stack start ID (голова очереди — в слот)")
+                                           "не нужно) или stack start ID (голова очереди — на путь)")
         with self.assertRaises(StackError) as e:
             s.start(b["id"])
         self.assertIn("depends on st-0001, not done yet", str(e.exception))
@@ -59,7 +59,7 @@ class StackTest(Base):
         s2.start("st-0002")
         with self.assertRaises(StackError) as e:
             s2.start("st-0004")
-        self.assertIn("no free slot (2/2)", str(e.exception))
+        self.assertIn("no free line (2/2)", str(e.exception))
         self.assertEqual(s2.add("ещё")["id"], "st-0005")  # ids are never reused
         events = [h["event"] for h in s2.history()]
         self.assertEqual(events.count("done"), 1)
@@ -88,13 +88,13 @@ class StackTest(Base):
         md = s.md()
         self.assertIn("| № | Где | Задача | Приоритет | Ветка / PR | Статус | Автозапуск | Effort (ожидаемо / потрачено) "
                       "| Зависит от | Замок |", md)
-        self.assertIn("| **Сборка — в слотах (1/2)** | | | | | | | | | |", md)
-        self.assertIn("| С1 | слот | st-0001 Импорт 3 | P5 | import-3 / PR #181 | агент работает | нет | — | — | — |", md)
-        self.assertIn("| С2 | слот | свободен | | | | | | | |", md)
-        self.assertIn("| **Очередь — ждёт слота (1/3)** | | | | | | | | | |", md)
-        self.assertIn("| 1 | очередь | st-0002 Обложки | P5 | — | ждёт слота | нет | — | st-0001 | lk-0001 Копилка: ответ "
+        self.assertIn("| **Сборка — на путях (1/2)** | | | | | | | | | |", md)
+        self.assertIn("| П1 | путь | st-0001 Импорт 3 | P5 | import-3 / PR #181 | агент работает | нет | — | — | — |", md)
+        self.assertIn("| П2 | путь | свободен | | | | | | | |", md)
+        self.assertIn("| **Очередь — ждёт пути (1/3)** | | | | | | | | | |", md)
+        self.assertIn("| 1 | очередь | st-0002 Обложки | P5 | — | ждёт пути | нет | — | st-0001 | lk-0001 Копилка: ответ "
                       "владельца про лимиты (−10) |", md)
-        self.assertLess(md.index("в слотах"), md.index("ждёт слота"))
+        self.assertLess(md.index("на путях"), md.index("ждёт пути"))
 
     def test_the_effort_column(self):
         s = self.stack()
@@ -104,9 +104,9 @@ class StackTest(Base):
         with self.assertRaises(ValueError):
             s.add("x", size="XXL")
         md = s.md()
-        self.assertIn("| 1 | очередь | st-0001 Импорт 3 | P5 | — | ждёт слота | нет | ≈ 1%UW (10 MTok) / 1.44%UW "
+        self.assertIn("| 1 | очередь | st-0001 Импорт 3 | P5 | — | ждёт пути | нет | ≈ 1%UW (10 MTok) / 1.44%UW "
                       "(14.4 MTok) | — | — |", md)
-        self.assertIn("| 2 | очередь | st-0002 Замер | P5 | — | ждёт слота | нет | ≈ 0.3%UW (3 MTok) / — | — | — |", md)
+        self.assertIn("| 2 | очередь | st-0002 Замер | P5 | — | ждёт пути | нет | ≈ 0.3%UW (3 MTok) / — | — | — |", md)
         self.assertIn("1%UW ≈ 10 MTok (usage.mtok_per_pct)", md)
         self.t.cfg["usage"]["mtok_per_pct"] = 24.0
         md = Stack(self.t.state, self.t.cfg).md()
@@ -125,14 +125,14 @@ class StackTest(Base):
         self.assertEqual(self.team("stack", "start", "st-0001")[0], 0)
         self.assertEqual(self.team("stack", "set", "st-0001", "--status", "PR открыт, CI", "--pr", "190")[0], 0)
         rc, out, _ = self.team("stack", "--md")
-        self.assertIn("| **Сборка — в слотах (1/4)** | | | | | | | | | |", out)
+        self.assertIn("| **Сборка — на путях (1/4)** | | | | | | | | | |", out)
         self.assertIn("PR открыт, CI", out)
         self.assertEqual(self.team("stack")[1], out)  # --md is the default
         data = json.loads(self.team("stack", "--json")[1])
         self.assertEqual((data["slots"], data["queue_max"], data["in_slots"][0]["pr"]), (4, 10, 190))
         rc, _, err = self.team("stack", "start", "st-0001")
         self.assertEqual(rc, 1)
-        self.assertIn("in a slot already", err)
+        self.assertIn("on a line already", err)
         self.assertEqual(self.team("stack", "done", "st-0001", "--reason", "merged #190")[0], 0)
         self.assertNotIn("st-0001", self.team("stack")[1])
 
@@ -167,9 +167,9 @@ class AutostartAndParkTest(Base):
         self.assertIn("st-0001 added to the queue (1/10), autostart no", out)
         rc, out, err = self.team("stack", "add", "--title", "Обложки", "--autostart", "yes")
         self.assertIn("st-0002 added to the queue (2/10), autostart yes", out)
-        self.assertIn("| 1 | очередь | st-0001 Импорт 3 | P5 | — | ждёт слота | нет | — | — | — |", out)
-        self.assertIn("| 2 | очередь | st-0002 Обложки | P5 | — | ждёт слота | да | — | — | — |", out)
-        self.assertIn("Автозапуск: да — первый свободный слот берёт объект сам (`trains next`, после поездов); "
+        self.assertIn("| 1 | очередь | st-0001 Импорт 3 | P5 | — | ждёт пути | нет | — | — | — |", out)
+        self.assertIn("| 2 | очередь | st-0002 Обложки | P5 | — | ждёт пути | да | — | — | — |", out)
+        self.assertIn("Автозапуск: да — первый свободный путь берёт объект сам (`trains next`, после поездов); "
                       "нет (по умолчанию) — ждёт слова владельца, `stack start`;", out)
         s = Stack(self.t.state, self.t.cfg)
         self.assertEqual([o["autostart"] for o in s.queue()], [False, True])
@@ -186,7 +186,7 @@ class AutostartAndParkTest(Base):
         s = Stack(self.t.state, self.t.cfg)
         del s.get("st-0001")["autostart"]
         s._save("test", "st-0001")
-        self.assertIn("| 1 | очередь | st-0001 Импорт 3 | P5 | — | ждёт слота | нет |", self.team("stack")[1])
+        self.assertIn("| 1 | очередь | st-0001 Импорт 3 | P5 | — | ждёт пути | нет |", self.team("stack")[1])
         self.assertIs(json.loads(self.team("stack", "--json")[1])["queue"][0]["autostart"], False)
 
     def test_est_none_clears_the_estimate(self):
@@ -214,7 +214,7 @@ class AutostartAndParkTest(Base):
             self.team("stack", "park", "st-0001")
         rc, out, err = self.team("stack", "park", "st-0001", "--reason", "ждёт замера выдачи")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 parked: slot → the head of the queue, its branch, PR and status kept (0/4)", out)
+        self.assertIn("st-0001 parked: line → the head of the queue, its branch, PR and status kept (0/4)", out)
         s = Stack(self.t.state, self.t.cfg)
         self.assertEqual([o["id"] for o in s.queue()], ["st-0001", "st-0002"])
         o = s.get("st-0001")
@@ -263,7 +263,7 @@ class LockPassTest(Base):
         self.assertEqual(r3[0].add_dirs, [self.snaps[0]])
         self.assertIn("У тебя 15 ток.", [c.user for c in r3 if "keeper" in c.call_id][0])
         system = slurp(r3[0].system_path)
-        self.assertIn("## Стек: слоты агентов и очередь задач", system)
+        self.assertIn("## Стек: пути агентов и очередь задач", system)
         self.assertIn("st-0001 Импорт 3", system)
         self.assertIn("- Обложки и полки (предлагает Счетовод): одобрен: bs-0001, взнос списан", system)
         self.assertEqual(len({c.system_path for c in r3}), 1)  # shared by all five: it caches

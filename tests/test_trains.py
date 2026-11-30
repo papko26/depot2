@@ -143,7 +143,7 @@ class ModelTest(TracksBase):
         self.assertEqual(self.team("trains", "add", "--name", "Без_имени", "--title", "x")[0], 1)
         rc, out, err = self.team("trains")
         self.assertEqual(rc, 0, err)
-        self.assertIn("| № | Поезд | Приоритет | Состояние | Старт | Вагонов (готово / всего) | Слоты | Effort (ожидаемо / потрачено) | "
+        self.assertIn("| № | Поезд | Приоритет | Состояние | Старт | Вагонов (готово / всего) | Пути | Effort (ожидаемо / потрачено) | "
                       "Дальше | Этапы вагонов |", out)
         self.assertIn("| 1 | export-n-print «Экспорт и печать» | P5 | дизайн | после tr-0001:2 (ждёт) | 0 / 2 | ≤ 2 |", out)
         self.assertIn("в «имплементация» ждёт: start: после tr-0001:2 (ждёт)", out)
@@ -359,7 +359,7 @@ class NextTest(TracksBase):
         self.assertNotIn("st-0004 «", lines.split("Очередь стека")[1])
         data = json.loads(self.team("trains", "next", "--json")[1])
         self.assertEqual((data["stack"], data["owner_word"][0]["id"]), (["st-0002"], "st-0001"))
-        self.assertIn("| 4 | очередь | st-0004 tr-0001:0 Поиск — индекс | P5 | — | ждёт слота | вагон |",
+        self.assertIn("| 4 | очередь | st-0004 tr-0001:0 Поиск — индекс | P5 | — | ждёт пути | вагон |",
                       self.team("stack")[1])
         self.t.cfg["stack"]["slots"] = 1
         nx = self.trains().next(PAST)
@@ -385,10 +385,10 @@ class SlotLinksTest(TracksBase):
         stk.start("st-0003")
         md = self.team("stack", "--md")[1]
         self.assertIn("| Замок | Этап | Поезд | Трек |", md)
-        self.assertRegex(md, r"\| С1 \| слот \| st-0001 tr-0001:0 Аккаунты — почта \|.*\| сборка \| accounts Аккаунты \| "
+        self.assertRegex(md, r"\| П1 \| путь \| st-0001 tr-0001:0 Аккаунты — почта \|.*\| сборка \| accounts Аккаунты \| "
                              r"tr-0001 Аккаунты \|")
-        self.assertRegex(md, r"\| С2 \| слот \| st-0002 .*\| сборка \| — \| tr-0001 Аккаунты \|")
-        self.assertRegex(md, r"\| С3 \| слот \| st-0003 просто задача \|.*\| сборка \| — \| — \|")
+        self.assertRegex(md, r"\| П2 \| путь \| st-0002 .*\| сборка \| — \| tr-0001 Аккаунты \|")
+        self.assertRegex(md, r"\| П3 \| путь \| st-0003 просто задача \|.*\| сборка \| — \| — \|")
         sj = json.loads(self.team("stack", "--json")[1])["in_slots"]
         self.assertEqual([(o["car"], o["train"], o["track"]) for o in sj],
                          [("tr-0001:0", "accounts", "tr-0001"), ("tr-0001:1", None, "tr-0001"), (None, None, None)])
@@ -397,7 +397,7 @@ class SlotLinksTest(TracksBase):
                          [("tr-0001:0", "accounts", "tr-0001"), ("tr-0001:1", None, "tr-0001"), ("st-0003", None, None),
                           (None, None, None)])
         bmd = self.team("board", "--md")[1]
-        self.assertIn("| Слот | Вагон | Что | Поезд | Трек | В слоте | Ворота дальше |", bmd)
+        self.assertIn("| Путь | Вагон | Что | Поезд | Трек | На пути | Ворота дальше |", bmd)
         self.assertIn("| 1 | tr-0001:0 (st-0001) | почта | accounts «Аккаунты» | tr-0001 Аккаунты |", bmd)
         self.assertIn("| 2 | tr-0001:1 (st-0002) | сессии | — | tr-0001 Аккаунты |", bmd)
         car = json.loads(self.team("car", "show", "st-0001", "--json")[1])
