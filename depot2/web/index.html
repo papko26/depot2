@@ -8,14 +8,19 @@
 <link rel="icon" href="data:,">
 <script type="application/json" id="messages">{}</script>
 <style>
+/* The frame: warm paper and its dark twin (by the system's theme), the line of stations on top of every tab with the
+   alerts under it, id chips (a click opens, a hover shows the copy icon), stage chips (a colour and a shape), the help
+   behind (i), an empty thing in one line, the arrived folded. Fonts are named, never loaded (the CSP loads nothing). */
 :root {
-  --bg: #f6f5f1; --card: #ffffff; --ink: #1d1c1a; --muted: #6b675f; --line: #e2dfd7; --soft: #efede7;
-  --link: #1f5fbf; --warn: #a3450b; --bad: #b3261e; --ok: #2e7d32; --focus: #1f5fbf;
+  --bg: #f3f0e8; --card: #fffdf8; --ink: #1f1d1a; --ink2: #45413a; --muted: #6b6453; --line: #ddd8cb; --soft: #ebe7dc;
+  --link: #1e5fbf; --warn: #a3520b; --bad: #b3261e; --ok: #2e7d32; --focus: #1e5fbf; --rail: #b9b09c;
+  --shadow: 0 14px 34px rgb(0 0 0 / 0.18);
   --st-bogie: #8a6a4f; --st-sketch: #b98a00; --st-project: #7a4fc4; --st-build: #1e6fd9; --st-docs: #a53f8c;
   --st-acceptance: #00897b; --st-queued: #d9620b; --st-rolling: #3b9a3f; --st-arrived: #2b6630; --st-scrapped: #7d7a74;
   --panel-w: min(760px, 100vw);
-  --tab-strip: rgb(20 20 20 / 0.07); --tab-hover: rgb(20 20 20 / 0.06); --tab-on: #ffffff; --tab-on-ink: #282828; --tab-ink: #373737;
-  --font-ui: "FreeSans", "Liberation Sans", Arial, Helvetica, sans-serif;
+  --tab-strip: #ebe7dc; --tab-hover: rgb(31 29 26 / 0.06); --tab-on: #fffdf8; --tab-on-ink: #1f1d1a; --tab-ink: #45413a;
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --mark: #fde68a;  /* a found word */
   --loco: #4a4036; --loco-ink: #fffdf8; --loco-bg: #f4efe4;  /* a locomotive: its plate, the plate's words, its card */
   --pause: #5a4fcf;  /* a paused run (agents pause): held on purpose, neither working nor in trouble */
@@ -23,11 +28,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161614; --card: #201f1c; --ink: #ecebe6; --muted: #a29e95; --line: #35332e; --soft: #2a2925;
-    --link: #8ab4ff; --warn: #f0a868; --bad: #ff8a80; --ok: #8fd694; --focus: #8ab4ff;
+    --bg: #151412; --card: #1f1d1a; --ink: #efebe3; --ink2: #cfc9bd; --muted: #a39c8c; --line: #38342e; --soft: #2a2723;
+    --link: #8ab4ff; --warn: #f0a868; --bad: #ff8a80; --ok: #8fd694; --focus: #8ab4ff; --rail: #4d473e;
+    --shadow: 0 14px 34px rgb(0 0 0 / 0.5);
     --st-bogie: #c49a76; --st-sketch: #e3b53a; --st-project: #b28cf0; --st-build: #66a6ff; --st-docs: #e48ccf;
     --st-acceptance: #3fc2b0; --st-queued: #ff9a4d; --st-rolling: #79cf7d; --st-arrived: #a6dba9; --st-scrapped: #a8a49c;
-    --tab-strip: rgb(236 235 230 / 0.07); --tab-hover: rgb(236 235 230 / 0.06); --tab-on: #45433d; --tab-on-ink: #ecebe6; --tab-ink: #cfccc4;
+    --tab-strip: #2a2723; --tab-hover: rgb(239 235 227 / 0.06); --tab-on: #3a3630; --tab-on-ink: #efebe3; --tab-ink: #cfc9bd;
     --mark: #6b5714;
     --loco: #d8c9a8; --loco-ink: #1a1815; --loco-bg: #2a2620;
     --pause: #a99cff;
@@ -37,57 +43,150 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-ui); }
 a { color: var(--link); }
 button { font: inherit; color: inherit; }
-code, pre { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 0.92em; }
+code, pre { font-family: var(--mono); font-size: 0.9em; }
 .muted { color: var(--muted); }
 .w { color: var(--warn); } .g { color: var(--ok); }
-.s-bogie { --c: var(--st-bogie); } .s-sketch { --c: var(--st-sketch); } .s-project { --c: var(--st-project); }
-.s-build { --c: var(--st-build); } .s-docs { --c: var(--st-docs); } .s-acceptance { --c: var(--st-acceptance); }
-.s-queued { --c: var(--st-queued); }
-.s-rolling { --c: var(--st-rolling); } .s-arrived { --c: var(--st-arrived); } .s-scrapped { --c: var(--st-scrapped); }
+.num { font-variant-numeric: tabular-nums; }
+/* a stage: its colour (--c) and its shape (--shape, a clip-path; --dot, a fill other than the colour), one pair per stage
+   for every chip, station and count: a ring the bogie, a diamond the sketch, a square the project, a circle the build,
+   a triangle the docs, a check the acceptance, an hourglass the queue, an arrow the rolling, a star the arrived, a cross
+   the scrapped */
+.s-bogie { --c: var(--st-bogie); --shape: circle(50%); --dot: radial-gradient(circle closest-side, transparent 48%, var(--c) 54%); }
+.s-sketch { --c: var(--st-sketch); --shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); --dot: var(--c); }
+.s-project { --c: var(--st-project); --shape: inset(6% round 1px); --dot: var(--c); }
+.s-build { --c: var(--st-build); --shape: circle(50%); --dot: var(--c); }
+.s-docs { --c: var(--st-docs); --shape: polygon(50% 4%, 100% 96%, 0 96%); --dot: var(--c); }
+.s-acceptance { --c: var(--st-acceptance); --shape: polygon(4% 52%, 22% 34%, 40% 52%, 78% 12%, 96% 30%, 40% 88%); --dot: var(--c); }
+.s-queued { --c: var(--st-queued); --shape: polygon(4% 0, 96% 0, 58% 50%, 96% 100%, 4% 100%, 42% 50%); --dot: var(--c); }
+.s-rolling { --c: var(--st-rolling); --shape: polygon(8% 0, 100% 50%, 8% 100%); --dot: var(--c); }
+.s-arrived { --c: var(--st-arrived); --shape: polygon(50% 0, 62% 35%, 98% 36%, 69% 58%, 80% 94%, 50% 72%, 20% 94%, 31% 58%, 2% 36%, 38% 35%); --dot: var(--c); }
+.s-scrapped { --c: var(--st-scrapped); --shape: polygon(18% 0, 50% 32%, 82% 0, 100% 18%, 68% 50%, 100% 82%, 82% 100%, 50% 68%, 18% 100%, 0 82%, 32% 50%, 0 18%); --dot: var(--c); }
 
-.top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
-  padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
-.top h1 { margin: 0; font-size: 20px; letter-spacing: 0.02em; }
-.top .ro { font-size: 12px; color: var(--muted); }
-.tabs { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; border-radius: 12px; background: var(--tab-strip); }
-.tabs button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 34px; margin: 0;
-  padding: 0 12px; border: 3px solid transparent; border-radius: 12px; background: none; background-clip: padding-box;
-  color: var(--tab-ink); font: 600 12.5px/1 var(--font-ui); white-space: nowrap; cursor: pointer; }
+/* the header: the name and the tabs (each with its count); under them the search, the sort, «all», Refresh, and at the
+   right the time and the code */
+.top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+  padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.logo .loco-i { width: 20px; height: 20px; }
+.top h1 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.tabs { display: flex; gap: 2px; min-width: 0; max-width: 100%; padding: 3px; border-radius: 10px; background: var(--tab-strip); }
+.tabs button { display: inline-flex; align-items: center; min-height: 30px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--tab-ink); font: 550 13px/1 var(--font-ui); white-space: nowrap; cursor: pointer; }
 .tabs button:hover:not([aria-selected="true"]) { background-color: var(--tab-hover); }
-.tabs button[aria-selected="true"] { background-color: var(--tab-on); color: var(--tab-on-ink); }
-.tabs button:focus-visible { outline-offset: -1px; }  /* the ring on the pill's edge, inside the strip */
+.tabs button[aria-selected="true"] { background-color: var(--tab-on); color: var(--tab-on-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); }
+.tabs button:focus-visible { outline-offset: -2px; }  /* the ring on the pill's edge, inside the strip */
 @media (pointer: coarse) { .tabs button { min-height: 44px; } }  /* a finger's 44 */
-.tabs .tcnt { margin-left: 6px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
-.find { display: flex; align-items: center; gap: 6px; flex: 0 1 400px; min-width: 0; }
-.find input, .find select { font: inherit; min-height: 30px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); }
-.find input { flex: 1 1 8em; min-width: 0; padding: 3px 8px; background: var(--bg); }
-.find select { flex: 0 1 auto; min-width: 0; max-width: 55%; padding: 3px 4px; background: var(--soft); }
+.tabs .tcnt { margin-left: 5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tabs .tcnt.found { color: var(--link); font-weight: 700; }  /* while searching: what the search finds there */
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 100%; min-width: 0; }  /* a row of its own */
+.find { display: flex; align-items: center; gap: 6px; flex: 0 1 380px; min-width: 0; }
+.find input, .find select { font: inherit; font-size: 13px; min-height: 32px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); }
+.find input { flex: 1 1 10em; min-width: 0; padding: 3px 10px; background: var(--bg); }
+.find select { flex: 0 1 auto; min-width: 0; max-width: 55%; padding: 3px 6px; background: var(--soft); }
 @media (pointer: coarse) { .find input, .find select { min-height: 40px; } }
 mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .hit { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .nohit { opacity: 0.35; }
-.btn { border: 1px solid var(--line); background: var(--soft); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.btn { border: 1px solid var(--line); background: var(--soft); border-radius: 9px; padding: 4px 12px; cursor: pointer; }
 .btn:hover { border-color: var(--muted); }
 .spacer { flex: 1; }
-.chk { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
-#stamp { font-variant-numeric: tabular-nums; color: var(--muted); }
+.chk { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); font-size: 13px; }
+.chk .short { display: none; }
+.fresh { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-left: auto; font-size: 12px; color: var(--muted); }
+#stamp { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stamp::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
+#stamp.stale::before { background: var(--warn); }  /* the last refresh failed: what is shown is older */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.err { margin: 10px 16px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 6px; color: var(--bad); background: var(--card); }
-main { padding: 12px 16px 40px; }
+.err { margin: 10px 24px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 10px; color: var(--bad); background: var(--card); }
+main { padding: 0 24px 40px; }
 body.with-panel main { margin-right: var(--panel-w); }
 
-.summary { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; color: var(--muted); }
+/* the line of stations: the route's stages left to right, each with its count of cars (the board's), its limit under it;
+   an empty one a small grey ring; a click goes to its column on the board */
+.line { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr); margin: 0; padding: 18px 0 10px;
+  overflow-x: auto; scrollbar-width: none; }
+.stn { position: relative; display: grid; justify-items: center; align-content: start; gap: 1px; padding: 0 4px; color: inherit;
+  text-align: center; text-decoration: none; }
+.stn::before { content: ""; position: absolute; top: 44px; left: 50%; width: 100%; height: 4px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, var(--rail) 0 10px, transparent 10px 14px); }  /* the rail to the next one */
+.stn:last-child::before { display: none; }
+.stn b { height: 30px; font-size: 22px; font-weight: 700; line-height: 30px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stn i { position: relative; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; margin: 4px 0;
+  border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--c); }
+.stn i::after { content: ""; width: 12px; height: 12px; background: var(--dot, var(--c)); clip-path: var(--shape, circle(50%)); }
+.stn span { font-size: 12px; font-weight: 550; color: var(--ink2); }
+.stn small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stn small.full { color: var(--warn); } .stn small.over { color: var(--bad); font-weight: 650; }
+.stn.z b { color: var(--muted); font-size: 16px; font-weight: 500; }
+.stn.z i { width: 14px; height: 14px; margin: 8px 0; box-shadow: 0 0 0 2px var(--rail); }
+.stn.z i::after { display: none; }
+.stn.z span { color: var(--muted); font-weight: 400; }
+.stn.work b { color: var(--c); }  /* the stage where the cars are in hand */
+.stn:hover span, .stn:focus-visible span { text-decoration: underline; }
+/* the alerts: what wants attention now, a chip each, under the line */
+.alerts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.al { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 3px 12px; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--card); color: var(--ink2); font-size: 12.5px; }
+.al.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: color-mix(in srgb, var(--bad) 6%, var(--card)); }
+.al.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, var(--line)); }
+.al .id { color: inherit; }
+
+/* an id: a mono chip; a click opens what it names (a car, an agent, a decision, a train), the copy icon shows on hover */
+.id { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: 0 5px; border-radius: 5px;
+  background: var(--soft); color: var(--ink2); font: 500 12px/1.55 var(--mono); white-space: nowrap; vertical-align: baseline; }
+.id > .idt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.id a { color: var(--link); text-decoration: none; } .id a:hover { text-decoration: underline; }
+.id[data-ref], .id[data-go], .id[data-dec-link] { cursor: pointer; }
+.id[data-ref]:hover, .id[data-go]:hover, .id[data-dec-link]:hover { background: color-mix(in srgb, var(--link) 16%, var(--soft)); color: var(--ink); }
+.id > .cp { position: absolute; top: 50%; left: calc(100% + 1px); z-index: 2; width: 20px; height: 20px; margin: 0; transform: translateY(-50%);
+  background: var(--card); box-shadow: 0 0 0 1px var(--line); opacity: 0; pointer-events: none; }
+.id:hover > .cp, .id:focus-within > .cp { opacity: 1; pointer-events: auto; }
+@media (hover: none) {  /* a finger: no icons in the lists, the panel's header keeps its own */
+  .id > .cp { display: none; }
+  .panel-head .id > .cp { display: inline-flex; position: static; transform: none; margin-left: 3px; box-shadow: none; background: none; opacity: 0.8; pointer-events: auto; }
+}
+/* a stage: a chip with its shape in its colour */
+.stg { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 6px; border-radius: 999px; color: var(--ink);
+  background: var(--soft); background: color-mix(in srgb, var(--c, var(--muted)) 14%, transparent); font-size: 12px; font-weight: 600;
+  line-height: 18px; white-space: nowrap; vertical-align: baseline; }
+.stg::before { content: ""; flex: none; width: 9px; height: 9px; background: var(--dot, var(--c, var(--muted))); clip-path: var(--shape, circle(50%)); }
+/* (i): what a thing is and its commands, behind the icon; one open at a time, Esc or a click elsewhere closes it */
+.hh { position: relative; }
+.ib { position: relative; display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; margin: 0 0 0 2px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--muted); vertical-align: middle; cursor: pointer; }
+.ib svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.ib:hover, .ib.on { background: var(--soft); color: var(--link); }
+@media (pointer: coarse) { .ib::before { content: ""; position: absolute; inset: -11px; } }
+.pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 6; display: block; width: min(400px, calc(100vw - 32px));
+  padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow);
+  color: var(--ink2); font-size: 12.5px; font-weight: 400; line-height: 1.5; letter-spacing: 0; text-align: left; text-transform: none;
+  white-space: normal; overflow-wrap: anywhere; transform: translateX(var(--dx, 0px)); }
+.pop code { padding: 0 4px; border-radius: 4px; background: var(--soft); font-size: 11.5px; }
+.pop .pcmd { display: block; margin-top: 6px; }
+.pop .pcmd:first-child { margin-top: 0; }
+/* empty: one line, never a card or a column of its own */
+.empty-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; padding: 8px 14px;
+  border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 12.5px; }
+.empty-line b { color: var(--ink2); font-weight: 600; }
+/* folded: the arrived and the scrapped as one line with their numbers, a click shows them */
+.fold { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 12px; border: 0; border-top: 1px solid var(--line);
+  background: none; color: var(--muted); font-size: 12.5px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.fold::before { content: "▸"; width: 1em; }
+.fold[aria-expanded="true"]::before { content: "▾"; }
+.fold:hover { background: var(--soft); color: var(--ink2); }
+
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 14px; color: var(--muted); font-size: 13px; }
 .summary b { color: var(--ink); font-weight: 600; }
 .summary b.w { color: var(--warn); } .summary b.g { color: var(--ok); }  /* a word marked in the line: riding, not riding */
 .summary > span { min-width: 0; overflow-wrap: anywhere; }  /* a long path (the principles' file) wraps on a phone */
 
 /* the tracks and the trains */
 #view-trains .grid, #view-tracks .grid { display: grid; gap: 10px; max-width: 1400px; }
-.train { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.train { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .train > details > summary { list-style: none; cursor: pointer; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .train > details > summary::-webkit-details-marker { display: none; }
 .train > details > summary::before { content: "▸"; color: var(--muted); width: 1em; }
@@ -101,7 +200,7 @@ body.with-panel main { margin-right: var(--panel-w); }
 .badge { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 12px; border: 1px solid currentColor; white-space: nowrap; }
 .b-design { color: var(--st-sketch); } .b-impl { color: var(--st-build); } .b-merge { color: var(--st-queued); }
 .b-arrived { color: var(--st-arrived); } .b-scrapped { color: var(--muted); } .b-open { color: var(--st-build); } .b-done { color: var(--st-arrived); }
-.tname { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.tname { font-family: var(--mono); font-size: 12.5px; }
 .lnk { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-size: 12px;
   padding: 0 6px; border-radius: 9px; background: var(--soft); white-space: nowrap; }
 .code { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -110,7 +209,7 @@ body.with-panel main { margin-right: var(--panel-w); }
 .tmeta .k { color: var(--muted); }
 .counts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 0 6px; border-radius: 9px; background: var(--soft); white-space: nowrap; }
-.chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
+.chip::before { content: ""; flex: none; width: 9px; height: 9px; background: var(--dot, var(--c, var(--muted))); clip-path: var(--shape, circle(50%)); }
 .cars { border-top: 1px solid var(--line); }
 .car { display: grid; grid-template-columns: calc(2.6em + 19px) minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 12px 7px 8px;
   border-top: 1px solid var(--line); cursor: pointer; align-items: start; }
@@ -123,13 +222,15 @@ body.with-panel main { margin-right: var(--panel-w); }
 .c-wait .w { color: var(--warn); }
 .c-wait .g { color: var(--ok); }
 .c-route { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.open { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 1px 8px; font-size: 12px; cursor: pointer; }
+.open { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 1px 8px; font-size: 12px; cursor: pointer; }
 .cars:not(.more-open) .car.fin { display: none; }
-.fin-toggle { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); padding: 6px 12px 6px 46px; cursor: pointer; }
-.fin-toggle:hover { background: var(--soft); }
+.cars > .fold { padding-left: 46px; }
+.cars > .none { padding: 7px 12px 7px 46px; color: var(--muted); font-size: 12.5px; }
 .moved { border-top: 1px solid var(--line); padding: 6px 12px 6px 46px; font-size: 12px; }
 .done-group { margin-top: 16px; }
-.done-group > summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
+article[data-train], article[data-track], .col[data-stage] { scroll-margin-top: calc(var(--top-h, 0px) + 10px); }
+.done-group > summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.done-group > summary:hover { color: var(--ink2); }
 
 /* the route */
 .route { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 0; padding: 0; list-style: none; }
@@ -146,13 +247,13 @@ body.with-panel main { margin-right: var(--panel-w); }
 
 /* the board */
 .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: start; }
-.col { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 8px; padding: 8px; }
-.col h3 { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.col { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 8px 10px 10px; }
+.col h3 { margin: 0 0 4px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .col h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
+.col h3::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--dot, var(--c)); clip-path: var(--shape, circle(50%)); }
 .col .lim { font-size: 12px; font-weight: 400; color: var(--muted); }
 .col .lim.full { color: var(--warn); } .col .lim.over { color: var(--bad); font-weight: 600; }
-.col .means { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
-.bcard { border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 6px; padding: 6px 8px; margin-top: 6px; cursor: pointer; background: var(--card); }
+.bcard { border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; padding: 6px 8px; margin-top: 6px; cursor: pointer; background: var(--card); }
 .bcard:hover { background: var(--soft); }
 .bcard.sel { box-shadow: 0 0 0 2px var(--focus); }
 .bcard .ref { font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -160,16 +261,15 @@ body.with-panel main { margin-right: var(--panel-w); }
 .bcard .m { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .bcard .gate { font-size: 12px; color: var(--warn); }
 .bcard .gate.ok { color: var(--ok); }
-.slots { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 8px; padding: 8px; margin: 0 0 12px; }
-.slots h3 { margin: 0 0 4px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.slots { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 8px 10px 10px; margin: 0 0 12px; }
+.slots h3 { margin: 0 0 6px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .slots h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
 .slots .lim { font-size: 12px; font-weight: 400; color: var(--muted); } .slots .lim.full { color: var(--warn); } .slots .lim.over { color: var(--bad); font-weight: 600; }
 .slot-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 8px; }
-.slot { border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 6px; padding: 6px 8px; background: var(--card); min-width: 0; }
+.slot { border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; padding: 6px 8px; background: var(--card); min-width: 0; }
 .slot[data-ref] { cursor: pointer; } .slot[data-ref]:hover { background: var(--soft); } .slot.sel { box-shadow: 0 0 0 2px var(--focus); }
-.slot.free { border-style: dashed; color: var(--muted); }
+.slot-row > .free-line { grid-column: 1 / -1; margin: 0; }
 .slot .sn { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.slot .stg { color: var(--c); font-weight: 600; }
 .slot .ref { font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .slot .t { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .slot .m { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; } .slot .gate { font-size: 12px; color: var(--warn); } .slot .gate.ok { color: var(--ok); }
@@ -179,17 +279,17 @@ body.with-panel main { margin-right: var(--panel-w); }
 .nchip:hover { box-shadow: 0 0 0 1px var(--line); }
 .col:not(.more-open) .extra { display: none; }
 .more { margin-top: 8px; width: 100%; }
-.busy { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 8px; padding: 6px 8px 8px; margin: 0 0 12px; }
+.busy { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 6px 8px 8px; margin: 0 0 12px; }
 .busy h3 { margin: 0 0 4px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .busy h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
 .busy .go { font-size: 12.5px; font-weight: 400; margin-left: auto; }
 .busy-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 4px 8px; }
-.bchip { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 2px 6px; border-left: 3px solid var(--c); border-radius: 4px; background: var(--soft); cursor: pointer; font-size: 13px; }
+.bchip { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 2px 6px; border-left: 3px solid var(--c); border-radius: 6px; background: var(--soft); cursor: pointer; font-size: 13px; }
 .bchip:hover { box-shadow: 0 0 0 1px var(--line); } .bchip.sel { box-shadow: 0 0 0 2px var(--focus); }
 .bchip .ref { font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bchip .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bchip { flex-wrap: wrap; }
+.bchip .t { flex: 1 1 8em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bchip .m { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.bchip .stg { color: var(--c); font-weight: 600; }
 .slot-row.wide { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }
 .slot .ag { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); font-size: 12.5px; overflow-wrap: anywhere; }
 .slot .ag .m { font-size: 12px; }
@@ -198,7 +298,7 @@ body.with-panel main { margin-right: var(--panel-w); }
 .ast { font-weight: 600; } .ast.st-working { color: var(--ok); } .ast.st-silent, .ast.st-waiting, .ast.st-unattached, .ast.st-lost { color: var(--warn); }
 .ast.st-finished, .ast.st-stopped { color: var(--muted); } .ast.st-paused { color: var(--pause); }
 .badge.unsettled { color: var(--unsettled); background: var(--unsettled-bg); font-weight: 600; }
-.alist { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 0 0 12px; }
+.alist { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 0 0 12px; }
 .alist h3 { margin: 0 0 2px; font-size: 15px; } .alist h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
 .arow { padding: 5px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
 .arow:first-of-type { border-top: 0; }
@@ -210,7 +310,7 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 .pc-sec { margin: 0 0 18px; max-width: 1040px; }
 .pc-sec h3 { margin: 0 0 8px; font-size: 16px; }
 .pc-sec h3 .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-.pc { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px 8px; margin: 0 0 8px; }
+.pc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px 8px; margin: 0 0 8px; }
 .pc.third { border-left: 4px solid var(--link); }
 .pc.off { opacity: 0.62; }
 .pc-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12.5px; color: var(--muted); }
@@ -225,7 +325,7 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 .dp-switch { display: none; gap: 4px; margin: 0 0 10px; }
 .dp-switch .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .dec-tools { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 0 0 8px; }
-.dec { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px 8px; margin: 0 0 8px; }
+.dec { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px 8px; margin: 0 0 8px; }
 .dec.flash { box-shadow: 0 0 0 2px var(--focus); }
 .dec-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12.5px; color: var(--muted); }
 .dec-h .tid { color: var(--ink); }
@@ -237,25 +337,26 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 .qboard { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(290px, 84vw), 1fr); gap: 12px; align-items: start;
   overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding-bottom: 8px; }
 .qcol { scroll-snap-align: start; min-width: 0; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line);
-  border-top: 4px solid var(--link); border-radius: 8px; padding: 8px;
+  border-top: 4px solid var(--link); border-radius: 12px; padding: 8px 10px;
   max-height: calc(100vh - var(--top-h, 0px) - 96px); max-height: calc(100dvh - var(--top-h, 0px) - 96px); }
-.qcol.empty { border-top-color: var(--line); }
-.qcol h3 { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.qcol h3 { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .qcol h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
-.qcol .means { margin: 2px 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.overview { margin: 0 0 14px; } .overview h3 { margin: 0 0 4px; font-size: 15px; }
-.overview code { font-size: 11.5px; } .overview td:first-child { overflow-wrap: normal; min-width: 6em; }
+.qcol .qmeta { margin: 2px 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.overview { margin: 0 0 16px; } .overview h3 { margin: 0 0 4px; font-size: 15px; }
+.overview td:first-child { overflow-wrap: normal; min-width: 6em; white-space: nowrap; }
+.overview td.num { font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {  /* a phone: a row is its name and count, then what is on top, then what it is */
   .overview thead { display: none; }
   .overview tr { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; border-top: 1px solid var(--line); padding: 4px 0; }
   .overview tr td { border-top: 0; padding: 0; }
-  .overview td:nth-child(3), .overview td:nth-child(4) { grid-column: 1 / -1; }
+  .overview td:nth-child(3) { grid-column: 1 / -1; }
 }
 /* the cars' files: a row per folder, a click lists its files below it */
 .arts-s { margin: 14px 0 0; } .arts-s h3 { margin: 0 0 4px; font-size: 15px; } .arts-s h3 .cnt { color: var(--muted); font-variant-numeric: tabular-nums; }
-.arts-s .means { margin: 0 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.arts-s .qmeta { margin: 0 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.arts-s h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .arts tr[data-ax] { cursor: pointer; } .arts tr[data-ax]:hover, .arts tr[data-ax].open { background: var(--soft); }
-.arts .stg { color: var(--c); font-weight: 600; } .arts td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arts td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .aflist { margin: 2px 0 6px; padding-left: 18px; } .aflist li { overflow-wrap: anywhere; } .aflist code { font-size: 12px; }
 @media (max-width: 700px) {  /* a phone: a row is its folder, then its car, stage and counts in a line */
   .arts thead { display: none; }
@@ -268,19 +369,18 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 /* the rules for builders: a fold per file, its text as a brief's */
 .rules { display: grid; gap: 8px; }
 .rule .rh { padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.rule .rpath { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.rule .rpath { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
 .rule .rwhen { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rule .rmd { padding: 0 14px 10px 32px; } .rule.off .ttitle { color: var(--muted); }
 @media (max-width: 700px) { .rule .rmd { padding-left: 12px; } }
 .qlist { overflow-y: auto; min-height: 0; overscroll-behavior-y: contain; }
-.qcard { border: 1px solid var(--line); border-left: 3px solid var(--qc, var(--line)); border-radius: 6px; padding: 6px 8px; margin-top: 6px; background: var(--card); }
+.qcard { border: 1px solid var(--line); border-left: 3px solid var(--qc, var(--line)); border-radius: 8px; padding: 6px 8px; margin-top: 6px; background: var(--card); }
 .qcard.p-high { --qc: var(--warn); } .qcard.p-normal { --qc: var(--link); } .qcard.p-later { --qc: var(--muted); }
 .qcard[data-ref], .qcard[data-qx] { cursor: pointer; } .qcard[data-ref]:hover, .qcard[data-qx]:hover { background: var(--soft); }
 .qcard.sel { box-shadow: 0 0 0 2px var(--focus); }
 .qcard.closed { opacity: 0.62; }
 .qcard .qh { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
 .qcard .qh .tid { font-size: 12.5px; color: var(--ink); }
-.qcard .qh .stg { color: var(--c); font-weight: 600; }
 .qcard .t, .qcard .x { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .qcard .x { font-size: 12.5px; }
 .qcard.full .t, .qcard.full .x { display: block; -webkit-line-clamp: unset; overflow: visible; }
@@ -295,12 +395,11 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 
 /* the merge queue: its open entries in their order, beside them the last merges */
 .mq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1600px; }
-.mq-col { min-width: 0; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--st-queued); border-radius: 8px; padding: 8px; }
+.mq-col { min-width: 0; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--st-queued); border-radius: 12px; padding: 8px 10px; }
 .mq-col.done { border-top-color: var(--st-rolling); }
-.mq-col h3 { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.mq-col h3 { margin: 0 0 4px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .mq-col h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
-.mq-col .means { margin: 2px 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.mcard { border: 1px solid var(--line); border-left: 3px solid var(--mc, var(--line)); border-radius: 6px; padding: 6px 8px; margin-top: 6px; background: var(--card); }
+.mcard { border: 1px solid var(--line); border-left: 3px solid var(--mc, var(--line)); border-radius: 8px; padding: 6px 8px; margin-top: 6px; background: var(--card); }
 .mcard.m-waiting { --mc: var(--link); } .mcard.m-riding { --mc: var(--ok); } .mcard.m-github { --mc: var(--st-sketch); }
 .mcard.m-stopped { --mc: var(--warn); } .mcard.m-done { --mc: var(--st-rolling); } .mcard.m-done.m-stopped { --mc: var(--warn); }
 .mcard[data-ref] { cursor: pointer; } .mcard[data-ref]:hover { background: var(--soft); }
@@ -309,7 +408,6 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 .mcard .mh .tid { font-size: 12.5px; color: var(--ink); }
 .mcard .mpos { min-width: 1.4em; font-weight: 700; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .mcard .mst { font-weight: 600; color: var(--mc, var(--muted)); }
-.mcard .stg { color: var(--c); font-weight: 600; }
 .mcard .t { font-weight: 500; overflow-wrap: anywhere; }
 .mcard .m { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .mcard .mstate { font-size: 13px; overflow-wrap: anywhere; }
@@ -319,7 +417,7 @@ ol.acts { margin: 0; padding-left: 22px; font-size: 13px; } ol.acts li { overflo
 .mcard .mafter { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); font-size: 12.5px; }
 .mcard .mafter .k { color: var(--muted); }
 .mcard .mafter ul { margin: 2px 0; padding-left: 18px; }
-.mcard .mafter li { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.mcard .mafter li { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; }
 @media (max-width: 900px) { .mq { grid-template-columns: minmax(0, 1fr); } }
 
 /* a locomotive (locomotive.py): its card stands out — its plate, its frame, its ground — and the cars it pulls hang under it */
@@ -362,8 +460,6 @@ meter.ctx:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--bad); }
 .panel-body { overflow-y: auto; padding: 12px 16px 40px; flex: 1; }
 .panel h2 { font-size: 17px; margin: 0 0 6px; overflow-wrap: anywhere; }
 .panel h4 { font-size: 13px; text-transform: none; color: var(--muted); margin: 18px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
-.stage-badge { display: inline-block; padding: 1px 10px; border-radius: 10px; background: var(--c); color: #fff; font-weight: 600; font-size: 12.5px; }
-@media (prefers-color-scheme: dark) { .stage-badge { color: #111; } }
 dl.f { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0; }
 dl.f dt { color: var(--muted); }
 dl.f dd { margin: 0; overflow-wrap: anywhere; }
@@ -399,20 +495,35 @@ pre.raw { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft
   cursor: pointer; vertical-align: -2px; }
 @media (pointer: coarse) { .cp::before { content: ""; position: absolute; inset: -9px -8px; } }
 .cp:hover, .cp:focus-visible { opacity: 1; color: var(--ink); }
+:not(.id):not(.panel-head) > .cp { opacity: 0; }  /* the copy icon shows on its holder's hover or focus, never in the way */
+:not(.id):hover > .cp, :not(.id):focus-within > .cp { opacity: 0.8; }
+.ph > .cp { opacity: 0.8; }
 .cp svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .cp-tip { position: fixed; top: 0; left: 0; z-index: 30; padding: 1px 8px; border-radius: 9px; background: var(--ink); color: var(--bg);
   font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; }
 .cp-tip:empty { padding: 0; }
 .cp-tip.w { background: var(--warn); }
 .nw { white-space: nowrap; }
-.lnkw { display: inline-flex; align-items: center; max-width: 100%; vertical-align: bottom; }
-.lnkw > .lnk { min-width: 0; }
 .cp-buf { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
+@media (max-width: 760px) {  /* a phone: the name, the time and Refresh; the search and «all»; the tabs a row that scrolls sideways */
+  .top { padding: 8px 16px 0; gap: 8px 10px; }
+  .tools { display: contents; }
+  .logo { order: 1; }
+  .fresh { order: 2; margin-left: auto; }
+  #refresh { order: 3; padding: 3px 10px; }
+  .find { order: 4; flex: 1 1 200px; }
+  .chk { order: 5; }
+  .chk .long { display: none; } .chk .short { display: inline; }
+  .fresh .ro, .fresh #code { display: none; }
+  .tabs { order: 6; flex: 1 1 100%; flex-wrap: nowrap; max-width: none; margin: 0 -16px; padding: 4px 12px; overflow-x: auto;
+    border-top: 1px solid var(--line); border-radius: 0; background: transparent; scrollbar-width: none; }
+  .tabs button[aria-selected="true"] { background-color: var(--soft); box-shadow: none; }
+  main { padding: 0 16px 40px; }
+  .err { margin: 10px 16px 0; }
+  .line { grid-auto-columns: 84px; margin: 0 -16px; padding: 14px 8px 8px; }
+}
 @media (max-width: 700px) {
-  .top { padding: 8px 12px; gap: 6px 10px; }
-  .find { flex: 1 1 100%; }
-  main { padding: 10px 10px 40px; }
   .tmeta { padding-left: 12px; }
   .car { grid-template-columns: calc(2em + 19px) minmax(0, 1fr); padding-right: 8px; }
   .car .open { grid-column: 2; justify-self: start; }
@@ -430,32 +541,33 @@ pre.raw { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft
 </style>
 </head>
 <body>
-<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="cp-i" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"></rect><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"></path></symbol><symbol id="loco-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 5h3v4h6V4h8v12H2V11l2-2zM15 6v4h4V6z"></path><circle cx="6" cy="19" r="2.5"></circle><circle cx="12" cy="19" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle></symbol></svg>
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="cp-i" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"></rect><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"></path></symbol><symbol id="loco-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 5h3v4h6V4h8v12H2V11l2-2zM15 6v4h4V6z"></path><circle cx="6" cy="19" r="2.5"></circle><circle cx="12" cy="19" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle></symbol><symbol id="info-i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"></circle><path d="M8 7.2v4.3M8 4.6v.1"></path></symbol></svg>
 <header class="top">
-  <h1>depot2</h1>
-  <span class="ro" data-t="top.ro">view only · 127.0.0.1</span>
+  <div class="logo"><svg class="loco-i" aria-hidden="true" focusable="false"><use href="#loco-i"></use></svg><h1>depot2</h1></div>
   <nav class="tabs" role="tablist" aria-label="view" data-t-aria-label="top.tabs">
     <button type="button" role="tab" data-tab="tracks" aria-selected="false" data-t="tab.tracks">Tracks</button>
     <button type="button" role="tab" data-tab="trains" aria-selected="true" data-t="tab.trains">Trains</button>
     <button type="button" role="tab" data-tab="board" aria-selected="false" data-t="tab.board">Board</button>
     <button type="button" role="tab" data-tab="merge" aria-selected="false" data-t="tab.merge">Merge queue</button>
-    <button type="button" role="tab" data-tab="agents" aria-selected="false" data-t="tab.agents">Agents</button>
+    <button type="button" role="tab" data-tab="agents" aria-selected="false" data-t="tab.agents">Lines</button>
     <button type="button" role="tab" data-tab="principles" aria-selected="false" data-t="tab.principles">Decisions and principles</button>
     <button type="button" role="tab" data-tab="queues" aria-selected="false" data-t="tab.queues">Queues</button>
     <button type="button" role="tab" data-tab="rules" aria-selected="false" data-t="tab.rules">Rules</button>
   </nav>
-  <div class="find" role="search">
-    <input type="search" id="q" placeholder="search: id, words, track, train" aria-label="search in the tab" title="/ to search, Esc to clear" data-t-placeholder="find.placeholder" data-t-aria-label="find.aria" data-t-title="find.title" autocomplete="off" spellcheck="false">
-    <select id="sort" aria-label="sort" title="sort within a column or a group" data-t-aria-label="sort.aria" data-t-title="sort.title"></select>
+  <div class="tools">
+    <div class="find" role="search">
+      <input type="search" id="q" placeholder="search: id, words, track, train" aria-label="search in the tab" title="/ to search, Esc to clear" data-t-placeholder="find.placeholder" data-t-aria-label="find.aria" data-t-title="find.title" autocomplete="off" spellcheck="false">
+      <select id="sort" aria-label="sort" title="sort within a column or a group" data-t-aria-label="sort.aria" data-t-title="sort.title"></select>
+    </div>
+    <label class="chk"><input type="checkbox" id="all"> <span class="long" id="all-l" data-t="top.all_fin">arrived and scrapped</span><span class="short" data-t="top.all_short">all</span></label>
+    <button type="button" class="btn" id="refresh" data-t="top.refresh">Refresh</button>
+    <span class="fresh"><span id="stamp" data-t="common.loading">loading…</span><span id="code" class="code" title="the code that serves this page" data-t-title="code.title_short"></span><span class="ro" data-t="top.ro">view only · 127.0.0.1</span></span>
   </div>
-  <span class="spacer"></span>
-  <label class="chk"><input type="checkbox" id="all"> <span id="all-l" data-t="top.all_fin">arrived and scrapped</span></label>
-  <button type="button" class="btn" id="refresh" data-t="top.refresh">Refresh</button>
-  <span id="code" class="code" title="the code that serves this page" data-t-title="code.title_short"></span>
-  <span id="stamp" data-t="common.loading">loading…</span>
 </header>
 <div id="err" class="err" role="status" hidden></div>
 <main>
+  <section id="line" class="line" aria-label="the route's stages" data-t-aria-label="line.aria"></section>
+  <section id="alerts" class="alerts" aria-label="what needs attention" data-t-aria-label="alert.aria"></section>
   <section id="view-tracks" aria-label="tracks" data-t-aria-label="aria.tracks" hidden></section>
   <section id="view-trains" aria-label="trains" data-t-aria-label="aria.trains"></section>
   <section id="view-board" aria-label="board" data-t-aria-label="aria.board" hidden></section>
@@ -516,9 +628,10 @@ const LIVE = ["design", "impl", "merge"];
 const BOARD_SHOWN = 15;
 
 const ui = { tab: "trains", car: null, doc: null, all: false, open: {}, more: {}, doneOpen: null, side: "pc", q: "", flash: null,
-  sort: "", findOpen: {}, scroll: {} };
+  sort: "", findOpen: {}, scroll: {}, help: null };
 let meta = null, data = null, idx = null, busy = false, timer = null;
-const shown = { tracks: "", trains: "", board: "", merge: "", agents: "", principles: "", dec: "", queues: "", rules: "", panel: "", title: "", sort: "" };
+const shown = { line: "", alerts: "", tracks: "", trains: "", board: "", merge: "", agents: "", principles: "", dec: "", queues: "", rules: "",
+  panel: "", title: "", sort: "" };
 const TABS = ["tracks", "trains", "board", "merge", "agents", "principles", "queues", "rules"];
 const DEC_SHOWN = 40, QUEUE_SHOWN = 20;
 let pageStamp = null;  // the code the page came with: another one in /api/meta → the page reloads itself
@@ -561,12 +674,16 @@ async function refresh() {
     render();
     if (decQ !== ui.q) loadDecisions();  // typed into the search meanwhile
     if (ui.car) await loadPanel();
-    $("#stamp").textContent = T("top.stamp", { time: hms(new Date()), s: meta.refresh_s });
+    const st = $("#stamp");
+    st.textContent = hms(new Date());
+    st.title = T("top.stamp", { time: hms(new Date()), s: meta.refresh_s });
+    st.classList.remove("stale");
     $("#err").hidden = true;
   } catch (e) {
     const err = $("#err");
     err.textContent = T("err.refresh", { time: hms(new Date()), error: e.message });
     err.hidden = false;
+    $("#stamp").classList.add("stale");
   } finally {
     busy = false;
     schedule();
@@ -608,10 +725,20 @@ function cp(name) {
   return '<button type="button" class="cp" data-copy="' + esc(s) + '" aria-label="' + label + '" title="' + label +
     '"><svg aria-hidden="true" focusable="false"><use href="#cp-i"></use></svg></button>';
 }
-const named = (name) => '<span class="nw">' + hl(name) + cp(name) + "</span>";  // a name and its icon, never split by a line's end
-const paren = (name) => ' <span class="nw">(' + hl(name) + cp(name) + ")</span>";
-const pill = (html, name) => '<span class="lnkw">' + html + cp(name) + "</span>";
-const linked = (ref) => '<span class="nw">' + refLink(ref) + cp(ref) + "</span>";  // a ref that opens what it names, and its icon
+// an id: a mono chip, never split by a line's end. A click opens what it names — a car or an agent (its panel), a
+// decision (its card), a train or a track (kind "train", "track": its card on its tab); its copy icon shows on hover (a finger: in
+// the panel's header). Any other name (a branch, a folder, an object) is a chip to copy.
+const RE_OPENS = /^(?:tr-\d{4}:[0-9A-Za-z]+(?:-[0-9A-Za-z]+)*|st-\d{4}|ag-\d{4})$/, RE_DEC = /^dec-\d{6}$/;
+function named(name, kind) {
+  const s = name === null || name === undefined ? "" : String(name);
+  if (!s || s === "—") return hl(s);
+  const opens = ' tabindex="0" role="button" title="' + esc(T("chip.open", { name: s })) + '"';
+  const act = kind === "train" ? ' data-go="trains" data-train="' + esc(s) + '"' + opens
+    : kind === "track" ? ' data-go="tracks" data-track="' + esc(s) + '"' + opens : RE_OPENS.test(s) ? ' data-ref="' + esc(s) + '"' + opens : RE_DEC.test(s) ? ' data-dec-link="' + esc(s) + '"' + opens : "";
+  return '<span class="id"' + act + '><span class="idt">' + hl(s) + "</span>" + cp(s) + "</span>";
+}
+const paren = (name) => " " + named(name);
+const linked = (ref) => (String(ref)[0] === "#" ? '<span class="id">' + refLink(ref) + cp(ref) + "</span>" : named(ref));  // a ref: its chip
 async function copyName(btn) {
   const s = btn.dataset.copy;
   let ok = false;
@@ -706,6 +833,7 @@ function index() {
   };
 }
 const ru = (s) => (idx && idx.stage.get(s) ? idx.stage.get(s).ru : s || "—");
+const stg = (stage, text) => '<span class="stg s-' + esc(stage) + '">' + esc(text === undefined ? ru(stage) : text) + "</span>";  // a stage: its chip
 
 const SORTS = [["own", T("sort.own")], ["match", T("sort.match")], ["prio", T("sort.prio")], ["new", T("sort.new")],
   ["old", T("sort.old")], ["stage", T("sort.stage")], ["group", T("sort.group")]];
@@ -807,11 +935,23 @@ function paintFind() {
   sel.value = sortOf(ui.tab);
   for (const b of document.querySelectorAll(".tabs button")) {
     let c = b.querySelector(".tcnt");
-    const n = find.on ? find.n[b.dataset.tab] : undefined;
-    if (n === undefined) { if (c) c.remove(); continue; }
-    if (!c) { c = document.createElement("span"); c.className = "tcnt"; c.title = T("find.count_title"); b.appendChild(c); }
+    const n = find.on ? find.n[b.dataset.tab] : tabCount(b.dataset.tab);
+    if (n === undefined || n === null) { if (c) c.remove(); continue; }
+    if (!c) { c = document.createElement("span"); c.className = "tcnt"; b.appendChild(c); }
+    c.classList.toggle("found", find.on);
+    c.title = find.on ? T("find.count_title") : "";
     if (c.textContent !== String(n)) c.textContent = String(n);
   }
+}
+// a tab's own count beside its name (the depot's lists, counted): the open tracks, the live trains, the open entries of the
+// merge queue, the lines taken of all; the others none
+function tabCount(tab) {
+  if (!data) return undefined;
+  if (tab === "tracks") return (data.tracks.tracks || []).filter((t) => !t.done && !t.closed).length;
+  if (tab === "trains") return (data.trains.trains || []).filter((t) => LIVE.includes(t.state)).length;
+  if (tab === "merge") return (data.merge.entries || []).length;
+  if (tab === "agents" && data.board.slots) return data.board.slots.used + "/" + data.board.slots.max;
+  return undefined;
 }
 // the field's text becomes the search: every view drawn again, the decisions asked again, the URL
 function applyFind() {
@@ -848,7 +988,7 @@ function prLink(pr) {
   const repo = meta && meta.repo;
   return repo ? '<a href="https://github.com/' + esc(repo) + "/pull/" + esc(pr) + '" target="_blank" rel="noopener noreferrer">PR ' + hl("#" + pr) + "</a>" : "PR " + hl("#" + pr);
 }
-function prName(pr) { return pr ? '<span class="nw">' + prLink(pr) + cp("#" + pr) + "</span>" : ""; }  // a PR's link and its icon (#NNN)
+function prName(pr) { return pr ? '<span class="id pr">' + prLink(pr) + cp("#" + pr) + "</span>" : ""; }  // a PR: a chip, its link and its icon (#NNN)
 function mergePlace(p) {  // a car's or a card's place in the merge queue: a link to its entry on the merge queue's tab
   if (!p) return "";
   return '<a href="#merge" class="go" data-go="merge" data-mq="' + esc(p.e.id) + '">' +
@@ -887,6 +1027,86 @@ function gateLines(g) {
                                              (notes ? " · " + notes : "") }];
   return [{ g: true, t: notes ? T("gate.passed_notes", { gate: g.name, notes }) : T("gate.passed", { gate: g.name }) }];
 }
+
+// --- the frame: the line of stations, the alerts, (i), the empty line, the fold (one rule on every tab) -------------
+// The line of stations, on top of every tab: the board's columns in the route's order, each with the board's count
+// and its limit under it; an empty stage a small grey ring; the arrived folded unless «all» asks for them (✓, no count
+// of its own). A click: its column on the board.
+const limitWhat = (l) => (l.key === "stack.slots" ? T("limit.paths") : l.what);  // the web view calls the slots lines
+function station(stage, name, n, lim) {
+  const sub = lim ? '<small class="' + (lim.over ? "over" : lim.used >= lim.max ? "full" : "") + '">' + esc(limitWhat(lim)) + " " +
+      esc(lim.used) + "/" + esc(lim.max) + "</small>" : "<small>" + (n === null ? esc(T("line.folded")) : "") + "</small>";
+  const shown = n === null ? "✓" : String(n);
+  return '<a href="#board" class="stn s-' + esc(stage) + (n === 0 ? " z" : "") + (n > 0 && (stage === "build" || stage === "docs") ? " work" : "") +
+    '" data-go="board" data-stage="' + esc(stage) + '" title="' + esc(T("line.title", { stage: name, n: shown })) + '"><b>' + esc(shown) +
+    "</b><i></i><span>" + esc(name) + "</span>" + sub + "</a>";
+}
+function renderLine() {
+  const cols = data.board.columns || [];
+  return cols.map((c) => station(c.stage, c.ru, c.count, c.limit)).join("") +
+    (cols.some((c) => c.stage === "arrived") ? "" : station("arrived", ru("arrived"), null, null));
+}
+// The alerts under the line: what wants attention now, a chip each — the runs over the context ceiling and near it
+// (CTX_HIGH), the runs lost, silent or not attached, the ones not settled, what a free line takes (or that none is
+// free), the merge queue. Nothing to say: no row.
+const ALERT_TAKES = 3;  // the cars a free line takes, named in its alert (the rest on the lines' tab)
+const al = (cls, html) => '<span class="al' + (cls ? " " + cls : "") + '">' + html + "</span>";
+function mqStates(open) {  // the open entries by their status: «riding 1, stopped 1»
+  const by = {};
+  for (const e of open) by[e.status] = (by[e.status] || 0) + 1;
+  return ["riding", "github", "stopped", "waiting"].filter((s) => by[s]).map((s) => esc(statusName(s)) + " " + by[s]).join(", ");
+}
+function renderAlerts() {
+  const all = (data.agents && data.agents.agents) || [], live = all.filter((a) => a.live), out = [];
+  const ids = (xs) => xs.map((a) => named(a.id)).join(" ");
+  const part = (a) => (a.ctx !== null && a.ctx !== undefined && a.ctx_ceiling ? Number(a.ctx) / Number(a.ctx_ceiling) : null);
+  const over = live.filter((a) => part(a) !== null && part(a) >= 1), near = live.filter((a) => part(a) !== null && part(a) >= CTX_HIGH && part(a) < 1);
+  if (over.length) out.push(al("bad", T("alert.ctx_over", { ids: ids(over) })));
+  if (near.length) out.push(al("warn", T("alert.ctx_near", { ids: ids(near) })));
+  for (const st of ["lost", "silent", "unattached"]) {
+    const xs = live.filter((a) => a.state === st);
+    if (xs.length) out.push(al("warn", T("alert.state", { state: esc(xs[0].state_ru), ids: ids(xs) })));
+  }
+  const un = all.filter((a) => a.unsettled);
+  if (un.length) out.push(al("warn", T("alert.unsettled", { ids: ids(un) })));
+  const sl = data.board.slots;
+  if (sl) {
+    const now = (sl.next || []).filter((e) => e.state === "now").slice(0, ALERT_TAKES);
+    if (sl.used > sl.max) out.push(al("bad", T("alert.over", { used: esc(sl.used), max: esc(sl.max) })));
+    else if (!sl.free) out.push(al("", T("alert.no_free", { used: esc(sl.used), max: esc(sl.max) })));
+    else if (now.length) out.push(al("", T("alert.takes", { refs: now.map((e) => named(e.ref)).join(" ") })));
+  }
+  const j = data.merge || {}, open = j.entries || [], lm = j.last_merged;
+  if (open.length) {
+    const stuck = open.some((e) => e.status === "stopped" || e.status === "github") || (!j.runner_pid && !!j.runner_idle);
+    const st = mqStates(open);
+    out.push(al(stuck ? "warn" : "", '<a href="#merge" class="go" data-go="merge">' + T("mq.count", { n: open.length, states: st ? " — " + st : "" }) + "</a>"));
+  } else out.push(al("", lm ? T("alert.merge_last", { pr: prName(lm.pr), at: esc(clock(lm.ts)) }) : T("mq.empty")));
+  return out.join("");
+}
+// (i): what a thing is and its commands, behind the icon beside its heading (`html`: made by the caller, its texts
+// escaped); one open at a time (ui.help), Esc or a click elsewhere closes it. The heading holding it is `.hh`.
+const INFO_I = '<svg aria-hidden="true" focusable="false"><use href="#info-i"></use></svg>';
+function help(key, html) {
+  if (!html) return "";
+  const open = ui.help === key, label = esc(T("help.aria"));
+  return '<button type="button" class="ib' + (open ? " on" : "") + '" data-help="' + esc(key) + '" aria-expanded="' + open + '" aria-label="' +
+    label + '" title="' + label + '">' + INFO_I + "</button>" + (open ? '<span class="pop" role="note">' + html + "</span>" : "");
+}
+const cmds = (...cs) => '<span class="pcmd">' + T("help.commands", { cmds: cs.map((c) => "<code>" + esc(c) + "</code>").join(" ") }) + "</span>";  // its own line
+function placePop() {  // an open help box kept within the width: moved left when it would cross the right edge
+  for (const p of document.querySelectorAll(".pop")) {
+    p.style.setProperty("--dx", "0px");
+    const r = p.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    if (r.width && r.right > vw - 8) p.style.setProperty("--dx", Math.round(Math.max(8 - r.left, vw - 8 - r.right)) + "px");
+  }
+}
+// empty: one line naming what is empty (html: the names, made by the caller), never a card or a column of its own
+const emptyLine = (names, cls) => (names.length ? '<p class="empty-line' + (cls ? " " + cls : "") + '">' +
+  T(find.on ? "empty.not_found" : "empty.line", { list: names.join(" · ") }) + "</p>" : "");
+// folded: the arrived and the scrapped of a list as one line with their numbers; a click shows them (ui.more[key])
+const foldLine = (key, arrived, scrapped, open) => '<button type="button" class="fold" data-more="' + esc(key) + '" aria-expanded="' + open + '">' +
+  (open ? T("car.fin_hide") : T("car.fin_show", { arrived, scrapped })) + "</button>";
 
 // --- what a car waits for (the trains view and the panel) --------------------------------------------------
 // a car's status word as tracks.py writes its cells (/api/meta car_status), for the cells that start with it
@@ -947,7 +1167,7 @@ function ctxMeter(a) {  // a run's context against the ceiling (agents.ctx_max) 
   return '<meter class="ctx" min="0" max="' + c + '" low="' + Math.round(c * CTX_LOW) + '" high="' + Math.round(c * CTX_HIGH) +
     '" optimum="0" value="' + Math.min(Number(a.ctx), c) + '" title="' + esc(T("ctx.title", { now: a.ctx_text, cap: a.ctx_ceiling_text })) + '"></meter>';
 }
-const agentLink = (id) => '<span class="nw"><a href="#" data-open="' + esc(id) + '">' + hl(id) + "</a>" + cp(id) + "</span>";
+const agentLink = (id) => named(id);  // an agent: its chip, a click opens its panel
 const sign = (mark) => '<span class="sg m-' + esc(mark) + '" title="' + esc(MARK_RU[mark] || "") + '">' + (MARK[mark] || "") + "</span>";
 function locoHead(lo, run, withRun) {  // its plate, model and effort, «pulls k/N»; withRun: its run's context and spend too
   const me = [lo.model, lo.effort].filter(Boolean).map(esc).join(" · ");
@@ -996,8 +1216,8 @@ function carRow(c, other, h, k) {  // k: {skip} a locomotive's row (the cars han
     c.branch ? T("car.branch", { branch: hl(c.branch) }) : null, prName(c.pr) || null, c.st ? named(c.st) : null,
     c.after && c.after.length ? T("car.after", { refs: esc(c.after.join(", ")) }) : null,
     c.rides && !k.lead ? ridesText(ref) : null].filter(Boolean);
-  const link = other === "track" ? pill('<span class="lnk" title="' + esc(T("common.track")) + '">' + hl(c.track) + " " + hl(clipText(c.track_title, 40)) + "</span>", c.track)
-    : (c.train ? pill('<span class="lnk tname" title="' + esc(T("common.train")) + '">' + hl(c.train) + "</span>", c.train) : '<span class="lnk muted">' + T("car.no_train") + "</span>");
+  const link = other === "track" ? named(c.track, "track") + ' <span class="muted">' + hl(clipText(c.track_title, 40)) + "</span>"
+    : (c.train ? named(c.train, "train") : '<span class="lnk muted">' + T("car.no_train") + "</span>");
   const nx = nextStage(c.stage, !!c.docs_need);
   const fin = k.lead ? k.fin : finStage(c.stage);
   return '<div class="car' + (fin ? " fin" : "") + (lo ? " loco" : "") + (k.lead ? " pulled" : "") + (ui.car === ref ? " sel" : "") + '" data-ref="' + esc(ref) +
@@ -1019,12 +1239,11 @@ function stageChips(cars) {
     '<span class="chip s-' + esc(s.stage) + '">' + esc(s.ru) + " " + n[s.stage] + "</span>").join("") + "</div>";
 }
 function carsBlock(key, rows, done, other) {  // rows: {x: the car, h: its search hit}
-  if (!rows.length) return '<div class="cars"><div class="muted fin-toggle">' + T("car.none") + "</div></div>";
+  if (!rows.length) return '<div class="cars"><div class="none">' + T("car.none") + "</div></div>";
   const top = hang(rows, (r) => r.x.ref);
-  const fin = top.reduce((n, r) => n + (finStage(r.x.stage) ? 1 + r.under.length : 0), 0);
+  const fin = (st) => top.reduce((n, r) => n + (r.x.stage === st ? 1 + r.under.length : 0), 0), arrived = fin("arrived"), scrapped = fin("scrapped");
   const open = ui.all || done || !!ui.more[key];
-  const tog = fin && !ui.all && !done
-    ? '<button type="button" class="fin-toggle" data-more="' + esc(key) + '">' + (open ? T("car.fin_hide") : T("car.fin_show", { n: fin })) + "</button>" : "";
+  const tog = arrived + scrapped && !ui.all && !done ? foldLine(key, arrived, scrapped, open) : "";
   return '<div class="cars' + (open ? " more-open" : "") + '">' + top.map((r) => carRow(r.x, other, r.h, { skip: new Set(r.under.map((p) => p.x.ref)) }) +
     r.under.map((p) => carRow(p.x, other, p.h, { lead: r.x, fin: finStage(r.x.stage) })).join("")).join("") + tog + "</div>";
 }
@@ -1075,9 +1294,9 @@ function renderTracks() {
   const live = kept.filter((v) => !v.x.done && !v.x.closed), done = kept.filter((v) => v.x.done && !v.x.closed),
     closed = kept.filter((v) => v.x.closed && (ui.all || find.on)), nClosed = all.filter((t) => t.closed).length;
   find.n.tracks = vs.reduce((n, v) => n + v.n, 0);
-  let h = '<div class="summary"><span>' + T("tracks.summary", { open: all.filter((t) => !t.done && !t.closed).length,
+  let h = '<div class="summary hh"><span>' + T("tracks.summary", { open: all.filter((t) => !t.done && !t.closed).length,
     done: all.filter((t) => t.done && !t.closed).length }) + "</span>" + (nClosed ? "<span>" + T("tracks.closed_n", { n: nClosed }) + "</span>" : "") +
-    foundLine(find.n.tracks) + "<span>" + T("tracks.hint") + "</span></div>";
+    foundLine(find.n.tracks) + help("tracks", T("tracks.hint")) + "</div>";
   h += '<div class="grid">' + live.map((v, i) => trackCard(v, i + 1)).join("") + "</div>";
   if (find.on && !kept.length) h += nothing();
   if (done.length) {
@@ -1167,15 +1386,15 @@ function renderTrains() {
 function limitCell(l) {
   if (!l) return "";
   const cls = l.over ? "lim over" : l.used >= l.max ? "lim full" : "lim";
-  return '<span class="' + cls + '">' + esc(l.what) + " " + l.used + "/" + l.max + (l.over ? " " + T("board.over_limit") : l.used >= l.max ? " " + T("board.full") : "") + "</span>";
+  return '<span class="' + cls + '">' + esc(limitWhat(l)) + " " + l.used + "/" + l.max + (l.over ? " " + T("board.over_limit") : l.used >= l.max ? " " + T("board.full") : "") + "</span>";
 }
 function boardCard(it, extra, h, k) {  // k: {skip} a locomotive's card (the cards hanging under it); {lead} a card hanging under its locomotive
   k = k || {};
   const lo = locoOf(it.ref), run = lo ? locoRun(it.ref, lo) : null, rides = it.kind === "car" && !k.lead ? ridesText(it.ref) : "";
   const llo = k.lead ? locoOf(k.lead) : null, x = llo ? llo.cars.find((y) => y.ref === it.ref) : null;
   const m = [];
-  if (it.train) m.push('<span class="tname">' + named(it.train) + "</span>");
-  if (it.track) m.push(named(it.track) + " " + hl(clipText(it.track_title, 40)));
+  if (it.train) m.push(named(it.train, "train"));
+  if (it.track) m.push(named(it.track, "track") + " " + hl(clipText(it.track_title, 40)));
   if (!it.train && !it.track) m.push(esc(KIND_RU[it.kind] || it.kind));
   const w = [];
   if (it.size) w.push(esc(it.size));
@@ -1217,15 +1436,16 @@ function renderBoard() {
     return { c, rows, top: hang(rows, (r) => r.x.ref) };
   });
   find.n.board = find.on ? cols.reduce((n, x) => n + x.rows.length, 0) : 0;
-  const stackLine = "<span>" + T("board.line", { cols: b.columns.map((c) => esc(c.ru) + " <b>" + c.count + "</b>").join(" · ") }) + "</span>";
-  let h = '<div class="summary">' + stackLine + foundLine(find.n.board) + "</div>" + renderBusy(b.slots) + '<div class="board">';
-  for (const { c, rows, top } of cols) {
+  // the stages and their counts are the line of stations on top; here the columns that hold cards, the empty ones in a line
+  let h = (find.on ? '<div class="summary">' + foundLine(find.n.board) + "</div>" : "") + renderBusy(b.slots) +
+    emptyLine(cols.filter((x) => !x.rows.length).map((x) => stg(x.c.stage, x.c.ru))) + '<div class="board">';
+  for (const { c, rows, top } of cols.filter((x) => x.rows.length)) {
     const open = !!ui.more[c.stage], past = top.slice(BOARD_SHOWN).reduce((n, r) => n + 1 + r.under.length, 0);
     h += '<section class="col s-' + esc(c.stage) + (open ? " more-open" : "") + '" data-stage="' + esc(c.stage) + '">' +
-      "<h3>" + esc(c.ru) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: rows.length, total: c.count }) : c.count) + "</span> " + limitCell(c.limit) + "</h3>" +
-      '<p class="means">' + esc(c.means) + "</p>" +
-      (rows.length ? top.map((r, i) => boardCard(r.x, i >= BOARD_SHOWN, r.h, { skip: new Set(r.under.map((p) => p.x.ref)) }) +
-        r.under.map((p) => boardCard(p.x, i >= BOARD_SHOWN, p.h, { lead: r.x.ref })).join("")).join("") : '<div class="muted">' + (find.on ? T("common.not_found") : T("common.empty")) + "</div>") +
+      '<h3 class="hh">' + esc(c.ru) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: rows.length, total: c.count }) : c.count) + "</span> " + limitCell(c.limit) +
+      help("col:" + c.stage, esc(c.means)) + "</h3>" +
+      top.map((r, i) => boardCard(r.x, i >= BOARD_SHOWN, r.h, { skip: new Set(r.under.map((p) => p.x.ref)) }) +
+        r.under.map((p) => boardCard(p.x, i >= BOARD_SHOWN, p.h, { lead: r.x.ref })).join("")).join("") +
       (past ? '<button type="button" class="btn more" data-more="' + esc(c.stage) + '">' +
         (open ? T("common.fold") : T("common.more", { n: past })) + "</button>" : "") +
       "</section>";
@@ -1239,7 +1459,7 @@ function renderBusy(sl) {
   const rows = busy.map((c) => { const lo = locoOf(c.ref); return '<div class="bchip s-' + esc(c.stage || "build") + (lo ? " loco" : "") + (ui.car === c.ref ? " sel" : "") + (slotHit(c).ok ? "" : " nohit") +
     '" data-ref="' + esc(c.ref) + '" tabindex="0" role="button" title="' + esc((lo ? T("loco.aria", { ref: c.ref }) + " — " : "") + T("slot.title", { n: c.n, title: c.title || "" })) + '">' + (lo ? LOCO_I : "") +
     '<span class="ref">' + named(c.ref) + (c.priority ? " " + prioTag(c.priority) : "") + "</span>" +
-    '<span class="t">' + hl(c.title) + "</span>" + '<span class="m"><span class="stg">' + esc(ru(c.stage || "build")) + "</span>" +
+    '<span class="t">' + hl(c.title) + "</span>" + '<span class="m">' + stg(c.stage || "build") +
     (lo ? " · " + T("loco.pulls", { k: esc(lo.pulls), n: lo.capacity === null || lo.capacity === undefined ? "∞" : esc(lo.capacity) }) : "") +
     (c.in_slot ? " · " + age(c.in_slot) : "") + "</span></div>"; }).join("");
   return '<section class="busy s-build" aria-label="' + esc(T("busy.aria")) + '"><h3>' + T("busy.title") + ' <span class="cnt">' + busy.length + "</span>" +
@@ -1318,15 +1538,14 @@ function agentBlock(a) {
     (a.ctx !== null && a.ctx !== undefined ? '<div class="m">' + ctxShort(a) + "</div>" : "") + handLine(a) + queueLine(a) + "</div>";
 }
 function slotCard(c) {
-  if (!c.ref) return '<div class="slot free"><div class="sn">' + T("slot.n", { n: c.n }) + "</div><div>" + T("slot.free") + "</div></div>";
   const a = slotAgent(c);
   const g = c.gate;
   const gate = g ? (g.unmet.length ? '<div class="gate">' + esc(g.name) + ": " + esc(g.unmet.join("; ")) + "</div>"
                                      : '<div class="gate ok">' + esc(T("gate.passed", { gate: g.name })) + "</div>") : "";
   const ref = named(c.ref) + (c.kind === "car" && c.object ? paren(c.object) : "");
-  const links = [c.train ? pill('<span class="lnk tname" title="' + esc(T("common.train")) + '">' + T("slot.train", { train: hl(c.train) }) + "</span>", c.train) : null,
-    c.track ? pill('<span class="lnk" title="' + esc(T("common.track")) + '">' + T("slot.track", { track: hl(c.track), title: hl(clipText(c.track_title, 28)) }) + "</span>", c.track) : null].filter(Boolean);
-  const m = ['<span class="stg s-' + esc(c.stage || "build") + '">' + esc(ru(c.stage || "build")) + "</span>",
+  const links = [c.train ? T("slot.train", { train: named(c.train, "train") }) : null,
+    c.track ? T("slot.track", { track: named(c.track, "track"), title: hl(clipText(c.track_title, 28)) }) : null].filter(Boolean);
+  const m = [stg(c.stage || "build"),
     c.size ? esc(c.size) : null, c.pr ? prName(c.pr) : null, c.in_slot ? T("slot.in_slot", { age: age(c.in_slot) }) : null].filter(Boolean);
   const open = a ? a.id : c.ref, h = slotHit(c), lo = locoOf(c.ref);
   return '<div class="slot s-' + esc(c.stage || "build") + (lo ? " loco" : "") + (ui.car === open ? " sel" : "") + (h.ok ? "" : " nohit") + '" data-ref="' + esc(open) + '" data-car="' + esc(c.ref) +
@@ -1348,12 +1567,15 @@ function renderSlots(sl) {
       named(e.ref) + (e.priority ? " " + prioTag(e.priority) : "") + (e.why ? ' <span class="muted">' + hl(e.why.length > 60 ? e.why.slice(0, 59) + "…" : e.why) + "</span>" : "") + "</span>").join("") +
       (es.length > NEXT_SHOWN ? ' <span class="muted">' + T("slot.and_more", { n: es.length - NEXT_SHOWN }) + "</span>" : "") + "</div>");
   }
+  // the free lines: one line naming them, never a card each; none free or over the limit: said under the next ones
+  const freeNs = sl.cells.filter((c) => !c.ref).map((c) => esc(c.n));
   const free = sl.used > sl.max ? '<span class="lim over">' + T("slot.over", { used: sl.used, max: sl.max }) + "</span>"
-    : '<span class="lim' + (sl.free ? "" : " full") + '">' + (sl.free ? T("slot.free_n", { n: sl.free, max: sl.max }) : T("slot.all_taken", { max: sl.max })) + "</span>";
+    : sl.free ? "" : '<span class="lim full">' + T("slot.all_taken", { max: sl.max }) + "</span>";
   return '<section class="slots s-build" aria-label="' + esc(T("slot.aria")) + '"><h3>' + T("slot.title_h") + ' <span class="cnt">' + sl.used + "/" + sl.max + "</span></h3>" +
-    '<div class="slot-row wide">' + sl.cells.map(slotCard).join("") + "</div>" +
+    '<div class="slot-row wide">' + sl.cells.filter((c) => c.ref).map(slotCard).join("") +
+    (freeNs.length ? '<p class="empty-line free-line">' + T("slot.free_line", { ns: freeNs.join(" · ") }) + "</p>" : "") + "</div>" +
     '<div class="slot-next">' + (rows.length ? rows.join("") : '<div class="muted">' + T("slot.next_none") + "</div>") + "</div>" +
-    '<div class="slot-free">' + free + "</div></section>";
+    (free ? '<div class="slot-free">' + free + "</div>" : "") + "</section>";
 }
 function agentRow(a, extra, h) {
   const t = carTitle(a.car), tc = trackCar(a.car);
@@ -1397,10 +1619,9 @@ function renderAgents() {
   const sum = ["<span>" + T("agents.live", { n: live.length }) + (live.length ? " " + T("agents.live_split", { slots: inSlot.size, out: out.length }) : "") + "</span>",
     "<span>" + T("agents.ended", { n: ended.length }) + "</span>",
     j.stop_at != null ? "<span>" + T("agents.stop_at", { pct: Math.round(j.stop_at * 100) }) + "</span>" : "", foundLine(find.n.agents)].join("");
-  return '<div class="summary">' + sum + "</div>" + renderSlots(sl) +
+  return '<div class="summary hh">' + sum + help("agents", T("agents.legend", { silent: esc(j.silent_min != null ? j.silent_min : 20) })) + "</div>" + renderSlots(sl) +
     agentList("ag-out", T("agents.out"), out, outRows) +
-    (ended.length ? agentList("ag-ended", T("agents.recent"), ended, endedRows) : '<p class="muted">' + T("agents.none_ended") + "</p>") +
-    '<p class="note muted">' + T("agents.legend", { silent: esc(j.silent_min != null ? j.silent_min : 20) }) + "</p>";
+    (ended.length ? agentList("ag-ended", T("agents.recent"), ended, endedRows) : '<p class="muted">' + T("agents.none_ended") + "</p>");
 }
 
 // --- the merge queue ---------------------------------------------------------------------------------------------
@@ -1412,7 +1633,7 @@ const mqMeta = () => (meta && meta.merge) || {};
 const stepName = (s) => (mqMeta().step_ru || {})[s] || s || "?";
 const statusName = (s) => (mqMeta().status_ru || {})[s] || s || "";
 const clock = (iso) => (iso ? when(iso).slice(11) : "--:--");
-const shaName = (sha) => (sha ? '<span class="nw"><code>' + hl(String(sha).slice(0, 7)) + "</code>" + cp(sha) + "</span>" : "?");
+const shaName = (sha) => (sha ? '<span class="id"><span class="idt">' + hl(String(sha).slice(0, 7)) + "</span>" + cp(sha) + "</span>" : "?");
 function mqState(e) {  // {cls, h, todo}: what the entry does now (its step, since when), for a stopped one what to do
   const s = e.status;
   if (s === "riding") {
@@ -1442,7 +1663,7 @@ function mqFields(e) {
 function mqCard(v) {
   const e = v.x, st = mqState(e), ref = idx.mqRef.get(e.id) || null;
   const m = [e.branch ? T("mq.branch", { branch: named(e.branch) }) : "", e.st ? T("mq.object", { ref: named(e.st) }) : "",
-    e.car ? T("mq.car", { ref: named(e.car) }) : "", e.stage ? '<span class="stg s-' + esc(e.stage) + '">' + esc(ru(e.stage)) + "</span>" : ""].filter(Boolean);
+    e.car ? T("mq.car", { ref: named(e.car) }) : "", e.stage ? stg(e.stage) : ""].filter(Boolean);
   return '<article class="mcard m-' + esc(e.status) + (ref && ui.car === ref ? " sel" : "") + (ui.flash === e.id ? " flash" : "") + '" data-mq="' + esc(e.id) + '"' +
     (ref ? ' data-ref="' + esc(ref) + '" tabindex="0" role="button"' : "") + ">" +
     '<div class="mh"><span class="mpos" title="' + esc(T("mq.place_title")) + '">' + v.pos + '</span><span class="tid">' + named(e.id) + "</span>" + prName(e.pr) +
@@ -1488,19 +1709,17 @@ function renderMerge() {
     .map((e) => { const h = hit(mdFields(e)); return { x: e, h, s: h.s, d: tsOf((e.merged || {}).ts) }; });
   const last = arrange(find.on ? done.filter((r) => r.h.ok) : done, sort);
   find.n.merge = find.on ? queue.length + last.length : 0;
-  const by = {};
-  for (const e of open) by[e.status] = (by[e.status] || 0) + 1;
-  const states = ["riding", "github", "stopped", "waiting"].filter((s) => by[s]).map((s) => esc(statusName(s)) + " " + by[s]).join(", ");
+  const states = mqStates(open);
   const lm = j.last_merged;
   const sum = ["<span>" + T("mq.count", { n: open.length, states: states ? " — " + states : "" }) + "</span>", "<span>" + mqRunner(j) + "</span>",
     lm ? "<span>" + T("mq.last", { pr: prName(lm.pr), sha: shaName(lm.sha), at: esc(when(lm.ts)) }) + "</span>" : "", foundLine(find.n.merge)].join("");
   const cnt = (n, total) => '<span class="cnt">' + (find.on ? T("common.n_of", { n, total }) : total) + "</span>";
   return '<div class="summary">' + sum + "</div>" + '<div class="mq">' +
-    '<section class="mq-col" aria-label="' + esc(T("mq.queue_h")) + '"><h3>' + T("mq.queue_h") + " " + cnt(queue.length, open.length) + "</h3>" +
-    '<p class="means">' + inline(mqMeta().means || "") + "</p>" +
+    '<section class="mq-col" aria-label="' + esc(T("mq.queue_h")) + '"><h3 class="hh">' + T("mq.queue_h") + " " + cnt(queue.length, open.length) +
+    help("mq:queue", inline(mqMeta().means || "")) + "</h3>" +
     (queue.length ? queue.map(mqCard).join("") : '<p class="muted">' + (find.on ? T("common.not_found") : T("mq.empty")) + "</p>") + "</section>" +
-    '<section class="mq-col done" aria-label="' + esc(T("mq.done_h")) + '"><h3>' + T("mq.done_h") + " " + cnt(last.length, done.length) + "</h3>" +
-    '<p class="means"><code>depot2 merge report --last ' + MERGES_SHOWN + "</code></p>" +
+    '<section class="mq-col done" aria-label="' + esc(T("mq.done_h")) + '"><h3 class="hh">' + T("mq.done_h") + " " + cnt(last.length, done.length) +
+    help("mq:done", cmds("depot2 merge report --last " + MERGES_SHOWN)) + "</h3>" +
     (last.length ? last.map(mdCard).join("") : '<p class="muted">' + (find.on ? T("common.not_found") : T("mq.none_merged")) + "</p>") + "</section></div>";
 }
 async function showEntry(id) {  // an entry named elsewhere (a car's place in the queue): its card marked, in sight
@@ -1517,6 +1736,10 @@ function render() {
   const was = find.marking;
   find.marking = true;  // the found words marked in the views, never in the panel
   try {
+    const lv = renderLine(), al = renderAlerts();
+    if (lv !== shown.line) { paint($("#line"), lv); shown.line = lv; }
+    if (al !== shown.alerts) { paint($("#alerts"), al); shown.alerts = al; }
+    $("#alerts").hidden = !al;
     const kv = renderTracks(), tv = renderTrains(), bv = renderBoard(), mv = renderMerge(), av = renderAgents(), pv = renderPrinciples(), qv = renderQueues(), rv = renderRules();
     if (kv !== shown.tracks) { paint($("#view-tracks"), kv); shown.tracks = kv; }
     if (tv !== shown.trains) { paint($("#view-trains"), tv); shown.trains = tv; }
@@ -1528,11 +1751,12 @@ function render() {
     if (rv !== shown.rules) { paint($("#view-rules"), rv); shown.rules = rv; }
   } finally { find.marking = was; }
   paintDecisions();
+  placePop();
 }
 
-const CARDS = ".car[data-ref], .bcard[data-ref], .slot[data-ref], .bchip[data-ref], .arow[data-ref], .nchip[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref], .rlink[data-ref]";
+const CARDS = ".car[data-ref], .bcard[data-ref], .slot[data-ref], .bchip[data-ref], .arow[data-ref], .nchip[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref], .rlink[data-ref], .id[data-ref]";
 const COLUMN_CARDS = ".car[data-ref], .bcard[data-ref], .arow[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref]";  // the arrows walk these
-const HOLD_KEYS = ["data-qx", "data-ax", "data-ref", "data-more", "data-copy", "data-dec-link", "data-doc", "data-go"];
+const HOLD_KEYS = ["data-qx", "data-ax", "data-ref", "data-more", "data-copy", "data-dec-link", "data-doc", "data-go", "data-help"];
 function byKey(root, k) {  // the elements of `root` with that key, in order (no selector built from the value)
   const out = [];
   for (const e of root.querySelectorAll(k.tag + "[" + k.attr + "]")) {
@@ -1720,7 +1944,7 @@ function qCard(def, it) {
     (it.ref && ui.car === it.ref ? " sel" : "") + '"' + attrs + ">" +
     '<div class="qh"><span class="tid">' + named(it.id) + "</span>" + prioTag(it.prio) +
     (it.status ? "<span>" + esc(it.status) + "</span>" : "") + (it.date ? "<span>" + esc(when(it.date)) + "</span>" : "") +
-    (it.stage ? '<span class="stg s-' + esc(it.stage) + '">' + esc(ru(it.stage)) + "</span>" : "") + "</div>" +
+    (it.stage ? stg(it.stage) : "") + "</div>" +
     '<div class="t">' + hl(it.title || "—") + "</div>" + (it.text ? '<div class="x">' + hl(it.text) + "</div>" : "") +
     (mt.length || (!full && more.length) ? '<div class="m">' + mt.concat(full ? [] : more).map(hl).join(" · ") + "</div>" : "") +
     (it.h && !full ? it.h.note : "") + (full ? qDetails(it) : "") + "</div>";
@@ -1733,7 +1957,7 @@ function qDetails(it) {
 }
 function renderQueues() {
   const defs = (meta && meta.queues) || [], sort = sortOf("queues");
-  const heads = [];
+  const heads = [], empties = [];
   let cols = "", found = 0;
   for (const def of defs) {
     const raw = data.queues[def.name];
@@ -1749,6 +1973,7 @@ function renderQueues() {
     for (const i of open) if (i.prio) counts[i.prio] = (counts[i.prio] || 0) + 1;
     const pc = Object.keys(counts).map(Number).sort((x, y) => y - x).map((p) => "P" + p + " " + counts[p]).join(" · ");
     const lim = def.name === "tstack" && raw ? T("q.tstack_lim", { slots: (raw.in_slots || []).length, max: raw.slots, queue: (raw.queue || []).length, queue_max: raw.queue_max }) : "";
+    if (!open.length && !closed.length) { empties.push("<b>" + esc(def.title) + "</b>"); continue; }  // empty: in the one line
     let h = (more ? open : open.slice(0, QUEUE_SHOWN)).map((it) => qCard(def, it)).join("");
     if (!open.length) h = '<p class="muted">' + (find.on ? T("common.not_found") : T("common.empty")) + "</p>";
     if (open.length > QUEUE_SHOWN) h += '<button type="button" class="btn more" data-more="q:' + esc(def.name) + '">' + (more ? T("common.fold") : T("common.more", { n: open.length - QUEUE_SHOWN })) + "</button>";
@@ -1757,17 +1982,18 @@ function renderQueues() {
       h += '<details class="qclosed" data-key="' + esc(k) + '"' + (ui.open[k] ? " open" : "") + "><summary>" + T("q.closed_n", { n: closed.length }) + "</summary>" +
         (ui.open[k] ? closed.map((it) => qCard(def, it)).join("") : "") + "</details>";
     }
-    cols += '<section class="qcol' + (open.length ? "" : " empty") + '" data-q="' + esc(def.name) + '" aria-label="' + esc(def.title) + '">' +
-      '<h3>' + esc(def.title) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: open.length, total: allOpen }) : open.length) + "</span>" + (ui.all ? ' <span class="cnt">' + T("q.total", { n: items.length }) + "</span>" : "") + "</h3>" +
-      '<div class="means"><code>' + esc(def.command) + "</code>" + (pc ? " · " + esc(pc) : "") + (lim ? " · " + esc(lim) : "") + "</div>" +
+    cols += '<section class="qcol" data-q="' + esc(def.name) + '" aria-label="' + esc(def.title) + '">' +
+      '<h3 class="hh">' + esc(def.title) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: open.length, total: allOpen }) : open.length) + "</span>" +
+      (ui.all ? ' <span class="cnt">' + T("q.total", { n: items.length }) + "</span>" : "") + help("q:" + def.name, cmds(def.command)) + "</h3>" +
+      (pc || lim ? '<div class="qmeta">' + [pc, lim].filter(Boolean).map(esc).join(" · ") + "</div>" : "") +
       '<div class="qlist" data-sk="q:' + esc(def.name) + '">' + h + "</div></section>";
   }
   const art = renderArtifacts();
   found += art.found;
   find.n.queues = found;
-  return renderOverview() + '<div class="summary"><span>' + T("q.open_line", { heads: heads.join(" · ") || "—" }) + "</span>" + foundLine(found) +
-    "<span>" + (ui.all ? T("q.hint") : T("q.hint_closed")) + "</span></div>" +
-    '<div class="qboard" data-sk="qboard">' + cols + "</div>" + art.html;
+  return renderOverview() + '<div class="summary hh"><span>' + T("q.open_line", { heads: heads.join(" · ") || "—" }) + "</span>" + foundLine(found) +
+    help("queues", ui.all ? T("q.hint") : T("q.hint_closed")) + "</div>" +
+    (cols ? '<div class="qboard" data-sk="qboard">' + cols + "</div>" : "") + emptyLine(empties) + art.html;
 }
 // the cars' files (`depot2 artifacts --json`): a folder per car under artifacts.dir, named by its branch; a click on a
 // row lists its files (/api/artifacts/<folder>: names, sizes and dates alone; the web view serves no file)
@@ -1800,7 +2026,7 @@ function artRow(f, h) {
     : '<span class="muted">' + esc(T("art.no_car")) + "</span>";
   return '<tr' + (open ? ' class="open"' : "") + ' data-ax="' + esc(f.folder) + '" tabindex="0" role="button" aria-expanded="' + open + '">' +
     "<td>" + named(f.folder) + "</td><td>" + car + (h && h.note ? h.note : "") + "</td>" +
-    "<td>" + (f.stage ? '<span class="stg s-' + esc(f.stage) + '">' + esc(f.stage_ru || ru(f.stage)) + "</span>" : "—") + "</td>" +
+    "<td>" + (f.stage ? stg(f.stage, f.stage_ru || ru(f.stage)) : "—") + "</td>" +
     '<td class="num" data-k="' + esc(T("art.col_files")) + '">' + esc((f.cut ? "≥" : "") + f.files) + "</td>" +
     '<td class="num" data-k="' + esc(T("art.col_size")) + '">' + esc(f.size) + "</td>" +
     '<td data-k="' + esc(T("art.col_newest")) + '">' + esc(when(f.newest)) + "</td></tr>" +
@@ -1809,24 +2035,28 @@ function artRow(f, h) {
 function renderArtifacts() {
   const a = data.artifacts;
   if (!a) return { html: "", found: 0 };
-  let body, cnt = "", found = 0;
+  let body, cnt = "", found = 0, hh = "";
   if (!a.on) body = '<p class="muted">' + esc(T("art.off")) + "</p>";
   else if (!a.exists) body = '<p class="muted">' + esc(T("art.missing", { dir: a.dir })) + "</p>";
   else {
     const rows = (a.folders || []).map((f) => ({ f, h: hit([[f.folder, 40, 1], [f.ref, 40, 1], [f.title, 20, 1], [f.stage_ru, 5, 1]]) }));
     const hits = find.on ? rows.filter((r) => r.h.ok) : rows, more = !!ui.more.art;
+    // the folders of the arrived and the scrapped cars folded into one line (a search or «all» shows them)
+    const finOpen = find.on || ui.all || !!ui.more.artfin, live = finOpen ? hits : hits.filter((r) => !finStage(r.f.stage));
+    const nFin = (st) => hits.filter((r) => r.f.stage === st).length;
     found = find.on ? hits.length : 0;
     cnt = ' <span class="cnt">' + (find.on ? T("common.n_of", { n: hits.length, total: rows.length }) : rows.length) + "</span>";
+    hh = help("art", esc(T("art.only_list")) + " · " + esc(T("art.hint")) + (a.cut ? " · " + esc(T("art.cut")) : "") + cmds("depot2 artifacts"));
     const cols = [T("art.col_folder"), T("art.col_car"), T("art.col_stage"), T("art.col_files"), T("art.col_size"), T("art.col_newest")]
       .map((c) => "<th>" + esc(c) + "</th>").join("");
-    body = '<div class="means"><code>depot2 artifacts</code> · ' + esc(T("art.line", { dir: a.dir, n: rows.length, files: a.files, size: a.size })) +
-      (a.cut ? " · " + esc(T("art.cut")) : "") + " · " + esc(T("art.only_list")) + " · " + esc(T("art.hint")) + "</div>" +
-      (hits.length ? '<table class="hist arts"><thead><tr>' + cols + "</tr></thead><tbody>" +
-        (more ? hits : hits.slice(0, ART_SHOWN)).map((r) => artRow(r.f, r.h)).join("") + "</tbody></table>"
-        : '<p class="muted">' + esc(find.on ? T("common.not_found") : T("art.empty")) + "</p>") +
-      (hits.length > ART_SHOWN ? '<button type="button" class="btn more" data-more="art">' + (more ? T("common.fold") : T("common.more", { n: hits.length - ART_SHOWN })) + "</button>" : "");
+    body = '<div class="qmeta">' + esc(T("art.line", { dir: a.dir, n: rows.length, files: a.files, size: a.size })) + "</div>" +
+      (live.length ? '<table class="hist arts"><thead><tr>' + cols + "</tr></thead><tbody>" +
+        (more ? live : live.slice(0, ART_SHOWN)).map((r) => artRow(r.f, r.h)).join("") + "</tbody></table>"
+        : hits.length ? "" : '<p class="muted">' + esc(find.on ? T("common.not_found") : T("art.empty")) + "</p>") +
+      (live.length > ART_SHOWN ? '<button type="button" class="btn more" data-more="art">' + (more ? T("common.fold") : T("common.more", { n: live.length - ART_SHOWN })) + "</button>" : "") +
+      (!find.on && !ui.all && nFin("arrived") + nFin("scrapped") ? foldLine("artfin", nFin("arrived"), nFin("scrapped"), finOpen) : "");
   }
-  return { html: '<section class="arts-s" aria-label="' + esc(T("art.h")) + '"><h3>' + esc(T("art.h")) + cnt + "</h3>" + body + "</section>", found };
+  return { html: '<section class="arts-s" aria-label="' + esc(T("art.h")) + '"><h3 class="hh">' + esc(T("art.h")) + cnt + hh + "</h3>" + body + "</section>", found };
 }
 // the project's rules for its builders (`depot2 rules --json`): its Markdown files of rules.files, each folded under
 // its title, path and date, its text drawn as a brief's (md: everything escaped); one not shown says why
@@ -1849,7 +2079,8 @@ function renderRules() {
   const kept = find.on ? rows.filter((x) => x.h.ok) : rows;
   const sorted = arrange(kept.map((x) => Object.assign(x, { s: x.h.s })), sortOf("rules"));
   find.n.rules = find.on ? kept.length : 0;
-  const head = '<div class="summary"><span><code>depot2 rules</code> · ' + esc(T("rules.line", { n: r.n, shown: r.shown })) + "</span>" + foundLine(find.n.rules) + "</div>";
+  const head = '<div class="summary hh"><span>' + esc(T("rules.line", { n: r.n, shown: r.shown })) + "</span>" + foundLine(find.n.rules) +
+    help("rules", cmds("depot2 rules")) + "</div>";
   if (!rows.length) return head + '<p class="muted">' + esc(T("rules.none")) + "</p>";
   return head + '<div class="rules">' + sorted.map((x) => ruleCard(x.f, x.i, x.h)).join("") + "</div>" + (find.on && !kept.length ? nothing() : "");
 }
@@ -1860,12 +2091,12 @@ function renderOverview() {
   const rows = data.overview || [];
   if (!rows.length) return "";
   return '<section class="overview" aria-label="' + esc(T("q.overview_h")) + '"><h3>' + T("q.overview_h") + "</h3>" +
-    '<table class="hist"><thead><tr><th>' + T("q.col_queue") + "</th><th>" + T("q.col_open") + "</th><th>" + T("q.col_head") + "</th><th>" + T("q.col_means") + "</th></tr></thead><tbody>" +
+    '<table class="hist"><thead><tr><th>' + T("q.col_queue") + "</th><th>" + T("q.col_open") + "</th><th>" + T("q.col_head") + "</th></tr></thead><tbody>" +
     rows.map((r) => {
       const tab = OVERVIEW_TAB[r.key];
       const name = tab ? '<a href="#' + esc(tab) + '" class="go" data-go="' + esc(tab) + '">' + esc(r.queue) + "</a>" : esc(r.queue);
-      return "<tr><td>" + name + "</td><td>" + esc(r.open) + "</td><td>" + ((r.head || []).length ? linkRefs(r.head.join("; ")) : "—") + "</td>" +
-        "<td>" + inline(r.means || "") + ' <code>depot2 ' + esc(r.command) + "</code></td></tr>";
+      return '<tr><td class="hh">' + name + help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command)) + '</td><td class="num">' + esc(r.open) +
+        "</td><td>" + ((r.head || []).length ? linkRefs(r.head.join("; ")) : "—") + "</td></tr>";
     }).join("") + "</tbody></table></section>";
 }
 
@@ -2089,7 +2320,7 @@ function panelCar(j) {
   const it = idx.items.get(j.ref) || (j.car && idx.items.get(j.car)) || (j.object && idx.byObj.get(j.object));
   let h = "<h2>" + esc(j.title || j.ref) + "</h2>";
   if (j.car && j.ref !== j.car && /^tr-\d{4}:/.test(j.ref)) h += '<p class="muted">' + T("panel.old_ref", { old: named(j.ref), car: named(j.car) }) + "</p>";
-  h += '<p><span class="stage-badge s-' + esc(j.stage) + '">' + esc(j.stage_ru || ru(j.stage)) + "</span> " +
+  h += "<p>" + stg(j.stage, j.stage_ru || ru(j.stage)) + " " +
        '<span class="muted">' + esc(KIND_RU[j.kind] || j.kind) + (it && it.since ? " · " + T("board.on_stage", { age: age(it.since) }) : "") + "</span></p>";
   h += route(j.stage, (j.stages || []).concat(j.object_stages || []), true);
   if (j.rides && j.car) h += '<p class="rides">' + ridesText(j.car) + (carRec && carRec.coupled && carRec.coupled.forced ? ' <span class="w">' + esc(T("loco.forced", { why: carRec.coupled.why || "" })) + "</span>" : "") + "</p>";
@@ -2122,10 +2353,10 @@ function panelCar(j) {
   const r0 = carRec || obj || {};
   h += "<h4>" + T("panel.car") + "</h4>" + dl([
     [T("panel.car"), named(j.car || j.ref) + (j.object && j.object !== j.ref ? " · " + T("panel.object", { ref: named(j.object) }) : "")],
-    [T("panel.track"), j.track ? named(j.track.id) + " " + esc(j.track.title) : null],
+    [T("panel.track"), j.track ? named(j.track.id, "track") + " " + esc(j.track.title) : null],
     [T("panel.from"), (j.from || []).length ? '<ul class="plain">' + j.from.map((x) => "<li>" + linked(x.ref) + esc(" — " + (x.kind_ru || "?") + (x.title ? " " + T("common.quoted", { t: x.title }) : "") + (x.status_ru ? " (" + x.status_ru + ")" : "")) + "</li>").join("") + "</ul>" : null],
     [T("panel.moved"), carRec && (carRec.moved_from || []).length ? '<ul class="plain">' + carRec.moved_from.map((m) => "<li>" + named(m.from) + " → " + named(m.to) + esc(" (" + String(m.at || "").slice(0, 10) + (m.why ? ": " + m.why : "") + ")") + "</li>").join("") + "</ul>" : null],
-    [T("panel.train"), j.train ? '<span class="tname">' + named(j.train.name) + "</span> " + T("common.quoted", { t: esc(j.train.title) }) + " — " + esc(STATE_RU[j.train.state] || j.train.state) : (j.car ? T("panel.none") : null)],
+    [T("panel.train"), j.train ? named(j.train.name, "train") + " " + T("common.quoted", { t: esc(j.train.title) }) + " — " + esc(STATE_RU[j.train.state] || j.train.state) : (j.car ? T("panel.none") : null)],
     [T("panel.prio"), typeof j.priority === "number" ? prioTag(j.priority) + ' <span class="muted">' + T("panel.prio_hint", { ref: esc(j.car || j.ref) }) + "</span>" : null],
     [T("panel.size"), j.size ? esc(j.size) : null],
     [T("loco.model_k"), !j.locomotive && carRec && (carRec.model || carRec.effort) ? esc([carRec.model, carRec.effort].filter(Boolean).join(" · ")) +
@@ -2187,7 +2418,7 @@ function ctxCar(sp) {  // stages.spend_line: a live run's context now, the newes
 function agentLinks(ref) {
   const as = ((data.agents && data.agents.agents) || []).filter((a) => a.car === ref || queueItems(a).some((x) => x.car === ref)).reverse();
   if (!as.length) return null;
-  return '<ul class="plain">' + as.map((a) => '<li><a href="#" data-open="' + esc(a.id) + '">' + esc(a.id) + "</a>" + cp(a.id) + " " + esc(a.role_ru) + " · " +
+  return '<ul class="plain">' + as.map((a) => "<li>" + named(a.id) + " " + esc(a.role_ru) + " · " +
     agentState(a) + " · " + esc(a.spent_text) + (a.car !== ref ? " · " + T("agent.in_run_of", { lead: esc(a.car) }) : "") + "</li>").join("") + "</ul>";
 }
 function queueList(a) {  // the agent's panel: its cars in order, each with its sign, title, role and the spend booked on it
@@ -2205,7 +2436,7 @@ function panelAgent(id) {
   h += "<p>" + agentState(a) + unsettledBadge(a) + (a.state_text !== a.state_ru ? ' <span class="muted">' + esc(a.state_text) + "</span>" : "") + "</p>";
   const end = a.finished ? [T("agent.finished"), esc(when(a.finished))] : a.stopped ? [T("agent.stopped"), esc(when(a.stopped.ts) + " — " + (a.stopped.why || "") + " (" + (a.stopped.by || "") + ")")] : null;
   h += "<h4>" + T("agent.h") + "</h4>" + dl([
-    [T("panel.car"), '<a href="#" data-open="' + esc(a.car) + '">' + esc(a.car) + "</a>" + cp(a.car) + (carTitle(a.car) ? " " + esc(carTitle(a.car)) : "")],
+    [T("panel.car"), named(a.car) + (carTitle(a.car) ? " " + esc(carTitle(a.car)) : "")],
     [T("agent.role"), esc(a.role_ru)],
     [T("agent.by"), esc(a.by)],
     [T("agent.started_k"), esc(when(a.started)) + (a.started ? ' <span class="muted">(' + T("time.ago", { age: age(a.started) }) + ")</span>" : "")],
@@ -2245,7 +2476,7 @@ function panelMerge(ref) {
   const mp = it && it.merge ? idx.merge.get("mq:" + it.merge) : null;
   if (!it) return "<p>" + T("panel.gone", { ref: esc(ref) }) + "</p>";
   let h = "<h2>" + esc(it.title || ref) + "</h2>";
-  h += '<p><span class="stage-badge s-' + esc(it.stage) + '">' + esc(it.stage_ru) + '</span> <span class="muted">' + esc(KIND_RU[it.kind]) + " · " + T("board.on_stage", { age: age(it.since) }) + "</span></p>";
+  h += "<p>" + stg(it.stage, it.stage_ru) + ' <span class="muted">' + esc(KIND_RU[it.kind]) + " · " + T("board.on_stage", { age: age(it.since) }) + "</span></p>";
   h += route(it.stage, [], true);
   h += "<h4>" + T("panel.car") + "</h4>" + dl([["PR", prName(it.pr)], [T("panel.branch"), it.branch ? esc(it.branch) : null], [T("panel.place"), mp ? mergePlace(mp) : null]]);
   if (mp) h += "<h4>" + T("panel.merge_entry_h") + "</h4>" + dl(Object.keys(mp.e).map((k) => [k, val(mp.e[k])]));
@@ -2357,27 +2588,41 @@ function showTab() {
   $("#all-l").textContent = ui.tab === "queues" ? T("top.all_closed") : ui.tab === "tracks" ? T("top.all_tracks") : T("top.all_fin");
   keepScroll($("main"));
   paintFind();
+  placePop();
+}
+// a link to a tab (data-go): that tab; a station, its column on the board; a train or a track, its card unfolded and in
+// sight; an entry of the merge queue, its card (showEntry). The panel covers the page below 1600 px: it closes first.
+function goTo(go) {
+  const d = go.dataset;
+  if ((d.mq || d.train || d.track) && go.closest("#panel") && matchMedia("(max-width: 1599px)").matches) closePanel();
+  const key = d.train || (d.track ? "k:" + d.track : null);
+  if (key) { ui.open[key] = true; if (find.on) ui.findOpen[key] = true; }
+  ui.tab = d.go; showTab(); writeHash();
+  if (key && data) render();
+  if (d.mq) { showEntry(d.mq); return; }
+  const want = d.train ? ["article[data-train]", "data-train", d.train] : d.track ? ["article[data-track]", "data-track", d.track]
+    : d.stage ? [".col[data-stage]", "data-stage", d.stage] : null;
+  const el = want && [...document.querySelectorAll("#view-" + ui.tab + " " + want[0])].find((x) => x.getAttribute(want[1]) === want[2]);
+  if (!el) { window.scrollTo(0, 0); return; }
+  const fold = el.parentElement && el.parentElement.closest("details");  // a train among the arrived: their group unfolded
+  if (fold && !fold.open) fold.open = true;
+  el.scrollIntoView({ block: "start" });
 }
 
 // --- events -------------------------------------------------------------------------------------------------
 document.addEventListener("click", (e) => {
   const cpb = e.target.closest("button.cp");
   if (cpb) { e.preventDefault(); e.stopPropagation(); copyName(cpb); return; }  // the name alone: the card, row or summary under it stays as it was
+  const ib = e.target.closest("[data-help]");  // (i): opens its help (the open one closes); a click elsewhere closes it and does its own
+  if (ib) { e.preventDefault(); ui.help = ui.help === ib.dataset.help ? null : ib.dataset.help; render(); return; }
+  if (ui.help && !e.target.closest(".pop")) { ui.help = null; render(); }
   const doc = e.target.closest("a[data-doc]");
   if (doc) { e.preventDefault(); ui.doc = doc.dataset.doc; shown.panel = ""; $("#panel-body").scrollTop = 0; loadPanel(); return; }
-  const dl = e.target.closest("a[data-dec-link]");
+  const dl = e.target.closest("[data-dec-link]");
   if (dl) { e.preventDefault(); showDecision(dl.dataset.decLink); return; }
-  const op = e.target.closest("a[data-open]");
-  if (op) { e.preventDefault(); openCar(op.dataset.open); return; }
-  const go = e.target.closest("a[data-go]");
-  if (go) {
-    e.preventDefault();
-    if (go.dataset.mq && go.closest("#panel") && matchMedia("(max-width: 1599px)").matches) closePanel();  // the panel covers the page
-    ui.tab = go.dataset.go; showTab(); writeHash();
-    if (go.dataset.mq) showEntry(go.dataset.mq); else window.scrollTo(0, 0);
-    return;
-  }
-  const rl = e.target.closest("#panel .rlink[data-ref]");
+  const go = e.target.closest("[data-go]");
+  if (go) { e.preventDefault(); goTo(go); return; }
+  const rl = e.target.closest("#panel [data-ref]");  // a car or an agent named in the panel: its own panel
   if (rl) { e.preventDefault(); if (ui.car !== rl.dataset.ref) openCar(rl.dataset.ref); return; }
   if (e.target.closest("a")) return;
   const side = e.target.closest(".dp-switch [data-side]");
@@ -2412,6 +2657,9 @@ function stepCard(el, d) {
   return true;
 }
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && ui.help) { ui.help = null; render(); return; }  // the open help closes (its (i) keeps the focus)
+  const chip = e.target.matches && e.target.matches(".id[data-go], .id[data-dec-link]") ? e.target : null;
+  if (chip && (e.key === "Enter" || e.key === " ") && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); chip.click(); return; }
   const typing = !!(e.target.closest && e.target.closest("input, textarea, select, [contenteditable]"));
   if ((e.key === "/" || (e.code === "Slash" && !e.shiftKey)) && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
@@ -2469,7 +2717,7 @@ window.addEventListener("hashchange", () => {
 });
 
 function topHeight() { document.documentElement.style.setProperty("--top-h", $(".top").offsetHeight + "px"); }
-window.addEventListener("resize", topHeight);
+window.addEventListener("resize", () => { topHeight(); placePop(); });
 topHeight();
 const startCar = readHash();
 showTab();

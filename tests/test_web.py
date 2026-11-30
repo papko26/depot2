@@ -138,14 +138,14 @@ class WebTest(WebBase):
             self.assertIn('id="view-%s"' % tab, html)
         self.assertIn('data-tab="board" aria-selected="false" data-t="tab.board">Board</button>\n    <button type="button" role="tab" '
                       'data-tab="merge" aria-selected="false" data-t="tab.merge">Merge queue</button>\n    <button type="button" '
-                      'role="tab" data-tab="agents" aria-selected="false" data-t="tab.agents">Agents</button>', html)
+                      'role="tab" data-tab="agents" aria-selected="false" data-t="tab.agents">Lines</button>', html)
         for part in ('"/api/agents?all=1"', 'data-go="agents"', "function renderAgents()", "function renderBusy(sl)"):
             self.assertIn(part, html)
         self.assertIn('data-tab="principles" aria-selected="false" data-t="tab.principles">', html)
         self.assertIn('data-tab="queues" aria-selected="false" data-t="tab.queues">', html)
         msgs = page_messages(html)  # the static texts filled from the catalog at load
         self.assertEqual((msgs["tab.board"], msgs["tab.merge"], msgs["tab.agents"], msgs["tab.principles"], msgs["tab.queues"],
-                          msgs["tab.rules"]), ("Доска", "Мердж-очередь", "Агенты", "Решения и принципы", "Очереди", "Правила"))
+                          msgs["tab.rules"]), ("Доска", "Мердж-очередь", "Пути", "Решения и принципы", "Очереди", "Правила"))
         self.assertIn('data-tab="queues" aria-selected="false" data-t="tab.queues">Queues</button>\n    <button type="button" '
                       'role="tab" data-tab="rules" aria-selected="false" data-t="tab.rules">Rules</button>', html)
         for part in ('get("/api/artifacts")', 'get("/api/rules")', '"/api/artifacts/" + enc(name)', "function renderRules()",
@@ -171,9 +171,9 @@ class WebTest(WebBase):
                      "navigator.clipboard.writeText", 'execCommand("copy")', 'T("copy.done")',
                      '<div id="cp-tip" class="cp-tip" role="status" aria-live="polite">'):
             self.assertIn(part, html)
-        self.assertNotIn(" style=", html)
+        self.assertNotRegex(html, r"""\sstyle\s*=\s*["'\\]""")  # the CSP: no style attribute in the markup nor in what the script writes
         click = html[html.index('document.addEventListener("click"'):]
-        self.assertLess(click.index('e.target.closest("#panel .rlink[data-ref]")'), click.index('e.target.closest("#panel")) return;'))
+        self.assertLess(click.index('e.target.closest("#panel [data-ref]")'), click.index('e.target.closest("#panel")) return;'))
         csp = h["Content-Security-Policy"]
         self.assertIn("default-src 'none'", csp)
         self.assertIn("script-src 'sha256-", csp)
@@ -496,7 +496,7 @@ class WebTest(WebBase):
         html = self.web.get("/")[2].decode("utf-8")
         for part in ('id="view-merge"', '"/api/merge/report?last=" + MERGES_SHOWN', "const MERGES_SHOWN = 10;", "function renderMerge()",
                      'T("mq.todo", { pr: esc(e.pr) })', 'if (j.runner_pid) return T("mq.runner_rides");', 'lines.map((x) => "<li>" + hl(x)',
-                     'data-go="merge" data-mq="', 'if (go.dataset.mq) showEntry(go.dataset.mq);', '.mcard[data-ref]',
+                     'data-go="merge" data-mq="', 'if (d.mq) { showEntry(d.mq); return; }', '.mcard[data-ref]',
                      'if (it.merge && !mqRef.has(it.merge)) mqRef.set(it.merge, it.ref);', '(x.h || esc(x.t))'):
             self.assertIn(part, html)
         self.assertNotIn("runner_pid +", html)  # the runner's pid is never shown, only whether it rides
@@ -786,6 +786,127 @@ class WebLocomotiveTest(WebBase):
         self.assertEqual([msgs["agent." + k] for k in ("paused", "paused_k", "hand_from", "hand_from_k", "hand_to", "hand_to_k")],
                          ["пауза ({why})", "Пауза", "принят у {id}", "Принят у", "передан {id}", "Передан"])
         self.assertNotIn("ctx.k", msgs)
+
+
+class WebFrameTest(WebBase):
+    """The frame every tab shares: warm paper and its dark twin, fonts named and never loaded, the line of stations with
+    the alerts under it, id chips (a click opens, the copy icon on hover) and stage chips (a colour and a shape), the help
+    behind (i), an empty thing in one line, the arrived folded; the agents' tab is «Пути» (Lines), the slots are lines."""
+
+    def setUp(self):
+        super(WebFrameTest, self).setUp()
+        self.html = self.web.get("/")[2].decode("utf-8")
+        self.msgs = page_messages(self.html)
+        self.css = self.html[self.html.index("<style>"):self.html.index("</style>")]
+        self.js = self.html[self.html.index("<script>") + len("<script>"):self.html.index("</script>\n</body>")]
+
+    def test_the_tab_is_called_lines_and_the_slots_are_lines(self):
+        en = webui.page_html(open(webui.PAGE, encoding="utf-8").read(), "en")
+        self.assertEqual((self.msgs["tab.agents"], self.msgs["aria.agents"], self.msgs["slot.title_h"]), ("Пути", "пути", "Пути"))
+        self.assertEqual((page_messages(en)["tab.agents"], page_messages(en)["slot.title_h"], page_messages(en)["agents.out"]),
+                         ("Lines", "Lines", "Sidings — live outside the lines"))
+        # the web view's words only: no «слот» in its Russian, no «slot» in its English but the fields' names
+        self.assertEqual([k for k, v in self.msgs.items() if "слот" in v.lower()], [])
+        self.assertEqual([k for k, v in page_messages(en).items() if "slot" in re.sub(r"\{[a-z_]+\}", "", v).lower()], [])
+        # the build column's limit is the slots' (stack.slots): the page names it «пути», the depot's data stay as they are
+        _, b = self.web.json("/api/board")
+        lim = [c["limit"] for c in b["columns"] if c["stage"] == "build"][0]
+        self.assertEqual((lim["key"], lim["what"]), ("stack.slots", "слоты"))
+        self.assertIn('const limitWhat = (l) => (l.key === "stack.slots" ? T("limit.paths") : l.what);', self.js)
+        self.assertEqual(self.msgs["limit.paths"], "пути")
+        self.assertIn("esc(limitWhat(l))", self.js)
+
+    def test_the_theme_and_the_fonts(self):
+        # warm paper, its dark twin by the system's theme; the stages' and the locomotive's colours kept in both
+        light, dark = self.css.split("@media (prefers-color-scheme: dark)", 1)
+        self.assertIn("--bg: #f3f0e8; --card: #fffdf8;", light)
+        self.assertIn("--bg: #151412; --card: #1f1d1a;", dark.split("}\n}", 1)[0])
+        for token in ("--st-build: #", "--loco: #", "--ink2: #", "--rail: #", "--shadow: "):
+            self.assertEqual(self.css.count(token), 2, token)
+        # fonts named, nothing loaded
+        self.assertIn('--font-ui: Inter, system-ui,', self.css)
+        self.assertIn('--mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace', self.css)
+        self.assertNotIn("@font-face", self.html)
+        self.assertNotRegex(self.css, r"url\(")
+        self.assertNotIn("FreeSans", self.html)
+
+    def test_the_line_of_stations_and_the_alerts_on_every_tab(self):
+        main = self.html[self.html.index("<main>"):self.html.index('<section id="view-tracks"')]
+        self.assertIn('<section id="line" class="line"', main)  # above every tab's view
+        self.assertIn('<section id="alerts" class="alerts"', main)
+        for part in ("function renderLine()", "function renderAlerts()", 'paint($("#line"), lv)', 'paint($("#alerts"), al)',
+                     '$("#alerts").hidden = !al;', 'data-go="board" data-stage="', 'station("arrived", ru("arrived"), null, null)',
+                     "part(a) >= CTX_HIGH && part(a) < 1", 'T("alert.ctx_over", { ids: ids(over) })', 'T("alert.takes"',
+                     "const ALERT_TAKES = 3;", 'T("alert.unsettled"', 'T("alert.merge_last"', "function goTo(go)"):
+            self.assertIn(part, self.js)
+        self.assertEqual((self.msgs["alert.ctx_over"], self.msgs["alert.takes"], self.msgs["line.folded"]),
+                         ("выше потолка контекста: {ids}", "свободный путь возьмёт {refs}", "свёрнуто"))
+        # the page writes no number of its own: the counts are the board's, the limit's are the depot's
+        self.assertIn("cols.map((c) => station(c.stage, c.ru, c.count, c.limit))", self.js)
+
+    def test_ids_are_chips_and_stages_have_a_shape(self):
+        for part in ("function named(name, kind)", "'<span class=\"id\"' + act + '><span class=\"idt\">' + hl(s) + \"</span>\" + cp(s) + \"</span>\"",
+                     "RE_OPENS.test(s) ? ' data-ref=\"' + esc(s) + '\"' + opens", "' data-go=\"trains\" data-train=\"'",
+                     "const agentLink = (id) => named(id);", ".id[data-ref]\";",
+                     "const stg = (stage, text) => '<span class=\"stg s-' + esc(stage) + '\">'"):
+            self.assertIn(part, self.js)
+        # the copy icon shows on hover (a finger: in the panel's header), a click on the chip opens what it names
+        for part in (".id > .cp {", "opacity: 0; pointer-events: none; }", ".id:hover > .cp, .id:focus-within > .cp { opacity: 1;",
+                     "@media (hover: none) {", ".panel-head .id > .cp { display: inline-flex;"):
+            self.assertIn(part, self.css)
+        # one shape per stage, each its own
+        shapes = re.findall(r"\.s-([a-z]+) \{ --c: var\(--st-\1\); --shape: ([^;]+);", self.css)
+        self.assertEqual([k for k, _ in shapes], ["bogie", "sketch", "project", "build", "docs", "acceptance", "queued", "rolling",
+                                                  "arrived", "scrapped"])
+        self.assertEqual(len({v for k, v in shapes if k != "bogie"}), 9)  # the bogie: a ring, the build's circle hollowed
+        self.assertIn("--dot: radial-gradient(", [x for x in self.css.split("\n") if x.startswith(".s-bogie")][0])
+        self.assertNotIn("stage-badge", self.html)
+
+    def test_help_is_behind_the_i(self):
+        # no help text in a row or under a heading: `.means` and the «Что это» column are gone, (i) holds them
+        self.assertNotIn("means\"", self.js.replace('"means"', ""))
+        self.assertNotIn('class="means"', self.html)
+        self.assertNotIn("col_means", self.html)
+        self.assertNotIn("q.col_means", self.msgs)
+        self.assertIn('<symbol id="info-i"', self.html)
+        for part in ('help("col:" + c.stage, esc(c.means))', 'help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command))',
+                     'help("q:" + def.name, cmds(def.command))', 'help("mq:queue", inline(mqMeta().means || ""))',
+                     'help("mq:done", cmds("depot2 merge report --last " + MERGES_SHOWN))', 'help("rules", cmds("depot2 rules"))',
+                     'cmds("depot2 artifacts"))', 'help("tracks", T("tracks.hint"))', 'help("agents", T("agents.legend"',
+                     'help("queues", ui.all ? T("q.hint") : T("q.hint_closed"))', 'aria-expanded="\' + open + \'"',
+                     'if (e.key === "Escape" && ui.help) { ui.help = null; render(); return; }',
+                     'if (ui.help && !e.target.closest(".pop")) { ui.help = null; render(); }', '"data-help"]'):
+            self.assertIn(part, self.js)
+        # a command named in the view's lines is in its help, not beside the line's text
+        self.assertNotIn("<code>depot2 artifacts</code>", self.js)
+        self.assertNotIn("<code>depot2 rules</code>", self.js)
+        self.assertNotIn('<code>\' + esc(def.command)', self.js)
+        self.assertEqual(self.msgs["help.commands"], "Команды: {cmds}")
+
+    def test_an_empty_thing_is_one_line(self):
+        # an empty queue: its name in the one line «Пусто: …», never a column of its own; the board's empty stages and the
+        # free lines the same way
+        for part in ('if (!open.length && !closed.length) { empties.push("<b>" + esc(def.title) + "</b>"); continue; }',
+                     "emptyLine(empties)", "emptyLine(cols.filter((x) => !x.rows.length).map((x) => stg(x.c.stage, x.c.ru)))",
+                     "for (const { c, rows, top } of cols.filter((x) => x.rows.length))",
+                     'T("slot.free_line", { ns: freeNs.join(" · ") })', "sl.cells.filter((c) => c.ref).map(slotCard)",
+                     'T(find.on ? "empty.not_found" : "empty.line", { list: names.join(" · ") })'):
+            self.assertIn(part, self.js)
+        for gone in ('class="qcol empty', "\" empty\")", 'class="slot free"', "T(\"slot.free\")"):
+            self.assertNotIn(gone, self.js)
+        self.assertEqual((self.msgs["empty.line"], self.msgs["slot.free_line"]), ("Пусто: {list}", "свободны пути: {ns}"))
+        # the team's queues here are empty: the API gives them so, the page puts them in its line
+        for name in ("ballots", "orders", "brainstorms"):
+            code, q = self.web.json("/api/queue/" + name)
+            self.assertEqual((code, q), (200, []), name)
+
+    def test_the_arrived_are_folded(self):
+        for part in ("const foldLine = (key, arrived, scrapped, open) =>", 'T("car.fin_show", { arrived, scrapped })',
+                     "const tog = arrived + scrapped && !ui.all && !done ? foldLine(key, arrived, scrapped, open) : \"\";",
+                     'foldLine("artfin", nFin("arrived"), nFin("scrapped"), finOpen)'):
+            self.assertIn(part, self.js)
+        self.assertEqual(self.msgs["car.fin_show"], "прибыли {arrived} · списаны {scrapped} · показать")
+        self.assertNotIn("fin-toggle", self.html)
 
 
 class ReexecTest(unittest.TestCase):

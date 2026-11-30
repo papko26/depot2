@@ -79,6 +79,16 @@ nothing deletes a record; one lock serialises the writers. The web view and ever
 A running `depot2 web` follows its own code on disk, committed or not: a change of any `.py` of the package (the
 strings' catalogs too) or of `depot2/web/` re-executes it on the same port, unless the new code does not compile.
 
+**The web view** draws every tab by one rule. On top, the line of stations: the board's stages in the route's order,
+each with its count and its limit (the arrived folded unless asked for); a click goes to its column on the board. Under
+it, the alerts: the runs over the context ceiling or near it, the ones lost, silent or not settled, what a free line
+takes, the merge queue. An id is a chip: a click opens what it names (a car, an agent, a decision, a train, a track),
+its copy icon shows on hover (on a touch screen, in the panel's header). A stage is a chip of its colour and its shape.
+What a thing is and its commands sit behind (i). An empty queue, stage or line is one line, and the arrived and the
+scrapped fold into one line with their numbers. The view calls the stack's slots *lines* (Russian «пути») and its
+agents' tab *Lines*; the command line and the data keep `slots`. Its theme follows the system's, light or dark, and
+its fonts are named, never loaded.
+
 **Tracks and cars.** A track (`tr-NNNN`) is a theme of the project; a car (`tr-NNNN:N`) is one piece of work on it — a
 design document, a pull request, a measurement. A car moves along a route of stages:
 
@@ -194,7 +204,7 @@ in place of a route of its own (its locomotive moves its stage), its train told 
 (`model`, `effort`, `pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
 
 The web view draws a locomotive as **its own card at the head of its coupling**, by one rule wherever a car is drawn
-(the trains, the tracks, the board, its busy strip, the slots, the panels): a plate with its icon, its own frame and
+(the trains, the tracks, the board, its busy strip, the lines, the panels): a plate with its icon, its own frame and
 ground (the theme's `--loco` tokens), the model and the effort it is best run with, «pulls k/N», its run's context as a
 bar against the ceiling (`agents.ctx_max`: it warns from 70 %, alarms from 90 %) and its spend, and its cars ✓ ▶ ○ with
 what the run booked on each. In a list that holds the cars it pulls they hang under it in its coupling's order, not in
@@ -459,7 +469,7 @@ handed in — moved on from it, or handed it back before its `agents stop` — i
 `agents carry` that gives it again); a car coupled later goes into the live
 run's queue too, one uncoupled leaves it; `agents start` prints the model and the effort the locomotive is best run
 with, and its history row keeps them (`model`, `effort`). A pulled car gets no build run of its own, and a run gets
-no car another locomotive pulls (its work lands with that one's PR). The web view's Agents tab shows the same for every
+no car another locomotive pulls (its work lands with that one's PR). The web view's Lines tab shows the same for every
 run: its cars in order (✓ handed in, ▶ in its hands, ○ its queue) with the spend booked on each (`by_car`), its context
 now, its peak and the ceiling, what of its spend is booked on the cars and what is not yet, its files' folder and the
 rules it was given. A paused run has a colour of its own and says why («paused (…)»; the panel adds when, by whom and
@@ -619,6 +629,7 @@ The command line's words in both languages, with the keys the data use:
 | `queue`, `hands` | queue, in its hands | очередь, в руках | the cars a run gets next (`agents carry`); the one it works on now (`agents next`) |
 | `waiting` | waiting | ждёт | a run that handed a car back and has more to get (`agents next`) |
 | `paused` | paused | пауза | a run that gets nothing until `agents resume`; its slot stays its own (`agents pause`) |
+| `slots` (the web view's word) | line, siding | путь, запасной путь | a slot of the stack, where a run goes; a live run outside the slots is on a siding |
 | `hand_from`, `hand_to` | the hand-over | сдача | the rest of a locomotive given to another run, whole, with the text to start it (`agents hand`) |
 | — | defect / claim / repair | брак / рекламация / ремонт | a car sent back after hand-in / a defect found in production / the car that repairs it |
 | — | the owner's word | слово владельца | the word that lets a PR into the merge queue |
@@ -722,7 +733,7 @@ depot2 agents role                 # the same agent, the same car (the one in it
 depot2 agents pause                # the agent gets nothing until agents resume, its slot kept: it brings the car in …
 depot2 agents resume               # a paused agent gets the car in its hands again, through the gates of agents next …
 depot2 agents hand                 # the rest of its locomotive, whole, to another agent: a new record on the same …
-depot2 web                         # depot2's web view, eight tabs: tracks, trains, board, merge queue, agents, …
+depot2 web                         # depot2's web view, eight tabs: tracks, trains, board, merge queue, lines, …
 depot2 principles                  # the design principles (principles.json): PRINCIPLES.md is rendered from them, …
 depot2 principles add              # a new principle: the next number (never reused)
 depot2 principles set              # change one: fields replaced (the history keeps them), --words and --sub appended

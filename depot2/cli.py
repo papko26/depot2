@@ -2225,9 +2225,10 @@ def build_parser():
                    "locomotive: its DoR and the slots)")
     p.set_defaults(fn=cmd_agents, mutates=False)  # every action writes (main) but show; a reading writes nothing
 
-    p = sub.add_parser("web", help="depot2's web view, eight tabs: tracks, trains, board, merge queue, agents, "
-                                   "decisions and principles, queues, rules; search, copy icons, a car's panel and "
-                                   "brief; 127.0.0.1 only, no authorization, read only (Ctrl+C stops it)")
+    p = sub.add_parser("web", help="depot2's web view, eight tabs: tracks, trains, board, merge queue, lines (the "
+                                   "agents), decisions and principles, queues, rules; the line of stations and the "
+                                   "alerts on top, search, id chips, a car's panel and brief; 127.0.0.1 only, no "
+                                   "authorization, read only (Ctrl+C stops it)")
     p.add_argument("--port", type=int, default=8765, help="the port (default 8765; 0: any free one)")
     p.add_argument("--verbose", action="store_true", help="log every request to stderr")
     p.set_defaults(fn=cmd_web, mutates=False)
