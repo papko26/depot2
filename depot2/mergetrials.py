@@ -11,6 +11,9 @@ is that run when it has the same tree (no second run), else the head is pushed t
 (after its own CI: a CI that marks the trees it tested in full then reuses that run). A red run of that tree
 stops the queue as a red CI on the head does; a trial of another tree does not count. merge.presync_depth 0 turns the
 trials off, the riding one's too: its own CI is then the gate.
+
+At a PR's own sync, the push of a head with its trial's tree waits while that trial's run still goes (wait_trial_run):
+two runs of one tree at once would race for its tree mark.
 """
 
 import os
@@ -332,6 +335,30 @@ class TrialsMixin(object):
         return lines
 
     # --- at its own turn ---
+    def wait_trial_run(self, e, wt, head):
+        """Before its sync's push: when the head about to be pushed has the tree of its trial (pushed while the one
+        ahead rode) and that trial's run still goes, the push waits for that run first. Two runs of one tree at once
+        race for its tree mark (a CI that marks the trees it tested in full lets a later run of a marked tree reuse it),
+        and the trial's is the full run of that tree. Green: the push goes, and its run finds the tree tested; red: the
+        queue stops here, as it would at the CI step (the full run of its tree is red). Another tree, no pushed trial,
+        or its run done already: nothing waited for, as before. → the runs waited for, or None."""
+        t = e.get("trial") or {}
+        if self.depth() <= 0 or t.get("status") != "pushed" or not t.get("tree") or not t.get("sha"):
+            return None
+        tree = self.tree(wt, head)
+        if tree != t["tree"]:
+            return None
+        runs = self.runs(t["branch"], t["sha"])
+        newest = max(runs, key=lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0))) if runs else None
+        if not newest or newest.get("status") == "completed":
+            return None
+        what = "the full run of #%d's tree %s on its trial %s @ %s" % (e["pr"], tree[:7], t["branch"], t["sha"][:7])
+        self.say(e["id"], "%s still goes: the push of %s (%s, the same tree) waits for it, one run of a tree at a time" % (
+            what, e["branch"], head[:7]))
+        runs = self.wait_runs(e["id"], t["branch"], t["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
+        self.say(e["id"], "%s: green, %s is pushed now" % (what, e["branch"]))
+        return runs
+
     def trial_tree_line(self, e, wt, head):
         """After the PR's own sync: its tree against its trial's. One tree: that trial's run is the full run of it,
         which the CI step waits for (green or red: it says nothing yet); another tree: a new trial there."""

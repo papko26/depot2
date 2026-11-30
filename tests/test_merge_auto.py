@@ -304,6 +304,86 @@ class TrialTest(AutoBase):
         self.assertEqual(len(self.g(self.clone, "worktree", "list").splitlines()), 4)
 
 
+class TrialRaceTest(AutoBase):
+    """A PR's sync at its turn and its trial built behind the one that rode: when the synced head has the trial's tree
+    and the trial's run still goes, the push waits for that run (two runs of one tree would race for its tree mark)."""
+
+    def trial_pushes(self, name):
+        return [p for p in self.pushed_to(name) if "--delete" not in p["argv"]]
+
+    def asked(self, branch):
+        return [c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if c[c.index("--branch") + 1] == branch]
+
+    def two(self, trial_runs):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        for n in (301, 302):
+            self.team("merge", "add", str(n), "--word", "мердж")
+        self.ci(**{"feat_a": ["in_progress", "in_progress", "success"], "mq/302": trial_runs})
+
+    def lines(self, ref, *parts):
+        """The indexes of the first log line holding each part, in that order."""
+        log = self.entry(ref)["log"]
+        return [next(i for i, ln in enumerate(log) if p in ln) for p in parts]
+
+    def test_the_same_tree_with_its_run_going_waits_for_it_then_pushes(self):
+        # the trial's run: still going at the sync's look and once more, then green
+        self.two(["in_progress", "in_progress", "success"])
+        feat_b0 = self.bare_head("refs/heads/feat-b")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(302)
+        t = e["trial"]
+        self.assertEqual((e["status"], t["riding"]), ("merged", True))
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^{tree}"), t["tree"])
+        self.assertNotEqual(e["head"], feat_b0)  # the sync made a merge commit and pushed it, after the wait
+        what = "the full run of #302's tree %s on its trial mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])
+        wait, green, pushed, reuse = self.lines(302, what + " still goes: the push of feat-b (%s, the same tree) waits for it" % e["head"][:7],
+                                                what + ": green, feat-b is pushed now", "into feat-b: %s, CI anew" % e["head"][:7],
+                                                "its run is the full run of that tree, nothing pushed again")
+        self.assertLess(wait, green)
+        self.assertLess(green, pushed)
+        self.assertLess(pushed, reuse)
+        self.assertEqual(self.asked("mq/302"), [t["sha"]] * 4)  # the look, the wait (going, green), the CI step's
+        self.assertEqual(len(self.trial_pushes("mq/302")), 1)  # the sync reuses the trial's run: no second push of it
+
+    def test_the_same_tree_with_its_run_done_pushes_at_once(self):
+        self.two(["success"])
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(302)
+        self.assertEqual(e["status"], "merged")
+        self.assertNotIn("waits for it", self.log(302))
+        self.assertIn("its run is the full run of that tree, nothing pushed again", self.log(302))
+        self.assertEqual(self.asked("mq/302"), [e["trial"]["sha"]] * 2)  # the sync's look, the CI step's
+
+    def test_a_red_run_of_the_same_tree_stops_at_the_sync_and_nothing_is_pushed(self):
+        self.two(["in_progress", "failure"])
+        feat_b0 = self.bare_head("refs/heads/feat-b")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(302)
+        self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "sync"))
+        self.assertRegex(e["stop"]["reason"], r"^the full run of #302's tree [0-9a-f]{7} on its trial mq/302 @ %s: failure"
+                         % e["trial"]["sha"][:7])
+        self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)  # the sync's push never went
+        self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
+
+    def test_another_tree_pushes_as_before_and_never_asks_for_the_old_run(self):
+        self.two(["in_progress!"])  # the old trial's run would go for ever
+        self.assertEqual(self.team("merge", "run", "--once")[0], 0)
+        old = self.entry(302)["trial"]
+        self.assertEqual(old["status"], "pushed")
+        self.main_commit({"c.txt": "C by hand\n"})  # main moves past the trial's base: another tree at the sync
+        self.ci(**{"mq/302": ["success"]})
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(302)
+        self.assertEqual(e["status"], "merged")
+        self.assertNotIn("waits for it", self.log(302))
+        self.assertNotIn(old["sha"], self.asked("mq/302"))
+
+
 class RidingTrialTest(AutoBase):
     """The one rule: a PR merges only when the full run of its tree is green, on its trial (mq/<PR>)."""
 
@@ -387,7 +467,8 @@ class RidingTrialTest(AutoBase):
         self.assertNotEqual(t["sha"], e["head"])  # the trial's own merge commit, the same tree
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^{tree}"), t["tree"])
         self.assertEqual(len(self.trial_pushes("mq/302")), 1)  # built while #301 rode; not pushed again
-        self.assertEqual(self.asked("mq/302"), [t["sha"]])
+        # its sync looks whether that run still goes (done: the push goes at once), its CI step takes it as the full run
+        self.assertEqual(self.asked("mq/302"), [t["sha"], t["sha"]])
         self.assertIn("its run is the full run of that tree, nothing pushed again", self.log(302))
 
     def test_a_red_trial_of_its_tree_stops_it_at_its_turn(self):

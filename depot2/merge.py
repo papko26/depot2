@@ -1202,6 +1202,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         if res.get("golden"):  # kept before the push: a stop at the scan or the push re-records it on the resume
             self.update(eid, "golden", golden_pending=res["head"])
         if res["push"] or ahead:
+            self.wait_trial_run(e, wt, res["head"])  # its trial's run of the same tree, still going: that run first
             self.push(eid, wt, br, res["head"], "%s, CI anew" % (
                 "pushed %s (%s) into %s: %s" % (main_ref, (self.rev(wt, main_ref) or "?")[:7], br, res["head"][:7])
                 if res["push"] else "pushed the local head of %s: %s (%s)" % (br, res["head"][:7], res["note"])))
