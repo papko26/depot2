@@ -22,7 +22,7 @@
   --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --mark: #fde68a;  /* a found word */
-  --loco: #4a4036; --loco-ink: #fffdf8; --loco-bg: #f4efe4;  /* a locomotive: its plate, the plate's words, its card */
+  --loco: #2c2823; --loco-ink: #fbf7ee; --loco-bg: #f4efe4;  /* a locomotive: its plate, the plate's words, its card */
   --pause: #5a4fcf;  /* a paused run (agents pause): held on purpose, neither working nor in trouble */
   --unsettled: #8c5d00; --unsettled-bg: #fdf3dc;  /* a run over, not settled: its spend not on the car yet (agents settle) */
 }
@@ -35,7 +35,7 @@
     --st-acceptance: #3fc2b0; --st-queued: #ff9a4d; --st-rolling: #79cf7d; --st-arrived: #a6dba9; --st-scrapped: #a8a49c;
     --tab-strip: #2a2723; --tab-hover: rgb(239 235 227 / 0.06); --tab-on: #3a3630; --tab-on-ink: #efebe3; --tab-ink: #cfc9bd;
     --mark: #6b5714;
-    --loco: #d8c9a8; --loco-ink: #1a1815; --loco-bg: #2a2620;
+    --loco: #e6dcc6; --loco-ink: #1b1915; --loco-bg: #2a2620;
     --pause: #a99cff;
     --unsettled: #f0c35a; --unsettled-bg: #3a3018;
   }
@@ -228,7 +228,7 @@ body.with-panel main { margin-right: var(--panel-w); }
 .cars > .none { padding: 7px 12px 7px 46px; color: var(--muted); font-size: 12.5px; }
 .moved { border-top: 1px solid var(--line); padding: 6px 12px 6px 46px; font-size: 12px; }
 .done-group { margin-top: 16px; }
-article[data-train], article[data-track], .col[data-stage] { scroll-margin-top: calc(var(--top-h, 0px) + 10px); }
+article[data-train], article[data-track], .scheme [data-stage] { scroll-margin-top: calc(var(--top-h, 0px) + 10px); }
 .done-group > summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .done-group > summary:hover { color: var(--ink2); }
 
@@ -245,22 +245,134 @@ article[data-train], article[data-track], .col[data-stage] { scroll-margin-top: 
 .route.full .arr { border: 0; min-width: 0; padding: 0; color: var(--muted); }
 .next { font-size: 12px; color: var(--muted); }
 
-/* the board */
-.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: start; }
-.col { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 8px 10px 10px; }
-.col h3 { margin: 0 0 4px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.col h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
-.col h3::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--dot, var(--c)); clip-path: var(--shape, circle(50%)); }
-.col .lim { font-size: 12px; font-weight: 400; color: var(--muted); }
-.col .lim.full { color: var(--warn); } .col .lim.over { color: var(--bad); font-weight: 600; }
-.bcard { border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; padding: 6px 8px; margin-top: 6px; cursor: pointer; background: var(--card); }
-.bcard:hover { background: var(--soft); }
-.bcard.sel { box-shadow: 0 0 0 2px var(--focus); }
-.bcard .ref { font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.bcard .t { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.bcard .m { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.bcard .gate { font-size: 12px; color: var(--warn); }
-.bcard .gate.ok { color: var(--ok); }
+/* the consist: a locomotive's dark card at the head of the cars it pulls, coupled on one rail, its wheels under it; a
+   car at work alone is a car on the rail; the cars that wait are tokens under the rail. One component for the trains'
+   tab and a line's row: .yard > .rail holds the consists, a .gap between two of them */
+.sec-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 22px 0 12px; font-size: 16px; }
+.sec-h:first-child { margin-top: 6px; }
+.sec-h .cnt { color: var(--muted); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sec-h .r { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.sec-h .fold { width: auto; padding: 2px 6px; border: 0; border-radius: 6px; font-weight: 500; }
+.consist { position: relative; margin: 0 0 14px; padding: 12px 16px 2px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.ch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cn { position: relative; display: inline-flex; align-items: center; font: 700 14px/1.4 var(--mono); white-space: nowrap; }
+.ct { flex: 1 1 200px; min-width: 0; overflow: hidden; color: var(--ink2); text-overflow: ellipsis; white-space: nowrap; }
+.tstate { padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, currentColor 13%, transparent); font-size: 12px; font-weight: 600;
+  line-height: 20px; white-space: nowrap; }
+.cost { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.yard { overflow-x: auto; overscroll-behavior-x: contain; padding: 14px 0 0; scrollbar-width: thin; }
+.rail { position: relative; display: flex; align-items: flex-end; width: max-content; min-width: 100%; padding: 0 0 14px; }
+.rail::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 6px;
+  background: linear-gradient(var(--rail), var(--rail)) 0 0 / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--rail) 0 3px, transparent 3px 12px) 0 2px / 100% 4px no-repeat; }  /* the rail and its sleepers */
+.rail .gap { flex: none; width: 36px; }
+.hitch { flex: none; width: 10px; height: 3px; margin-bottom: 34px; border-radius: 2px; background: var(--ink2); }  /* a coupling */
+.engine, .wagon { position: relative; flex: none; display: grid; align-content: start; cursor: pointer; }
+.engine::after, .wagon::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: -9px; height: 10px;
+  background: radial-gradient(circle at 6px 5px, var(--ink2) 4.5px, transparent 5px) 0 0 / 34px 10px repeat-x; }  /* its wheels */
+.engine { gap: 6px; width: 330px; padding: 12px 14px 12px 18px; border-radius: 34px 12px 10px 10px; background: var(--loco); color: var(--loco-ink); }
+.engine .e-p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; }
+.engine .e-n { text-transform: uppercase; }
+.engine .id { background: color-mix(in srgb, var(--loco-ink) 16%, transparent); color: var(--loco-ink); letter-spacing: 0; }
+.engine .id > .cp { color: var(--ink2); }
+.engine .stg { color: var(--loco-ink); background: color-mix(in srgb, var(--c) 45%, transparent); }
+.engine .prio { background: var(--card); letter-spacing: 0; }
+.engine .e-t { display: -webkit-box; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.engine .e-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; }
+.engine .mdl { padding: 0 6px; border: 1px solid color-mix(in srgb, var(--loco-ink) 35%, transparent); border-radius: 6px; font: 700 12px/18px var(--mono); }
+.engine .o { color: color-mix(in srgb, var(--loco-ink) 74%, var(--loco)); }
+.engine .ast { padding: 0 7px; border-radius: 9px; background: var(--card); line-height: 18px; }
+.engine .badge.unsettled { border: 0; }
+.engine:hover { box-shadow: 0 0 0 2px var(--rail); }
+.engine.sel { box-shadow: 0 0 0 3px var(--focus); }
+.wagon { gap: 3px; width: 150px; min-height: 86px; padding: 6px 8px; border: 1px solid var(--line); border-top: 4px solid var(--c, var(--line));
+  border-radius: 8px; background: var(--card); font-size: 11.5px; }
+.wagon.pulled { background: color-mix(in srgb, var(--loco) 6%, var(--card)); }
+.wagon:hover { background: var(--soft); }
+.wagon.sel { box-shadow: 0 0 0 2px var(--focus); }
+.wagon .w-r { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.wagon .w-r .id { padding: 0 4px; font-size: 11px; }
+.wagon .w-s { margin-left: auto; color: var(--c); font-size: 10.5px; font-weight: 650; white-space: nowrap; }
+.wagon .w-t { display: -webkit-box; overflow: hidden; color: var(--ink2); line-height: 1.3; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+svg.ring { flex: none; width: 30px; height: 30px; transform: rotate(-90deg); }  /* a run's context against the ceiling: its share of the ring */
+svg.ring circle { fill: none; stroke: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 4; }
+svg.ring circle.rv { stroke: var(--ok); stroke-linecap: round; }
+svg.ring.r-warn circle.rv { stroke: var(--st-sketch); } svg.ring.r-bad circle.rv { stroke: var(--bad); }
+.engine svg.ring.r-bad circle.rv { stroke: var(--st-queued); }
+.ctxw { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.tail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 4px 0 10px; color: var(--muted); font-size: 12.5px; }
+.tail .fold { width: auto; margin-left: auto; padding: 2px 6px; border: 0; border-radius: 6px; }
+.tail .fold.at { margin-left: 0; }
+.tail .btn { padding: 0 8px; font-size: 12px; }
+.tail.fin { padding-top: 0; }
+.tok { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border: 1px solid var(--line);
+  border-left: 3px solid var(--c, var(--line)); border-radius: 6px; background: var(--card); color: var(--ink2); font: 500 11.5px/1.5 var(--mono);
+  white-space: nowrap; cursor: pointer; }
+.tok:hover { background: var(--soft); }
+.tok.sel { box-shadow: 0 0 0 2px var(--focus); }
+.tok.on { background: color-mix(in srgb, var(--c) 16%, var(--card)); }  /* a car on a line */
+.tok.pl { border-style: dashed; border-left-style: solid; }  /* a car a locomotive pulls */
+.tok.lo { border-color: var(--loco); background: var(--loco); color: var(--loco-ink); font-weight: 700; }  /* a locomotive */
+.tok .loco-i { width: 13px; height: 13px; }
+.tok .prio { padding: 0 3px; background: none; font-size: 10.5px; }
+.tok.lo .prio { background: var(--card); }
+.tok .sg { min-width: 0.8em; }
+.grp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px; border-radius: 8px; background: color-mix(in srgb, var(--loco) 9%, transparent); }
+.mini { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; max-width: 220px; }  /* a train's live cars in a row of marks */
+.mini i { width: 10px; height: 8px; border-radius: 2px; background: var(--c); }
+.mini i.e { width: 16px; border-radius: 6px 2px 2px 2px; background: var(--loco); }
+.shunt { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.shunt > article + article { border-top: 1px solid var(--line); }
+.shunt summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 16px; list-style: none; cursor: pointer; }
+.shunt summary::-webkit-details-marker { display: none; }
+.shunt summary::before { content: "▸"; width: 1em; color: var(--muted); }
+.shunt details[open] > summary::before { content: "▾"; }
+.shunt summary:hover { background: var(--soft); }
+.shunt > article:first-child > details > summary { border-radius: 13px 13px 0 0; }
+.shunt > article:last-child > details:not([open]) > summary { border-radius: 0 0 13px 13px; }
+.shunt > article:only-child > details:not([open]) > summary { border-radius: 13px; }
+.shunt summary .ct { flex: 1 1 0; }
+.shunt .cbody { padding: 0 16px 2px 40px; }
+.cnote { padding: 2px 0 0; }
+
+/* a token and a train's name: the same copy icon on hover (a finger: none, the panel's header has it) */
+.tok > .cp, .cn > .cp { position: absolute; top: 50%; left: calc(100% + 1px); z-index: 2; width: 20px; height: 20px; margin: 0;
+  transform: translateY(-50%); background: var(--card); box-shadow: 0 0 0 1px var(--line); opacity: 0; pointer-events: none; }
+.tok:hover > .cp, .tok:focus-within > .cp, .cn:hover > .cp, .cn:focus-within > .cp { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .tok > .cp, .cn > .cp { display: none; } }
+
+/* the board: a scheme, the trains × the stages — a row a train, a column a stage that holds cars, the cars tokens */
+.scheme-w { border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+table.scheme { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.scheme col.c-train { width: 210px; }
+.scheme th, .scheme td { padding: 10px 12px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.scheme thead th { border-top: 0; background: var(--soft); font-size: 12.5px; font-weight: 650; }
+.scheme thead th:first-child { border-top-left-radius: 13px; } .scheme thead th:last-child { border-top-right-radius: 13px; }
+.scheme thead th .hs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.scheme thead th .hs::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--dot, var(--c)); clip-path: var(--shape, circle(50%)); }
+.scheme .cnt { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.scheme .lim { color: var(--muted); font-size: 12px; font-weight: 400; } .scheme .lim.full { color: var(--warn); } .scheme .lim.over { color: var(--bad); font-weight: 600; }
+.scheme tbody th { font-weight: 400; }
+.rn { display: grid; justify-items: start; gap: 2px; }
+.rn > b { font: 700 12.5px/1.5 var(--mono); }
+.rn small { color: var(--muted); font-size: 11.5px; }
+.cell { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px; }
+.legend { margin: 8px 2px 0; color: var(--muted); font-size: 12.5px; }
+.legend .tok { cursor: default; }
+@media (max-width: 760px) {  /* a phone: a consist scrolls sideways in its card; the scheme a block per train, each cell under its stage's name */
+  .consist { padding: 12px 12px 2px; }
+  .engine { width: 268px; }
+  .ch .cost { flex-basis: 100%; }
+  .sec-h .r { flex-basis: 100%; margin-left: 0; }
+  .shunt summary { padding: 10px 12px; } .shunt .cbody { padding: 0 12px 2px; }
+  table.scheme, .scheme tbody, .scheme tr, .scheme th, .scheme td { display: block; }
+  .scheme colgroup, .scheme thead { display: none; }
+  .scheme tbody th { padding: 12px 12px 4px; }
+  .scheme tbody tr:first-child th { border-top: 0; }
+  .scheme td { padding: 2px 12px 8px; border-top: 0; }
+  .scheme td:empty { display: none; }
+  .scheme td::before { content: attr(data-st); display: block; margin: 0 0 3px; color: var(--muted); font-size: 11px; }
+}
 .slots { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 8px 10px 10px; margin: 0 0 12px; }
 .slots h3 { margin: 0 0 6px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .slots h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -277,19 +389,7 @@ article[data-train], article[data-track], .col[data-stage] { scroll-margin-top: 
 .slot-next .lbl { color: var(--muted); }
 .nchip { display: inline-block; padding: 0 6px; margin: 1px 2px; border-radius: 9px; background: var(--soft); cursor: pointer; overflow-wrap: anywhere; }
 .nchip:hover { box-shadow: 0 0 0 1px var(--line); }
-.col:not(.more-open) .extra { display: none; }
 .more { margin-top: 8px; width: 100%; }
-.busy { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 6px 8px 8px; margin: 0 0 12px; }
-.busy h3 { margin: 0 0 4px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.busy h3 .cnt { font-variant-numeric: tabular-nums; color: var(--muted); }
-.busy .go { font-size: 12.5px; font-weight: 400; margin-left: auto; }
-.busy-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 4px 8px; }
-.bchip { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 2px 6px; border-left: 3px solid var(--c); border-radius: 6px; background: var(--soft); cursor: pointer; font-size: 13px; }
-.bchip:hover { box-shadow: 0 0 0 1px var(--line); } .bchip.sel { box-shadow: 0 0 0 2px var(--focus); }
-.bchip .ref { font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bchip { flex-wrap: wrap; }
-.bchip .t { flex: 1 1 8em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bchip .m { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .slot-row.wide { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }
 .slot .ag { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); font-size: 12.5px; overflow-wrap: anywhere; }
 .slot .ag .m { font-size: 12px; }
@@ -442,12 +542,9 @@ meter.ctx:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--bad); }
 .qrun { font-size: 12px; overflow-wrap: anywhere; }
 .car.loco { background: var(--loco-bg); box-shadow: inset 4px 0 0 var(--loco); }
 .car.pulled { margin-left: calc(2.6em + 19px); padding-left: 8px; border-left: 3px solid var(--loco); border-top-style: dashed; background: var(--loco-bg); }
-.car.loco:hover, .car.pulled:hover, .bcard.loco:hover, .bcard.pulled:hover, .slot.loco[data-ref]:hover { background: var(--soft); }
+.car.loco:hover, .car.pulled:hover, .slot.loco[data-ref]:hover { background: var(--soft); }
 .car.loco.sel { box-shadow: inset 4px 0 0 var(--focus); }
-.bcard.loco, .slot.loco { border: 2px solid var(--loco); border-left: 4px solid var(--c); background: var(--loco-bg); }
-.bcard.pulled { margin: 0 0 0 14px; border-top: 1px dashed var(--line); border-left: 3px solid var(--loco); border-radius: 0 0 6px 6px; background: var(--loco-bg); }
-.bchip.loco { background: var(--loco-bg); box-shadow: inset 0 0 0 1px var(--loco); }
-.bchip .loco-i { align-self: center; width: 14px; height: 14px; color: var(--loco); }
+.slot.loco { border: 2px solid var(--loco); border-left: 4px solid var(--c); background: var(--loco-bg); }
 .loco-box { border: 2px solid var(--loco); border-radius: 6px; padding: 6px 10px; background: var(--loco-bg); }
 .rides { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .car.pulled { margin-left: 12px; } }
@@ -625,7 +722,6 @@ const WHERE_RU = labels("where", ["slot", "post", "queue", "parked", "track", "m
 const KIND_RU = labels("kind", ["car", "stack", "left", "merge"]);
 const STATE_RU = labels("state", ["design", "impl", "merge", "arrived", "scrapped"]);
 const LIVE = ["design", "impl", "merge"];
-const BOARD_SHOWN = 15;
 
 const ui = { tab: "trains", car: null, doc: null, all: false, open: {}, more: {}, doneOpen: null, side: "pc", q: "", flash: null,
   sort: "", findOpen: {}, scroll: {}, help: null };
@@ -821,6 +917,7 @@ function index() {
   }
   idx = {
     items, byObj, merge, mqRef, nx, trainOf, agent, liveByObj, liveByCar, lastRun,
+    line: new Map(((data.board.slots && data.board.slots.cells) || []).filter((c) => c.ref).flatMap((c) => [[c.ref, c], [c.car || c.ref, c]])),
     picks: new Set((nx.picks || []).map((p) => p.car)),
     ownerWord: new Map((nx.owner_word || []).map((w) => [w.id, w])),
     stage: new Map((meta.stages || []).map((s) => [s.stage, s])),
@@ -1311,26 +1408,125 @@ function renderTracks() {
   }
   return h;
 }
-function trainCard(v, i) {
-  const t = v.x, live = LIVE.includes(t.state);
-  const open = isOpen(t.name, t.state === "impl" || t.state === "merge");
-  const slots = t.slots ? (t.slots.policy === "all-free" ? T("train.slots_all") : "≤ " + t.slots.n) : "—";
-  const gateW = t.gate && Object.values(t.gate.unmet || {}).some((v) => v && v.length);
-  return '<article class="train" data-train="' + esc(t.name) + '"><details data-key="' + esc(t.name) + '"' + (open ? " open" : "") + ">" +
-    '<summary><span class="tnum">' + i + '</span><span class="tid tname">' + named(t.name) + "</span>" + prioTag(t.priority) +
-    '<span class="ttitle">' + hl(t.title) + "</span>" +
-    '<span class="badge b-' + esc(t.state) + '">' + esc(STATE_RU[t.state] || t.state) + "</span>" + costChip(t.effort) +
-    '<span class="tstat' + (live && gateW ? " w" : "") + '">' + esc(live ? T("car.next", { stage: t.gate_ru || "—" }) : t.status_ru || "") + "</span></summary>" +
-    '<div class="tmeta">' + v.self.note +
-    "<div><span class=\"k\">" + T("train.start_k") + "</span> " + esc(t.start_ru || "—") + "</div>" +
-    "<div><span class=\"k\">" + T("train.slots_k") + "</span> " + esc(slots) + " · <span class=\"k\">" + T("train.cars_k") + "</span> " + counts(t.cars) + "</div>" +
-    "<div><span class=\"k\">" + T("train.effort_k") + "</span> " + esc(t.effort ? t.effort.text : "—") + costNote() + "</div>" +
-    stageChips(t.cars) + "</div>" +
-    carsBlock("t:" + t.name, v.cars, !live, "track") +
-    "</details></article>";
+// --- the consist: a locomotive at the head of the cars it pulls, coupled on one rail --------------------
+// One component wherever a train at work is drawn — the trains' tab, a line's row on the Lines tab: consist(c, opt) gives
+// the parts of one consist (a locomotive's dark card and the cars it pulls in its coupling's order, or a car alone),
+// yard(parts) lays them on one rail that scrolls sideways when it is wider than its box, token(c, opt) is a car that
+// waits. Every word and number on them is the depot's: the model and the effort, «pulls k/N», the run's context against
+// the ceiling (ctx_text, ctx_ceiling_text) and its spend (spent_text), the time on its line; the ring draws the share.
+// opt: {bare: the card without its run's line (a line's row names its agent), miss: the refs a search does not find}
+const WORK = ["build", "docs", "acceptance", "queued", "rolling"];  // a car past these is at work: on the rail, never a token
+function ctxRing(a) {  // a run's context against the ceiling (agents.ctx_max) as a ring, coloured as the bar (CTX_LOW, CTX_HIGH)
+  if (!a || a.ctx === null || a.ctx === undefined || !a.ctx_ceiling) return "";
+  const part = Number(a.ctx) / Number(a.ctx_ceiling), lvl = part >= CTX_HIGH ? "bad" : part >= CTX_LOW ? "warn" : "ok";
+  const label = esc(T("ring.title", { now: a.ctx_text, cap: a.ctx_ceiling_text }));
+  return '<svg class="ring r-' + lvl + '" viewBox="0 0 36 36" role="img" aria-label="' + label + '"><title>' + label + "</title>" +
+    '<circle cx="18" cy="18" r="14"></circle><circle class="rv" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="' +
+    Math.round(Math.min(part, 1) * 100) + ' 100"></circle></svg>';
 }
-function costChip(e) {
-  return e.text !== "—" ? '<span class="tcost" title="' + esc(T("cost.title", { note: data.trains.effort.note })) + '">' + esc(e.text) + "</span>" : "";
+const pale = (opt, ref) => (opt && opt.miss && opt.miss.has(ref) ? " nohit" : "");  // a search finds others: this one pale
+const selOf = (ref) => (ui.car === ref ? " sel" : "");
+function markOf(ref) {  // a car a locomotive pulls: its sign there (locomotive.py marks), else null
+  const c = idx.cars.get(ref), lo = c && c.rides ? locoOf(c.rides) : null, x = lo ? lo.cars.find((y) => y.ref === ref) : null;
+  return x ? x.mark : null;
+}
+function runLine(run, cell) {  // a locomotive's run: its chip, its state, its spend and the time on its line
+  if (!run) return '<span class="o">' + T("loco.no_run") + "</span>";
+  return named(run.id) + agentState(run) + unsettledBadge(run) + '<span class="o">' + [esc(run.spent_text),
+    cell && cell.in_slot ? T("slot.in_slot", { age: age(cell.in_slot) }) : null].filter(Boolean).join(" · ") + "</span>";
+}
+function engineCard(c, opt) {  // a locomotive's card: its plate, ref, priority and stage, its title, the model and effort, «pulls k/N», the context
+  opt = opt || {};
+  const lo = c.locomotive, run = locoRun(c.ref, lo), cell = idx.line.get(c.ref) || null;
+  const me = [lo.model, lo.effort].filter(Boolean).map(esc).join(" · ");
+  const ctx = run && run.ctx !== null && run.ctx !== undefined ? '<span class="ctxw">' + ctxRing(run) + "<span>" +
+    T(run.ctx_ceiling ? "engine.ctx" : "engine.ctx_nocap", { now: esc(run.ctx_text), cap: esc(run.ctx_ceiling_text) }) + "</span></span>" : "";
+  return '<div class="engine s-' + esc(c.stage || "build") + selOf(c.ref) + pale(opt, c.ref) + '" data-ref="' + esc(c.ref) +
+    '" tabindex="0" role="button" aria-label="' + esc(T("loco.aria", { ref: c.ref })) + '">' +
+    '<div class="e-p">' + LOCO_I + '<span class="e-n">' + T("loco.name") + "</span>" + named(c.ref) + prioTag(c.priority) + "</div>" +
+    '<div class="e-t">' + hl(c.title) + "</div>" +
+    '<div class="e-f"><span class="mdl" title="' + esc(T("loco.model_title")) + '">' + (me || T("loco.no_model")) + "</span>" +
+    (lo.why ? '<span class="o">' + esc(T("loco.why", { why: lo.why })) + "</span>" : "") +
+    '<span title="' + esc(T("loco.pulls_title")) + '">' + T("loco.pulls", { k: esc(lo.pulls),
+      n: lo.capacity === null || lo.capacity === undefined ? "∞" : esc(lo.capacity) }) + "</span>" + stg(c.stage || "build") + ctx + "</div>" +
+    (opt.bare ? "" : '<div class="e-f">' + runLine(run, cell) + "</div>") + "</div>";
+}
+function wagonCard(ref, mark, opt) {  // a car on the rail: the sign of the locomotive that pulls it (✓ ▶ ○), its ref and stage, its title
+  opt = opt || {};
+  const c = idx.cars.get(ref) || { ref, title: opt.title || "", stage: "" };
+  return '<div class="wagon s-' + esc(c.stage || "") + (mark ? " pulled" : "") + selOf(ref) + pale(opt, ref) + '" data-ref="' + esc(ref) +
+    '" tabindex="0" role="button" aria-label="' + esc(T("car.aria", { ref })) + '">' +
+    '<div class="w-r">' + (mark ? sign(mark) : "") + named(ref) + (c.stage ? '<span class="w-s">' + esc(ru(c.stage)) + "</span>" : "") + "</div>" +
+    '<div class="w-t">' + hl(c.title) + "</div></div>";
+}
+function consist(c, opt) {  // a locomotive and the cars it pulls, coupled; a car alone
+  if (!c.locomotive) return wagonCard(c.ref, markOf(c.ref), opt);
+  return engineCard(c, opt) + c.locomotive.cars.map((x) => '<i class="hitch"></i>' + wagonCard(x.ref, x.mark, Object.assign({}, opt, { title: x.title }))).join("");
+}
+const yard = (parts) => (parts.length ? '<div class="yard"><div class="rail">' + parts.join('<i class="gap"></i>') + "</div></div>" : "");
+function token(c, opt) {  // a car as a token in its stage's colour: dark a locomotive, dashed a car one pulls (its sign), filled a car on a line
+  opt = opt || {};
+  const ref = c.ref, mark = opt.mark || null, cell = idx.line.get(ref);
+  const tip = [ref, cell ? T("slot.n", { n: cell.n }) : null, c.title, opt.tip].filter(Boolean).join(" — ");
+  return '<span class="tok s-' + esc(c.stage || "") + (opt.lo ? " lo" : "") + (mark ? " pl" : "") + (cell ? " on" : "") + selOf(ref) + pale(opt, ref) +
+    '" data-ref="' + esc(ref) + '" tabindex="0" role="button" title="' + esc(tip) + '">' + (opt.lo ? LOCO_I : "") + (mark ? sign(mark) : "") +
+    '<span class="idt">' + hl(ref) + "</span>" + (prioBand(c.priority) === "high" ? prioTag(c.priority) : "") + cp(ref) + "</span>";
+}
+
+// --- the trains: a train at work is its consists on a rail -------------------------------------------------------------
+// A train at work (a locomotive of its, a car on a line or past the build) is a card: its name, title, state and
+// priority, the lines it holds and its cost (the depot's texts), its start, next gate and cars behind (i); its consists
+// on one rail, its waiting cars as tokens, its arrived and scrapped folded in one line with the depot's counts. A train
+// with nothing at work is one row of a list, its live cars as marks; a click unfolds its tokens.
+const TOKENS_SHOWN = 16;  // the waiting cars a train shows as tokens before «more N» (a click shows them all)
+function trainCars(v) {  // its cars in the tab's order; a search that finds some of them (not the train) pales the rest
+  const all = v.x.cars || [], found = new Set(v.cars.map((r) => r.x.ref));
+  const miss = find.on && !v.self.ok ? new Set(all.filter((c) => !found.has(c.ref)).map((c) => c.ref)) : null;
+  return { cars: v.cars.map((r) => r.x).concat(miss ? all.filter((c) => miss.has(c.ref)) : []), miss };
+}
+function trainParts(t, cars) {  // its live cars at work (its locomotives first, then a car alone), the ones that wait, its finished
+  const live = cars.filter((c) => !finStage(c.stage));
+  const pulled = new Set(live.flatMap((c) => (c.locomotive ? c.locomotive.cars.map((x) => x.ref) : [])));
+  const busy = new Set((t.lines && t.lines.busy) || []);
+  const work = live.filter((c) => !pulled.has(c.ref) && (c.locomotive || busy.has(c.ref) || WORK.includes(c.stage)));
+  return { work: work.filter((c) => c.locomotive).concat(work.filter((c) => !c.locomotive)),
+    waiting: live.filter((c) => !pulled.has(c.ref) && !work.includes(c)), fin: cars.filter((c) => finStage(c.stage)) };
+}
+function trainInfo(t) {  // a train's help (i): its start, its next gate, its lines, its cars, its cost; its commands
+  const slots = t.slots ? (t.slots.policy === "all-free" ? T("train.slots_all") : "≤ " + esc(t.slots.n)) : "—";
+  return [T("train.start_k") + " " + esc(t.start_ru || "—"), T("car.next", { stage: esc(LIVE.includes(t.state) ? t.gate_ru || "—" : t.status_ru || "—") }),
+    T("train.slots_k") + " " + slots + (t.lines ? " · " + esc(t.lines.text) : ""), T("train.counts", t.counts || {}),
+    T("train.effort_k") + " " + esc(t.effort ? t.effort.text : "—") + costNote()].map((x) => '<span class="pcmd">' + x + "</span>").join("") +
+    cmds("depot2 trains", "depot2 trains next");
+}
+function trainHead(t, row) {  // its name, title, (a row: its live cars as marks), state, priority, its lines and cost (a row: its counts), (i)
+  const marks = row ? '<span class="mini" aria-hidden="true">' + (t.cars || []).filter((c) => !finStage(c.stage))
+    .map((c) => '<i class="s-' + esc(c.stage) + (c.locomotive ? " e" : "") + '"></i>').join("") + "</span>" : "";
+  const cost = row ? T("train.counts_short", t.counts || {}) : [t.lines ? esc(t.lines.text) : "", t.effort && t.effort.text !== "—" ? esc(t.effort.text) : ""].filter(Boolean).join(" · ");
+  return '<span class="cn">' + hl(t.name) + cp(t.name) + '</span><span class="ct">' + hl(t.title) + "</span>" + marks +
+    '<span class="tstate b-' + esc(t.state) + '">' + esc(STATE_RU[t.state] || t.state) + "</span>" + prioTag(t.priority) +
+    '<span class="cost" title="' + esc(T("cost.title", { note: data.trains.effort.note })) + '">' + cost + '</span><span class="hh">' + help("t:" + t.name, trainInfo(t)) + "</span>";  // its pop under its (i)
+}
+function trainBody(v, p) {  // its consists on the rail, its waiting cars as tokens, its finished folded (shown: a token each)
+  const t = v.x, key = t.name, opt = { miss: p.miss }, live = LIVE.includes(t.state);
+  const more = !!ui.more["tw:" + key] || find.on, waits = more ? p.waiting : p.waiting.slice(0, TOKENS_SHOWN);
+  const n = t.counts || { arrived: 0, scrapped: 0 }, finOpen = ui.all || !live || !!ui.more["tf:" + key];
+  const tail = [];
+  if (p.waiting.length) tail.push("<span>" + T("train.waits") + "</span>" + waits.map((c) => token(c, Object.assign({ mark: markOf(c.ref) }, opt))).join("") +
+    (p.waiting.length > waits.length ? '<button type="button" class="btn" data-more="tw:' + esc(key) + '">' + T("common.more", { n: p.waiting.length - waits.length }) + "</button>"
+      : ui.more["tw:" + key] && !find.on ? '<button type="button" class="btn" data-more="tw:' + esc(key) + '">' + T("common.fold") + "</button>" : ""));
+  if (n.arrived + n.scrapped && live && !ui.all) tail.push(foldLine("tf:" + key, n.arrived, n.scrapped, finOpen));
+  return (v.self.note ? '<div class="cnote">' + v.self.note + "</div>" : "") + yard(p.work.map((c) => consist(c, opt))) +
+    (tail.length ? '<div class="tail">' + tail.join("") + "</div>" : "") +
+    (finOpen && p.fin.length ? '<div class="tail fin">' + p.fin.map((c) => token(c, opt)).join("") + "</div>" : "");
+}
+function consistCard(v, p) {  // a train at work: its card, always open
+  return '<article class="consist" data-train="' + esc(v.x.name) + '"><div class="ch">' + trainHead(v.x, false) + "</div>" + trainBody(v, p) + "</article>";
+}
+function trainRow(v, p) {  // a train with nothing at work: one row, a click unfolds it
+  const t = v.x, open = isOpen(t.name, false);
+  return '<article data-train="' + esc(t.name) + '"><details data-key="' + esc(t.name) + '"' + (open ? " open" : "") + "><summary>" +
+    trainHead(t, true) + '</summary><div class="cbody">' + trainBody(v, p) + "</div></details></article>";
 }
 function costNote() { return ' <span class="muted">(' + esc(data.trains.effort.note) + ")</span>"; }
 function costTotal(key, what) { return T("cost.total", { what, total: esc(data.trains.effort[key].text) }); }
@@ -1357,68 +1553,61 @@ function renderTrains() {
   const nx = idx.nx;
   const by = {};
   for (const t of allLive) by[t.state] = (by[t.state] || 0) + 1;
+  // the lines, the post-stack and what a free line takes are on the line of stations and in the alerts above
   const sum = [
     "<span>" + T("trains.count", { n: allLive.length, states: LIVE.filter((s) => by[s]).map((s) => esc(STATE_RU[s]) + " " + by[s]).join(", ") }) +
       (allDone ? "; " + T("trains.count_done", { n: allDone }) : "") + "</span>",
     '<span class="cost-sum">' + costTotal("live", T("cost.live")) + costNote() + "</span>",  // all the live trains, the search or not
     foundLine(find.n.trains),
-    "<span>" + T("trains.slots", { free: nx.free, n: nx.slots }) + "</span>",
-    "<span>" + T("trains.post", { n: (nx.post || []).length, max: nx.post_max }) + "</span>",
     "<span>" + T("trains.merge", { n: (data.merge.entries || []).length }) + (data.merge.runner_pid ? " " + T("trains.merge_running") : "") + idleNote(data.merge.runner_idle) + wtNote(data.merge.last_merged) + "</span>",
-    (nx.picks || []).length ? "<span>" + T("trains.picks", { cars: nx.picks.map((p) => esc(p.car)).join(", ") }) + "</span>" : "",
     (nx.ready || []).length ? "<span>" + T("trains.ready", { trains: nx.ready.map((r) => esc(r.train)).join(", ") }) + "</span>" : "",
   ].join("");
-  const doneOpen = find.on ? isOpen("__done", true) : ui.doneOpen !== null ? ui.doneOpen : ui.all;
+  const parts = new Map(kept.map((v) => { const tc = trainCars(v); return [v, Object.assign(trainParts(v.x, tc.cars), { miss: tc.miss })]; }));
+  const work = live.filter((v) => parts.get(v).work.length), idle = live.filter((v) => !parts.get(v).work.length);
   let h = '<div class="summary">' + sum + "</div>";
-  h += '<div class="grid">' + live.map((v, i) => trainCard(v, i + 1)).join("") + "</div>";
+  if (work.length) h += '<h2 class="sec-h">' + T("trains.at_work") + ' <span class="cnt">' + work.length + '</span><span class="r hh">' + T("trains.at_work_note") +
+    help("trains:work", T("trains.legend")) + "</span></h2>" + work.map((v) => consistCard(v, parts.get(v))).join("");
+  if (idle.length) h += '<h2 class="sec-h">' + T("trains.idle") + ' <span class="cnt">' + idle.length + "</span></h2>" +
+    '<div class="shunt">' + idle.map((v) => trainRow(v, parts.get(v))).join("") + "</div>";
   if (find.on && !kept.length) h += nothing();
   else if (!allLive.length) h += '<p class="muted">' + T("trains.none") + "</p>";
   if (done.length) {
     // their price is all of them: while a search shows some, it says so
+    const doneOpen = find.on ? isOpen("__done", true) : ui.doneOpen !== null ? ui.doneOpen : ui.all;
     h += '<details class="done-group" data-key="__done"' + (doneOpen ? " open" : "") + "><summary>" + T("trains.done_group", { n: done.length }) +
       ' · <span class="cost-sum">' + costTotal("done", done.length === allDone ? T("cost.done") : T("cost.done_all", { n: allDone })) + "</span></summary>" +
-      '<div class="grid">' + done.map((v, i) => trainCard(v, live.length + i + 1)).join("") + "</div></details>";
+      '<div class="shunt">' + done.map((v) => trainRow(v, parts.get(v))).join("") + "</div></details>";
   }
   return h;
 }
 
-// --- the board ----------------------------------------------------------------------------------------------
+// --- the board: a scheme, the trains × the stages -----------------------------------------------------------------
+// A row a train that has a car on it (by its state — merge, implementation, design — and priority), then the cars of no
+// train; a column a stage that holds cars, its count and limit the depot's, its meaning behind (i). The empty stages
+// are one line above it (and grey on the line of stations); the bogies are folded (their fold, «all», a search or the
+// bogie's station shows them). A car is a token in its cell: a locomotive dark, the cars it pulls of that cell beside
+// it (✓ ▶ ○), a car on a line filled; its gate's state in its tip; a click opens its panel.
 function limitCell(l) {
   if (!l) return "";
   const cls = l.over ? "lim over" : l.used >= l.max ? "lim full" : "lim";
   return '<span class="' + cls + '">' + esc(limitWhat(l)) + " " + l.used + "/" + l.max + (l.over ? " " + T("board.over_limit") : l.used >= l.max ? " " + T("board.full") : "") + "</span>";
 }
-function boardCard(it, extra, h, k) {  // k: {skip} a locomotive's card (the cards hanging under it); {lead} a card hanging under its locomotive
-  k = k || {};
-  const lo = locoOf(it.ref), run = lo ? locoRun(it.ref, lo) : null, rides = it.kind === "car" && !k.lead ? ridesText(it.ref) : "";
-  const llo = k.lead ? locoOf(k.lead) : null, x = llo ? llo.cars.find((y) => y.ref === it.ref) : null;
-  const m = [];
-  if (it.train) m.push(named(it.train, "train"));
-  if (it.track) m.push(named(it.track, "track") + " " + hl(clipText(it.track_title, 40)));
-  if (!it.train && !it.track) m.push(esc(KIND_RU[it.kind] || it.kind));
-  const w = [];
-  if (it.size) w.push(esc(it.size));
-  if (it.docs && it.docs.state === "ahead") w.push('<span class="w" title="' + esc(it.docs.need) + '">' + T("board.docs_needed") + "</span>");
-  if (it.where) w.push(esc(WHERE_RU[it.where] || it.where));
-  if (it.pr) w.push(it.ref === "#" + it.pr ? prLink(it.pr) : prName(it.pr));  // a merge card's name is its PR: one icon
-  if (it.merge && idx.merge.get("mq:" + it.merge)) w.push(mergePlace(idx.merge.get("mq:" + it.merge)));
-  w.push(T("board.on_stage", { age: age(it.since) }));
+const CELL_SHOWN = 24;  // the tokens a cell shows before «more N» (a click shows them all)
+const ROW_STATES = ["merge", "impl", "design"];  // the scheme's rows by their train's state in this order, then the rest
+function gateTip(it) {  // a card's gate, for its token's tip: what it waits for, or passed
   const g = it.gate;
-  const notes = g && g.notes && g.notes.length ? g.notes.join("; ") : "";
-  const gate = g ? (g.unmet.length ? '<div class="gate">' + esc(g.name) + ": " + esc(g.unmet.join("; ")) +
-                                       (notes ? " · " + esc(notes) : "") + "</div>"
-                                     : '<div class="gate ok">' + esc(notes ? T("gate.passed_notes", { gate: g.name, notes }) : T("gate.passed", { gate: g.name })) +
-                                       "</div>") : "";
-  const ref = named(it.ref) + (it.kind === "car" && it.object ? paren(it.object) : it.kind === "merge" && it.merge ? paren(it.merge) : "");
-  return '<div class="bcard s-' + esc(it.stage) + (extra ? " extra" : "") + (lo ? " loco" : "") + (k.lead ? " pulled" : "") + (ui.car === it.ref ? " sel" : "") +
-    '" data-ref="' + esc(it.ref) + '" tabindex="0" role="button"' + (lo ? ' aria-label="' + esc(T("loco.aria", { ref: it.ref })) + '"' : "") + ">" +
-    (lo ? locoHead(lo, run, true) : "") +
-    '<div class="ref">' + (x ? sign(x.mark) + " " : "") + ref + (it.priority ? " " + prioTag(it.priority) : "") + (it.forced ? ' <span class="forced" title="' + esc(T("board.forced_title")) + '">⚑</span>' : "") + "</div>" +
-    '<div class="t">' + hl(it.title) + "</div>" +
-    '<div class="m">' + m.join(" · ") + "</div>" + '<div class="m">' + w.join(" · ") + "</div>" + (rides ? '<div class="m">' + rides + "</div>" : "") +
-    (lo ? couplingList(lo, run, k.skip) : "") + (h ? h.note : "") + gate +
-    marksDiv(it.principles, ["build", "docs", "acceptance", "queued"].includes(it.stage)) +
-    qaMarks(it.returns, it.claims, it.repair) + "</div>";
+  return g ? (g.unmet.length ? g.name + ": " + g.unmet.join("; ") : T("gate.passed", { gate: g.name })) : "";
+}
+function boardTok(r) {  // a card as a token; a locomotive's with the cars it pulls in the same cell beside it
+  const tk = (it, o) => token({ ref: it.ref, stage: it.stage, priority: it.priority, title: it.title }, Object.assign({ tip: gateTip(it) }, o));
+  if (!locoOf(r.x.ref)) return tk(r.x, { mark: markOf(r.x.ref) });
+  return '<span class="grp">' + tk(r.x, { lo: true }) + r.under.map((p) => tk(p.x, { mark: markOf(p.x.ref) })).join("") + "</span>";
+}
+function boardCell(key, top) {  // a cell's tokens (its locomotives with their cars), the first CELL_SHOWN unless unfolded
+  const open = !!ui.more[key] || find.on, cut = open ? top : top.slice(0, CELL_SHOWN);
+  const past = top.slice(cut.length).reduce((n, r) => n + 1 + r.under.length, 0);
+  return cut.map(boardTok).join("") + (past ? '<button type="button" class="btn" data-more="' + esc(key) + '">' + T("common.more", { n: past }) + "</button>"
+    : ui.more[key] && top.length > CELL_SHOWN && !find.on ? '<button type="button" class="btn" data-more="' + esc(key) + '">' + T("common.fold") + "</button>" : "");
 }
 function cardFields(it, car) {
   return [[it.ref, 40, 1], [it.object, 40, 1], [it.merge, 40, 1], [it.pr ? "#" + it.pr : "", 30, 1], [it.title, 20, 1], [it.train, 10, 1],
@@ -1433,38 +1622,36 @@ function renderBoard() {
     });
     if (find.on) rows = rows.filter((r) => r.h.ok);
     rows = arrange(rows, sort);
-    return { c, rows, top: hang(rows, (r) => r.x.ref) };
+    return { c, rows, top: hang(rows, (r) => r.x.ref) };  // the cars a locomotive pulls in its column hang beside it, in its row
   });
   find.n.board = find.on ? cols.reduce((n, x) => n + x.rows.length, 0) : 0;
+  const bogie = cols.find((x) => x.c.stage === "bogie"), bogieOpen = ui.all || find.on || !!ui.more["board:bogie"];
+  const shown = cols.filter((x) => x.rows.length && (x.c.stage !== "bogie" || bogieOpen));
+  const trainOf = (name) => idx.trainOf.get(name) || null, rank = (t) => (t && ROW_STATES.includes(t.state) ? ROW_STATES.indexOf(t.state) : ROW_STATES.length);
+  const names = [...new Set(shown.flatMap((x) => x.top.map((r) => r.x.train || "")))];
+  const order = names.filter(Boolean).sort((a, z) => rank(trainOf(a)) - rank(trainOf(z)) ||
+    ((trainOf(z) && prioOf(trainOf(z))) || 0) - ((trainOf(a) && prioOf(trainOf(a))) || 0) || a.localeCompare(z)).concat(names.includes("") ? [""] : []);
   // the stages and their counts are the line of stations on top; here the columns that hold cards, the empty ones in a line
-  let h = (find.on ? '<div class="summary">' + foundLine(find.n.board) + "</div>" : "") + renderBusy(b.slots) +
-    emptyLine(cols.filter((x) => !x.rows.length).map((x) => stg(x.c.stage, x.c.ru))) + '<div class="board">';
-  for (const { c, rows, top } of cols.filter((x) => x.rows.length)) {
-    const open = !!ui.more[c.stage], past = top.slice(BOARD_SHOWN).reduce((n, r) => n + 1 + r.under.length, 0);
-    h += '<section class="col s-' + esc(c.stage) + (open ? " more-open" : "") + '" data-stage="' + esc(c.stage) + '">' +
-      '<h3 class="hh">' + esc(c.ru) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: rows.length, total: c.count }) : c.count) + "</span> " + limitCell(c.limit) +
-      help("col:" + c.stage, esc(c.means)) + "</h3>" +
-      top.map((r, i) => boardCard(r.x, i >= BOARD_SHOWN, r.h, { skip: new Set(r.under.map((p) => p.x.ref)) }) +
-        r.under.map((p) => boardCard(p.x, i >= BOARD_SHOWN, p.h, { lead: r.x.ref })).join("")).join("") +
-      (past ? '<button type="button" class="btn more" data-more="' + esc(c.stage) + '">' +
-        (open ? T("common.fold") : T("common.more", { n: past })) + "</button>" : "") +
-      "</section>";
-  }
-  return h + "</div>";
-}
-
-function renderBusy(sl) {
-  if (!sl) return "";
-  const busy = sl.cells.filter((c) => c.ref);
-  const rows = busy.map((c) => { const lo = locoOf(c.ref); return '<div class="bchip s-' + esc(c.stage || "build") + (lo ? " loco" : "") + (ui.car === c.ref ? " sel" : "") + (slotHit(c).ok ? "" : " nohit") +
-    '" data-ref="' + esc(c.ref) + '" tabindex="0" role="button" title="' + esc((lo ? T("loco.aria", { ref: c.ref }) + " — " : "") + T("slot.title", { n: c.n, title: c.title || "" })) + '">' + (lo ? LOCO_I : "") +
-    '<span class="ref">' + named(c.ref) + (c.priority ? " " + prioTag(c.priority) : "") + "</span>" +
-    '<span class="t">' + hl(c.title) + "</span>" + '<span class="m">' + stg(c.stage || "build") +
-    (lo ? " · " + T("loco.pulls", { k: esc(lo.pulls), n: lo.capacity === null || lo.capacity === undefined ? "∞" : esc(lo.capacity) }) : "") +
-    (c.in_slot ? " · " + age(c.in_slot) : "") + "</span></div>"; }).join("");
-  return '<section class="busy s-build" aria-label="' + esc(T("busy.aria")) + '"><h3>' + T("busy.title") + ' <span class="cnt">' + busy.length + "</span>" +
-    '<a href="#agents" class="go" data-go="agents">' + T("busy.all_slots") + "</a></h3>" +
-    (busy.length ? '<div class="busy-row">' + rows + "</div>" : '<div class="muted">' + T("busy.none") + "</div>") + "</section>";
+  const fold = bogie && bogie.rows.length && !ui.all && !find.on ? '<button type="button" class="fold" data-more="board:bogie" aria-expanded="' + bogieOpen + '">' +
+    T(bogieOpen ? "board.bogie_hide" : "board.bogie_show", { n: esc(bogie.c.count) }) + "</button>" : "";
+  let h = (find.on ? '<div class="summary">' + foundLine(find.n.board) + "</div>" : "") +
+    '<h2 class="sec-h">' + T("board.scheme") + '<span class="r hh">' + fold + help("board", T("board.legend")) + "</span></h2>" +
+    emptyLine(cols.filter((x) => !x.rows.length).map((x) => stg(x.c.stage, x.c.ru)));
+  if (!shown.length) return h + (find.on ? nothing() : "");
+  h += '<div class="scheme-w"><table class="scheme"><colgroup><col class="c-train">' + shown.map(() => "<col>").join("") + "</colgroup>" +
+    '<thead><tr><th scope="col">' + T("board.train_h") + "</th>" + shown.map(({ c, rows }) => '<th scope="col" class="hh s-' + esc(c.stage) + '" data-stage="' + esc(c.stage) + '">' +
+      '<span class="hs">' + esc(c.ru) + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: rows.length, total: c.count }) : esc(c.count)) + "</span> " + limitCell(c.limit) +
+      help("col:" + c.stage, esc(c.means)) + "</span></th>").join("") + "</tr></thead><tbody>" +
+    order.map((name) => {
+      const t = name ? trainOf(name) : null;
+      const head = '<th scope="row"><div class="rn">' + (name ? named(name, "train") : "<b>" + T("car.no_train") + "</b>") +
+        (t ? "<small>" + esc(STATE_RU[t.state] || t.state) + " " + prioTag(t.priority) + "</small>" : "") + "</div></th>";
+      return '<tr data-row="' + esc(name) + '">' + head + shown.map(({ c, top }) => {
+        const list = top.filter((r) => (r.x.train || "") === name);
+        return '<td data-st="' + esc(c.ru) + '">' + (list.length ? '<div class="cell">' + boardCell("cell:" + name + ":" + c.stage, list) + "</div>" : "") + "</td>";
+      }).join("") + "</tr>";
+    }).join("") + "</tbody></table></div>" + '<p class="legend">' + T("board.legend") + "</p>";
+  return h;
 }
 
 const NEXT_ORDER = ["now", "next", "gated", "owner"];
@@ -1754,8 +1941,8 @@ function render() {
   placePop();
 }
 
-const CARDS = ".car[data-ref], .bcard[data-ref], .slot[data-ref], .bchip[data-ref], .arow[data-ref], .nchip[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref], .rlink[data-ref], .id[data-ref]";
-const COLUMN_CARDS = ".car[data-ref], .bcard[data-ref], .arow[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref]";  // the arrows walk these
+const CARDS = ".car[data-ref], .engine[data-ref], .wagon[data-ref], .tok[data-ref], .slot[data-ref], .arow[data-ref], .nchip[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref], .rlink[data-ref], .id[data-ref]";
+const COLUMN_CARDS = ".car[data-ref], .arow[data-ref], .qcard[data-ref], .qcard[data-qx], .mcard[data-ref]";  // the arrows walk these
 const HOLD_KEYS = ["data-qx", "data-ax", "data-ref", "data-more", "data-copy", "data-dec-link", "data-doc", "data-go", "data-help"];
 function byKey(root, k) {  // the elements of `root` with that key, in order (no selector built from the value)
   const out = [];
@@ -2598,15 +2785,17 @@ function goTo(go) {
   const key = d.train || (d.track ? "k:" + d.track : null);
   if (key) { ui.open[key] = true; if (find.on) ui.findOpen[key] = true; }
   ui.tab = d.go; showTab(); writeHash();
-  if (key && data) render();
+  const bogie = d.stage === "bogie" && !ui.more["board:bogie"];  // the bogies' station: their folded column shown
+  if (bogie) ui.more["board:bogie"] = true;
+  if ((key || bogie) && data) render();
   if (d.mq) { showEntry(d.mq); return; }
   const want = d.train ? ["article[data-train]", "data-train", d.train] : d.track ? ["article[data-track]", "data-track", d.track]
-    : d.stage ? [".col[data-stage]", "data-stage", d.stage] : null;
+    : d.stage ? [".scheme [data-stage]", "data-stage", d.stage] : null;
   const el = want && [...document.querySelectorAll("#view-" + ui.tab + " " + want[0])].find((x) => x.getAttribute(want[1]) === want[2]);
   if (!el) { window.scrollTo(0, 0); return; }
   const fold = el.parentElement && el.parentElement.closest("details");  // a train among the arrived: their group unfolded
   if (fold && !fold.open) fold.open = true;
-  el.scrollIntoView({ block: "start" });
+  (el.getClientRects().length ? el : el.closest(".scheme-w") || el).scrollIntoView({ block: "start" });  // a phone hides the scheme's head
 }
 
 // --- events -------------------------------------------------------------------------------------------------

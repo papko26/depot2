@@ -842,9 +842,27 @@ class Trains(object):
             L.append("- %s" % n)
         return "\n".join(L) + "\n"
 
+    def lines_json(self, tn):
+        """The slots (the web view's lines) the train holds now: its cars that hold one, in its order, and the text
+        «lines k/N» by its policy."""
+        own = self.cars_of(tn)
+        held = {id(c) for t, c in self.tracks.busy_cars([(t, c) for r, t, c in own])}
+        busy = [r for r, t, c in own if id(c) in held]
+        if tn["slots"]["policy"] == "all-free":
+            text = i18n.t("trains.lines_all_free", busy=len(busy))
+        else:
+            text = i18n.t("trains.lines_used", busy=len(busy), n=tn["slots"]["n"])
+        return {"busy": busy, "text": text}
+
+    def counts_json(self, tn):
+        """Its cars by where they are: live (on their way), arrived, scrapped."""
+        c = stages.counts(self.tracks.stage_of(car) for r, t, car in self.cars_of(tn))
+        arrived, scrapped = c.get("arrived", 0), c.get("scrapped", 0)
+        return {"live": sum(c.values()) - arrived - scrapped, "arrived": arrived, "scrapped": scrapped}
+
     def train_json(self, tn, now=None):
         """A train as data: its cars in order (each as the tracks' `car_json`), its state and what the way on waits
-        for, as `--md` prints them."""
+        for, as `--md` prints them; the lines it holds now and its cars' counts (the web view draws them)."""
         cars = [self.tracks.car_json(t, c) for r, t, c in self.cars_of(tn)]
         exp, spent, unpriced = self.effort_parts(tn)
         to = self.next_state(tn)
@@ -852,7 +870,7 @@ class Trains(object):
                     start_ru=self.start_cell(tn, now), next_state=to, gate_ru=self.gate_line(tn, now),
                     gate={"to": to, "unmet": self.unmet(tn, to, now)} if to else None,
                     effort={"expected": exp, "spent": spent, "unpriced": unpriced, "text": self.effort_cell(tn)},
-                    cars=cars)
+                    lines=self.lines_json(tn), counts=self.counts_json(tn), cars=cars)
 
     def to_json(self, now=None):
         nx = self.next(now)

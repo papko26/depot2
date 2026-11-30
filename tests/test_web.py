@@ -139,7 +139,7 @@ class WebTest(WebBase):
         self.assertIn('data-tab="board" aria-selected="false" data-t="tab.board">Board</button>\n    <button type="button" role="tab" '
                       'data-tab="merge" aria-selected="false" data-t="tab.merge">Merge queue</button>\n    <button type="button" '
                       'role="tab" data-tab="agents" aria-selected="false" data-t="tab.agents">Lines</button>', html)
-        for part in ('"/api/agents?all=1"', 'data-go="agents"', "function renderAgents()", "function renderBusy(sl)"):
+        for part in ('"/api/agents?all=1"', "function renderAgents()", "function renderBoard()", "function renderTrains()"):
             self.assertIn(part, html)
         self.assertIn('data-tab="principles" aria-selected="false" data-t="tab.principles">', html)
         self.assertIn('data-tab="queues" aria-selected="false" data-t="tab.queues">', html)
@@ -724,18 +724,18 @@ class WebLocomotiveTest(WebBase):
         js, html = self.script(), self.html
         # its look: a plate with its icon, its own frame and ground by the theme's tokens, in both themes
         self.assertEqual(html.count("--loco: #"), 2)
-        for part in ('<symbol id="loco-i"', ".plate {", ".car.loco {", ".car.pulled {", ".bcard.loco, .slot.loco {", ".bcard.pulled {",
-                     ".bchip.loco {", "meter.ctx {", "meter.ctx::-webkit-meter-suboptimum-value", ".loco-box {"):
+        for part in ('<symbol id="loco-i"', ".plate {", ".car.loco {", ".car.pulled {", ".slot.loco {", ".engine {", ".wagon.pulled {",
+                     ".tok.lo {", "meter.ctx {", "meter.ctx::-webkit-meter-suboptimum-value", ".loco-box {"):
             self.assertIn(part, html)
         # one rule for every view: the card carries the model and effort, «pulls k/N», the run's context and spend, its cars
         for part in ("function locoHead(lo, run, withRun)", 'T("loco.pulls", { k: esc(lo.pulls)', "ctxMeter(run)",
                      'T("loco.spend", { spent: esc(run.spent_text), id: agentLink(run.id) })', "function couplingList(lo, run, skip)",
                      "(run && run.by_car_text)", "esc(by[x.ref])", "function hang(rows, refOf)", "function ridesText(ref)"):
             self.assertIn(part, js)
-        # where it is drawn: the trains and the tracks, the board's columns and its busy strip, the slots, the panels
+        # where it is drawn: the trains (a consist on its rail), the tracks, the board's scheme, the lines, the panels
         for part in ("const top = hang(rows, (r) => r.x.ref);", "carRow(p.x, other, p.h, { lead: r.x, fin: finStage(r.x.stage) })",
-                     "return { c, rows, top: hang(rows, (r) => r.x.ref) };", "boardCard(p.x, i >= BOARD_SHOWN, p.h, { lead: r.x.ref })",
-                     '(lo ? LOCO_I : "")', "locoHead(lo, null, false) + couplingList(lo, a || locoRun(c.ref, lo), null)",
+                     "return { c, rows, top: hang(rows, (r) => r.x.ref) };", "r.under.map((p) => tk(p.x, { mark: markOf(p.x.ref) }))",
+                     '(opt.lo ? LOCO_I : "")', "locoHead(lo, null, false) + couplingList(lo, a || locoRun(c.ref, lo), null)",
                      "ridesText(j.car)", "'<div class=\"loco-box\">' + locoHead(j.locomotive, run, true)"):
             self.assertIn(part, js)
         # the agents: the cars of a run (✓ ▶ ○ as agents.queue_text), its context against the ceiling, booked or not yet,
@@ -888,7 +888,7 @@ class WebFrameTest(WebBase):
         # free lines the same way
         for part in ('if (!open.length && !closed.length) { empties.push("<b>" + esc(def.title) + "</b>"); continue; }',
                      "emptyLine(empties)", "emptyLine(cols.filter((x) => !x.rows.length).map((x) => stg(x.c.stage, x.c.ru)))",
-                     "for (const { c, rows, top } of cols.filter((x) => x.rows.length))",
+                     'const shown = cols.filter((x) => x.rows.length && (x.c.stage !== "bogie" || bogieOpen));',
                      'T("slot.free_line", { ns: freeNs.join(" · ") })', "sl.cells.filter((c) => c.ref).map(slotCard)",
                      'T(find.on ? "empty.not_found" : "empty.line", { list: names.join(" · ") })'):
             self.assertIn(part, self.js)
@@ -907,6 +907,106 @@ class WebFrameTest(WebBase):
             self.assertIn(part, self.js)
         self.assertEqual(self.msgs["car.fin_show"], "прибыли {arrived} · списаны {scrapped} · показать")
         self.assertNotIn("fin-toggle", self.html)
+
+
+class WebConsistTest(WebBase):
+    """The trains and the board in the direction «Lines»: a train at work is drawn as its consists on a rail —
+    a locomotive's dark card at the head of the cars it pulls, coupled; a car at work alone on the rail; the cars that
+    wait as tokens — by one component a line's row reuses; the board is a scheme, the trains × the stages. Every number
+    and word on them is the depot's (a train's `lines` and `counts`, the runs' texts); the markup has no style."""
+
+    def setUp(self):
+        super(WebConsistTest, self).setUp()
+        rc, out, err = self.team("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "проба")
+        self.assertEqual(rc, 0, err)
+        self.html = self.web.get("/")[2].decode("utf-8")
+        self.msgs = page_messages(self.html)
+        self.css = self.html[self.html.index("<style>"):self.html.index("</style>")]
+        self.js = self.html[self.html.index("<script>") + len("<script>"):self.html.index("</script>\n</body>")]
+
+    def part(self, start, end):
+        return self.js[self.js.index(start):self.js.index(end)]
+
+    def test_a_train_gives_the_lines_it_holds_and_its_counts(self):
+        train = lambda: [t for t in self.web.json("/api/trains")[1]["trains"] if t["name"] == "search"][0]
+        t = train()
+        self.assertEqual((t["lines"], t["counts"]), ({"busy": [], "text": "пути 0/1"}, {"live": 2, "arrived": 0, "scrapped": 0}))
+        self.assertEqual(json.loads(self.team("trains", "--json")[1])["trains"][0]["lines"], t["lines"])  # the --json command's
+        for argv in (("trains", "state", "search", "impl", "--force", "--why", "проба"),
+                     ("tracks", "car", "stack", "tr-0001:0", "--start", "--force", "--why", "проба")):
+            rc, out, err = self.team(*argv)
+            self.assertEqual(rc, 0, err)
+        self.assertEqual(train()["lines"], {"busy": ["tr-0001:0"], "text": "пути 1/1"})  # the locomotive holds the one line
+        self.assertEqual((i18n.catalog("en")["trains.lines_used"], i18n.catalog("en")["trains.lines_all_free"]),
+                         ("lines {busy}/{n}", "lines {busy} · all free"))
+
+    def test_the_consist_is_one_component(self):
+        cons = self.part("// --- the consist: a locomotive", "// --- the trains: a train at work")
+        for part in ("function ctxRing(a)", "function engineCard(c, opt)", "function wagonCard(ref, mark, opt)", "function consist(c, opt)",
+                     "const yard = (parts) =>", "function token(c, opt)",
+                     # the locomotive's card: its plate, the model and effort, «pulls k/N», its run's context, spend and line
+                     '\'<div class="engine s-\'', 'T("loco.name")', 'T("loco.pulls", { k: esc(lo.pulls)', "ctxRing(run)", "esc(run.ctx_text)",
+                     "esc(run.ctx_ceiling_text)", "esc(run.spent_text)", 'T("slot.in_slot", { age: age(cell.in_slot) })',
+                     '(opt.bare ? "" :',  # a line's row names its agent itself
+                     # its cars coupled behind it in its coupling's order; the consists on one rail
+                     "c.locomotive.cars.map((x) => '<i class=\"hitch\"></i>' + wagonCard(x.ref, x.mark,",
+                     "'<div class=\"yard\"><div class=\"rail\">' + parts.join('<i class=\"gap\"></i>')",
+                     # the ring draws the share by an SVG attribute, its colour by the bar's thresholds
+                     'pathLength="100" stroke-dasharray="', 'part >= CTX_HIGH ? "bad" : part >= CTX_LOW ? "warn" : "ok"',
+                     # a token: dark a locomotive, dashed a car one pulls (its sign), filled a car on a line
+                     '(opt.lo ? " lo" : "") + (mark ? " pl" : "") + (cell ? " on" : "")'):
+            self.assertIn(part, cons)
+        self.assertNotRegex(cons, r"toFixed|toLocaleString|/ 1e|\* 1000")  # no number of its own: the depot's texts
+        for part in (".engine {", "border-radius: 34px 12px 10px 10px; background: var(--loco); color: var(--loco-ink);", ".rail::after {",
+                     ".hitch {", ".wagon {", ".tok.lo {", ".tok.pl {", ".tok.on {", "svg.ring circle.rv {", ".engine::after, .wagon::after {"):
+            self.assertIn(part, self.css)
+        self.assertEqual(self.css.count("--loco: #"), 2)  # its colour in both themes
+        for sel in (".engine[data-ref]", ".wagon[data-ref]", ".tok[data-ref]"):  # a click and Enter open them
+            self.assertIn(sel, self.js[self.js.index("const CARDS = "):][:400])
+        self.assertEqual((self.msgs["engine.ctx"], self.msgs["loco.name"]), ("<b>{now}</b> / {cap}", "локомотив"))
+        self.assertIn("кольцо", self.msgs["ring.title"])
+
+    def test_the_trains_tab_draws_its_trains_as_consists(self):
+        tr = self.part("// --- the trains: a train at work", "function costNote()") + self.part("function renderTrains()", "// --- the board:")
+        for part in ("function consistCard(v, p)", "function trainRow(v, p)", "function trainParts(t, cars)",
+                     "yard(p.work.map((c) => consist(c, opt)))", "token(c, Object.assign({ mark: markOf(c.ref) }, opt))",
+                     'T("train.waits")', 'foldLine("tf:" + key, n.arrived, n.scrapped, finOpen)', "const TOKENS_SHOWN = 16;",
+                     # the depot's numbers and texts: the lines it holds, its cost, its counts
+                     "esc(t.lines.text)", "esc(t.effort.text)", 'T("train.counts_short", t.counts || {})', 'T("train.counts", t.counts || {})',
+                     # at work: a locomotive, a car on a line or past the build; the rest one row each, unfolded by a click
+                     "(c.locomotive || busy.has(c.ref) || WORK.includes(c.stage))", 'T("trains.at_work")', 'T("trains.idle")',
+                     '<div class="shunt">\' + idle.map((v) => trainRow(v, parts.get(v)))', 'help("t:" + t.name, trainInfo(t))'):
+            self.assertIn(part, tr)
+        for gone in ("function trainCard(", "function costChip(", 'T("trains.slots"', 'T("trains.post"', 'T("trains.picks"'):
+            self.assertNotIn(gone, self.js)  # the lines, the post-stack and the picks are on the line of stations and the alerts
+        self.assertEqual((self.msgs["trains.at_work"], self.msgs["train.waits"], self.msgs["train.counts_short"]),
+                         ("Составы в работе", "ждут:", "живых {live} · прибыли {arrived}"))
+
+    def test_the_board_is_a_scheme_of_trains_and_stages(self):
+        board = self.part("// --- the board: a scheme", "const NEXT_ORDER")
+        for part in ('<table class="scheme">', '<th scope="col" class="hh s-\' + esc(c.stage) + \'" data-stage="\'',
+                     'help("col:" + c.stage, esc(c.means))', 'const ROW_STATES = ["merge", "impl", "design"];', "const CELL_SHOWN = 24;",
+                     "return { c, rows, top: hang(rows, (r) => r.x.ref) };", "top.filter((r) => (r.x.train || \"\") === name)",
+                     'data-more="board:bogie"', 'bogieOpen = ui.all || find.on || !!ui.more["board:bogie"]',
+                     "'<span class=\"grp\">' + tk(r.x, { lo: true })", "'<td data-st=\"' + esc(c.ru) + '\">'", 'T("board.legend")',
+                     "named(name, \"train\")", 'T("car.no_train")'):
+            self.assertIn(part, board)
+        for gone in ("function boardCard(", "function renderBusy(", "BOARD_SHOWN", ".bcard", ".bchip", 'class="col '):
+            self.assertNotIn(gone, self.html)
+        # a station goes to its column (the bogies' unfolds them); a phone: a block per train, a cell under its stage's name
+        for part in ('[".scheme [data-stage]", "data-stage", d.stage]', 'const bogie = d.stage === "bogie" && !ui.more["board:bogie"];'):
+            self.assertIn(part, self.js)
+        for part in ("table.scheme {", ".scheme td::before { content: attr(data-st);", ".scheme td:empty { display: none; }"):
+            self.assertIn(part, self.css)
+        self.assertEqual((self.msgs["board.scheme"], self.msgs["board.bogie_show"]), ("Схема: поезда × этапы", "тележки {n} свёрнуты · показать"))
+        _, b = self.web.json("/api/board")  # what a cell holds: the cards of its stage and train, as the board gives them
+        cards = {it["ref"]: it for c in b["columns"] for it in c["items"]}
+        self.assertEqual((cards["tr-0001:0"]["train"], cards["tr-0001:1"]["train"]), ("search", "search"))
+
+    def test_no_style_in_the_new_markup(self):
+        new = self.part("// --- the consist: a locomotive", "function costNote()") + self.part("// --- the board: a scheme", "const NEXT_ORDER")
+        self.assertNotRegex(new, r"""\sstyle\s*=""")  # the CSP: widths and shares by classes and SVG attributes
+        self.assertNotIn("setAttribute(\"style\"", new)
 
 
 class ReexecTest(unittest.TestCase):

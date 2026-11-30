@@ -87,7 +87,11 @@ its copy icon shows on hover (on a touch screen, in the panel's header). A stage
 What a thing is and its commands sit behind (i). An empty queue, stage or line is one line, and the arrived and the
 scrapped fold into one line with their numbers. The view calls the stack's slots *lines* (Russian «пути») and its
 agents' tab *Lines*; the command line and the data keep `slots`. Its theme follows the system's, light or dark, and
-its fonts are named, never loaded.
+its fonts are named, never loaded. A train at work is drawn as its consists on a rail — a locomotive's dark card at
+the head of the cars it pulls, coupled; a car at work alone on the rail — with its waiting cars as tokens under it and
+the lines it holds and its counts from `trains --json` (`lines`, `counts`); a train with nothing at work is one row.
+The board is a scheme, the trains × the stages: a token per car in its cell, a locomotive dark with its cars beside it,
+the bogies folded.
 
 **Tracks and cars.** A track (`tr-NNNN`) is a theme of the project; a car (`tr-NNNN:N`) is one piece of work on it — a
 design document, a pull request, a measurement. A car moves along a route of stages:
@@ -204,10 +208,11 @@ in place of a route of its own (its locomotive moves its stage), its train told 
 (`model`, `effort`, `pulls`, `capacity`, `cars` with `mark`) and `rides` on every car.
 
 The web view draws a locomotive as **its own card at the head of its coupling**, by one rule wherever a car is drawn
-(the trains, the tracks, the board, its busy strip, the lines, the panels): a plate with its icon, its own frame and
-ground (the theme's `--loco` tokens), the model and the effort it is best run with, «pulls k/N», its run's context as a
-bar against the ceiling (`agents.ctx_max`: it warns from 70 %, alarms from 90 %) and its spend, and its cars ✓ ▶ ○ with
-what the run booked on each. In a list that holds the cars it pulls they hang under it in its coupling's order, not in
+(the trains, the tracks, the board, the lines, the panels): a plate with its icon, its own frame and ground (the
+theme's `--loco` tokens), the model and the effort it is best run with, «pulls k/N», its run's context against the
+ceiling (`agents.ctx_max`: it warns from 70 %, alarms from 90 %; a bar, on the trains' tab a ring) and its spend, and
+its cars ✓ ▶ ○ with what the run booked on each. On the trains' tab it is a dark engine with its cars coupled behind
+it on a rail; on the board, a dark token with its cars beside it. In a list that holds the cars it pulls they hang under it in its coupling's order, not in
 the row as cars of their own; a pulled car shown apart from it says «rides LOCO in ag-N», and so does its panel.
 
 ## The merge queue
