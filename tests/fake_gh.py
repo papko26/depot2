@@ -17,6 +17,8 @@
 - "net_fail": {"<cmd> <sub>": n}: the next n such calls fail on the network; "gh_error": {"<cmd> <sub>": [text, …]}:
   each next call fails with the next text and does nothing (GitHub's own error); "gh_error_late": the same, but the
   call is done first (GitHub did it and answered with an error anyway);
+- "after_merge": {"net_fail": {…}, "gh_error": {…}}: put into the state once a `pr merge` went through (GitHub
+  fails right after a merge);
 Every call is a JSON line in $FAKE_GH_LOG. Its "now" is the tests' clock ($FAKE_GH_NOW).
 """
 
@@ -168,6 +170,8 @@ def pr_merge(d, n, argv):
     pr["state"] = "MERGED"
     pr["headRefOid"] = head
     pr["mergeCommit"] = {"oid": sha}
+    for k, v in (d.pop("after_merge", None) or {}).items():
+        d.setdefault(k, {}).update(v)
     return 0
 
 

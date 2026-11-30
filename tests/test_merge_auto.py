@@ -579,6 +579,68 @@ class NetworkTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.entry(301)["status"], "merged")
 
+    NET = "exit 1: error connecting to api.github.com check your internet connection or https://githubstatus.com"
+
+    def looks(self):
+        """The looks at the PR after its merge: `pr view … --json state,mergeCommit`."""
+        return [c for c in self.gh_calls("pr", "view") if c[-1] == "state,mergeCommit"]
+
+    def test_a_look_after_the_merge_is_one_call_and_a_failed_one_waits_for_the_next(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["after_merge"] = {"net_fail": {"pr view": 2}}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("#301: look 1 of 12 at the merged PR failed (%s" % self.NET, out)
+        self.assertIn("): again in 0 s", out)
+        self.assertIn("#301: look 2 of 12 at the merged PR failed (", out)
+        self.assertNotIn("look 3 of 12", out)
+        self.assertNotIn("network: gh pr view failed", out)  # a look has no tries of its own
+        self.assertEqual(len(self.looks()), 3)
+        e = self.entry(301)
+        self.assertEqual(e["status"], "merged")
+        self.assertEqual(e["merged"]["sha"], self.load_gh()["prs"]["301"]["mergeCommit"]["oid"])
+
+    def test_github_down_after_the_merge_stops_after_the_looks_not_after_their_tries(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["after_merge"] = {"net_fail": {"pr view": 12}}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(len(self.looks()), 12)  # twelve calls, not twelve times merge.net_retries + 1
+        self.assertIn("#301: look 12 of 12 at the merged PR failed (%s)\n" % self.NET, out)  # the last: no «again»
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
+        self.assertEqual(e["stop"]["reason"], "#301 is merged, but GitHub did not show its merge commit: 12 looks, 0 s "
+                         "apart, one call each; the last failed (%s)" % self.NET)
+        sha = self.load_gh()["prs"]["301"]["mergeCommit"]["oid"]
+        self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(len(self.gh_calls("pr", "merge")), 1)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["merged"]["sha"]), ("merged", sha))
+
+    def test_a_gh_read_past_its_tries_stops_with_the_tries_and_the_pause(self):
+        self.sets += ["merge.net_retries=2", "merge.net_retry_s=60"]
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["net_fail"] = {"pr view": 3}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(out.count("network: gh pr view failed (error connecting to api.github.com"), 2)
+        self.assertIn("again in 60 s (2 of 2)", out)
+        e = self.entry(301)
+        self.assertEqual(e["status"], "stopped")
+        self.assertEqual(e["stop"]["reason"], "the runner's error at the step %s: MergeError: gh pr view failed 3 times, "
+                         "60 s apart (network, transient): %s" % (e["stop"]["step"], self.NET[len("exit 1: "):]))
+
     def test_a_merge_refused_for_another_reason_stops_at_once(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
         self.team("merge", "add", "301", "--word", "мердж")

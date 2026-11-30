@@ -16,8 +16,9 @@ lock) takes the PRs one at a time, in the order they were added, so each PR is t
 While a PR waits for its CI or the deploy, the next ones are tried on top of it (mergetrials.py). A runner pool that is
 offline can be swapped through a repository variable (merge.cd_fallback, merge.ci_fallback). A transient failure of git
 or gh — the network's, or GitHub's own (a 50x, GraphQL's «Something went wrong») — is tried again (merge.net_retries,
-merge.net_retry_s; the merge looks at the PR first); a CI run that failed only on the network is rerun
-(merge.ci_net_patterns).
+merge.net_retry_s; the merge looks at the PR first; past the last try the stop names the tries and the pause); after
+the merge the PR is looked at for its merge commit by single calls (MERGED_LOOKS); a CI run that failed only on the
+network is rerun (merge.ci_net_patterns).
 A write of the runner waits for the state's lock another command holds up to merge.lock_wait_s (Rider.state_lock).
 A failure stops the queue until `merge resume` or `merge drop`, any error of the runner's inside a ride too (it is
 never left «riding» with no runner); GitHub not starting a job is no failure.
@@ -449,6 +450,12 @@ def git_subcommand(args):
 
 
 NET_GIT = ("fetch", "push", "ls-remote")
+# After `gh pr merge` went through, the PR is looked at until GitHub shows its merge commit: MERGED_LOOKS looks at
+# most, MERGED_LOOK_S seconds apart at most (merge.poll_s when it is shorter). Each look is one call with no tries of
+# its own (Rider.look_merged), so a GitHub that fails right after a merge stops the ride in about a minute, never
+# after looks × merge.net_retries tries; `merge resume` then reads the merge commit.
+MERGED_LOOKS = 12
+MERGED_LOOK_S = 5.0
 
 
 class Rider(TrialsMixin, WorktreesMixin):
@@ -474,6 +481,17 @@ class Rider(TrialsMixin, WorktreesMixin):
         self.out("%s: %s failed (%s): again in %d s%s (%d of %d)" % (
             mergeauto.net_who(text) if code is not None else "network", what,
             clip(err or out, 140) if code is not None else "no answer in time", pause, looked, i + 1, tries))
+
+    def net_gave_up(self, what, code, out, err):
+        """Why a transient failure past its last try (net_retry's) stops: the tries, the pause, who failed it (the
+        network or GitHub), the text. None when the failure is not transient, or merge.net_retries is 0."""
+        tries, pause = self.net_tries()
+        text = "%s\n%s" % (err or "", out or "")
+        if not tries or not mergeauto.is_net(code, text):
+            return None
+        return "%s failed %d times, %d s apart (%s, transient): %s" % (
+            what, tries + 1, pause, mergeauto.net_who(text),
+            clip(err or out, 200) if code is not None else "no answer in time")
 
     def net_retry(self, what, fn):
         """One rule for every transient failure (mergeauto.is_net: the network's or GitHub's own): a pause, another
@@ -516,9 +534,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         return self.net_retry("gh %s" % " ".join(args[:2]), run)
 
     def gh_json(self, *args):
+        what = "gh %s" % " ".join(args[:2])
         code, out, err = self.gh(*args)
         if code != 0:
-            raise MergeError("gh %s: exit %s: %s" % (" ".join(args[:2]), code, clip(err, 200)))
+            raise MergeError(self.net_gave_up(what, code, out, err) or "%s: exit %s: %s" % (what, code, clip(err, 200)))
         try:
             return json.loads(out or "null")
         except ValueError:
@@ -1475,17 +1494,12 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.alive(eid)
             code, out, err = self.pr_merge(n, e["head"])
             if code != 0:
-                tries, pause = self.net_tries()
-                if tries and mergeauto.is_net(code, "%s\n%s" % (err or "", out or "")):
-                    raise Stop("the merge of #%d failed %d times, %d s apart (%s, transient): %s" % (
-                        n, tries + 1, pause, mergeauto.net_who("%s\n%s" % (err or "", out or "")),
-                        clip(err or out, 200) if code is not None else "no answer in time"))
-                raise Stop("the merge of #%d was refused: %s" % (n, clip(err or out, 200)))
-            for _ in range(12):
-                pr = self.pr_view(n)
-                if pr["state"] == "MERGED" and (pr.get("mergeCommit") or {}).get("oid"):
-                    break
-                self.sleep(min(5.0, float(self.m["poll_s"])))
+                raise Stop(self.net_gave_up("the merge of #%d" % n, code, out, err) or
+                           "the merge of #%d was refused: %s" % (n, clip(err or out, 200)))
+            pr, why = self.look_merged(n, pr)
+            if why:
+                raise Stop("#%d is merged, but GitHub did not show its merge commit: %d looks, %d s apart, one call "
+                           "each; the last failed (%s)" % (n, MERGED_LOOKS, self.merged_look_s(), why))
         sha = (pr.get("mergeCommit") or {}).get("oid")
         if pr["state"] != "MERGED" or not sha:
             raise Stop("#%d: no merge commit after the merge (%s)" % (n, pr["state"]))
@@ -1495,6 +1509,34 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.say(eid, line)
         self.after_merge_worktree(eid)
         return "deploy"
+
+    def merged_look_s(self):
+        return min(MERGED_LOOK_S, float(self.m["poll_s"]))
+
+    def look_merged(self, n, pr):
+        """After `gh pr merge` went through: the PR looked at until GitHub shows its merge commit, MERGED_LOOKS looks
+        at most. Each look is one call with no tries of its own (net=False, as pr_merge's look); a failed one says so
+        and the next look comes after the pause. → (the PR as the last look that answered read it, or pr as it was;
+        why the last look failed, or None when it answered)."""
+        pause, why = self.merged_look_s(), None
+        for i in range(MERGED_LOOKS):
+            if i:
+                self.sleep(pause)
+            code, out, err = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state,mergeCommit", net=False)
+            try:
+                seen = json.loads(out or "null") if code == 0 else None
+            except ValueError:
+                seen = None
+            if isinstance(seen, dict) and seen.get("state"):
+                pr, why = dict(pr, **seen), None
+                if pr["state"] == "MERGED" and (pr.get("mergeCommit") or {}).get("oid"):
+                    break
+                continue
+            why = ("no answer in time" if code is None else "exit %s: %s" % (code, clip(err or out, 140)) if code
+                   else "not JSON: %s" % clip(out, 120))
+            self.out("#%d: look %d of %d at the merged PR failed (%s)%s" % (
+                n, i + 1, MERGED_LOOKS, why, ": again in %d s" % pause if i + 1 < MERGED_LOOKS else ""))
+        return pr, why
 
     def pr_merge(self, n, head):
         """gh pr merge; a transient failure of it (the network's, or GitHub's own: a 50x, GraphQL's «Something went
