@@ -384,7 +384,7 @@ MESSAGES = {
     "cli.help.merge_rerun": "gh run rerun --failed for the run GitHub left unstarted («waits for GitHub»)",
 
     # === stages, tracks, trains ===
-    # --- the stages (stages.py); a stage's English label is its code ---
+    # --- the railway car stages; a stage's English label is its code ---
     "stage.bogie": "bogie",
     "stage.sketch": "sketch",
     "stage.project": "project",

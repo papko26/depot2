@@ -18,8 +18,9 @@ classifiers = [
 [project.scripts]
 depot2 = "depot2.cli:main"
 
-[tool.setuptools]
-packages = ["depot2", "depot2.catalogs", "depot2.executors"]
+[tool.setuptools.packages.find]
+include = ["depot2", "depot2.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 depot2 = ["web/*"]

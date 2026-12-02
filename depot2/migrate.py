@@ -8,10 +8,12 @@ import os
 
 from . import i18n
 from . import priority as pri
-from . import stages
+
 from .i18n import t
 from .store import append_jsonl, atomic_write, now_iso, read_json, read_jsonl, read_text, write_json, write_new
 from .tracks import CAR_BUSY, CAR_DONE, SCHEMA
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import queries as car_queries
 
 ARCHIVE_HISTORY = "trains-history-v1.jsonl"
 ARCHIVE_TRAINS = "trains-v1.json"
@@ -69,8 +71,8 @@ def unique(name, taken):
 def has_build(c):
     """A car with a build or a PR: in work or a PR, a PR number, or a stage past the sketch."""
     s = c.get("stage")
-    return c["status"] in CAR_BUSY or bool(c.get("pr")) or (bool(s) and s not in stages.PLANNING and
-                                                              s not in stages.TERMINAL)
+    return c["status"] in CAR_BUSY or bool(c.get("pr")) or (bool(s) and s not in stage_lifecycle.PLANNING and
+                                                              s not in stage_lifecycle.TERMINAL)
 
 
 def plan(old, names=None):
@@ -341,9 +343,9 @@ def step_arrivals(state, cfg, dry_run=False, planned=False):
     if planned:
         L.append(t("migrate.arr_planned"))
         return L
-    rides = stages.rides(state)
+    rides = car_queries.rides(state)
     rolling = [it["ref"] for it in _rolling(state, cfg)]
-    cars = stages.rolled_before(state, cfg, rides[-1][0]) if rides else []
+    cars = car_queries.rolled_before(state, cfg, rides[-1][0]) if rides else []
     if rides:
         last = rides[-1][1]
         L.append(t("migrate.arr_last", pr=last["pr"], id=last["id"], at=hhmm(rides[-1][0]), n=len(cars)))

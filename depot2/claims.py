@@ -10,9 +10,12 @@
 import os
 import re
 
-from . import gates, i18n, stages
+from . import gates, i18n
 from .i18n import t
 from .store import now_iso
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars.service import CarService
 
 V = 1
 ON_PROD = ("rolling", "arrived")
@@ -32,7 +35,6 @@ def _text(s):
 def clip(text, n):
     t = _text(text)
     return t if len(t) <= n else t[:n - 1] + "…"
-
 
 
 def bugs_path(cfg):
@@ -81,7 +83,7 @@ def ref_of_pr(stk, tr, n):
 
 
 def resolve(state, cfg, text, stk, tr, what="car"):
-    """A stages.Car for st-NNNN, tr-NNNN:N or #PR (the stack and the tracks shared: one write of each file)."""
+    """A CarService for st-NNNN, tr-NNNN:N or #PR (the stack and the tracks shared: one write of each file)."""
     from .tracks import RE_PR
     ref = str(text or "").strip()
     m = RE_PR.match(ref)
@@ -90,7 +92,7 @@ def resolve(state, cfg, text, stk, tr, what="car"):
     elif not is_car_ref(ref):
         raise ClaimError(t("claims.bad_ref", what=WHAT[what], text=repr(text)))
     try:
-        return stages.Car(state, cfg, ref, stack=stk, tracks=tr)
+        return CarService(state, cfg, ref, stack=stk, tracks=tr)
     except ValueError as e:
         raise ClaimError(str(e))
 
@@ -143,7 +145,7 @@ def _on_prod(car, ref):
     s = car.stage()
     if s in ON_PROD:
         return []
-    return [t("claims.not_on_prod", ref=ref, stage=stages.ru(s))]
+    return [t("claims.not_on_prod", ref=ref, stage=stage_labels.stage_name(s))]
 
 
 # --- repair add, repair link -------------------------------------------------------------------------------------
@@ -294,7 +296,7 @@ def pre_stage_returns(stk):
 def return_events(rec, pre=()):
     """A car's returns to the build, oldest first: its history's return rows and the stack's rows before the stages."""
     ev = [{"at": r.get("at"), "from": r.get("from"), "by": r.get("by"), "why": r.get("why")}
-          for r in rec.get("stages") or [] if r.get("return") or stages.is_return(r.get("from"), r.get("stage"))]
+          for r in rec.get("stages") or [] if r.get("return") or stage_lifecycle.is_return(r.get("from"), r.get("stage"))]
     ev += [{"at": h.get("ts"), "from": "acceptance", "by": t("claims.by_pre_stage"), "why": h.get("reason"),
             "object": h.get("object")} for h in pre]
     return sorted(ev, key=lambda e: e["at"] or "")
@@ -425,7 +427,7 @@ def report(state, cfg, since=None, until=None):
         if rec.get("kind") == "repair" and within(rec.get("added"), since, until):
             b = bugs.get(rec.get("bug")) or {}
             repairs.append({"ref": u["ref"], "title": rec.get("title"), "stage": rec.get("stage"),
-                            "stage_ru": stages.ru(rec.get("stage")), "of": rec.get("repairs"), "bug": rec.get("bug"),
+                            "stage_ru": stage_labels.stage_name(rec.get("stage")), "of": rec.get("repairs"), "bug": rec.get("bug"),
                             "bug_status": b.get("status"), "added": rec.get("added")})
         if not (ret or cl):
             continue
@@ -444,7 +446,7 @@ def report(state, cfg, since=None, until=None):
     return {"v": V, "since": since, "until": until, "generated": now_iso(),
             "total": {"returns": sum(len(c["returns"]) for c in cars), "claims": sum(len(c["claims"]) for c in cars),
                       "cars": len(cars), "repairs": len(repairs),
-                      "repairs_open": len([r for r in repairs if r["stage"] not in stages.TERMINAL])},
+                      "repairs_open": len([r for r in repairs if r["stage"] not in stage_lifecycle.TERMINAL])},
             "tracks": tl, "cars": cars, "repairs": repairs}
 
 

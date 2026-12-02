@@ -15,12 +15,15 @@ import re
 from . import gates
 from . import i18n
 from . import priority as pri
-from . import stages
+
 from .stack import _cell
 from .store import append_jsonl, now_iso, read_json, write_json
 from .tracks import (CAR_DONE, CAR_RU, RE_CAR, SCHEMA, Tracks, counts_text, effort_of, effort_text, post_line,
                      stage_legend)
 from . import effort as eff
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import views as car_views
 
 STATES = ("design", "impl", "merge", "arrived", "scrapped")
 LIVE = ("design", "impl", "merge")
@@ -194,7 +197,7 @@ class Trains(object):
             for ref, t, c in open_:
                 s = self.tracks.stage_of(c)
                 if s not in GREEN:
-                    out.append("%s: %s" % (ref, stages.ru(s)))
+                    out.append("%s: %s" % (ref, stage_labels.stage_name(s)))
                 elif not c.get("pr"):
                     out.append(i18n.t("trains.no_pr", ref=ref))
             return {"PR": out}
@@ -261,7 +264,7 @@ class Trains(object):
 
         def stack_dor(o):
             return gates.dor_unmet(stk, tracks, obj=o, items=[i for i in gates.dor_items(self.cfg) if i != "after"]) \
-                if stk.stage_of(o) in stages.PLANNING and not o.get("parked") else []
+                if stk.stage_of(o) in stage_lifecycle.PLANNING and not o.get("parked") else []
 
         repairs, repairs_next = [], []
         queue = pri.ordered(stk.queue())
@@ -717,7 +720,7 @@ class Trains(object):
                 i, tn["name"], _cell(tn["title"]), pri.cell(tn), _cell(self.status_cell(tn, now)),
                 _cell(self.start_cell(tn, now)),
                 counts_text(cars), slots_ru(tn["slots"]), self.effort_cell(tn), _cell(self.gate_line(tn, now)),
-                stages.counts_cell(stages.counts(self.tracks.stage_of(c) for c in cars))))
+                car_views.stage_counts_text(stage_lifecycle.count_stages(self.tracks.stage_of(c) for c in cars))))
         if not rows:
             L.append(i18n.t("trains.md_empty"))
         L.append("")
@@ -798,7 +801,7 @@ class Trains(object):
             bp = " / ".join(x for x in (c.get("branch"), ("PR #%s" % c["pr"]) if c.get("pr") else None) if x) or "—"
             L.append("| %d | %s | %s | %s %s | %s | %s | %s | %s | %s |" % (
                 i, ref, pri.cell(c), t["id"], _cell(t["title"]), _cell(c["title"]), _cell(bp), c.get("st") or "—",
-                _cell(self.tracks.car_status_cell(t, c)), stages.ru(self.tracks.stage_of(c))))
+                _cell(self.tracks.car_status_cell(t, c)), stage_labels.stage_name(self.tracks.stage_of(c))))
         if not tn["cars"]:
             L.append(i18n.t("trains.car_md_empty"))
         L.append("")

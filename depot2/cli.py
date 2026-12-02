@@ -17,6 +17,9 @@ from .executors import FatalError  # noqa: E402
 from .ledger import Decisions, Ledger, LedgerError, Pending  # noqa: E402
 from .persona import Persona  # noqa: E402
 from .store import LockBusy, State  # noqa: E402
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars.service import CarService
 
 
 def cmd_round(state, cfg, a):
@@ -438,18 +441,16 @@ def _forced_line(oid, forced, why):
 
 def _planning(a):
     """`--stage` on an add: a planning stage (bogie, sketch, project), by its key or its name in any language."""
-    from . import stages
     if getattr(a, "stage", None) is None:
         return None
-    s = stages.parse(a.stage)
-    if s not in stages.PLANNING:
-        raise ValueError(t("cli.stage_on_add", stage=stages.ru(s)))
+    s = stage_labels.parse_stage(a.stage)
+    if s not in stage_lifecycle.PLANNING:
+        raise ValueError(t("cli.stage_on_add", stage=stage_labels.stage_name(s)))
     return s
 
 
 def cmd_car(state, cfg, a):
-    from . import stages
-    car = stages.Car(state, cfg, a.id)
+    car = CarService(state, cfg, a.id)
     if a.action == "show":
         if a.json:
             print(json.dumps(car.to_json(), ensure_ascii=False, indent=1))
@@ -469,19 +470,19 @@ def cmd_car(state, cfg, a):
             print(t("cli.project_required", car=car.label, why=need["why"]) if need else
                   t("cli.project_required_off", car=car.label))
         print("")
-        print(stages.Car(state, cfg, a.id).show(), end="")
+        print(CarService(state, cfg, a.id).show(), end="")
         state.commit("team: car %s %s" % (a.action, a.id))
         return 0
-    stage = stages.parse(a.stage)
+    stage = stage_labels.parse_stage(a.stage)
     warn = [car.tracks.moved_note(a.id), car.tracks.closed_note(car.track, car.car) if car.car is not None else None]
     was, rows = car.move(stage, why=a.why, by=a.by or "car stage", force=a.force)
     for line in warn:
         if line:
             print(line)
-    print("%s: %s → %s%s%s" % (car.label, stages.ru(was), stages.ru(stage), (" (%s)" % a.why) if a.why else "",
+    print("%s: %s → %s%s%s" % (car.label, stage_labels.stage_name(was), stage_labels.stage_name(stage), (" (%s)" % a.why) if a.why else "",
                               " [--force]" if a.force else ""))
     print("")
-    print(stages.Car(state, cfg, a.id).show(), end="")
+    print(CarService(state, cfg, a.id).show(), end="")
     state.commit("team: car stage %s %s" % (a.id, stage))
     return 0
 

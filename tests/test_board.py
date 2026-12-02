@@ -14,12 +14,19 @@ from test_merge import MergeBase
 
 from depot2 import cli as team  # noqa: E402
 
-from depot2 import gates, marks, stages
+from depot2 import gates, marks
 from depot2.board import Board
 from depot2.stack import Stack, StackError
 from depot2.store import read_json
 from depot2.tracks import Tracks
 from depot2.trains import Trains
+from depot2.modules.railway import Car
+from depot2.modules.railway.cars.errors import StageError
+from depot2.modules.railway.cars import labels as stage_labels
+from depot2.modules.railway.cars import lifecycle as stage_lifecycle
+from depot2.modules.railway.cars import queries as car_queries
+from depot2.modules.railway.cars.service import CarService
+from depot2.modules.railway.cars import transitions as car_transitions
 
 ALL = ["--set", "gates.dor=" + json.dumps(GATES_ALL["dor"]), "--set", "gates.dod=" + json.dumps(GATES_ALL["dod"])]
 
@@ -253,7 +260,7 @@ class BoardTest(GateBase):
         self.assertNotIn("### Прибыл", md)
         data = json.loads(self.team("board", "--json")[1])
         self.assertEqual((data["v"], data["view"]), (1, "all"))
-        self.assertEqual([c["stage"] for c in data["columns"]], list(stages.STAGES[:8]))
+        self.assertEqual([c["stage"] for c in data["columns"]], list(stage_lifecycle.STAGES[:8]))
         self.assertEqual(data["summary"], {"bogie": 3, "sketch": 1, "project": 0, "build": 1, "docs": 0, "acceptance": 0,
                                            "queued": 0, "rolling": 0})
         it = data["columns"][3]["items"][0]
@@ -373,17 +380,17 @@ class DocsTest(GateBase):
         return Tracks(self.t.state, self.t.cfg).car(ref)[1]
 
     def test_the_route(self):
-        stages.check_move("build", "docs", None)
-        stages.check_move("docs", "acceptance", None)
-        stages.check_move("build", "acceptance", None)  # the direct way stays
-        stages.check_move("docs", "build", "доки нашли дыру")
-        with self.assertRaises(stages.StageError) as e:
-            stages.check_move("docs", "build", None)
+        car_transitions.validate_transition(Car(stage="build"), "docs", None)
+        car_transitions.validate_transition(Car(stage="docs"), "acceptance", None)
+        car_transitions.validate_transition(Car(stage="build"), "acceptance", None)  # the direct way stays
+        car_transitions.validate_transition(Car(stage="docs"), "build", "доки нашли дыру")
+        with self.assertRaises(StageError) as e:
+            car_transitions.validate_transition(Car(stage="docs"), "build", None)
         self.assertIn("«документация» → «сборка» — шаг назад: нужна причина", str(e.exception))
-        self.assertEqual(stages.parse("Документация"), "docs")
-        self.assertEqual(stages.STAGES.index("docs"), stages.STAGES.index("build") + 1)
-        self.assertTrue(stages.is_return("queued", "docs"))
-        self.assertFalse(stages.is_return("docs", "build"))
+        self.assertEqual(stage_labels.parse_stage("Документация"), "docs")
+        self.assertEqual(stage_lifecycle.STAGES.index("docs"), stage_lifecycle.STAGES.index("build") + 1)
+        self.assertTrue(stage_lifecycle.is_return("queued", "docs"))
+        self.assertFalse(stage_lifecycle.is_return("docs", "build"))
         self.assertEqual([gates.brief_docs(p) for p in (self.docs_brief, self.brief, None)], [True, None, None])
 
     def test_the_sketch_line_gates_the_way_into_the_acceptance(self):
@@ -537,7 +544,7 @@ class MergePlaceTest(MergeBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
         self.assertEqual((e["status"], bool(e["merged"])), ("stopped", True))
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, "st-0001").stage(), "rolling")
+        self.assertEqual(CarService(self.t.state, self.t.cfg, "st-0001").stage(), "rolling")
         self.assertEqual(self.team("merge", "handoff", "302", "--reason", "x")[0], 1)  # not merged
         rc, out, err = self.team("merge", "handoff", "301", "--reason", "main красный: нестабильный тест")
         self.assertEqual(rc, 0, err)
@@ -545,7 +552,7 @@ class MergePlaceTest(MergeBase):
         self.assertIn("its deploy rides with the next merge", out)
         e = self.entry(301)
         self.assertEqual((e["status"], e["handoff"]["reason"]), ("merged", "main красный: нестабильный тест"))
-        self.assertEqual(stages.entry_stage(e), "rolling")
+        self.assertEqual(car_queries.entry_stage(e), "rolling")
         self.assertIn("выкатка — со следующим мерджем (main красный: нестабильный тест)",
                       self.team("merge", "--all")[1])
         board = json.loads(self.team("board", "--json")[1])
@@ -554,10 +561,10 @@ class MergePlaceTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.entry(302)["status"], "merged")
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, "st-0001").stage(), "arrived")
+        self.assertEqual(CarService(self.t.state, self.t.cfg, "st-0001").stage(), "arrived")
         self.assertEqual(self.entry(301)["handoff"]["arrived"]["pr"], 302)
-        self.assertEqual(stages.entry_stage(self.entry(301)), "arrived")
-        rows = stages.Car(self.t.state, self.t.cfg, "st-0001").rec()["stages"]
+        self.assertEqual(car_queries.entry_stage(self.entry(301)), "arrived")
+        rows = CarService(self.t.state, self.t.cfg, "st-0001").rec()["stages"]
         self.assertEqual((rows[-1]["stage"], rows[-1]["why"]), ("arrived", "выкачен со следующим: #302 (mq-0002)"))
 
 

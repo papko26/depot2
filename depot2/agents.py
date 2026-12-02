@@ -19,9 +19,11 @@ import re
 from . import effort, executors
 from . import gates
 from . import i18n
-from . import stages
+
 from .i18n import t
 from .store import append_jsonl, now_iso, read_json, write_json
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
 
 
 def parse_ts(text):
@@ -261,21 +263,21 @@ class Agents(object):
         if role == "build":
             if not in_slot:
                 to_slot = True
-                if stage not in stages.PLANNING + ("build",):
-                    unmet["role"].append(t("agents.role_build_stage", role=ROLE_RU[role], stage=stages.ru(stage)))
+                if stage not in stage_lifecycle.PLANNING + ("build",):
+                    unmet["role"].append(t("agents.role_build_stage", role=ROLE_RU[role], stage=stage_labels.stage_name(stage)))
                 else:
                     obj = stk.get(c["st"]) if c.get("st") and stk._dep_open(c["st"]) else None
                     unmet.update(tr.build_unmet(trk, c, obj, tr.parked(c)))
-        elif role == "docs":  # the stage holds the build's slot (stages.py): the agent works there, takes none
+        elif role == "docs":  # the stage holds the build's slot (railway/cars): the agent works there, takes none
             if stage != "docs":
-                unmet["role"].append(t("agents.role_docs_stage", role=ROLE_RU[role], stage=stages.ru(stage),
-                                       docs=stages.ru("docs"), ref=ref))
+                unmet["role"].append(t("agents.role_docs_stage", role=ROLE_RU[role], stage=stage_labels.stage_name(stage),
+                                       docs=stage_labels.stage_name("docs"), ref=ref))
             elif not in_slot:  # only a forced `car stage` leaves it there out of a slot
-                unmet["role"].append(t("agents.role_docs_slot", role=ROLE_RU[role], docs=stages.ru("docs"),
+                unmet["role"].append(t("agents.role_docs_slot", role=ROLE_RU[role], docs=stage_labels.stage_name("docs"),
                                        st=c.get("st") or ref, ref=ref))
         elif stage not in ROLE_STAGES[role]:
-            unmet["role"].append(t("agents.role_stages", role=ROLE_RU[role], stage=stages.ru(stage),
-                                   stages=", ".join("«%s»" % stages.ru(s) for s in ROLE_STAGES[role])))
+            unmet["role"].append(t("agents.role_stages", role=ROLE_RU[role], stage=stage_labels.stage_name(stage),
+                                   stages=", ".join("«%s»" % stage_labels.stage_name(s) for s in ROLE_STAGES[role])))
         stop = float(self.cfg["usage"]["stop_at"])
         if usage is None:
             unmet["window"].append(t("agents.no_usage", stop=_pct(stop)))
