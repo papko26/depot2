@@ -3,6 +3,9 @@
 
 # depot2
 
+<img width="1292" height="953" alt="image" src="https://github.com/user-attachments/assets/f4a4ed8e-e104-438e-9bcc-e37c0ea6eb5e" />
+
+
 depot2 is a planning and merge depot for a small team that works through outside runners ("executors"): a command
 line tool and a read-only web view that keep, in plain files under git, everything a project has in flight — the
 themes and their pieces of work, the order they go in, who is working on what, the gates each piece passes, and the
