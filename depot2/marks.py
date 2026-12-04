@@ -14,6 +14,8 @@ import re
 from . import i18n
 from .config import repo as config_repo
 from .i18n import rx, t
+from .modules.railway.cars.errors import StageError
+from .modules.railway.cars.service import CarService
 from .store import now_iso
 
 MARKS = ("ok", "na", "bad")
@@ -338,14 +340,14 @@ def wanted(cfg):
 
 
 def holder(state, cfg, ref):
-    """(the stages.Car, the record whose `marks` these are): the track's car, else the stack object."""
-    from . import stages
+    """(the CarService, the record whose `marks` these are): the track's car, else the stack object."""
+
     from .stack import StackError
     from .tracks import TrackError
 
     try:
-        car = stages.Car(state, cfg, ref)
-    except (stages.StageError, TrackError, StackError) as e:
+        car = CarService(state, cfg, ref)
+    except (StageError, TrackError, StackError) as e:
         raise MarksError(str(e))  # noqa: B904
     rec = car.car if car.car is not None else car.obj
     if rec is None:

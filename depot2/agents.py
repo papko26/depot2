@@ -13,8 +13,10 @@ import datetime
 import os
 import re
 
-from . import effort, executors, gates, i18n, stages
+from . import effort, executors, gates, i18n
 from .i18n import t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
 from .store import append_jsonl, now_iso, read_json, write_json
 
 
@@ -293,19 +295,21 @@ class Agents:
         if role == "build":
             if not in_slot:
                 to_slot = True
-                if stage not in (*stages.PLANNING, "build"):
-                    unmet["role"].append(t("agents.role_build_stage", role=ROLE_RU[role], stage=stages.ru(stage)))
+                if stage not in (*stage_lifecycle.PLANNING, "build"):
+                    unmet["role"].append(
+                        t("agents.role_build_stage", role=ROLE_RU[role], stage=stage_labels.stage_name(stage))
+                    )
                 else:
                     obj = stk.get(c["st"]) if c.get("st") and stk._dep_open(c["st"]) else None
                     unmet.update(tr.build_unmet(trk, c, obj, tr.parked(c)))
-        elif role == "docs":  # the stage holds the build's slot (stages.py): the agent works there, takes none
+        elif role == "docs":  # the stage holds the build's slot (railway/cars): the agent works there, takes none
             if stage != "docs":
                 unmet["role"].append(
                     t(
                         "agents.role_docs_stage",
                         role=ROLE_RU[role],
-                        stage=stages.ru(stage),
-                        docs=stages.ru("docs"),
+                        stage=stage_labels.stage_name(stage),
+                        docs=stage_labels.stage_name("docs"),
                         ref=ref,
                     )
                 )
@@ -314,7 +318,7 @@ class Agents:
                     t(
                         "agents.role_docs_slot",
                         role=ROLE_RU[role],
-                        docs=stages.ru("docs"),
+                        docs=stage_labels.stage_name("docs"),
                         st=c.get("st") or ref,
                         ref=ref,
                     )
@@ -324,8 +328,8 @@ class Agents:
                 t(
                     "agents.role_stages",
                     role=ROLE_RU[role],
-                    stage=stages.ru(stage),
-                    stages=", ".join(f"«{stages.ru(s)}»" for s in ROLE_STAGES[role]),
+                    stage=stage_labels.stage_name(stage),
+                    stages=", ".join(f"«{stage_labels.stage_name(s)}»" for s in ROLE_STAGES[role]),
                 )
             )
         stop = float(self.cfg["usage"]["stop_at"])

@@ -17,8 +17,9 @@ The gates are soft: a gate not passed refuses the move and says why; `--force --
 import os
 import re
 
-from . import i18n, stages
+from . import i18n
 from .i18n import is_word, rx, t
+from .modules.railway.cars import lifecycle as stage_lifecycle
 from .store import now_iso, read_text
 
 DOR = ("brief", "questions", "after", "project", "checks")
@@ -150,7 +151,7 @@ DOCS_WORD = i18n.Labels("gates.docs_word", ("ahead", "now", "passed", "skipped")
 def docs_state(recs, stage, ref=None):
     if stage == "docs":
         state = "now"
-    elif stage in (*stages.PLANNING, "build"):
+    elif stage in (*stage_lifecycle.PLANNING, "build"):
         state = "ahead"
     else:
         state = (

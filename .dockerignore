@@ -1,0 +1,65 @@
+# Default deny: send only the files used by the Dockerfile.
+**
+
+# Build metadata and license
+!Dockerfile
+!.dockerignore
+!README.md
+!LICENSE
+!NOTICE
+!pyproject.toml
+
+# Application sources, including future subpackages and web assets
+!depot2/
+!depot2/**
+
+# The demo is seeded on first start; other examples are not needed in the image
+!examples/
+examples/*
+!examples/demo/
+!examples/demo/**
+
+# Container entrypoint, proxy configuration and health check
+!docker/
+!docker/**
+
+# Exclude local artifacts even inside an allowed source directory
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.pytype/
+**/.pyre/
+**/.hypothesis/
+**/.tox/
+**/.nox/
+**/.venv/
+**/venv/
+**/.direnv/
+**/*.egg-info/
+**/.eggs/
+**/.coverage
+**/.coverage.*
+
+# Never send local environment, credentials or repository metadata
+**/.env
+**/.env.*
+**/.aws/
+**/.ssh/
+**/.git
+**/.codex/
+**/.agents/
+
+# Editor, OS and runtime leftovers
+**/.vscode/
+**/.idea/
+**/.DS_Store
+**/Thumbs.db
+**/Desktop.ini
+**/*.log
+**/*.tmp
+**/*.swp
+**/*.swo
+**/*~

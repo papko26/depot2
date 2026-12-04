@@ -6,9 +6,11 @@ has nothing to move says so. The web view never migrates: it answers 503 until t
 
 import os
 
-from . import i18n, stages
+from . import i18n
 from . import priority as pri
 from .i18n import t
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import queries as car_queries
 from .store import (
     append_jsonl,
     atomic_write,
@@ -118,7 +120,7 @@ def has_build(c):
     return (
         c["status"] in CAR_BUSY
         or bool(c.get("pr"))
-        or (bool(s) and s not in stages.PLANNING and s not in stages.TERMINAL)
+        or (bool(s) and s not in stage_lifecycle.PLANNING and s not in stage_lifecycle.TERMINAL)
     )
 
 
@@ -496,9 +498,9 @@ def step_arrivals(state, cfg, dry_run=False, planned=False):
     if planned:
         L.append(t("migrate.arr_planned"))
         return L
-    rides = stages.rides(state)
+    rides = car_queries.rides(state)
     rolling = [it["ref"] for it in _rolling(state, cfg)]
-    cars = stages.rolled_before(state, cfg, rides[-1][0]) if rides else []
+    cars = car_queries.rolled_before(state, cfg, rides[-1][0]) if rides else []
     if rides:
         last = rides[-1][1]
         L.append(t("migrate.arr_last", pr=last["pr"], id=last["id"], at=hhmm(rides[-1][0]), n=len(cars)))

@@ -39,6 +39,7 @@ import types
 from . import hooks, i18n, mergeauto
 from .mergetrials import TrialsMixin, trial_brief, trial_cell
 from .mergewt import WorktreesMixin, size_text, wt_text
+from .modules.railway.cars import views as car_views
 from .store import append_jsonl, read_json, write_json
 
 FILE = "merge-queue.json"
@@ -848,14 +849,15 @@ class Rider(TrialsMixin, WorktreesMixin):
         return self.arrive_own(e) + self.arrive_earlier(e)
 
     def arrive_own(self, e):
-        from .stages import Car, StageError
+        from .modules.railway.cars.errors import StageError
+        from .modules.railway.cars.service import CarService
 
         ref = e.get("car") or e.get("st")
         if not ref:
             return ["no stack object, no car: no stage to move"]
         with self.state.lock():
             try:
-                car = Car(self.state, self.cfg, ref)
+                car = CarService(self.state, self.cfg, ref)
                 if car.obj is not None:
                     return ["{} is still in the stack: its stage moves with its stack done".format(car.obj["id"])]
                 was, rows = car.move(
@@ -869,12 +871,15 @@ class Rider(TrialsMixin, WorktreesMixin):
             except Exception as ex:  # the stage is a record: it never stops the queue after a merge  # noqa: BLE001
                 return ["stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex)]
             self.state.commit("team: merge %s #%d: arrived" % (e["id"], e["pr"]))  # noqa: UP031
-        from .stages import ru
+        from .modules.railway.cars.labels import stage_name
 
-        return ["{}: {} → {}".format(car.label, ru(was), ru("arrived"))] if rows else []
+        return ["{}: {} → {}".format(car.label, stage_name(was), stage_name("arrived"))] if rows else []
 
     def arrive_earlier(self, e):
-        from .stages import Car, StageError, hand_why, rolled_before, ru
+        from .modules.railway.cars.errors import StageError
+        from .modules.railway.cars.labels import hand_why, stage_name
+        from .modules.railway.cars.queries import rolled_before
+        from .modules.railway.cars.service import CarService
 
         out = []
         with self.state.lock():
@@ -893,14 +898,16 @@ class Rider(TrialsMixin, WorktreesMixin):
                     out.append("#%d (%s) rode out with #%d" % (h["pr"], h["id"], e["pr"]))  # noqa: UP031
                     continue
                 try:
-                    car = Car(self.state, self.cfg, ref)
+                    car = CarService(self.state, self.cfg, ref)
                     if car.obj is None and car.stage() == "rolling":
                         car.move(
                             "arrived",
                             why=i18n.t("merge.why_arrived_next", pr=e["pr"], id=e["id"]),
                             by="merge run ({}, handoff {})".format(e["id"], h["id"]),
                         )
-                        out.append("%s: %s → %s (with #%d)" % (car.label, ru("rolling"), ru("arrived"), e["pr"]))  # noqa: UP031
+                        out.append(
+                            f"{car.label}: {stage_name('rolling')} → {stage_name('arrived')} (with #{e['pr']:d})"
+                        )
                 except Exception as ex:  # a record: it never stops the queue  # noqa: BLE001
                     out.append("stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex))
             try:
@@ -915,8 +922,8 @@ class Rider(TrialsMixin, WorktreesMixin):
                         i18n.t(
                             "merge.arrived_by_hand",
                             car=car.label,
-                            was=ru("rolling"),
-                            now=ru("arrived"),
+                            was=stage_name("rolling"),
+                            now=stage_name("arrived"),
                             at=hhmm(at),
                             pr=e["pr"],
                         )
@@ -2395,13 +2402,13 @@ def handoff(state, cfg, ref, reason):
     )
     log_line(e, f"handed off: its deploy rides with the next merge ({reason})")
     q.save("handoff", e["id"], reason=reason)
-    from .stages import ru
+    from .modules.railway.cars.labels import stage_name
 
     return (
         e,
         [  # noqa: RUF005
             "%s #%d (merged as %s) is no longer watched: its deploy rides with the next merge; «%s» until "  # noqa: UP031
-            "that one arrives (%s)" % (e["id"], e["pr"], e["merged"]["sha"][:7], ru("rolling"), reason)
+            "that one arrives (%s)" % (e["id"], e["pr"], e["merged"]["sha"][:7], stage_name("rolling"), reason)
         ]
         + lines,
     )
@@ -2459,7 +2466,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
             if reading.verdict["unmet"]
             else []
         }
-        from .stages import ru
+        from .modules.railway.cars.labels import stage_name
 
         try:
             forced = gates.check(
@@ -2467,7 +2474,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
                 force,
                 why,
                 "PR #%d" % n,  # noqa: UP031
-                ru("queued"),
+                stage_name("queued"),
                 "depot2 merge add %d --word «…»" % n,  # noqa: UP031
                 error=MergeError,
             )
@@ -2581,7 +2588,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
 
 
 def on_the_tracks(state, cfg, e, stage, why, by, forced=False):
-    from . import stages
+
     from .stack import Stack
     from .tracks import Tracks
 
@@ -2595,7 +2602,7 @@ def on_the_tracks(state, cfg, e, stage, why, by, forced=False):
     ref = "{}:{}".format(t["id"], c["n"]) if c is not None else e.get("car")
     if ref:
         row = tr.car_stage(ref, stage, by, why, forced=forced)
-        line = stages.say(ref, row)
+        line = car_views.off_route_note(ref, row)
         if line:
             out.append(line)
     return out
@@ -2931,7 +2938,8 @@ def md(state, cfg, all_=False, now=None, heading=True):
     q = MergeQueue(state)
     items = q.entries() if all_ else q.entries(open_only=True)
     L = [i18n.t("merge.md_heading"), ""] if heading else []
-    from .stages import entry_stage, ru
+    from .modules.railway.cars.labels import stage_name
+    from .modules.railway.cars.queries import entry_stage
 
     L.append(i18n.t("merge.md_header"))
     L.append("|---|---|---|---|---|---|---|---|")
@@ -2946,7 +2954,7 @@ def md(state, cfg, all_=False, now=None, heading=True):
                 _cell(state_cell(e, now)),
                 _cell("«{}»".format(clip(e.get("word"), 80))),
                 hhmm(e.get("added")),
-                ru(entry_stage(e)),
+                stage_name(entry_stage(e)),
             )
         )
     if not items:
@@ -3003,7 +3011,8 @@ def stack_part(state, cfg, now=None, places=None):
     q = MergeQueue(state)
     items = q.entries(open_only=True)
     stk = Stack(state, cfg)
-    from .stages import entry_stage, ru
+    from .modules.railway.cars.labels import stage_name
+    from .modules.railway.cars.queries import entry_stage
 
     blank = " | |" if places is not None else ""
     L = [i18n.t("merge.stack_heading", n=len(items)) + blank]
@@ -3029,7 +3038,7 @@ def stack_part(state, cfg, now=None, places=None):
                 e["pr"],
                 _cell(state_cell(e, now)),
                 _cell(lock_cell(o.get("lock")) if o else "—"),
-                ru(entry_stage(e)),
+                stage_name(entry_stage(e)),
                 cells,
             )
         )
@@ -3048,7 +3057,7 @@ def legend(state):
 
 
 def to_json(state, all_=False):
-    from .stages import entry_stage
+    from .modules.railway.cars.queries import entry_stage
 
     q = MergeQueue(state)
     r = runner_status(state, q)

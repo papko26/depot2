@@ -10,7 +10,9 @@ import unittest
 from helpers import BRIEF_TEXT, GATES_ALL
 from test_extras import Base
 
-from depot2 import claims, stages
+from depot2 import claims
+from depot2.modules.railway.cars import transitions as car_transitions
+from depot2.modules.railway.cars.service import CarService
 from depot2.stack import Stack
 from depot2.store import append_jsonl, write_json
 from depot2.tracks import Tracks
@@ -42,7 +44,7 @@ class ClaimBase(Base):
         return Stack(self.t.state, self.t.cfg)
 
     def car(self, ref):
-        return stages.Car(self.t.state, self.t.cfg, ref)
+        return CarService(self.t.state, self.t.cfg, ref)
 
     def ok(self, *argv):
         rc, out, err = self.team(*argv)
@@ -63,13 +65,15 @@ class ClaimBase(Base):
 class ReturnTest(ClaimBase):
     def test_a_return_to_the_build_counts_on_the_object_and_its_car(self):
         rec = {}
-        stages.start(rec, "queued", "merge add")
-        row = stages.record(rec, "build", "merge drop", "CI красный")
+        car_transitions.initialize_stage(rec, "queued", "merge add")
+        row = car_transitions.record_stage(rec, "build", "merge drop", "CI красный")
         self.assertTrue(row["return"])
         self.assertEqual(rec["returns"], 1)
-        stages.record(rec, "acceptance", "stack post")
-        stages.record(rec, "queued", "merge add")
-        self.assertNotIn("return", stages.record(rec, "acceptance", "merge drop"))  # back to the acceptance: no return
+        car_transitions.record_stage(rec, "acceptance", "stack post")
+        car_transitions.record_stage(rec, "queued", "merge add")
+        self.assertNotIn(
+            "return", car_transitions.record_stage(rec, "acceptance", "merge drop")
+        )  # back to the acceptance: no return
         self.assertEqual(rec["returns"], 1)
         self.ok("tracks", "add", "--title", "Поезд")
         self.ok("tracks", "car", "add", "tr-0001", "--title", "парсер: поле", "--brief", self.brief)

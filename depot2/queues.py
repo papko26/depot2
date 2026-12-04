@@ -12,9 +12,14 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
-from . import i18n, stages
+from . import i18n
 from . import priority as pri
 from .i18n import t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import migrations as car_migrations
+from .modules.railway.cars import queries as car_queries
+from .modules.railway.cars import transitions as car_transitions
+from .modules.railway.cars import views as car_views
 from .stack import _cell
 from .store import append_jsonl, now_iso, read_json, read_jsonl, today, write_json
 
@@ -50,7 +55,7 @@ class Queue:
     ALSO_FROM: dict[str, tuple[str, ...]] = {}  # target status -> closed statuses allowed to move there  # noqa: RUF012
     FIELDS: tuple[str, ...] = ()  # the fields `set` may change (lists: LIST_FIELDS append)
     LIST_FIELDS: tuple[str, ...] = ("links", "notes")
-    STAGES = False  # a wish and a to-think entry are cars with stages (stages.py); a todo is not
+    STAGES = False  # a wish and a to-think entry are cars with stages (railway/cars); a todo is not
     STATUS_STAGE: dict[str, str] = {}  # a status move -> the stage it means (to_status)  # noqa: RUF012
     KIND_RU: Text | str | None = None  # entry kind for the car's source note
 
@@ -88,7 +93,7 @@ class Queue:
     def ordered(self, open_only=True):
         return self.entries(open_only)
 
-    # --- stages (stages.py) ----------------------------------------------------------------------
+    # --- stages (railway/cars) ----------------------------------------------------------------------
 
     def stage_default_why(self, e):
         return "bogie", t("queues.why_entry")
@@ -101,10 +106,10 @@ class Queue:
     def _stage(self, e, stage, by, why=None, forced=False):
         if not self.STAGES:
             return None
-        row = stages.record(
+        row = car_transitions.record_stage(
             e, stage, by, why, default=None if e.get("stage") else self.stage_default_why(e)[0], forced=forced
         )
-        line = stages.say(e["id"], row)
+        line = car_views.off_route_note(e["id"], row)
         if line:
             self.notes.append(line)
         return row
@@ -113,15 +118,15 @@ class Queue:
         e = self.get(eid)
         row = self._stage(e, stage, by, why, forced=forced)
         if row:
-            self._save("stage", eid, stage=stages.hist(row), why=why, by=by)
+            self._save("stage", eid, stage=car_views.transition_text(row), why=why, by=by)
         return row
 
     def stage_cell(self, e):
-        own = stages.ru(self.stage_of(e))
+        own = stage_labels.stage_name(self.stage_of(e))
         if e["status"] == "taken" and e.get("taken_to"):
-            there = stages.stage_of_ref(self.state, self.cfg or {}, e["taken_to"], self._ctx)
+            there = car_queries.stage_of_ref(self.state, self.cfg or {}, e["taken_to"], self._ctx)
             if there:
-                return f"{own} → {stages.ru(there)}"
+                return f"{own} → {stage_labels.stage_name(there)}"
         return own
 
     def prio_counts(self):
@@ -149,7 +154,7 @@ class Queue:
             e["priority"] = pri.DEFAULT
         self.check(e)
         if self.STAGES:
-            stages.start(e, self.stage_default_why(e)[0], by or f"{self.NAME} add")
+            car_transitions.initialize_stage(e, self.stage_default_why(e)[0], by or f"{self.NAME} add")
         self.data["entries"].append(e)
         return e
 
@@ -210,7 +215,7 @@ class Queue:
         if reason:
             e["notes"].append(f"{today()}: {reason}")
         self.check(e)
-        self._save(status, eid, reason=reason, stage=stages.hist(row), **fields)
+        self._save(status, eid, reason=reason, stage=car_views.transition_text(row), **fields)
         return e
 
     def car_title(self, e):
@@ -258,7 +263,13 @@ class Queue:
             )
             ref = "{}:{}".format(trk["id"], c["n"])
             lines.append(
-                t("queues.took_new", id=eid, ref=ref, title=_clip(c["title"], 60), stage=stages.ru(c["stage"]))
+                t(
+                    "queues.took_new",
+                    id=eid,
+                    ref=ref,
+                    title=_clip(c["title"], 60),
+                    stage=stage_labels.stage_name(c["stage"]),
+                )
             )
         elif RE_CAR.match(to):
             trk, c = tracks.car(to)
@@ -340,7 +351,7 @@ class Queue:
                 continue
             if k == "stages":
                 L.append("stages:")
-                L += ["  " + x for x in stages.rows_md(e)]
+                L += ["  " + x for x in car_views.history_markdown(e)]
                 continue
             if isinstance(v, list):
                 L.append(f"{k}:")
@@ -523,7 +534,7 @@ class Think(Queue):
 
     def normalize(self, fields):
         if "question" not in fields and fields.get("topic") is not None and fields.get("status"):
-            from .stages import question_of
+            from .modules.railway.cars.migrations import question_of
 
             fields = dict(fields, question=question_of(fields))
         return fields
@@ -804,7 +815,7 @@ def migrate(state, cfg, dry_run=False):
             list=(": " + ", ".join(o["id"] for o in missing)) if missing else "",
         )
     )
-    lines, n = stages.migrate(state, cfg, dry_run=dry_run)
+    lines, n = car_migrations.migrate(state, cfg, dry_run=dry_run)
     L += lines
     changed += n
     lines, n = migrate_from(state, cfg, dry_run=dry_run)
@@ -1011,11 +1022,11 @@ def overview(state, cfg, now=None):
         )
     L.append("")
     L.append(t("queues.ov.priority_legend"))
-    by_stage = stages.summary(state, cfg)
+    by_stage = car_queries.summary(state, cfg)
     L.append(
         t(
             "queues.ov.stages",
-            counts="%d — %s" % (sum(by_stage.values()), stages.counts_cell(by_stage))  # noqa: UP031
+            counts="%d — %s" % (sum(by_stage.values()), car_views.stage_counts_text(by_stage))  # noqa: UP031
             if by_stage
             else "0",
         )

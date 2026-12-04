@@ -25,7 +25,7 @@ class TeamStack(Stack):
     CFG = "team_stack"
     RUNNING_KEY = "tstack.running"
     POST = False  # the post-stack is the agents' stack's: a team item has no PR
-    STAGES = False  # a team item is no car: it has no stage (stages.py)
+    STAGES = False  # a team item is no car: it has no railway stage
 
     def agents(self):
         return Stack(self.state, self.cfg)

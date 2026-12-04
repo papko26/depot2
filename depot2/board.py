@@ -6,8 +6,12 @@ entries. Each row: the car, what it is, its train, its size, where it is, how lo
 next gate as it stands (gates.py). The build and the acceptance have soft limits (`stack.slots`, `stack.post_max`).
 """
 
-from . import gates, i18n, stages
+from . import gates, i18n
 from .i18n import t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import queries as car_queries
+from .modules.railway.cars import views as car_views
 from .stack import Stack, _cell, age_ru
 from .store import now_iso
 from .tracks import Tracks
@@ -82,14 +86,14 @@ class Board:
             "title": title,
             "size": next((r.get("size") for r in recs if r.get("size")), None),
             "stage": stage,
-            "stage_ru": stages.ru(stage),
+            "stage_ru": stage_labels.stage_name(stage),
             "since": _since(rec, since),
             "forced": bool(rows and rows[-1].get("forced")),
             "where": where,
             "pr": next((r.get("pr") for r in recs if r.get("pr")), None),
             "branch": next((r.get("branch") for r in recs if r.get("branch")), None),
             "brief": next((r.get("brief") for r in recs if r.get("brief")), None),
-            "moves": list(stages.MOVES.get(stage, ())),
+            "moves": list(stage_lifecycle.MOVES.get(stage, ())),
             "merge": merge["id"] if merge else None,
             "gate": None,
             "docs": None,
@@ -115,7 +119,7 @@ class Board:
                     "unmet": gates.dor_unmet(self.stk, self.tr, obj=obj, car=car, track=track),
                     "notes": gates.dor_notes(self.stk, obj=obj, car=car),
                 }
-            elif stage in stages.WORK and obj is not None:
+            elif stage in stage_lifecycle.WORK and obj is not None:
                 it["gate"] = {
                     "name": "DoD",
                     "to": "acceptance",
@@ -184,7 +188,7 @@ class Board:
                 if c.get("st") in live:
                     continue
                 s = self.tr.stage_of(c)
-                if s in stages.TERMINAL and not all_:
+                if s in stage_lifecycle.TERMINAL and not all_:
                     continue
                 ref = "{}:{}".format(t["id"], c["n"])
                 e = self._entry_of(car=ref, pr=c.get("pr") if c["status"] in ("pr", "merged") else None)
@@ -216,7 +220,7 @@ class Board:
             s = o.get("stage") or self.stk._leaving_stage(
                 o, h.get("outcome"), h.get("reason"), parked=h.get("event") == "park", fresh=False
             )
-            if s in stages.TERMINAL and not all_:
+            if s in stage_lifecycle.TERMINAL and not all_:
                 continue
             e = self._entry_of(st=oid)
             out.append(
@@ -238,12 +242,12 @@ class Board:
         from .merge import OPEN
 
         for e in self.mq.entries():
-            s = stages.entry_stage(e)
+            s = car_queries.entry_stage(e)
             if s is None or not (e["status"] in OPEN or s == "rolling" or all_):  # rolling: a handoff's, still
                 continue
             if (e.get("st") and e["st"] in known_st) or (e.get("car") and e["car"] in cars) or e["pr"] in cars_pr:
                 continue
-            if s in stages.TERMINAL and not all_:
+            if s in stage_lifecycle.TERMINAL and not all_:
                 continue
             out.append(
                 self._item(
@@ -262,7 +266,7 @@ class Board:
             kind = "wish" if q.NAME == "wishes" else "think"
             for e in q.entries() if all_ else q.entries(open_only=True):
                 s = q.stage_of(e)
-                if s in stages.TERMINAL and not all_:
+                if s in stage_lifecycle.TERMINAL and not all_:
                     continue
                 out.append(
                     self._item(
@@ -393,7 +397,7 @@ class Board:
         return L
 
     def counts(self, all_=False):
-        return stages.counts(it["stage"] for it in self.items(all_=all_, with_gates=False))
+        return stage_lifecycle.count_stages(it["stage"] for it in self.items(all_=all_, with_gates=False))
 
     # --- the columns ---------------------------------------------------------------------------------------
 
@@ -402,7 +406,11 @@ class Board:
             raise ValueError("--view: {}".format(", ".join(VIEWS)))
         items = self.items(all_=all_)
         lim = gates.limits(self.stk)
-        keys = STACK_VIEW if view == "stack" else [s for s in stages.STAGES if all_ or s not in stages.TERMINAL]
+        keys = (
+            STACK_VIEW
+            if view == "stack"
+            else [s for s in stage_lifecycle.STAGES if all_ or s not in stage_lifecycle.TERMINAL]
+        )
         cols = []
         for s in keys:
             its = [it for it in items if it["stage"] == s]
@@ -411,8 +419,8 @@ class Board:
             cols.append(
                 {
                     "stage": s,
-                    "ru": stages.ru(s),
-                    "means": stages.STAGE_MEANS[s],
+                    "ru": stage_labels.stage_name(s),
+                    "means": stage_labels.STAGE_MEANS[s],
                     "count": len(its),
                     "limit": lim.get(s),
                     "items": its,
@@ -569,4 +577,4 @@ def gate_cell(it):
 def summary_line(state, cfg):
     """One line for `stack --md`: the whole board by its columns."""
     c = Board(state, cfg).counts()
-    return t("board.summary", counts=stages.counts_cell(c))
+    return t("board.summary", counts=car_views.stage_counts_text(c))
