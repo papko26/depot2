@@ -6,16 +6,25 @@ Only changed fields are written, and existing history rows remain verbatim.
 
 from copy import deepcopy
 
-from .model import Car, StageTransition
 from .lifecycle import previous_planning as _previous_planning
+from .model import Car, StageTransition
 
 
 def history_from_record(rows):
-    return tuple(StageTransition(
-        stage=row["stage"], previous=row.get("from"), at=row.get("at"), by=row.get("by"), why=row.get("why"),
-        off_route=bool(row.get("off_route")), forced=bool(row.get("forced")), returned=bool(row.get("return")),
-        gates=deepcopy(row.get("gates")),
-    ) for row in rows or ())
+    return tuple(
+        StageTransition(
+            stage=row["stage"],
+            previous=row.get("from"),
+            at=row.get("at"),
+            by=row.get("by"),
+            why=row.get("why"),
+            off_route=bool(row.get("off_route")),
+            forced=bool(row.get("forced")),
+            returned=bool(row.get("return")),
+            gates=deepcopy(row.get("gates")),
+        )
+        for row in rows or ()
+    )
 
 
 def transition_to_record(event):
@@ -31,7 +40,7 @@ def transition_to_record(event):
 class CarRecord:
     """A snapshot and field mapping for one legacy representation of a car."""
 
-    def __init__(self, record, ref=None, default_stage=None):
+    def __init__(self, record, ref=None, default_stage=None) -> None:
         self._original = deepcopy(record)
         self._title_key = "title" if "title" in record else "topic" if "topic" in record else "title"
         self._dependencies_key = "depends_on" if "depends_on" in record else "after"
@@ -40,7 +49,8 @@ class CarRecord:
             title=record.get("title") or record.get("topic") or "",
             stage=record.get("stage") or default_stage,
             dependencies=tuple(record.get(self._dependencies_key) or ()),
-            priority=record.get("priority", 5), history=history_from_record(record.get("stages")),
+            priority=record.get("priority", 5),
+            history=history_from_record(record.get("stages")),
             returns=int(record.get("returns") or 0),
         )
 
@@ -51,8 +61,13 @@ class CarRecord:
         if car.ref != self._baseline.ref:
             raise ValueError("A car's ref is changed by its relocation operation, not by record mapping.")
         changed = {}
-        for attr, key in (("title", self._title_key), ("stage", "stage"), ("priority", "priority"),
-                          ("returns", "returns"), ("dependencies", self._dependencies_key)):
+        for attr, key in (
+            ("title", self._title_key),
+            ("stage", "stage"),
+            ("priority", "priority"),
+            ("returns", "returns"),
+            ("dependencies", self._dependencies_key),
+        ):
             value = getattr(car, attr)
             if value != getattr(self._baseline, attr):
                 changed[key] = list(value) if attr == "dependencies" else deepcopy(value)
@@ -61,10 +76,10 @@ class CarRecord:
             changed["stages"] = [transition_to_record(event) for event in car.history]
         elif tuple(car.history) != self._baseline.history:
             old = self._baseline.history
-            if tuple(car.history[:len(old)]) != old:
+            if tuple(car.history[: len(old)]) != old:
                 raise ValueError("Existing car history is append-only.")
             changed["stages"] = deepcopy(self._original.get("stages") or []) + [
-                transition_to_record(event) for event in car.history[len(old):]
+                transition_to_record(event) for event in car.history[len(old) :]
             ]
         return changed
 
@@ -97,5 +112,6 @@ def start(record, stage, by, *, at, why=None, forced=False, gates=None):
 
 
 def previous_planning(record, default=None):
-    return _previous_planning(history_from_record(record.get("stages")),
-                              has_brief=bool(record.get("brief")), default=default)
+    return _previous_planning(
+        history_from_record(record.get("stages")), has_brief=bool(record.get("brief")), default=default
+    )

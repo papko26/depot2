@@ -21,7 +21,7 @@ import unittest
 from helpers import HERE, TempState
 
 from depot2 import backup
-from depot2.store import read_json, write_json
+from depot2.store import write_json
 
 TEAM = os.path.join(os.path.dirname(HERE), "depot2", "__main__.py")
 FAKE_RCLONE = os.path.join(HERE, "fake_rclone.py")
@@ -56,10 +56,19 @@ class BackupBase(unittest.TestCase):
         self.keys = {PW: "pw-" + secrets.token_hex(16), SALT: "salt-" + secrets.token_hex(16)}
         self.env = dict(os.environ)
         self.env.pop("DEPOT2_BACKUP", None)  # helpers turns the check off for every other test
-        self.env.update(FAKE_PASS_SECRETS=json.dumps(self.keys), FAKE_RCLONE_DIR=self.cloud,
-                        FAKE_RCLONE_LOG=self.rlog, FAKE_PASS_LOG=self.plog, TMPDIR=self.tmpdir)
-        self.sets = ["backup.rclone_bin=" + FAKE_RCLONE, "backup.pass_bin=" + FAKE_PASS,
-                     "backup.remote=fakedrive:", "backup.host=testhost"]
+        self.env.update(
+            FAKE_PASS_SECRETS=json.dumps(self.keys),
+            FAKE_RCLONE_DIR=self.cloud,
+            FAKE_RCLONE_LOG=self.rlog,
+            FAKE_PASS_LOG=self.plog,
+            TMPDIR=self.tmpdir,
+        )
+        self.sets = [
+            "backup.rclone_bin=" + FAKE_RCLONE,
+            "backup.pass_bin=" + FAKE_PASS,
+            "backup.remote=fakedrive:",
+            "backup.host=testhost",
+        ]
         if self.drive:
             self.sets.append("backup.drive=true")
         self.outputs = []
@@ -80,11 +89,10 @@ class BackupBase(unittest.TestCase):
         argv = [sys.executable, TEAM, "--state", self.root]
         for s in self.sets:
             argv += ["--set", s]
-        p = subprocess.run(argv + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           universal_newlines=True, env=e, timeout=60)
+        p = subprocess.run(argv + list(args), capture_output=True, text=True, env=e, timeout=60)  # noqa: PLW1510
         self.outputs.append(p.stdout + p.stderr)
         if ok and p.returncode != 0:
-            raise AssertionError("depot2 %s failed (%d): %s %s" % (args, p.returncode, p.stdout, p.stderr))
+            raise AssertionError("depot2 %s failed (%d): %s %s" % (args, p.returncode, p.stdout, p.stderr))  # noqa: UP031
         return p
 
     def calls(self):
@@ -118,6 +126,7 @@ class BackupBase(unittest.TestCase):
                 return True
             time.sleep(0.1)
         self.fail("timed out waiting")
+        return None
 
     def spawned(self):
         """The mtime of the marker a start writes before it detaches, or None: no start."""
@@ -161,7 +170,7 @@ class BackupNowTest(BackupBase):
         self.assertIn(base + "/ledger.jsonl", names)
         self.assertFalse([n for n in names if n.startswith(base + "/.backup") or n == base + "/.lock"])
         # Only copyto writes: once, with --immutable, into the env-defined crypt remote.
-        self.assertTrue(set(c[0] for c in self.cmds()) <= ALLOWED, self.cmds())
+        self.assertTrue({c[0] for c in self.cmds()} <= ALLOWED, self.cmds())
         ups = self.cmds("copyto")
         self.assertEqual(len(ups), 1)
         self.assertIn("--immutable", ups[0])
@@ -200,8 +209,10 @@ class BackupNowTest(BackupBase):
         self.assertEqual(self.stamp()["last_error"]["reason"], "нет сети")
         self.assertEqual(self.cmds("copyto"), [])
         self.assertEqual(self.team("ledger").stderr, "")  # the daily run is off: no ⚠
-        self.assertIn("бэкап команды ещё не делался: нет сети",
-                      self.team("--set", "backup.drive=true", "ledger", FAKE_RCLONE_FAIL="network").stderr)
+        self.assertIn(
+            "бэкап команды ещё не делался: нет сети",
+            self.team("--set", "backup.drive=true", "ledger", FAKE_RCLONE_FAIL="network").stderr,
+        )
         self.assert_no_secret()
 
     def test_snapshot_waits_for_the_state_lock(self):
@@ -213,8 +224,13 @@ class BackupNowTest(BackupBase):
         self.assertEqual(self.cmds("copyto"), [])
 
     def test_refuses_foreign_names(self):
-        for bad in ("backup.folder=backups", "backup.folder=other-backups", "backup.remote=other-backup:",
-                    "backup.crypt_name=other-backup", "backup.folder=a/b"):
+        for bad in (
+            "backup.folder=backups",
+            "backup.folder=other-backups",
+            "backup.remote=other-backup:",
+            "backup.crypt_name=other-backup",
+            "backup.folder=a/b",
+        ):
             p = self.team("--set", bad, "backup", "--drive", "--now", ok=False)
             self.assertEqual(p.returncode, 1, bad)
         self.assertEqual(self.calls(), [])
@@ -222,15 +238,18 @@ class BackupNowTest(BackupBase):
 
     def test_missing_pass_entry(self):
         p = self.team("backup", "--drive", "--now", ok=False, FAKE_PASS_SECRETS=json.dumps({PW: self.keys[PW]}))
-        self.assertIn("нет записи pass %s" % SALT, p.stdout)
+        self.assertIn(f"нет записи pass {SALT}", p.stdout)
         self.assertEqual(self.calls(), [])
 
 
 class DriveFlagTest(BackupBase):
     def test_off_by_default_no_warning_no_start(self):
         self.assertEqual(self.team("ledger").stderr, "")  # never run: no ⚠ either
-        self.set_stamp(last_success=iso_ago(78), last_attempt=iso_ago(1),
-                       last_error={"ts": iso_ago(1), "reason": "pass заперт", "step": "pass"})
+        self.set_stamp(
+            last_success=iso_ago(78),
+            last_attempt=iso_ago(1),
+            last_error={"ts": iso_ago(1), "reason": "pass заперт", "step": "pass"},
+        )
         for cmd in (("ledger",), ("stack",), ("config",)):
             self.assertEqual(self.team(*cmd).stderr, "", cmd)
         self.assertIsNone(self.spawned())
@@ -326,6 +345,7 @@ class BackupCheckTest(BackupBase):
             def told():
                 with open(backup.log_path(self.t.state), encoding="utf-8") as f:
                     return "another backup run holds" in f.read()
+
             self.wait_for(told)
             self.assertEqual(self.team("backup", "--drive", "--auto").returncode, 0)
             p = self.team("backup", "--drive", "--now", ok=False)
@@ -360,13 +380,18 @@ class BackupCheckTest(BackupBase):
 
 class RetentionTest(BackupBase):
     def test_plan(self):
-        names = ["team-h-201508%02dT030000Z.tar.gz" % d for d in range(1, 32)]
-        names += ["team-h-201509%02dT030000Z.tar.gz" % d for d in range(1, 31)]
-        names += ["team-h-20150930T120000Z.tar.gz", "team-other-20150801T000000Z.tar.gz", "notes.txt",
-                  "team-h-latest.tar.gz", "team-h-20150815T030000Z.tar.gz.partial"]
+        names = ["team-h-201508%02dT030000Z.tar.gz" % d for d in range(1, 32)]  # noqa: UP031
+        names += ["team-h-201509%02dT030000Z.tar.gz" % d for d in range(1, 31)]  # noqa: UP031
+        names += [
+            "team-h-20150930T120000Z.tar.gz",
+            "team-other-20150801T000000Z.tar.gz",
+            "notes.txt",
+            "team-h-latest.tar.gz",
+            "team-h-20150815T030000Z.tar.gz.partial",
+        ]
         keep, drop = backup.plan_retention(names, "h", 14)
-        days = ["team-h-201509%02dT030000Z.tar.gz" % d for d in range(17, 30)] + ["team-h-20150930T120000Z.tar.gz"]
-        self.assertEqual(keep, ["team-h-20150801T030000Z.tar.gz", "team-h-20150901T030000Z.tar.gz"] + days)
+        days = ["team-h-201509%02dT030000Z.tar.gz" % d for d in range(17, 30)] + ["team-h-20150930T120000Z.tar.gz"]  # noqa: UP031
+        self.assertEqual(keep, ["team-h-20150801T030000Z.tar.gz", "team-h-20150901T030000Z.tar.gz", *days])
         self.assertNotIn("team-h-20150930T030000Z.tar.gz", keep)  # the same day's older one
         self.assertEqual(len(drop), 31 + 30 + 1 - len(keep))
         self.assertFalse([n for n in drop if not n.startswith("team-h-2015")])
@@ -376,9 +401,9 @@ class RetentionTest(BackupBase):
     def test_deletes_only_our_old_names_inside_the_folder(self):
         d = os.path.join(self.cloud, "depot2-backup")
         os.makedirs(d)
-        ours = ["team-testhost-201508%02dT030000Z.tar.gz" % x for x in (1, 20)]
-        ours += ["team-testhost-201509%02dT030000Z.tar.gz" % x for x in (1, 2, 30)]
-        ours += ["team-testhost-201510%02dT030000Z.tar.gz" % x for x in range(12, 32)]
+        ours = ["team-testhost-201508%02dT030000Z.tar.gz" % x for x in (1, 20)]  # noqa: UP031
+        ours += ["team-testhost-201509%02dT030000Z.tar.gz" % x for x in (1, 2, 30)]  # noqa: UP031
+        ours += ["team-testhost-201510%02dT030000Z.tar.gz" % x for x in range(12, 32)]  # noqa: UP031
         ours.append("team-testhost-20151030T150000Z.tar.gz")
         foreign = ["team-otherhost-20150801T030000Z.tar.gz", "notes.txt", "team-testhost-latest.tar.gz"]
         for n in ours + foreign:
@@ -390,13 +415,13 @@ class RetentionTest(BackupBase):
             f.write("not ours")
         self.team("backup", "--drive", "--now")
         new = self.stamp()["archive"]
-        keep, drop = backup.plan_retention(ours + [new] + foreign, "testhost", 14)
+        keep, drop = backup.plan_retention([*ours, new, *foreign], "testhost", 14)
         self.assertIn(new, keep)
         self.assertEqual(len(keep), 14 + 3)  # 14 days + the first of Aug, Sep, Oct (Nov's is the new one)
         self.assertEqual(sorted(a[1] for a in self.cmds("deletefile")), sorted("depot2backupcrypt:" + n for n in drop))
         self.assertEqual(self.folder(), sorted(keep + foreign))
         self.assertEqual(os.listdir(outside), ["team-testhost-20150801T030000Z.tar.gz"])
-        self.assertTrue(set(c[0] for c in self.cmds()) <= ALLOWED, self.cmds())
+        self.assertTrue({c[0] for c in self.cmds()} <= ALLOWED, self.cmds())
         self.assertEqual(len(self.cmds("copyto")), 1)
         st = self.stamp()
         self.assertEqual(st["retention"]["kept"], len(keep))
@@ -404,16 +429,22 @@ class RetentionTest(BackupBase):
         self.assert_no_secret()
 
 
-@unittest.skipUnless(os.environ.get("DEPOT2_TEST_REAL_RCLONE") == "1" and shutil.which("rclone"),
-                     "set DEPOT2_TEST_REAL_RCLONE=1 to run the real rclone crypt against a local folder")
+@unittest.skipUnless(
+    os.environ.get("DEPOT2_TEST_REAL_RCLONE") == "1" and shutil.which("rclone"),
+    "set DEPOT2_TEST_REAL_RCLONE=1 to run the real rclone crypt against a local folder",
+)
 class RealRcloneTest(BackupBase):
     def test_env_crypt_over_a_local_folder(self):
         drive = os.path.join(self.tmp, "drive") + "/"
         conf = os.path.join(self.tmp, "empty-rclone.conf")
         open(conf, "w").close()
         self.env["RCLONE_CONFIG"] = conf
-        self.sets = ["backup.rclone_bin=rclone", "backup.pass_bin=" + FAKE_PASS, "backup.remote=" + drive,
-                     "backup.host=testhost"]
+        self.sets = [
+            "backup.rclone_bin=rclone",
+            "backup.pass_bin=" + FAKE_PASS,
+            "backup.remote=" + drive,
+            "backup.host=testhost",
+        ]
         self.team("backup", "--drive", "--now")
         name = self.stamp()["archive"]
         raw = os.listdir(os.path.join(drive, "depot2-backup"))

@@ -15,8 +15,9 @@ def validate_transition(car, target, why=None, force=False):
 
 def record_stage(record, stage, by, why=None, default=None, at=None, forced=False, gates=None):
     try:
-        return records.record_transition(record, stage, by, at=at or now_iso(), why=why, default=default,
-                                         forced=forced, gates=gates)
+        return records.record_transition(
+            record, stage, by, at=at or now_iso(), why=why, default=default, forced=forced, gates=gates
+        )
     except TransitionError as error:
         raise as_stage_error(error) from error
 

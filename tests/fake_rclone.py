@@ -32,8 +32,8 @@ def obscure(s):
 def crypt_remote():
     for k, v in os.environ.items():
         if k.startswith("RCLONE_CONFIG_") and k.endswith("_TYPE") and v == "crypt":
-            name = k[len("RCLONE_CONFIG_"):-len("_TYPE")]
-            return name.lower(), os.environ.get("RCLONE_CONFIG_%s_REMOTE" % name, ""), name
+            name = k[len("RCLONE_CONFIG_") : -len("_TYPE")]
+            return name.lower(), os.environ.get(f"RCLONE_CONFIG_{name}_REMOTE", ""), name
     return None, None, None
 
 
@@ -43,13 +43,21 @@ def main():
     secrets = json.loads(os.environ.get("FAKE_PASS_SECRETS", "{}"))
     ok = None
     if up:
-        want = set(obscure(v) for v in secrets.values())
-        got = set(os.environ.get("RCLONE_CONFIG_%s_%s" % (up, k), "") for k in ("PASSWORD", "PASSWORD2"))
+        want = {obscure(v) for v in secrets.values()}
+        got = {os.environ.get(f"RCLONE_CONFIG_{up}_{k}", "") for k in ("PASSWORD", "PASSWORD2")}
         ok = got == want and len(got) == 2
     if os.environ.get("FAKE_RCLONE_LOG"):
         with open(os.environ["FAKE_RCLONE_LOG"], "a") as f:
-            f.write(json.dumps({"argv": argv, "crypt_env_ok": ok,
-                                "env": sorted(k for k in os.environ if k.startswith("RCLONE_CONFIG_"))}) + "\n")
+            f.write(
+                json.dumps(
+                    {
+                        "argv": argv,
+                        "crypt_env_ok": ok,
+                        "env": sorted(k for k in os.environ if k.startswith("RCLONE_CONFIG_")),
+                    }
+                )
+                + "\n"
+            )
     if not argv:
         return 1
     cmd, rest = argv[0], argv[1:]
@@ -59,7 +67,7 @@ def main():
         return 0
     flags = [a for a in rest if a.startswith("-")]
     pos, skip = [], False
-    for i, a in enumerate(rest):
+    for _i, a in enumerate(rest):
         if skip:
             skip = False
             continue
@@ -70,19 +78,21 @@ def main():
             pos.append(a)
     include = rest[rest.index("--include") + 1] if "--include" in rest else None
     if cmd not in ("lsjson", "copyto", "cryptcheck", "deletefile"):
-        sys.stderr.write("fake rclone: %s is forbidden in the backup\n" % cmd)
+        sys.stderr.write(f"fake rclone: {cmd} is forbidden in the backup\n")
         return 99
     if os.environ.get("FAKE_RCLONE_FAIL") == "network":
-        sys.stderr.write("ERROR : Failed to create file system: Get \"https://www.googleapis.com/drive/v3/files\": "
-                         "dial tcp: lookup www.googleapis.com: no such host\n")
+        sys.stderr.write(
+            'ERROR : Failed to create file system: Get "https://www.googleapis.com/drive/v3/files": '
+            "dial tcp: lookup www.googleapis.com: no such host\n"
+        )
         return 1
     folder = os.path.join(os.environ["FAKE_RCLONE_DIR"], remote.split(":", 1)[1])
 
     def local_of(path):
         if name and path.startswith(name + ":"):
-            return os.path.join(folder, path[len(name) + 1:]), True
+            return os.path.join(folder, path[len(name) + 1 :]), True
         if ":" in path and not path.startswith("/"):
-            sys.stderr.write("fake rclone: unknown remote in %s\n" % path)
+            sys.stderr.write(f"fake rclone: unknown remote in {path}\n")
             sys.exit(98)
         return path, False
 
@@ -90,8 +100,10 @@ def main():
         if not os.path.isdir(folder):
             sys.stderr.write("ERROR : : error listing: directory not found\n")
             return 3
-        out = [{"Path": n, "Name": n, "Size": os.path.getsize(os.path.join(folder, n)), "ModTime": "x",
-                "IsDir": False} for n in sorted(os.listdir(folder))]
+        out = [
+            {"Path": n, "Name": n, "Size": os.path.getsize(os.path.join(folder, n)), "ModTime": "x", "IsDir": False}
+            for n in sorted(os.listdir(folder))
+        ]
         print(json.dumps(out))
         return 0
     if cmd == "copyto":
@@ -111,7 +123,7 @@ def main():
             if include and n != include:
                 continue
             r = os.path.join(folder, n)
-            if not os.path.exists(r) or open(r, "rb").read() != open(os.path.join(src, n), "rb").read():
+            if not os.path.exists(r) or open(r, "rb").read() != open(os.path.join(src, n), "rb").read():  # noqa: SIM115
                 bad += 1
         return 1 if bad else 0
     if cmd == "deletefile":

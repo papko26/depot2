@@ -4,7 +4,6 @@ import os
 import re
 from pathlib import Path
 
-
 HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
 MARKER = "__DEPOT2_WEB_HOSTS__"
 
@@ -15,7 +14,7 @@ def extra_hosts(value):
     for word in value.split():
         name = word.lower()
         if len(name) > 253 or not HOST.fullmatch(name):
-            raise ValueError("DEPOT2_WEB_HOSTS expects IPv4 addresses or DNS names without ports: %r" % word)
+            raise ValueError(f"DEPOT2_WEB_HOSTS expects IPv4 addresses or DNS names without ports: {word!r}")
         if name not in ("localhost", "127.0.0.1") and name not in names:
             names.append(name)
     return names

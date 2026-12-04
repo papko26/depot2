@@ -23,7 +23,7 @@ RETURN_FROM = ("acceptance", "queued")
 class TransitionError(ValueError):
     """A stable error code and stage values; callers choose the message language."""
 
-    def __init__(self, code, current=None, target=None):
+    def __init__(self, code, current=None, target=None) -> None:
         self.code, self.current, self.target = code, current, target
         super().__init__(code)
 

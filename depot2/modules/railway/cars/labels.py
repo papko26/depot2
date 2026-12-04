@@ -2,17 +2,19 @@
 
 from .... import i18n
 from .errors import StageError
-from .lifecycle import STAGES, MOVES
+from .lifecycle import MOVES, STAGES
 
 STAGE_RU = i18n.Labels("stage", STAGES)
 STAGE_MEANS = i18n.Labels("stage_means", STAGES)
 
-MOVE_NOTES = {("build", "queued"): "stages.move_note.build_queued",
-              ("build", "arrived"): "stages.move_note.build_arrived",
-              ("build", "docs"): "stages.move_note.build_docs",
-              ("docs", "queued"): "stages.move_note.docs_queued",
-              ("queued", "docs"): "stages.move_note.queued_docs",
-              ("acceptance", "rolling"): "stages.move_note.acceptance_rolling"}
+MOVE_NOTES = {
+    ("build", "queued"): "stages.move_note.build_queued",
+    ("build", "arrived"): "stages.move_note.build_arrived",
+    ("build", "docs"): "stages.move_note.build_docs",
+    ("docs", "queued"): "stages.move_note.docs_queued",
+    ("queued", "docs"): "stages.move_note.queued_docs",
+    ("acceptance", "rolling"): "stages.move_note.acceptance_rolling",
+}
 
 
 def stage_name(stage):
@@ -29,8 +31,13 @@ def parse_stage(text):
     for s in STAGES:
         if typed == s or any(typed == i18n.fold(f) for f in i18n.forms("stage." + s)):
             return s
-    raise StageError(i18n.t("stages.no_stage_list", text=text, stages=", ".join(
-        ("%s (%s)" % (s, STAGE_RU[s])) if STAGE_RU[s] != s else s for s in STAGES)))
+    raise StageError(
+        i18n.t(
+            "stages.no_stage_list",
+            text=text,
+            stages=", ".join((f"{s} ({STAGE_RU[s]})") if STAGE_RU[s] != s else s for s in STAGES),
+        )
+    )
 
 
 def move_note(cur, stage):

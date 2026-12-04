@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any, Optional, Tuple
+from typing import Any
 
 from . import lifecycle
 
@@ -10,10 +10,10 @@ from . import lifecycle
 @dataclass(frozen=True)
 class StageTransition:
     stage: str
-    previous: Optional[str]
-    at: Optional[str]
-    by: Optional[str]
-    why: Optional[str] = None
+    previous: str | None
+    at: str | None
+    by: str | None
+    why: str | None = None
     off_route: bool = False
     forced: bool = False
     returned: bool = False
@@ -24,12 +24,12 @@ class StageTransition:
 class Car:
     # A full ref is supplied by the owning repository. Anonymous records are
     # supported by the legacy stage helpers before a car is assigned its ref.
-    ref: Optional[str] = None
+    ref: str | None = None
     title: str = ""
-    stage: Optional[str] = "bogie"
-    dependencies: Tuple[str, ...] = ()
-    priority: Optional[int] = 5
-    history: Tuple[StageTransition, ...] = ()
+    stage: str | None = "bogie"
+    dependencies: tuple[str, ...] = ()
+    priority: int | None = 5
+    history: tuple[StageTransition, ...] = ()
     returns: int = 0
 
     def validate_move(self, target, why=None, force=False):
@@ -50,9 +50,14 @@ class Car:
         if target == self.stage:
             return None
         event = StageTransition(
-            stage=target, previous=self.stage, at=at, by=by, why=(why or "").strip() or None,
+            stage=target,
+            previous=self.stage,
+            at=at,
+            by=by,
+            why=(why or "").strip() or None,
             off_route=bool(self.stage and target not in lifecycle.MOVES.get(self.stage, ())),
-            forced=bool(forced), returned=lifecycle.is_return(self.stage, target),
+            forced=bool(forced),
+            returned=lifecycle.is_return(self.stage, target),
             gates=deepcopy(gates) if gates else None,
         )
         self.stage = target

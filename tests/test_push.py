@@ -25,8 +25,12 @@ FORCE = ("--force", "-f", "--force-with-lease", "--mirror", "--delete", "-d", "-
 
 
 def git(cwd, *args, check=True):
-    return subprocess.run(["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@localhost"] + list(args),
-                          check=check, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    return subprocess.run(
+        ["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@localhost", *list(args)],
+        check=check,
+        capture_output=True,
+        text=True,
+    )
 
 
 class PushBase(unittest.TestCase):
@@ -62,11 +66,10 @@ class PushBase(unittest.TestCase):
         argv = [sys.executable, TEAM, "--state", self.root]
         for s in self.sets:
             argv += ["--set", s]
-        p = subprocess.run(argv + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           universal_newlines=True, env=e, timeout=120)
+        p = subprocess.run(argv + list(args), capture_output=True, text=True, env=e, timeout=120)  # noqa: PLW1510
         self.outputs.append(p.stdout + p.stderr)
         if ok and p.returncode != 0:
-            raise AssertionError("depot2 %s failed (%d): %s %s" % (args, p.returncode, p.stdout, p.stderr))
+            raise AssertionError("depot2 %s failed (%d): %s %s" % (args, p.returncode, p.stdout, p.stderr))  # noqa: UP031
         return p
 
     def add_remote(self, url=None):
@@ -75,11 +78,11 @@ class PushBase(unittest.TestCase):
     def commits(self, k, text=None):
         for _ in range(k):
             self.n += 1
-            name = "note-%03d.txt" % self.n
+            name = "note-%03d.txt" % self.n  # noqa: UP031
             with open(os.path.join(self.root, name), "w") as f:
-                f.write((text or "note %d" % self.n) + "\n")
+                f.write((text or "note %d" % self.n) + "\n")  # noqa: UP031
             git(self.root, "add", "--", name)
-            git(self.root, "commit", "-q", "-m", "test: note %d" % self.n)
+            git(self.root, "commit", "-q", "-m", "test: note %d" % self.n)  # noqa: UP031
 
     def head(self):
         return git(self.root, "rev-parse", "HEAD").stdout.strip()
@@ -113,6 +116,7 @@ class PushBase(unittest.TestCase):
                 return True
             time.sleep(0.1)
         self.fail("timed out waiting")
+        return None
 
     def wait_done(self):
         time.sleep(0.2)
@@ -126,7 +130,7 @@ class PushBase(unittest.TestCase):
             return f.read()
 
     def assert_never_shown(self, *secrets):
-        texts = list(self.outputs) + [self.log()]
+        texts = [*list(self.outputs), self.log()]
         sp = self.t.state.path(backup.DIR, push.STAMP)
         if os.path.exists(sp):
             with open(sp, encoding="utf-8") as f:
@@ -162,7 +166,7 @@ class FirstPushTest(PushBase):
         self.assertIsNone(self.spawned())
         self.assertEqual(self.scans(), [])
         out = self.team("backup", "--push").stdout
-        self.assertIn("ok: backup/%s at %s" % (self.branch, self.head()), out)
+        self.assertIn(f"ok: backup/{self.branch} at {self.head()}", out)
         self.assertEqual(self.remote_head(), self.head())
         # Two scans: what the push carries (all of the history: every blob, the commit messages),
         # then the files on disk, with the owner's arguments.
@@ -210,7 +214,7 @@ class EveryTenTest(PushBase):
         # The push scanned only what it carried: the 10 new notes' blobs, not the old history.
         s = self.scans()[2]
         blobs = sorted(os.path.basename(f) for f in s["files"] if f.startswith("blobs/"))
-        self.assertEqual(blobs, ["note-%03d.txt" % i for i in range(1, 11)])
+        self.assertEqual(blobs, ["note-%03d.txt" % i for i in range(1, 11)])  # noqa: UP031
         started = self.spawned()
         self.assertEqual(self.team("stack").stderr, "")
         self.assertEqual(self.spawned(), started)
@@ -264,8 +268,10 @@ class FailureTest(PushBase):
         self.assertFalse(st["last_error"]["person"])
         self.assertEqual(st["fails"], 1)
         for cmd in (("ledger",), ("stack",), ("config",)):
-            self.assertIn("⚠ пуш депо в backup не прошёл (не отправлено коммитов: 10): нет репозитория на remote",
-                          self.team(*cmd).stderr)
+            self.assertIn(
+                "⚠ пуш депо в backup не прошёл (не отправлено коммитов: 10): нет репозитория на remote",
+                self.team(*cmd).stderr,
+            )
         self.assertIn("⚠ пуш депо в backup не прошёл", self.team("backup", "--status").stdout)
         # The next background try waits retry_min (30) and doubles after each failure.
         started = self.spawned()
@@ -308,8 +314,10 @@ class FailureTest(PushBase):
         self.assertTrue(st["last_error"]["person"])
         self.assertEqual(self.remote_head(), theirs)  # nothing forced
         self.assertIn("keep-me", git(self.bare, "tag").stdout)
-        self.assertIn("⚠ пуш депо в backup не прошёл (не отправлено коммитов: 10): remote разошёлся, нужен владелец",
-                      self.team("stack").stderr)
+        self.assertIn(
+            "⚠ пуш депо в backup не прошёл (не отправлено коммитов: 10): remote разошёлся, нужен владелец",
+            self.team("stack").stderr,
+        )
         # It needs a person: no background retry, whatever the window.
         self.age_marker(10000)
         started = self.spawned()
@@ -323,7 +331,7 @@ class FailureTest(PushBase):
 
     def test_the_network_and_a_token_in_the_url(self):
         token = "tok3n-" + "q" * 20
-        self.add_remote("https://someone:%s@127.0.0.1:9/state.git" % token)
+        self.add_remote(f"https://someone:{token}@127.0.0.1:9/state.git")
         out = self.team("backup", "--status").stdout
         self.assertIn("https://***@127.0.0.1:9/state.git", out)
         p = self.team("backup", "--push", ok=False)
@@ -336,8 +344,14 @@ class FailureTest(PushBase):
     def test_refused_before_any_scan(self):
         self.add_remote()
         self.commits(3)
-        for bad in ("backup.git.branch=+master", "backup.git.branch=a:b", "backup.git.remote=../x",
-                    "backup.git.remote=-f", "backup.git.every_commits=0", 'backup.git.scan_pushed_args=["--repo"]'):
+        for bad in (
+            "backup.git.branch=+master",
+            "backup.git.branch=a:b",
+            "backup.git.remote=../x",
+            "backup.git.remote=-f",
+            "backup.git.every_commits=0",
+            'backup.git.scan_pushed_args=["--repo"]',
+        ):
             p = self.team("--set", bad, "backup", "--push", ok=False)
             self.assertEqual(p.returncode, 1, bad)
             self.assertIn("⚠ пуш депо не запущен", self.team("--set", bad, "ledger").stderr, bad)
@@ -355,13 +369,21 @@ class FailureTest(PushBase):
     def test_push_argv_is_the_only_push(self):
         sha = "0123456789abcdef0123456789abcdef01234567"
         argv = push.push_argv("backup", "master", sha)
-        self.assertEqual(argv, ["git", "-c", "push.followTags=false", "push", "--porcelain", "backup",
-                                sha + ":refs/heads/master"])
+        self.assertEqual(
+            argv, ["git", "-c", "push.followTags=false", "push", "--porcelain", "backup", sha + ":refs/heads/master"]
+        )
         self.assertFalse(set(argv) & set(FORCE))
-        for remote, branch, c in (("backup", "+master", sha), ("backup", "a:b", sha), ("-f", "master", sha),
-                                  ("backup", ":master", sha), ("ba..ck", "master", sha), ("backup", "", sha),
-                                  ("backup", "master", "HEAD"), ("backup", "master", "+" + sha[1:]),
-                                  ("backup", "master", sha[:12])):
+        for remote, branch, c in (
+            ("backup", "+master", sha),
+            ("backup", "a:b", sha),
+            ("-f", "master", sha),
+            ("backup", ":master", sha),
+            ("ba..ck", "master", sha),
+            ("backup", "", sha),
+            ("backup", "master", "HEAD"),
+            ("backup", "master", "+" + sha[1:]),
+            ("backup", "master", sha[:12]),
+        ):
             with self.assertRaises(push.PushError):
                 push.push_argv(remote, branch, c)
         env = push.push_env(self.t.state)
@@ -390,7 +412,7 @@ class ScanTest(PushBase):
         self.spawns = True
         self.first_push()
         pushed = self.head()
-        self.commits(1, text="a line with %s in it" % HIT)
+        self.commits(1, text=f"a line with {HIT} in it")
         with open(os.path.join(self.root, "note-001.txt"), "w") as f:
             f.write("redacted\n")
         git(self.root, "commit", "-q", "-am", "test: redact")
@@ -398,8 +420,10 @@ class ScanTest(PushBase):
         self.team("ledger")
         self.wait_for(lambda: self.stamp().get("last_error"))
         self.wait_done()
-        self.assertEqual(self.stamp()["last_error"]["reason"], "скан не CLEAN (то, что уйдёт пушем), пуша нет: "
-                         "запусти скан руками, затем depot2 backup --push")
+        self.assertEqual(
+            self.stamp()["last_error"]["reason"],
+            "скан не CLEAN (то, что уйдёт пушем), пуша нет: запусти скан руками, затем depot2 backup --push",
+        )
         self.assertEqual(self.remote_head(), pushed)
         self.assertEqual(len(self.scans()), 3)  # the push's scan stopped it; the files' never ran
         self.age_marker(10000)
@@ -423,13 +447,15 @@ class CheckUnitTest(unittest.TestCase):
             self.assertFalse(push.is_clean(out), out)
         rows = push.parse_porcelain("To /x\n!\tHEAD:refs/heads/master\t[rejected] (fetch first)\nDone\n")
         self.assertEqual(rows, [("!", "HEAD:refs/heads/master", "[rejected] (fetch first)")])
-        self.assertEqual(push.redact("fatal: https://u:p@h/x and http://t0k@h"),
-                         "fatal: https://***@h/x and http://***@h")
+        self.assertEqual(
+            push.redact("fatal: https://u:p@h/x and http://t0k@h"), "fatal: https://***@h/x and http://***@h"
+        )
 
     def test_backoff(self):
         g = {"retry_min": 30}
-        self.assertEqual([push.wait_min(g, {"fails": f}) for f in (0, 1, 2, 3, 4, 5, 9)],
-                         [30, 30, 60, 120, 240, 360, 360])
+        self.assertEqual(
+            [push.wait_min(g, {"fails": f}) for f in (0, 1, 2, 3, 4, 5, 9)], [30, 30, 60, 120, 240, 360, 360]
+        )
 
 
 if __name__ == "__main__":
@@ -437,7 +463,6 @@ if __name__ == "__main__":
 
 
 class RawGateTest(unittest.TestCase):
-
     def setUp(self):
         self.t = TempState(git=True)
         self.t.state.commit("test: seed")
@@ -479,27 +504,28 @@ class RawGateTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.q))
 
     def test_a_dirty_stream_goes_to_the_quarantine_and_a_marker_stays(self):
-        p = self.raw("chronicler-r1.jsonl", '{"text": "a %s here"}\n' % HIT)
+        p = self.raw("chronicler-r1.jsonl", f'{{"text": "a {HIT} here"}}\n')
         lines = []
         q = push.gate_raw(self.t.state, self.t.cfg, p, lines.append)
         self.assertEqual(q["file"], os.path.join("rounds", "r", "raw", "chronicler-r1.jsonl"))
         self.assertEqual(q["to"], os.path.join(self.q, "rounds", "r", "raw", "chronicler-r1.jsonl"))
         self.assertIn(HIT, slurp(q["to"]))
         marker = json.loads(slurp(p))
-        self.assertEqual((marker["type"], marker["to"], marker["why"]),
-                         ("quarantined", q["to"], "приватный скан не CLEAN"))
+        self.assertEqual(
+            (marker["type"], marker["to"], marker["why"]), ("quarantined", q["to"], "приватный скан не CLEAN")
+        )
         self.assertEqual(len(lines), 1)
-        self.assertIn("в карантине %s (вне депо)" % q["to"], lines[0])
-        for text in lines + [slurp(p)]:
+        self.assertIn("в карантине {} (вне депо)".format(q["to"]), lines[0])
+        for text in [*lines, slurp(p)]:
             self.assertNotIn(HIT, text)  # nothing the scan found is shown or kept in the state
-        p = self.raw("chronicler-r1.jsonl", '{"text": "%s again"}\n' % HIT)  # a later one keeps the first
+        p = self.raw("chronicler-r1.jsonl", f'{{"text": "{HIT} again"}}\n')  # a later one keeps the first
         self.assertEqual(push.gate_raw(self.t.state, self.t.cfg, p, lines.append)["to"], q["to"] + ".2")
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             push.status(self.t.state, self.t.cfg)
-        self.assertIn("quarantine: 2 raw streams in %s (outside the depot" % self.q, buf.getvalue())
+        self.assertIn(f"quarantine: 2 raw streams in {self.q} (outside the depot", buf.getvalue())
         shutil.rmtree(self.q)
-        self.assertTrue(push.quarantine_line(self.t.cfg["backup"]["git"]).startswith("quarantine: empty in %s " % self.q))
+        self.assertTrue(push.quarantine_line(self.t.cfg["backup"]["git"]).startswith(f"quarantine: empty in {self.q} "))
 
     def test_no_scan_means_not_clean(self):
         self.t.cfg["backup"]["git"]["scan"] = os.path.join(self.tmp, "no-such-scan.sh")
@@ -515,8 +541,10 @@ class RawGateTest(unittest.TestCase):
 
     def test_a_round_commits_the_marker_never_the_stream(self):
         from test_round import FakeRunner
+
         from depot2.executors import FatalError
         from depot2.round import RoundAborted, run_round
+
         inp = os.path.join(self.tmp, "q.md")
         with open(inp, "w") as f:
             f.write(BALLOT)
@@ -526,6 +554,7 @@ class RawGateTest(unittest.TestCase):
             with open(spec.raw_path, "w") as f:
                 f.write('{"text": "%s"}\n' % (HIT if spec.call_id.endswith("/chronicler-r1") else "plain"))
             return inner(spec)
+
         lines = []
         with self.assertRaises(RoundAborted):
             run_round(self.t.state, self.t.cfg, "ballot", inp, runner=runner, out=lines.append)
@@ -541,6 +570,7 @@ class RawGateTest(unittest.TestCase):
         self.assertEqual(git(self.t.state.root, "status", "--porcelain").stdout.strip(), "")
         self.assertIn(HIT, slurp(os.path.join(self.q, rel)))
         # the round goes on (`round --resume`); its report names the stream in the quarantine
-        r = run_round(self.t.state, self.t.cfg, None, resume=rid, runner=FakeRunner(self.t.state, {}),
-                      out=lambda *a: None)
-        self.assertIn("%s: сырой поток в карантине (приватный скан не CLEAN)" % rel, r["report"])
+        r = run_round(
+            self.t.state, self.t.cfg, None, resume=rid, runner=FakeRunner(self.t.state, {}), out=lambda *a: None
+        )
+        self.assertIn(f"{rel}: сырой поток в карантине (приватный скан не CLEAN)", r["report"])

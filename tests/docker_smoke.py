@@ -44,9 +44,21 @@ def main(image):
     volume = name + "-data"
     docker("volume", "create", volume)
     try:
-        docker("run", "--detach", "--name", name, "--publish", "127.0.0.1::8765",
-               "--env", "DEPOT2_LANG=ru", "--env", "DEPOT2_WEB_HOSTS=depot.test 192.0.2.10",
-               "--volume", volume + ":/data", image)
+        docker(
+            "run",
+            "--detach",
+            "--name",
+            name,
+            "--publish",
+            "127.0.0.1::8765",
+            "--env",
+            "DEPOT2_LANG=ru",
+            "--env",
+            "DEPOT2_WEB_HOSTS=depot.test 192.0.2.10",
+            "--volume",
+            volume + ":/data",
+            image,
+        )
         wait_ready(name)
         port = int(docker("port", name, "8765/tcp").rsplit(":", 1)[1])
         print("Container healthy; checking the UI and APIs", flush=True)
@@ -54,8 +66,16 @@ def main(image):
 
         code, body = request(port, "/")
         assert code == 200 and b'<html lang="ru">' in body
-        for path in ("/api/meta", "/api/board", "/api/stack", "/api/merge", "/api/agents",
-                     "/api/principles", "/api/decisions", "/api/car/tr-0001:0"):
+        for path in (
+            "/api/meta",
+            "/api/board",
+            "/api/stack",
+            "/api/merge",
+            "/api/agents",
+            "/api/principles",
+            "/api/decisions",
+            "/api/car/tr-0001:0",
+        ):
             code, body = request(port, path)
             assert code == 200, (path, code, body)
             json.loads(body)
@@ -63,8 +83,8 @@ def main(image):
         assert code == 200
         assert {t["name"] for t in json.loads(body)["trains"]} == {"search-v1", "accounts"}
         assert request(port, "/api/tracks", "POST")[0] == 405
-        assert request(port, "/api/tracks", host="depot.test:%d" % port)[0] == 200
-        assert request(port, "/api/tracks", host="192.0.2.10:%d" % port)[0] == 200
+        assert request(port, "/api/tracks", host=f"depot.test:{port:d}")[0] == 200
+        assert request(port, "/api/tracks", host=f"192.0.2.10:{port:d}")[0] == 200
         assert request(port, "/api/tracks", host="evil.example")[0] == 403
 
         docker("exec", name, "python3", "-m", "depot2", "tracks", "add", "--title", "Docker persistence")

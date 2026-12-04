@@ -9,6 +9,7 @@ from .service import CarService
 def merge_index(state):
     """The merge queue's open entries by their object, car and PR."""
     from ....merge import MergeQueue
+
     idx = {"st": {}, "car": {}, "pr": {}}
     for e in MergeQueue(state).entries(open_only=True):
         if e.get("st"):
@@ -37,10 +38,15 @@ def entry_default(e):
 
 def rides(state):
     """The merge queue's rides that ended, oldest first: [(its merge's time, entry)] — its `merged` entries but the
-    handoffs (a handoff's deploy rode with another ride). What merged into main before a ride's merge is in it."""
+    handoffs (a handoff's deploy rode with another ride). What merged into main before a ride's merge is in it.
+    """
     from ....merge import MergeQueue, epoch
-    out = [(e["merged"]["ts"], e) for e in MergeQueue(state).entries()
-           if e["status"] == "merged" and not e.get("handoff") and (e.get("merged") or {}).get("ts")]
+
+    out = [
+        (e["merged"]["ts"], e)
+        for e in MergeQueue(state).entries()
+        if e["status"] == "merged" and not e.get("handoff") and (e.get("merged") or {}).get("ts")
+    ]
     return sorted(out, key=lambda x: epoch(x[0]) or 0)
 
 
@@ -54,6 +60,7 @@ def rolled_in(rec):
 def rolled_before(state, cfg, cutoff):
     from ....board import Board
     from ....merge import epoch
+
     cut = epoch(cutoff)
     if cut is None:
         return []
@@ -71,9 +78,11 @@ def rolled_before(state, cfg, cutoff):
 
 def stage_of_ref(state, cfg, ref, ctx=None):
     """The live stage of what a wish was taken to (st-, tr-NNNN:N); None for a track or a team item. ctx: a
-    dict that keeps the stack and the tracks read once for a table's rows."""
+    dict that keeps the stack and the tracks read once for a table's rows.
+    """
     from ....stack import Stack
     from ....tracks import Tracks
+
     if not (ref.startswith("st-") or ":" in ref):
         return None
     if ctx is not None and "stack" not in ctx:
@@ -87,10 +96,12 @@ def stage_of_ref(state, cfg, ref, ctx=None):
 
 def summary(state, cfg):
     """{stage: n} over the live cars: the stack's objects, the tracks' cars (a car with a
-    live object counts once), the open wishes and to-think entries; the terminal stages left out."""
+    live object counts once), the open wishes and to-think entries; the terminal stages left out.
+    """
     from ....queues import Think, Wishes
     from ....stack import Stack
     from ....tracks import Tracks
+
     stk = Stack(state, cfg)
     tr = Tracks(state, cfg)
     tr._stack = stk

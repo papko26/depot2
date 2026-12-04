@@ -1,22 +1,22 @@
 """Domain rules, lossless legacy records and the railway application boundary."""
 
 import ast
-from copy import deepcopy
-from dataclasses import replace
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from copy import deepcopy
+from dataclasses import replace
+from pathlib import Path
 
 from test_extras import Base
 
 from depot2 import webui
-from depot2.store import write_json
-from depot2.tracks import Tracks
 from depot2.modules.railway import Car, StageTransition, TransitionError
 from depot2.modules.railway.cars.records import CarRecord, record_transition, start
 from depot2.modules.railway.cars.service import CarService
+from depot2.store import write_json
+from depot2.tracks import Tracks
 
 AT = "2026-12-02T12:00:00+00:00"
 
@@ -29,7 +29,7 @@ class CarDomainTest(unittest.TestCase):
         self.assertEqual((other.stage, other.history), ("bogie", ()))
 
     def test_public_domain_import_does_not_load_application_or_storage(self):
-        code = '''
+        code = """
 import sys
 from depot2.modules.railway import Car
 car = Car(ref="tr-0001:0", stage="sketch")
@@ -37,7 +37,7 @@ car.move("project", by="owner", at="fixed")
 assert car.stage == "project"
 for name in ("depot2.store", "depot2.config", "depot2.i18n", "depot2.stages", "depot2.webui"):
     assert name not in sys.modules, name
-'''
+"""
         subprocess.run([sys.executable, "-c", code], check=True, cwd=Path(__file__).resolve().parents[1])
 
     def test_application_no_longer_imports_the_removed_stages_module(self):
@@ -59,8 +59,7 @@ for name in ("depot2.store", "depot2.config", "depot2.i18n", "depot2.stages", "d
     def test_manual_move_records_actor_time_and_reason(self):
         car = Car(ref="tr-0001:0", title="Search", stage="sketch", dependencies=("st-0001",), priority=8)
         event = car.move("project", by="owner", at=AT, why="  inspect the code  ")
-        self.assertEqual((car.ref, car.title, car.dependencies, car.priority),
-                         ("tr-0001:0", "Search", ("st-0001",), 8))
+        self.assertEqual((car.ref, car.title, car.dependencies, car.priority), ("tr-0001:0", "Search", ("st-0001",), 8))
         self.assertEqual((car.stage, car.history), ("project", (event,)))
         self.assertEqual(event, StageTransition("project", "sketch", AT, "owner", "inspect the code"))
 
@@ -69,14 +68,17 @@ for name in ("depot2.store", "depot2.config", "depot2.i18n", "depot2.stages", "d
         before = deepcopy(car)
         with self.assertRaises(TransitionError) as error:
             car.move("build", by="owner", at=AT)
-        self.assertEqual((error.exception.code, error.exception.current, error.exception.target),
-                         ("off_route", "bogie", "build"))
+        self.assertEqual(
+            (error.exception.code, error.exception.current, error.exception.target), ("off_route", "bogie", "build")
+        )
         self.assertEqual(car, before)
 
     def test_backwards_and_scrapping_moves_need_a_reason(self):
-        for current, target, code in (("project", "sketch", "needs_why_back"),
-                                      ("scrapped", "bogie", "needs_why_back"),
-                                      ("project", "scrapped", "needs_why_scrap")):
+        for current, target, code in (
+            ("project", "sketch", "needs_why_back"),
+            ("scrapped", "bogie", "needs_why_back"),
+            ("project", "scrapped", "needs_why_scrap"),
+        ):
             with self.subTest(current=current, target=target):
                 car = Car(stage=current)
                 with self.assertRaises(TransitionError) as error:
@@ -118,8 +120,12 @@ for name in ("depot2.store", "depot2.config", "depot2.i18n", "depot2.stages", "d
         self.assertEqual(error.exception.code, "already")
 
     def test_only_returns_to_work_increment_the_counter(self):
-        for current, target, expected in (("acceptance", "build", 1), ("queued", "docs", 1),
-                                           ("queued", "acceptance", 0), ("docs", "build", 0)):
+        for current, target, expected in (
+            ("acceptance", "build", 1),
+            ("queued", "docs", 1),
+            ("queued", "acceptance", 0),
+            ("docs", "build", 0),
+        ):
             with self.subTest(current=current, target=target):
                 car = Car(stage=current, returns=2)
                 event = car.record_transition(target, by="command", at=AT)
@@ -145,9 +151,15 @@ class CarRecordTest(unittest.TestCase):
     def test_roundtrip_keeps_all_representations_and_unknown_fields(self):
         records = [
             {},
-            {"n": "parser", "title": "Search", "after": ["0"], "priority": 7, "stage": "sketch",
-             "stages": [{"stage": "sketch", "future": {"nested": [1]}, "forced": False}],
-             "future": [None, {"keep": True}]},
+            {
+                "n": "parser",
+                "title": "Search",
+                "after": ["0"],
+                "priority": 7,
+                "stage": "sketch",
+                "stages": [{"stage": "sketch", "future": {"nested": [1]}, "forced": False}],
+                "future": [None, {"keep": True}],
+            },
             {"id": "st-0001", "title": "Search", "depends_on": ["st-0002"], "where": "queue", "returns": "2"},
             {"id": "wl-0001", "title": "A wish", "stage": None, "stages": None},
             {"id": "th-0001", "topic": "Offline search?", "priority": None, "questions": ["How?"]},
@@ -174,21 +186,37 @@ class CarRecordTest(unittest.TestCase):
         adapter = CarRecord({"id": "th-0001", "topic": "Old", "depends_on": ["st-0001"], "future": 42})
         entity = adapter.load()
         entity.title, entity.dependencies, entity.priority = "New", ("st-0002",), 8
-        self.assertEqual(adapter.dump(entity), {"id": "th-0001", "topic": "New", "depends_on": ["st-0002"],
-                                                "priority": 8, "future": 42})
+        self.assertEqual(
+            adapter.dump(entity),
+            {"id": "th-0001", "topic": "New", "depends_on": ["st-0002"], "priority": 8, "future": 42},
+        )
 
     def test_appending_preserves_old_history_rows_verbatim(self):
-        raw = {"n": "0", "stage": "queued", "returns": "2",
-               "stages": [{"stage": "queued", "from": "acceptance", "future": {"flags": [1]}, "forced": False}],
-               "extension": {"opaque": [1, 2]}}
+        raw = {
+            "n": "0",
+            "stage": "queued",
+            "returns": "2",
+            "stages": [{"stage": "queued", "from": "acceptance", "future": {"flags": [1]}, "forced": False}],
+            "extension": {"opaque": [1, 2]},
+        }
         before, extension = deepcopy(raw), raw["extension"]
-        row = record_transition(raw, "build", "merge drop", at=AT, why=" retry ",
-                                forced=True, gates={"DoR": ["brief"]})
+        row = record_transition(raw, "build", "merge drop", at=AT, why=" retry ", forced=True, gates={"DoR": ["brief"]})
         self.assertEqual(raw["stages"][0], before["stages"][0])
         self.assertIs(raw["extension"], extension)
         self.assertIs(row, raw["stages"][-1])
-        self.assertEqual(row, {"stage": "build", "from": "queued", "at": AT, "by": "merge drop", "why": "retry",
-                               "forced": True, "return": True, "gates": {"DoR": ["brief"]}})
+        self.assertEqual(
+            row,
+            {
+                "stage": "build",
+                "from": "queued",
+                "at": AT,
+                "by": "merge drop",
+                "why": "retry",
+                "forced": True,
+                "return": True,
+                "gates": {"DoR": ["brief"]},
+            },
+        )
         self.assertEqual(raw["returns"], 3)
 
     def test_mapping_ref_change_requires_the_existing_relocation_operation(self):

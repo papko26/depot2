@@ -10,6 +10,7 @@ def migrate(state, cfg, dry_run=False):
     from ....queues import Think, Wishes
     from ....stack import Stack
     from ....tracks import Tracks
+
     by = "queues migrate"
     L, changed = [], 0
     stk = Stack(state, cfg)
@@ -33,12 +34,13 @@ def migrate(state, cfg, dry_run=False):
                 continue
             s, why = tr.stage_default_why(t, c)
             initialize_stage(c, s, by, i18n.t("stages.migrated_why", why=why))
-            moved["%s:%s" % (t["id"], c["n"])] = s
+            moved["{}:{}".format(t["id"], c["n"])] = s
     if moved and not dry_run:
         tr._save("migrate_stage", None, cars=moved)
     L.append(i18n.t("stages.migrate_tracks", n=len(moved), counts=stage_counts_text(count_stages(moved.values()))))
     changed += len(moved)
     from ....claims import migrate as returns_migrate
+
     lines, n = returns_migrate(state, cfg, stk, tr, dry_run=dry_run)
     L += lines
     changed += n
@@ -55,8 +57,11 @@ def migrate(state, cfg, dry_run=False):
         if (moved or asked) and not dry_run:
             q._save("migrate_stage", None, entries=moved, question=asked or None)
         cell = stage_counts_text(count_stages(moved.values()))
-        L.append(i18n.t("stages.migrate_think", n=len(moved), counts=cell, asked=len(asked)) if q.NAME == "think"
-                 else i18n.t("stages.migrate_wishes", n=len(moved), counts=cell))
+        L.append(
+            i18n.t("stages.migrate_think", n=len(moved), counts=cell, asked=len(asked))
+            if q.NAME == "think"
+            else i18n.t("stages.migrate_wishes", n=len(moved), counts=cell)
+        )
         changed += len(moved) + len(asked)
     return L, changed
 
