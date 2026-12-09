@@ -331,13 +331,16 @@ MESSAGES = {
     "agents.role.mergefix": "починка к мерджу",
     "agents.state.working": "работает",
     "agents.state.silent": "молчит",
+    "agents.state.background": "ждёт фон",
     "agents.state.waiting": "ждёт",
     "agents.state.finished": "закончил",
     "agents.state.stopped": "остановлен",
     "agents.state.unattached": "не привязан",
     "agents.state.lost": "транскрипт не найден",
     "agents.state_means": (
-        "работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт — "
+        "работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт фон — "
+        "ход кончен, а своя фоновая работа (тяжёлый прогон, наблюдение) ещё идёт: жив, продолжит, когда она "
+        "отчитается; ждёт — "
         "сдал вагон, следующий не отдан (agents next); пауза — `agents pause`: путь за ним, "
         "работы нет до `agents resume`; "
         "закончил — транскрипт закрыт (траты записаны на вагон; «не сведён» — ещё нет: "
@@ -350,6 +353,9 @@ MESSAGES = {
     "agents.st_lost": "транскрипт не найден: {path}",
     "agents.st_finished_by_user": "закончил (остановлен пользователем)",
     "agents.st_silent": "молчит {age}",
+    "agents.st_background": (
+        "ждёт фон {age}: своих фоновых задач открыто — {n}; продолжит, когда они отчитаются (settle его не закрывает)"
+    ),
     "agents.st_unsettled": "{was}, не сведён: на вагон ещё не записано {mtok} — чтение не пишет (depot2 agents settle)",
     "agents.slot_n": "П{n}",
     "agents.post_n": "ПС{n}",
@@ -2659,7 +2665,8 @@ MESSAGES = {
     "web.agents.none_ended": "закончивших агентов ещё нет: depot2 agents --all",
     "web.agents.legend": (
         "Состояние: работает — новые строки в транскрипте; молчит — ни строки дольше {silent} мин "
-        "(agents.silent_min); закончил — транскрипт закрыт, траты записаны на вагон (не сведён — "
+        "(agents.silent_min); ждёт фон — ход кончен, а своя фоновая работа ещё идёт: жив, продолжит, когда "
+        "она отчитается; закончил — транскрипт закрыт, траты записаны на вагон (не сведён — "
         "ещё не записаны: depot2 agents settle); остановлен — "
         "depot2 agents stop; не привязан — нет depot2 agents attach. Траты — по транскрипту, в %UW "
         "и MTok."

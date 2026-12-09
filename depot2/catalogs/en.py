@@ -337,6 +337,7 @@ MESSAGES = {
     "agents.role.mergefix": "merge fix",
     "agents.state.working": "working",
     "agents.state.silent": "silent",
+    "agents.state.background": "awaits background",
     "agents.state.waiting": "waiting",
     "agents.state.finished": "finished",
     "agents.state.stopped": "stopped",
@@ -344,7 +345,9 @@ MESSAGES = {
     "agents.state.lost": "transcript not found",
     "agents.state_means": (
         "working — new lines in the transcript; silent — not a line for longer than "
-        "agents.silent_min; waiting — it handed in a car and has more to get (agents next); "
+        "agents.silent_min; awaits background — its turn ended while background work of its own (a heavy run, "
+        "a watch) runs: alive, it resumes when that work reports; waiting — it handed in a car and has more to get "
+        "(agents next); "
         "paused — `agents pause`: its line kept, it gets nothing until `agents resume`; finished "
         "— the transcript is closed (the spend is booked on the car; «not settled» — not yet: "
         "`agents settle`); "
@@ -357,6 +360,10 @@ MESSAGES = {
     "agents.st_lost": "transcript not found: {path}",
     "agents.st_finished_by_user": "finished (stopped by the user)",
     "agents.st_silent": "silent {age}",
+    "agents.st_background": (
+        "awaits background {age}: {n} background task(s) of its own open — it resumes when they report (a settle "
+        "leaves it live)"
+    ),
     "agents.st_unsettled": (
         "{was}, not settled: {mtok} not booked on the car yet — a reading writes nothing (depot2 agents settle)"
     ),
@@ -2695,7 +2702,8 @@ MESSAGES = {
     "web.agents.none_ended": "no finished agents yet: depot2 agents --all",
     "web.agents.legend": (
         "State: working — new lines in the transcript; silent — no line for over {silent} min "
-        "(agents.silent_min); finished — the transcript is closed, the spend is booked to the car "
+        "(agents.silent_min); awaits background — its turn ended while background work of its own runs: "
+        "alive, it resumes when that work reports; finished — the transcript is closed, the spend is booked to the car "
         "(not settled — not booked yet: depot2 agents settle); "
         "stopped — depot2 agents stop; not attached — no depot2 agents attach. The spend is from "
         "the transcript, in %UW and MTok."

@@ -15,7 +15,9 @@ the work it gets next, one car in its hands at a time. `agents next` closes the 
 opens the next one's (the gates of a start: the window, the car's role and DoR, the context ceiling
 `agents.ctx_max`); after the queue the locomotive is in its hands again, for its tail. Every turn goes to the car that
 was in the run's hands at the turn's time (`windows`); a turn outside every window is the locomotive's. A run that
-handed in a car and has more to get waits (`waiting`), it has not finished. One rule for every new piece of work:
+handed in a car and has more to get waits (`waiting`), it has not finished; nor has a run whose turn ended while
+background work of its own runs (`background`, by its log: a heavy run, a watch) — it resumes when that work
+reports. One rule for every new piece of work:
 it is a car, carried into the queue (`agents carry`), or the same car in a new role (`agents role`).
 
 A run can be paused (`agents pause`: it brings the car in its hands to a commit, pushes and hands back; it keeps its
@@ -65,7 +67,7 @@ ROLES = ("sketch", "plan", "build", "docs", "mergefix")
 ROLE_RU = i18n.Labels("agents.role", ROLES)
 # The stages a role may start from (build and docs: their own rules, above).
 ROLE_STAGES = {"sketch": ("bogie", "sketch"), "plan": ("sketch", "project"), "mergefix": ("acceptance", "queued")}
-STATES = ("working", "silent", "waiting", "paused", "finished", "stopped", "unattached", "lost")
+STATES = ("working", "silent", "background", "waiting", "paused", "finished", "stopped", "unattached", "lost")
 STATE_RU = i18n.Labels("agents.state", STATES)
 GIVEN = ("next", "role", "attach", "hand")  # the windows the depot opens for a run that rests: it waits for its message
 
@@ -260,11 +262,19 @@ class Agents:
 
     def reading(self, ag):
         """The run's log read now; None: not attached, or its run went on in another record (`run_to`), which reads
-        it from there.
+        it from there. A run that awaits background work of its own (`waits_bg`) with its last line older than
+        agents.bg_max_min is over all the same: that work never reported (a lost notice, a watch left armed).
         """
         if not ag.get("transcript") or ag.get("run_to"):
             return None
-        return read_transcript(ag["transcript"], int(self.cfg["agents"]["tail"]), self.cfg)
+        rd = read_transcript(ag["transcript"], int(self.cfg["agents"]["tail"]), self.cfg)
+        cap = self.cfg["agents"].get("bg_max_min")
+        if rd is None or not rd.get("waits_bg") or cap is None:
+            return rd
+        last = parse_ts(rd["last_at"])
+        if last is not None and (datetime.datetime.now().astimezone() - last).total_seconds() < 60 * float(cap):
+            return rd
+        return dict(rd, finished=True, waits_bg=False)  # a copy: the executor keeps its reading
 
     def given(self, ag, rd):
         """The window in the run's hands was opened by the depot after the run's hand-back (`agents next|role|hand`, or
@@ -312,7 +322,10 @@ class Agents:
         return t("agents.st_waiting", car=was, next=nxt, id=ag["id"])
 
     def status(self, ag, rd=None, now=None):
-        """(state, words): working | silent | waiting | paused | finished | stopped | unattached | lost."""
+        """(state, words): working | silent | background | waiting | paused | finished | stopped | unattached | lost.
+        background: its turn ended while background work of its own runs (a heavy run, a watch) — it is not finished,
+        it resumes when that work reports (`waits_bg`, by its log); a settle leaves it live.
+        """
         if ag.get("state") == "stopped":
             s = ag.get("stopped") or {}
             return "stopped", t(
@@ -344,6 +357,12 @@ class Agents:
             return "finished", t("agents.st_unsettled", was=was, mtok=effort.fmt(self.new_turns(ag, rd)[2], self.cfg))
         last = parse_ts(rd["last_at"])
         now = now or datetime.datetime.now().astimezone()
+        if rd.get("waits_bg"):
+            from .stack import age_ru
+
+            return "background", t(
+                "agents.st_background", n=rd.get("background"), age=age_ru(last.isoformat(), now) if last else "?"
+            )
         mins = int((now - last).total_seconds() // 60) if last else None
         if mins is not None and mins >= float(self.cfg["agents"]["silent_min"]):
             from .stack import age_ru

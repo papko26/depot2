@@ -555,6 +555,121 @@ class SpendTest(AgentsBase):
         self.assertNotIn("NEVER SHOWN", out)
 
 
+class BackgroundTest(AgentsBase):
+    """A run that ended its turn to wait for its own background work is alive: «ждёт фон», never settled."""
+
+    BG = "c2d3e4f5a6b7c8d90"
+    WAIT = ("--set", "agents.bg_max_min=100000000")  # the invented log is old against the real clock
+
+    def setUp(self):
+        super().setUp()
+        self.t.cfg["agents"]["bg_max_min"] = None
+
+    def line(self, n, kind, content, **more):
+        e = {"agentId": self.BG, "uuid": "w%02d" % n, "timestamp": "2015-11-20T12:%02d:00.000Z" % n, "type": kind}  # noqa: UP031
+        e["message"] = {"role": kind, "content": content}
+        if kind == "assistant":
+            e["message"].update(id="msg_w%02d" % n, usage={"input_tokens": 1, "output_tokens": 10})  # noqa: UP031
+        e.update(more)
+        return json.dumps(e) + "\n"
+
+    def write(self, *lines, meta=None, mode="a"):
+        path = self.path(self.BG)
+        with open(path, mode) as f:
+            f.write("".join(lines))
+        if meta is not None:
+            with open(path[: -len(".jsonl")] + ".meta.json", "w") as f:
+                json.dump(meta, f)
+        return path
+
+    def notice(self, n, task, status=None, kind="text"):
+        tags = "<task-id>%s</task-id>" % task + ("<status>%s</status>" % status if status else "")  # noqa: UP031
+        text = "<task-notification>%s<summary>done</summary></task-notification>" % tags  # noqa: UP031
+        if kind == "attachment":
+            return json.dumps({"type": "attachment", "attachment": {"type": "queued_command", "prompt": text}}) + "\n"
+        return self.line(n, "user", text if kind == "str" else [{"type": "text", "text": text}])
+
+    def use(self, n, tid, name, **inp):
+        return self.line(n, "assistant", [{"type": "tool_use", "id": tid, "name": name, "input": inp}])
+
+    def result(self, n, tid, text, rec=None, error=False):
+        b = {"type": "tool_result", "tool_use_id": tid, "content": text}
+        if error:
+            b["is_error"] = True
+        return self.line(n, "user", [b], **({"toolUseResult": rec} if rec else {}))
+
+    def test_the_reading_counts_the_background_work_still_open(self):
+        bash = self.use(
+            1, "tu_b1", "Bash", command="make heavy", description="Run the heavy suite", run_in_background=True
+        )
+        path = self.write(
+            self.line(0, "user", "Build it."),
+            bash,
+            self.result(2, "tu_b1", "Command running in background with ID: bgjob01.", {"backgroundTaskId": "bgjob01"}),
+            self.line(3, "assistant", [{"type": "text", "text": "Waiting for the heavy run."}]),
+            meta={"finished": True},
+            mode="w",
+        )
+        rd = read_transcript(path)
+        self.assertEqual((rd["finished"], rd["background"], rd["waits_bg"]), (False, 1, True))
+        self.write(  # a watch, named by its result's text alone; its events close nothing, its stop does
+            self.use(4, "tu_m1", "Monitor", command="tail -f log", description="Watch the log"),
+            self.result(5, "tu_m1", "Monitor started (task watch01, expires in 30m)."),
+            self.use(6, "tu_x1", "Bash", command="false", run_in_background=True),
+            self.result(7, "tu_x1", "Permission denied.", error=True),  # started nothing
+            self.notice(8, "watch01"),
+        )
+        self.assertEqual(read_transcript(path)["background"], 2)
+        self.write(self.use(9, "tu_s1", "TaskStop", task_id="watch01"))
+        self.assertEqual(read_transcript(path)["background"], 1)
+        self.write(self.notice(10, "bgjob01", "completed", kind="attachment"))
+        rd = read_transcript(path)
+        self.assertEqual((rd["finished"], rd["background"], rd["waits_bg"]), (True, 0, False))
+        self.write(
+            bash.replace("tu_b1", "tu_b2"), self.result(11, "tu_b2", "Command running in background with ID: bgjob02.")
+        )
+        self.assertEqual(read_transcript(path)["background"], 1)
+        self.write(self.notice(12, "bgjob02", "failed", kind="str"))
+        self.assertEqual(read_transcript(path)["background"], 0)
+        self.write(bash.replace("tu_b1", "tu_b3"), self.result(13, "tu_b3", "with ID: bgjob03."))
+        self.write(meta={"finished": True, "stoppedByUser": True})  # its user's stop ends it all the same
+        self.assertEqual(read_transcript(path)["finished"], True)
+        self.write(meta={"finished": True})
+        self.assertEqual(read_transcript(path)["waits_bg"], True)
+        self.write(self.use(14, "tu_h1", "SubagentHandback", message="done"))  # its hand-back: its run is over
+        self.assertEqual(read_transcript(path)["finished"], True)
+
+    def test_a_run_that_waits_for_its_background_work_is_live_and_not_settled(self):
+        self.write(
+            self.line(0, "user", "Build it."),
+            self.use(1, "tu_b1", "Bash", command="make heavy", run_in_background=True),
+            self.result(2, "tu_b1", "running", {"backgroundTaskId": "bgjob01"}),
+            self.line(3, "assistant", [{"type": "text", "text": "Waiting."}]),
+            meta={"finished": True},
+            mode="w",
+        )
+        self.start("tr-0001:1", "build")
+        self.team(*self.WAIT, "agents", "attach", "ag-0001", self.BG)
+        rc, out, err = self.team(*self.WAIT, "agents", "settle")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.agents().get("ag-0001")["state"], "live")  # not settled: alive
+        v = json.loads(self.team(*self.WAIT, "agents", "show", "ag-0001", "--json")[1])
+        self.assertEqual(
+            (v["state"], v["state_ru"], v["live"], v["unsettled"]), ("background", "ждёт фон", True, False)
+        )
+        self.assertRegex(v["state_text"], r"^ждёт фон .+: своих фоновых задач открыто — 1; продолжит")
+        o = json.loads(self.team(*self.WAIT, "stack", "--json")[1])["in_slots"][0]
+        self.assertEqual((o["agent"]["id"], o["agent"]["state"]), ("ag-0001", "background"))  # its path shows it
+        self.assertIn("| ag-0001 | tr-0001:1 | сборка |", self.team(*self.WAIT, "agents")[1])
+        # agents.bg_max_min after its last line: that work never reported, the run is over all the same
+        v = json.loads(self.team("agents", "show", "ag-0001", "--json")[1])
+        self.assertEqual((v["state"], v["unsettled"]), ("finished", True))
+        self.write(self.notice(4, "bgjob01", "completed", kind="str"))  # its work reported, its turn over
+        rc, out, err = self.team(*self.WAIT, "agents", "settle")
+        self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", out)
+        self.assertEqual(self.agents().get("ag-0001")["state"], "finished")
+
+
 class JsonTest(AgentsBase):
     def test_agents_json_and_the_stack_json_agent(self):
         self.start("tr-0001:1", "build")
