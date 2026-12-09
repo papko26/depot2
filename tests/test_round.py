@@ -1166,7 +1166,7 @@ class GenderTest(unittest.TestCase):
         system = slurp(spec.system_path)
         self.assertIn("Строитель («Строгий строитель»): simple code, small budgets", system)
         self.assertIn(
-            "She speaks of herself in the feminine", system.split("Строитель («Строгий строитель»)")[1].split("\n")[0]
+            "Она говорит о себе в женском роде", system.split("Строитель («Строгий строитель»)")[1].split("\n")[0]
         )
 
     def test_set_gender_keeps_one_line_in_the_spec(self):
