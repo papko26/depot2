@@ -1,12 +1,19 @@
 services:
   depot:
-    build: .
+    build:
+      context: .
+      args:
+        DEPOT2_EXTRAS: "${DEPOT2_EXTRAS:-}"
     image: depot2:local
     ports:
       - "${DEPOT2_WEB_BIND:-127.0.0.1}:${DEPOT2_WEB_PORT:-8765}:8765"
     environment:
       DEPOT2_LANG: "${DEPOT2_LANG:-ru}"
       DEPOT2_WEB_HOSTS: "${DEPOT2_WEB_HOSTS:-}"
+      DEPOT2_DB_PATH: "${DEPOT2_DB_PATH:-}"
+      DEPOT2_DB_URL: "${DEPOT2_DB_URL:-}"
+      DEPOT2_DB_AUTH_TOKEN: "${DEPOT2_DB_AUTH_TOKEN:-}"
+      DEPOT2_EMBEDDING_API_KEY: "${DEPOT2_EMBEDDING_API_KEY:-}"
     volumes:
       - depot-data:/data
     stop_grace_period: 10s

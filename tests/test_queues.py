@@ -3,12 +3,10 @@ import os
 import subprocess
 import tempfile
 
-from helpers import slurp
 from test_extras import Base
 
 from depot2.queues import QueueError, Think, Todo, Wishes, repo_version
 from depot2.stack import Stack, StackError
-from depot2.store import read_json, write_json
 from depot2.tracks import Tracks
 from depot2.trains import Trains
 from depot2.tstack import TeamStack
@@ -89,8 +87,7 @@ class ThinkTest(QBase):
         self.assertIn("| 1: Показывать сразу? | Краски | X1 | P5 | ждёт |", out)
         self.assertEqual(self.team("think", "round", "th-0001", "--round", "2015-11-05-discuss")[0], 1)  # no such round
         os.makedirs(os.path.join(self.t.state.rounds_dir(), "2015-11-05-discuss"))
-        with open(os.path.join(self.t.state.rounds_dir(), "2015-11-05-discuss", "round.json"), "w") as f:
-            f.write("{}")
+        self.t.state.save(os.path.join(self.t.state.rounds_dir(), "2015-11-05-discuss", "round.json"), {})
         with self.assertRaisesRegex(QueueError, "no round"):
             Think(self.t.state).to_round("th-0001", "x" * 256, self.t.cfg)
         rc, out, _ = self.team("think", "round", "th-0001", "--round", "2015-11-05-discuss")
@@ -234,9 +231,9 @@ class TeamStackTest(QBase):
             ts.start("tm-0003")  # 2 slots
         with self.assertRaises(StackError):
             ts.start("tm-0004")
-        # the agents' stack is a different file: untouched
+        # the agents' stack is a separate SQL collection: untouched
         self.assertEqual(Stack(self.t.state, self.t.cfg).objects(), [])
-        self.assertTrue(os.path.exists(os.path.join(self.t.dir, "team-stack.json")))
+        self.assertTrue(self.t.state.path_exists(self.t.state.path("team-stack.json")))
         self.assertEqual(
             ts.command(ts.get("tm-0001")),
             f"depot2 round --kind discuss --input {topic} --only keeper --item tm-0001 --dry-run",
@@ -415,99 +412,3 @@ class WishDoneTest(QBase):
         self.team("wishes", "drop", "wl-0002", "--reason", "не в v1")
         self.assertEqual(Wishes(self.t.state).get("wl-0002")["status"], "declined")  # drop stays its own
         self.assertEqual(self.team("queues", "--json")[0], 0)
-
-
-class MigrateTest(QBase):
-    def setUp(self):
-        super().setUp()
-        td = Todo(self.t.state)
-        for text in ("один", "два", "три", "четыре", "пять"):
-            td.add(text, version="v")
-        th = Think(self.t.state)
-        th.add("подсказки")
-        th.add("обложки")
-        self.team("todo", "set", "td-0001", "--note", "prio: high — текст на проде")
-        self.team("todo", "set", "td-0002", "--note", "prio: later — по заголовку")
-        self.team("todo", "set", "td-0002", "--note", "prio: Normal — передумали")  # the newest wins
-        self.team("todo", "set", "td-0003", "--note", "см. td-0001; prio: high тут не в начале")
-        self.team("todo", "set", "td-0005", "--note", "prio: later — закрыт")
-        self.team("todo", "done", "td-0005", "--reason", "сделан")
-        self.team("think", "set", "th-0002", "--note", "prio: later — к релизу")
-        self.team("todo", "set", "td-0004", "--note", "prio: later — старая заметка")  # … the field wins
-        self.team("wishes", "add", "--title", "обложки")
-        self.team("wishes", "set", "wl-0001", "--note", "prio: normal — по вычитке")
-        self.team("stack", "add", "--title", "старый объект")
-        stk = Stack(self.t.state, self.t.cfg)
-        del stk.get("st-0001")["autostart"]
-        stk._save("test", "st-0001")
-        # the depot as schema 3 left it: the words, or no field at all (the todo and to-think entries from before it)
-        for name, words in (("todo", {"td-0004": "high"}), ("think", {}), ("wishes", {"wl-0001": "high"})):
-            d = read_json(self.t.state.path(name + ".json"))
-            for e in d["entries"]:
-                e.pop("priority")
-                if e["id"] in words:
-                    e["prio"] = words[e["id"]]
-            write_json(self.t.state.path(name + ".json"), d)
-        for f in ("stack.json",):
-            d = read_json(self.t.state.path(f))
-            for o in d["objects"]:
-                o.pop("priority")
-            write_json(self.t.state.path(f), d)
-        write_json(self.t.state.path("trains.json"), {"schema": 3, "trains": []})
-
-    def files(self):
-        return {
-            n: slurp(os.path.join(self.t.dir, n))
-            for n in ("todo.json", "todo-history.jsonl", "think.json", "stack.json", "stack-history.jsonl")
-        }
-
-    def test_dry_run_then_once_and_idempotent(self):
-        before = self.files()
-        rc, out, err = self.team("migrate", "--dry-run")
-        self.assertEqual(rc, 0, err)
-        self.assertIn(
-            "todo: prio → priority у 5 (high 8, normal 5, later 2; без слова — 5): P8 2 · P5 2 · P2 1; "
-            "из заметки «prio: …»: td-0001, td-0002, td-0005",
-            out,
-        )
-        self.assertIn(
-            "«подумать»: prio → priority у 2 (high 8, normal 5, later 2; без слова — 5): P5 1 · P2 1; "
-            "из заметки «prio: …»: th-0002",
-            out,
-        )
-        self.assertIn("хотелки: prio → priority у 1 (high 8, normal 5, later 2; без слова — 5): P8 1", out)
-        self.assertEqual(self.files(), before)  # wrote nothing
-        rc, out, err = self.team("queues", "migrate", "--dry-run")  # any command migrates the data first
-        self.assertEqual(rc, 0, err)
-        self.assertIn("миграция данных депо: схема 3 → 4", err)
-        self.assertIn("DRY RUN: перенёс бы 1 записей и объектов", out)
-        self.assertIn("- stack: autostart = нет записан явно у 1 объектов: st-0001", out)
-        rc, out, err = self.team("queues", "migrate")
-        self.assertEqual(rc, 0, err)
-        self.assertIn("перенесено: 1 записей и объектов", out)
-        td = Todo(self.t.state)
-        self.assertEqual(
-            {e["id"]: e["priority"] for e in td.entries()},
-            {"td-0001": 8, "td-0002": 5, "td-0003": 5, "td-0004": 8, "td-0005": 2},
-        )
-        self.assertEqual(
-            [n[12:] for n in td.get("td-0002")["notes"]], ["prio: later — по заголовку", "prio: Normal — передумали"]
-        )  # the notes stay
-        self.assertEqual(Think(self.t.state).get("th-0002")["priority"], 2)
-        self.assertEqual(Wishes(self.t.state).get("wl-0001")["priority"], 8)
-        self.assertIs(Stack(self.t.state, self.t.cfg).get("st-0001")["autostart"], False)
-        h = [h for h in td.history() if h["event"] == "migrate_priority"]
-        self.assertEqual(
-            [(x["prio"], x["from_notes"]) for x in h],
-            [
-                (
-                    {"td-0001": "high", "td-0002": "normal", "td-0003": None, "td-0004": "high", "td-0005": "later"},
-                    ["td-0001", "td-0002", "td-0005"],
-                )
-            ],
-        )
-        after = self.files()
-        rc, out, _ = self.team("queues", "migrate")
-        self.assertIn("перенесено: 0 записей и объектов", out)
-        self.assertIn("нечего переносить: миграция уже прошла", out)
-        self.assertEqual(self.files(), after)

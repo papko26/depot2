@@ -13,7 +13,6 @@ from .i18n import t
 from .ledger import LEGACY, OWNER_TYPES, Ledger
 from .persona import genders as personas_genders
 from .prompts import KIND_RU, VERDICT_RU
-from .store import read_json
 
 # What a round writes as it ends: the stakes, their auto refunds, the brainstorm fee, the orders
 # (and an old round's paid passes).
@@ -149,14 +148,14 @@ def load_round(state, rid):
     and the ledger. No model call.
     """
     rdir = os.path.join(state.rounds_dir(), rid)
-    rec = read_json(os.path.join(rdir, "round.json"))
+    rec = state.load(os.path.join(rdir, "round.json"))
     if rec is None:
         raise ValueError(f"no round {rid} ({rdir})")
     if rec.get("status") != "done":
         raise ValueError("round {} is {}: only a finished round has a report".format(rid, rec.get("status")))
-    costs = read_json(os.path.join(rdir, "costs.json")) or dict(NO_COSTS)
+    costs = state.load(os.path.join(rdir, "costs.json")) or dict(NO_COSTS)
     answers = {
-        cid: {st: read_json(os.path.join(rdir, "answers", f"{cid}-{st}.json")) for st in STAGES}
+        cid: {st: state.load(os.path.join(rdir, "answers", f"{cid}-{st}.json")) for st in STAGES}
         for cid in characters.IDS
     }
     genders = dict(personas_genders(state))

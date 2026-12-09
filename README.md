@@ -4,13 +4,14 @@
 # depot2
 
 depot2 is a planning and merge depot for a small team that works through outside runners ("executors"): a command
-line tool and a read-only web view that keep, in plain files under git, everything a project has in flight — the
+line tool and a read-only web view that keep everything a project has in flight — the
 themes and their pieces of work, the order they go in, who is working on what, the gates each piece passes, and the
 queue that merges the finished pull requests one at a time.
 
 It grew inside one project and was cut out of it: everything that was that project's own (its checks, its deploy,
 its paths and machines, its team) now comes from a project config and from plugins, and the depot itself knows
-nothing about what it plans. Requires Python 3.11 through 3.15 and uses only the standard library.
+nothing about what it plans. Requires Python 3.11 through 3.15. Local SQLite and full-text search use the standard
+library; remote libSQL and vector search have optional dependencies.
 
 **Status: extracted, not released.** The command line, the reports, the web view and the round prompts speak English
 by default; Russian is the second language (`language` in the config, or `$DEPOT2_LANG`; see [Languages](#languages)).
@@ -28,6 +29,7 @@ License 2.0 ([License](#license)).
 - [Connecting your project](#connecting-your-project)
 - [Plugins (hooks)](#plugins-hooks)
 - [Executors](#executors)
+- [Storage and search](#storage-and-search)
 - [The state's backup](#the-states-backup)
 - [JSON formats](#json-formats)
 - [Languages](#languages)
@@ -133,8 +135,9 @@ The image runs as user `depot` (UID/GID 10001). A bind-mounted state directory m
 The application still listens on loopback inside the container; nginx forwards the view from port 8765 to
 127.0.0.1:8766. Compose publishes it on the host's loopback by default; `.env` can enable network access as
 described above. Only the proxy accepts remote connections; the core server remains on loopback.
-The image includes Git for the state history; integrations with GitHub or external executors need their own tools
-and configuration. It runs the current checkout; the planned Car refactor and SQLite migration are separate work.
+The image includes Git for configuration and file artifacts; integrations with GitHub or external executors need
+their own tools and configuration. It runs the current checkout. New demo depots use relational SQLite. Recreate
+disposable volumes from earlier JSON or snapshot-based versions as described under Storage and search.
 
 ## How it works
 
@@ -142,9 +145,11 @@ and configuration. It runs the current checkout; the planned Car refactor and SQ
 or fine the team's tokens. The *orchestrator* runs the depot day to day — a person or a main agent that types the
 commands, starts the executors' runs and reads the reports. depot2 itself only keeps the books and checks the gates.
 
-**The depot** is a directory of JSON files (the current state of each queue) and append-only JSONL files (every change
-of it), committed to the depot's own git after every command that writes. Every write is read back and compared;
-nothing deletes a record; one lock serialises the writers. The web view and every `--json` output read the same files.
+**The depot** stores operational data in relational SQLite tables. Changes and append-only history commit together;
+CLI and web use the same repositories. Git tracks configuration and file artifacts; the database and WAL files are
+ignored. Domain data, round records, saved answers, reflection metadata and backup stamps are database records.
+JSON remains the configuration and CLI/HTTP interchange format. Markdown and raw executor logs remain artifacts.
+See [Storage and search](#storage-and-search).
 
 **Tracks and cars.** A track (`tr-NNNN`) is a theme of the project; a car (`tr-NNNN:N`) is one piece of work on it — a
 design document, a pull request, a measurement. A car moves along a route of stages:
@@ -359,6 +364,120 @@ stopped. Nothing else in the log is read.
   `read_transcript` returns `{turns, mtok, first_at, last_at, actions, finished, stopped_by_user}`, or None.
   The modes of `tests/fake_executor.py` are the failures such a module has to tell apart.
 
+## Storage and search
+
+SQLite is the only operational state backend. New depots use `<state>/depot.sqlite3`; there is no JSON/JSONL fallback,
+state-file importer or automatic JSON export to Git. `config.json` and CLI/HTTP JSON formats remain supported.
+The earlier snapshot database schema is deliberately unsupported: the current demo is disposable and is recreated.
+
+Tracks, cars, aliases, trains, stack objects, planning queues, principles, agents and merge entries have their own
+SQL tables. Dependencies, notes, train membership and stage transitions are ordered child rows. Token transactions,
+decisions and other events are append-only rows. Extensible structured metadata uses typed attribute rows rather than
+serialized JSON. The existing application dictionaries are detached views of these rows; saving a changed collection
+updates only changed records and relationships. Record IDs stay stable when unrelated records change.
+
+Connections enable foreign keys and use a configurable lock timeout. Local SQLite uses WAL; web responses read a
+consistent snapshot. State and history share a transaction. Long-running commands retain their existing checkpoints.
+Unsupported database schema versions are refused rather than silently replaced.
+
+### Creating and checking a depot
+
+```sh
+depot2 init                             # create an empty SQLite depot
+depot2 db status                        # backend, record counts and embedding readiness/errors
+depot2 db check                         # integrity and foreign-key checks
+depot2 db backup /safe/new-backup.sqlite3 # consistent, portable database snapshot
+```
+
+Use the same `--state DIR` or `DEPOT2_STATE` for these commands. Database-only backups contain structured state,
+history and search data. To restore, stop destination processes, place the backup in a new depot as `depot.sqlite3`,
+and copy configuration and artifacts separately. Run `db check` before use. Encrypted full-depot backups include a
+consistent database snapshot and portable local storage settings, including when the live database is external.
+Git backups contain configuration and file artifacts, **not database state**.
+
+To discard an existing Docker demo and seed the new schema directly with fresh test data:
+
+```sh
+docker compose down --volumes            # deletes this Compose project's disposable demo data
+docker compose up --build -d
+```
+
+The first start runs `examples/demo/make-demo.sh`; every demo record is written directly into SQL tables.
+
+### Choosing the database location
+
+The default `storage.backend=sqlite` uses a local file. Set `storage.path` in `config.json`, or `DEPOT2_DB_PATH`, to
+choose another local directory or Docker volume. Relative paths resolve under the state directory.
+
+For a database on another server, use a SQLite-compatible **libSQL server**:
+
+```sh
+pip install '.[remote]'
+export DEPOT2_DB_URL=https://your-libsql-server.example
+# Supply DEPOT2_DB_AUTH_TOKEN through your environment or secret manager.
+depot2 init                             # initialize an empty remote database
+```
+
+Equivalent config fields are `storage.backend=libsql`, `storage.url`, `storage.token_env` (default
+`DEPOT2_DB_AUTH_TOKEN`) and `storage.timeout_s` (default 10). Do not put credentials in the URL or config. The driver
+connects directly over HTTP; no local replica is created. Initialization refuses an unrelated nonempty database.
+An unavailable remote database produces an error; it never falls back to local files.
+
+Connection settings select a database; they do not copy it. Use a consistent backup to move local state.
+The remote database does not synchronize configuration, Markdown, raw logs or worktrees. These remain on the
+application host. A SQLite file on a network filesystem is not a remote-server backend.
+
+For Docker, set `DEPOT2_EXTRAS=remote` (or `vector,remote`) before rebuilding. Compose passes `DEPOT2_DB_PATH`,
+`DEPOT2_DB_URL`, `DEPOT2_DB_AUTH_TOKEN` and `DEPOT2_EMBEDDING_API_KEY`. A custom local path must be writable and mounted.
+
+### Searching
+
+```sh
+depot2 search "index ranking" --json
+depot2 search '"query parser"' --type car --stage sketch --limit 10 --offset 0
+depot2 search --rebuild                 # rebuild derived indexes from authoritative records
+```
+
+FTS5 searches titles, descriptions and notes across tracks, cars, trains, stack objects, planning queues, principles,
+agents, decisions and orders. Words are combined with AND; quotes preserve phrases. Results include stable references,
+type, stage/status, title, excerpt and score. Type/stage filters and pagination are applied before returning results.
+The read-only HTTP equivalent is `/api/search?q=index&type=car&limit=10&offset=0`.
+
+**Embeddings are disabled by default.** FTS5 never imports an embedding provider or sqlite-vec. To enable vectors,
+install `pip install '.[vector]'` and configure `search.embeddings`, for example:
+
+```json
+{
+  "search": {
+    "embeddings": {
+      "enabled": true,
+      "provider": "http",
+      "endpoint": "http://127.0.0.1:8081/v1/embeddings",
+      "model": "your-embedding-model",
+      "dimensions": 384
+    }
+  }
+}
+```
+
+The HTTP provider accepts an OpenAI-compatible embedding response. A remote API key, when needed, is read from the
+environment variable named by `api_key_env` (default `DEPOT2_EMBEDDING_API_KEY`). A local model can use the same HTTP
+interface, or `provider` can name a Python module exposing `embed(texts, settings)` and returning one numeric vector
+per text. The configured dimensions must match the provider's output.
+
+```sh
+depot2 search --rebuild --embeddings     # explicitly generate missing/changed embeddings; retry failures
+depot2 search "related search work" --vector --json
+depot2 db status                        # inspect ready, pending and failed embeddings
+```
+
+Generation is explicit, outside normal writes. Model, dimensions and source hashes prevent mixing incompatible or
+stale vectors. Changed records become pending and their old vectors are excluded immediately. Provider failures are
+reported by the rebuild command and status; state changes and FTS5 continue to work. Until refreshed, vector results
+cover only records with current embeddings. The initial implementation uses an exact sqlite-vec distance scan after
+filters; for libSQL it computes distances locally over the selected vectors, requiring no server-side extension.
+MCP integration is deferred to a separate task.
+
 ## The state's backup
 
 The depot can push its own git to any remote you add by name (`git -C <state> remote add backup <url>`;
@@ -421,6 +540,11 @@ Every command and subcommand has `--help`. Aliases: `wish` = `wishes`, `agent` =
 train), `track` = `tracks` (one track), `principle` = `principles`.
 
 ```
+depot2 db                          # SQLite storage commands (choose a subcommand)
+depot2 db status                   # storage and indexing status
+depot2 db backup TARGET            # write a consistent SQLite snapshot to a new file
+depot2 db check                    # check database integrity and foreign keys
+depot2 search QUERY                # FTS5 search; --vector opts into configured embeddings; --rebuild rebuilds indexes
 depot2 round                       # run a team round
 depot2 report                      # rebuild a round's report.md from its saved data (no model call)
 depot2 payout                      # record the owner's payout
@@ -481,7 +605,6 @@ depot2 trains car add              # a car tr-NNNN:N at the end (or --at N)
 depot2 trains car move             # its place in the train
 depot2 trains car drop             # out of the train
 depot2 train                       # one train: its cars in order
-depot2 migrate                     # bring the depot's data to today's form, once (schema 1 → 5: tracks and trains, …
 depot2 priority                    # the priority 1-10 (10 — the most important, default 5) of a train or a car in …
 depot2 car                         # one car (tr-NNNN:N, st-, wl-, th-): its stage, show, its open questions, the …
 depot2 car stage                   # move its stage, on the route; the moves a command makes are refused, each with …
@@ -569,10 +692,13 @@ uv run --locked pytest tests/test_merge.py  # one module, serially
 python3 -m unittest discover -s tests       # standard-library runner
 ```
 
-No test reaches GitHub, a runner or the network: `tests/` has stand-ins for `gh`, `git` (a logging wrapper), `rclone`,
+The default suite reaches no external service: `tests/` has stand-ins for `gh`, `git` (a logging wrapper), `rclone`,
 `pass`, the scan and the executor (`fake_executor.py`), and the test project's config (`tests/project-config.json`,
 through `$DEPOT2_CONFIG`). `tests/test_demo.py` builds the demo depot and reads it back. `tests/test_cli_docs.py`
 checks that every command this README names exists, and that the «Commands» block above names every command.
+`uv run --locked --all-extras pytest tests/test_storage.py` also checks optional sqlite-vec and libSQL drivers.
+To test a real network connection, start a disposable, empty libSQL server and set `DEPOT2_TEST_LIBSQL_URL`; this
+opt-in test initializes that database. Leave the variable unset for the normal offline suite.
 
 The Docker smoke check is separate and opt-in. After `docker build -t depot2:local .`, run:
 
@@ -604,6 +730,7 @@ When changing dependencies in `pyproject.toml`, run `uv lock` and commit the upd
 ```
 depot2/              the package: cli.py (the command line), one module per command or store
 depot2/modules/      subject-area modules; railway is the first
+depot2/storage/      repository contract, relational SQLite/libSQL, backup and search
 depot2/modules/railway/cars/
                     Car model, lifecycle, record mapping, service, queries, migrations and views
 depot2/executors/    the executor interface; cli_agent.py, the bundled adapter
@@ -631,7 +758,7 @@ Time and actor are supplied by the caller. A manual `move` validates the route; 
 `record_transition` can record an `off_route` move, and recording the current stage again is a no-op.
 `TransitionError` contains a language-independent code and stage values; application code translates it.
 
-`cars/records.py` maps current JSON records without file access. It preserves unknown fields, missing fields
+`cars/records.py` maps application records without file access. It preserves unknown fields, missing fields
 and existing history rows; defaults inferred for an old record are not written back on a read. Track, stack,
 wish and think identifiers are kept as they are. A service resolves moved refs and stack aliases to the
 current car ref; relocation continues to belong to the existing track operation.
@@ -641,7 +768,7 @@ gates. `cars/transitions.py` supplies timestamps and translates domain errors fo
 `cars/queries.py` resolves cross-store lookups, and `cars/migrations.py` retains upgrades for existing records.
 `cars/labels.py` owns localized names and input parsing; `cars/views.py` retains CLI text and JSON representations.
 CLI and web import the railway module directly. The old Python entry point `depot2.stages` has been removed;
-commands, HTTP APIs and the persisted schema retain their existing formats. SQLite is separate work.
+commands and existing HTTP responses retain their formats. Storage goes through `State` repositories and typed SQL tables; Python views preserve the CLI/HTTP record formats.
 
 ## License
 

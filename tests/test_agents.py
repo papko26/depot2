@@ -7,7 +7,9 @@ import shutil
 import tempfile
 from unittest import mock
 
-from helpers import BRIEF_TEXT, GATES_ALL
+from helpers import BRIEF_TEXT, GATES_ALL, audit_messages
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
 from test_extras import Base
 
 from depot2 import effort
@@ -21,7 +23,6 @@ from depot2.agents import (
 from depot2.executors import cli_agent
 from depot2.executors.cli_agent import action_arg
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl
 from depot2.tracks import Tracks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -397,7 +398,7 @@ class SpendTest(AgentsBase):
             "status", "--porcelain", "--", "agents.json", "agents-history.jsonl", "tracks.json", "tracks-history.jsonl"
         ).stdout.strip()
         self.assertEqual(left, "")  # committed, not left over
-        self.assertIn("team: agents: ag-0001 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
+        self.assertIn("team: agents: ag-0001 закончил", audit_messages(self.t.state))
 
     def test_an_agent_that_finishes_later_is_booked_by_the_next_read(self):
         self.start("tr-0001:2", "sketch")

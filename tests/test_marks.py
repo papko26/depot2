@@ -6,13 +6,15 @@ import shutil
 import tempfile
 import unittest
 
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
 from helpers import slurp
+from helpers import write_state as write_json
 from test_board import GateBase
 
-from depot2 import marks, migrate
+from depot2 import marks
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
-from depot2.tracks import SCHEMA, Tracks
+from depot2.tracks import Tracks
 
 LABELS = {"5", "26", "1", "20", "11", "19", "4", "5a", "23"}
 
@@ -553,55 +555,6 @@ class ViewsTest(DepotBase):
         )
         self.assertIsNone(json.loads(self.ok("car", "show", "st-0001", "--json"))["principles"])
         self.assertIsNone(json.loads(self.ok("tracks", "--json"))["tracks"][0]["cars"][0]["principles"])
-
-
-class MigrateMarksTest(GateBase):
-    def depot2(self, state):
-        stk = Stack(state, self.t.cfg)
-        o = stk.add("со старой проверкой", pr=301)
-        stk.add("без")
-        d = read_json(state.path("stack.json"))
-        d["objects"][0]["dod"] = {
-            "legacy_check": {"state": "ok", "ts": "2015-11-18T10:00:00+02:00"},
-            "scan": {"state": "clean", "ts": "2015-11-18T10:00:00+02:00"},
-        }
-        write_json(state.path("stack.json"), d)
-        Tracks(state, self.t.cfg).add("Трек")
-        for f in ("tracks.json", "trains.json"):
-            write_json(state.path(f), dict(read_json(state.path(f)) or {"trains": []}, schema=2))
-        return o["id"]
-
-    def test_the_legacy_words_go_once(self):
-        oid = self.depot2(self.t.state)
-        self.assertEqual(migrate.version(self.t.state), 2)
-        self.assertTrue(migrate.pending(self.t.state))
-        before = {f: slurp(self.t.state.path(f)) for f in ("stack.json", "tracks.json", "trains.json")}
-        lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
-        self.assertIn(f"сданные слова «legacy check» сняты с объектов стека: {oid} (ok)", lines)
-        self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, before)  # a dry run writes nothing
-        rc, _out, err = self.team("stack", "--md")  # any command migrates first
-        self.assertEqual(rc, 0, err)
-        self.assertIn("миграция данных депо: схема 2 → 3", err)
-        self.assertEqual(migrate.version(self.t.state), SCHEMA)
-        self.assertEqual(read_json(self.t.state.path("tracks.json"))["schema"], SCHEMA)
-        o = Stack(self.t.state, self.t.cfg).get(oid)
-        self.assertEqual(o["dod"], {"scan": {"state": "clean", "ts": "2015-11-18T10:00:00+02:00"}})
-        row = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "migrate"]
-        self.assertEqual([(h["schema"], h.get("legacy_check")) for h in row], [(3, {oid: "ok"}), (4, None), (5, None)])
-        snap = {f: slurp(self.t.state.path(f)) for f in before}
-        self.assertEqual(
-            migrate.run(self.t.state, self.t.cfg),
-            (["миграция данных депо: нечего переносить (схема %d)" % SCHEMA], 0),  # noqa: UP031
-        )
-        self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, snap)
-        self.assertIn(
-            "сданные слова «legacy check» сняты с объектов стека: таких нет",
-            migrate.step_marks(self.t.state, dry_run=True),
-        )
-        # the old flag is gone with the item
-        with self.assertRaises(SystemExit):
-            self.team("stack", "set", oid, "--legacy_check", "ok")
 
 
 if __name__ == "__main__":

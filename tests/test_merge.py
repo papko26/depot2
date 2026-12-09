@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import HERE, TempState
+from helpers import HERE, TempState, audit_messages
 
 from depot2 import cli as team
 from depot2 import hooks, merge
@@ -226,8 +226,8 @@ class MergeBase(unittest.TestCase):
         return merge.MergeQueue(self.t.state)
 
     def bytes(self, rel):
-        with open(self.t.state.path(rel), "rb") as f:
-            return f.read()
+        value = self.t.state.read_text(self.t.state.path(rel))
+        return value.encode() if value is not None else None
 
     def entry(self, ref):
         return self.q().get(ref)
@@ -557,7 +557,7 @@ class OrderTest(MergeBase):
         self.assertEqual(
             sh(self.t.dir, self.git_bin, "status", "--porcelain", "--", merge.FILE, merge.HISTORY, "stack.json"), ""
         )
-        self.assertIn("team: merge mq-0003 #303 merged", sh(self.t.dir, self.git_bin, "log", "--format=%s"))
+        self.assertIn("team: merge mq-0003 #303 merged", audit_messages(self.t.state))
 
 
 class RideTest(MergeBase):

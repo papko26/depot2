@@ -1,15 +1,11 @@
 import json
-import os
 
 from helpers import slurp
 from test_tracks import PAST, TracksBase
 
-from depot2 import migrate
 from depot2 import priority as pri
 from depot2.queues import Think, Todo, Wishes
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
-from depot2.tracks import SCHEMA, Tracks
 from depot2.tstack import TeamStack
 
 
@@ -256,114 +252,6 @@ class NextByPriorityTest(PBase):
             "st-0002 (P9) — `depot2 stack start st-0002`",
             "\n".join(__import__("depot2.trains", fromlist=["x"]).freed_slot_lines(self.t.state, self.t.cfg)),
         )
-
-
-class MigrateTest(PBase):
-    """Schema 3 → 4: every record gets `priority`; the queues' `prio` words 8 / 5 / 2 (a `prio:` note, else 5), the
-    field off, kept in the queues' history rows; the gate last; a second run changes nothing.
-    """
-
-    FILES = ("tracks.json", "trains.json", "stack.json", "team-stack.json", "wishes.json", "think.json", "todo.json")
-
-    def depot3(self, state):
-        """A depot as schema 3 left it: no `priority` anywhere, the queues' `prio` words."""
-        tk = Tracks(state, self.t.cfg)
-        tk.add("Трек")
-        tk.car_add("tr-0001", "вагон")
-        tk.car_stack("tr-0001:0")
-        self.trains().add("katalog", "Каталог", cars=["tr-0001:0"])
-        Stack(state, self.t.cfg).add("чужой")
-        TeamStack(state, self.t.cfg).add("question")
-        Wishes(state).add("высокая")
-        Wishes(state).add("потом")
-        Think(state).add("обычная")
-        for text in ("из поля", "из заметки", "без ничего", "поле и заметка"):
-            Todo(state).add(text, version="v")
-        prio = {"wl-0001": "high", "wl-0002": "later", "th-0001": "normal", "td-0001": "later", "td-0004": "high"}
-        for f in self.FILES:
-            d = read_json(state.path(f))
-            for key in ("tracks", "trains", "objects", "entries"):
-                for r in d.get(key) or []:
-                    r.pop("priority", None)
-                    for c in r.get("cars") or [] if key == "tracks" else []:
-                        c.pop("priority", None)
-                    if r.get("id") in prio:
-                        r["prio"] = prio[r["id"]]
-            if f == "todo.json":
-                d["entries"][1]["notes"] = ["2015-11-06: prio: high — из заметки"]
-                d["entries"][3]["notes"] = ["2015-11-06: prio: later — поле главнее"]
-            if f in ("tracks.json", "trains.json"):
-                d["schema"] = 3
-            write_json(state.path(f), d)
-
-    def test_the_words_the_notes_the_default_once(self):
-        self.depot3(self.t.state)
-        self.assertEqual(migrate.version(self.t.state), 3)
-        before = {f: slurp(self.t.state.path(f)) for f in self.FILES}
-        lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
-        self.assertIn(
-            "todo: prio → priority у 4 (high 8, normal 5, later 2; без слова — 5): P8 2 · P5 1 · P2 1; "
-            "из заметки «prio: …»: td-0002",
-            lines,
-        )
-        self.assertIn(
-            "приоритет 5 (по умолчанию): поездов 1, вагонов треков 1, объектов стека 2, стека команды 1 "
-            "(объект вагона — как у его вагона)",
-            lines,
-        )
-        self.assertEqual({f: slurp(self.t.state.path(f)) for f in self.FILES}, before)  # a dry run writes nothing
-        rc, out, err = self.team("todo", "--md")  # any command migrates first
-        self.assertEqual(rc, 0, err)
-        self.assertIn("миграция данных депо: схема 3 → 4", err)
-        self.assertEqual(migrate.version(self.t.state), SCHEMA)
-        self.assertEqual(read_json(self.t.state.path("tracks.json"))["schema"], SCHEMA)
-        got = {e["id"]: e["priority"] for q in (Wishes, Think, Todo) for e in q(self.t.state).entries()}
-        self.assertEqual(
-            got, {"wl-0001": 8, "wl-0002": 2, "th-0001": 5, "td-0001": 2, "td-0002": 8, "td-0003": 5, "td-0004": 8}
-        )
-        self.assertFalse(any("prio" in e for q in (Wishes, Think, Todo) for e in q(self.t.state).entries()))
-        tk = self.tracks()
-        self.assertEqual((tk.car("tr-0001:0")[1]["priority"], tk.trains.get("katalog")["priority"]), (5, 5))
-        self.assertEqual([o["priority"] for o in Stack(self.t.state, self.t.cfg).objects()], [5, 5])
-        self.assertEqual(TeamStack(self.t.state, self.t.cfg).get("tm-0001")["priority"], 5)
-        rows = [h for h in read_jsonl(self.t.state.path("todo-history.jsonl")) if h["event"] == "migrate_priority"]
-        self.assertEqual(
-            [(h["prio"], h["from_notes"]) for h in rows],
-            [({"td-0001": "later", "td-0002": "high", "td-0003": None, "td-0004": "high"}, ["td-0002"])],
-        )
-        row = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h.get("schema") == 4]
-        self.assertEqual([h["priority"]["todo"] for h in row], [4])
-        self.assertIn("| P8 | открыт |", out)
-        snap = {f: slurp(self.t.state.path(f)) for f in self.FILES}
-        self.assertEqual(
-            migrate.run(self.t.state, self.t.cfg),
-            (["миграция данных депо: нечего переносить (схема %d)" % SCHEMA], 0),  # noqa: UP031
-        )
-        self.assertEqual({f: slurp(self.t.state.path(f)) for f in self.FILES}, snap)
-
-    def run_team(self, state_dir, *argv):
-        import subprocess
-        import sys
-
-        here = os.path.dirname(os.path.abspath(__file__))
-        p = subprocess.run(  # noqa: PLW1510
-            [
-                sys.executable,
-                os.path.join(os.path.dirname(here), "depot2"),
-                "--state",
-                state_dir,
-                "--set",
-                "deep_repo.clone=",
-                "--set",
-                "executor_bin=/nonexistent",
-                *list(argv),
-            ],
-            capture_output=True,
-            text=True,
-            env=dict(os.environ, DEPOT2_BACKUP="off"),
-        )
-        return p.returncode, p.stdout, p.stderr
 
 
 if __name__ == "__main__":

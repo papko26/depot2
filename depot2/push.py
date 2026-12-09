@@ -24,7 +24,7 @@ import time
 
 from . import backup
 from .i18n import t
-from .store import atomic_write, now_iso, read_json, write_json
+from .store import now_iso
 
 STAMP = "git.json"  # all four in .backup/, which git ignores and the Drive archive leaves out
 LOG = "git.log"
@@ -91,12 +91,12 @@ def log_path(state):
 
 
 def load_stamp(state):
-    return read_json(state.path(backup.DIR, STAMP), {}) or {}
+    return state.load(state.path(backup.DIR, STAMP), {}) or {}
 
 
 def save_stamp(state, st):
     backup.bdir(state)
-    write_json(state.path(backup.DIR, STAMP), st)
+    state.save(state.path(backup.DIR, STAMP), st)
 
 
 def check_cfg(g):
@@ -309,7 +309,7 @@ def gate_raw(state, cfg, path, out=print):
         dest, n = "%s.%d" % (base, n), n + 1  # noqa: UP031
     os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
     shutil.move(path, dest)
-    atomic_write(
+    state.atomic_write(
         path, json.dumps({"type": "quarantined", "at": now_iso(), "to": dest, "why": why}, ensure_ascii=False) + "\n"
     )
     out(t("push.quarantined", rel=rel, why=why, dest=dest))

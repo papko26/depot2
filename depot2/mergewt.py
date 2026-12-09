@@ -227,7 +227,6 @@ class WorktreesMixin:
     def prune_worktrees(self, dry_run=False):
         """Every worktree under merge.worktrees whose branch is merged, by the rules above → lines."""
         from .merge import HISTORY, MergeQueue, clip, expand, stamp
-        from .store import append_jsonl
 
         root = os.path.realpath(expand(self.m["worktrees"]))
         main = f"{self.remote}/{self.base}"
@@ -308,7 +307,7 @@ class WorktreesMixin:
         if not dry_run:
             with self.state.lock():
                 path = self.state.path(HISTORY)
-                append_jsonl(
+                self.state.append_event(
                     path,
                     {
                         "ts": stamp(self.clock()),

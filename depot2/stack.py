@@ -21,7 +21,7 @@ from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import records as car_records
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
-from .store import append_jsonl, now_iso, read_json, read_jsonl, write_json
+from .store import now_iso
 
 
 # What a lock means; the README and the report say the same. The orchestrator honours it.
@@ -78,7 +78,7 @@ class Stack:
         self.cfg = cfg
         self.path = state.path(self.FILE)
         self.history_path = state.path(self.HISTORY)
-        self.data = read_json(self.path) or {"next": 1, "next_lock": 1, "objects": []}
+        self.data = state.load(self.path) or {"next": 1, "next_lock": 1, "objects": []}
         self._links = None  # (the tracks files' stamps, {st: car})
         self._mq = None  # the merge queue's open entries (stages.merge_index), read once
         self.notes: list[str] = []  # the lines a command prints: a stage moved off the route
@@ -125,7 +125,7 @@ class Stack:
         raise StackError(f"no {oid} in the stack")
 
     def history(self):
-        return read_jsonl(self.history_path)
+        return self.state.events(self.history_path)
 
     def known_ids(self):
         # a migration row names no object (queues.py: `object: None`); None is no id
@@ -150,12 +150,12 @@ class Stack:
         return self._dep_open(oid) or oid in self.open_car_objects()
 
     def _cars(self):
-        data = read_json(self.state.path("tracks.json")) or {}
+        data = self.state.load(self.state.path("tracks.json")) or {}
         return [c for t in data.get("tracks") or [] for c in t.get("cars") or []]
 
     def car_recs(self):
         """{st: (car ref, car record)} for every live object that is a track's car."""
-        data = read_json(self.state.path("tracks.json")) or {}
+        data = self.state.load(self.state.path("tracks.json")) or {}
         return {
             c["st"]: ("{}:{}".format(t["id"], c["n"]), c)
             for t in data.get("tracks") or []
@@ -185,8 +185,8 @@ class Stack:
         return {c["st"] for c in self._cars() if c.get("st")}
 
     def car_places(self):
-        tracks = read_json(self.state.path("tracks.json")) or {}
-        trains = read_json(self.state.path("trains.json")) or {}
+        tracks = self.state.load(self.state.path("tracks.json")) or {}
+        trains = self.state.load(self.state.path("trains.json")) or {}
         live = {
             r: tn
             for tn in trains.get("trains") or []
@@ -213,13 +213,13 @@ class Stack:
         clears a car's live link, a car stacked again gets a new object), the live link winning.
         """
         paths = [self.state.path("tracks.json"), self.state.path("tracks-history.jsonl")]
-        stamp = tuple((os.stat(p).st_mtime_ns, os.stat(p).st_size) if os.path.exists(p) else None for p in paths)
+        stamp = tuple(self.state.revision(p) for p in paths)
         if self._links and self._links[0] == stamp:
             return self._links[1]
-        data = read_json(paths[0]) or {}
+        data = self.state.load(paths[0]) or {}
         cars = {(t["id"], c["n"]): c for t in data.get("tracks") or [] for c in t.get("cars") or []}
         links = {}
-        for h in read_jsonl(paths[1]):
+        for h in self.state.events(paths[1]):
             key = (h.get("track"), h.get("car"))
             if h.get("st") and key in cars:
                 links[h["st"]] = cars[key]
@@ -339,11 +339,11 @@ class Stack:
     def _save(self, event, oid, **fields):
         # slots first, the post-stack, then the queue, each in its own order
         self.data["objects"] = self._ordered(self.data["objects"])
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "object": oid}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 
@@ -849,7 +849,7 @@ class Stack:
             return []
         cars = {
             c["st"]: c
-            for t in (read_json(self.state.path("tracks.json")) or {}).get("tracks") or []
+            for t in (self.state.load(self.state.path("tracks.json")) or {}).get("tracks") or []
             for c in t.get("cars") or []
             if c.get("st")
         }
@@ -1016,7 +1016,7 @@ class Ballots:
     def __init__(self, state) -> None:
         self.state = state
         self.path = state.path("ballots.json")
-        self.data = read_json(self.path) or {"entries": []}
+        self.data = state.load(self.path) or {"entries": []}
 
     def entries(self, open_only=False):
         return [e for e in self.data["entries"] if not open_only or e["status"] in ("waiting", "presenting")]
@@ -1031,7 +1031,7 @@ class Ballots:
         return any(e["round"] == rid for e in self.data["entries"])
 
     def _save(self):
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
 
     def add(self, rec, points_order, title):

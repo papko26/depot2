@@ -23,7 +23,7 @@ from .modules.railway.cars import records as car_records
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
 from .stack import Stack, _cell
-from .store import append_jsonl, now_iso, read_json, write_json
+from .store import now_iso
 
 SCHEMA = 5
 CAR_STATUSES = ("waiting", "ready", "running", "pr", "merged", "dropped")
@@ -104,7 +104,7 @@ class Tracks:
         self.cfg = cfg
         self.path = state.path("tracks.json")
         self.history_path = state.path("tracks-history.jsonl")
-        self.data = read_json(self.path) or {"schema": SCHEMA, "next": 1, "tracks": []}
+        self.data = state.load(self.path) or {"schema": SCHEMA, "next": 1, "tracks": []}
         self._stack: Stack | None = None
         self._tstack = None
         self._trains = trains
@@ -209,9 +209,8 @@ class Tracks:
         )
 
     def history(self):
-        from .store import read_jsonl
 
-        return read_jsonl(self.history_path)
+        return self.state.events(self.history_path)
 
     def car_by_stack(self, oid):
         for t in self.data["tracks"]:
@@ -505,7 +504,7 @@ class Tracks:
 
     def _save(self, event, tid, **fields):
         self._links = None
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         return self._hist(event, tid, **fields)
 
@@ -513,7 +512,7 @@ class Tracks:
         """One row of tracks-history.jsonl (`_save` writes tracks.json first)."""
         rec = {"ts": now_iso(), "event": event, "track": tid}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 

@@ -23,7 +23,7 @@ from .i18n import t
 from .ledger import OWNER_TYPES, Decisions, Ledger
 from .persona import Persona, genders
 from .round import Guard, RoundStop, to_utc
-from .store import atomic_write, now_iso, read_json, sha256_text, write_json, write_new
+from .store import now_iso, sha256_text, write_new
 
 
 def changes_since(state, cid, entries=None, decisions=None):
@@ -102,7 +102,7 @@ def rounds_since(state, cid, since_iso):
         return out
     since = to_utc(since_iso) if since_iso else None
     for d in sorted(os.listdir(rd)):
-        rj = read_json(os.path.join(rd, d, "round.json"))
+        rj = state.load(os.path.join(rd, d, "round.json"))
         if not rj or rj.get("status") != "done":
             continue
         if since and to_utc(rj["created"]) <= since:
@@ -181,7 +181,7 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
                 write_new(sys_path, system_text)
                 state.touch(sys_path)
             up = os.path.join(d, f"{cid}.user.md")
-            atomic_write(up, user_text)
+            state.atomic_write(up, user_text)
             state.touch(up)
             raw = os.path.join(d, "raw", f"{cid}.jsonl")
             spec = CallSpec(
@@ -250,7 +250,7 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
         tokens = sum(total_tokens(c.get("usage")) for c in costs)
         mtok = sum(c.get("mtok") or 0.0 for c in costs)
         cpath = os.path.join(d, "costs.json")
-        write_json(
+        state.save(
             cpath,
             {
                 "calls": len(costs),

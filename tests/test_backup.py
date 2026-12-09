@@ -19,9 +19,9 @@ import time
 import unittest
 
 from helpers import HERE, TempState
+from helpers import write_state as write_json
 
 from depot2 import backup
-from depot2.store import write_json
 
 TEAM = os.path.join(os.path.dirname(HERE), "depot2", "__main__.py")
 FAKE_RCLONE = os.path.join(HERE, "fake_rclone.py")
@@ -167,7 +167,8 @@ class BackupNowTest(BackupBase):
         with tarfile.open(path) as tf:
             names = tf.getnames()
         self.assertIn(base + "/.git/HEAD", names)
-        self.assertIn(base + "/ledger.jsonl", names)
+        self.assertIn(base + "/depot.sqlite3", names)
+        self.assertNotIn(base + "/ledger.jsonl", names)
         self.assertFalse([n for n in names if n.startswith(base + "/.backup") or n == base + "/.lock"])
         # Only copyto writes: once, with --immutable, into the env-defined crypt remote.
         self.assertTrue({c[0] for c in self.cmds()} <= ALLOWED, self.cmds())

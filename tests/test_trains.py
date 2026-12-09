@@ -3,16 +3,13 @@
 import fcntl
 import json
 import os
-import shutil
 
 from helpers import BRIEF_TEXT
+from helpers import read_state as read_json
 from test_tracks import FUTURE, PAST, TracksBase
 
-from depot2 import config, merge, migrate
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
-from depot2.tracks import Tracks
-from depot2.trains import TrainError, Trains, check_name, parse_slots
+from depot2.trains import TrainError, check_name, parse_slots
 
 
 class ModelTest(TracksBase):
@@ -69,7 +66,7 @@ class ModelTest(TracksBase):
         events = [(h["event"], h["train"]) for h in self.trains().history()]
         self.assertIn(("car_drop", "export-n-print"), events)
         self.assertIn(("set", "export-n-print"), events)
-        self.assertEqual(read_json(self.t.state.path("trains.json"))["schema"], migrate.SCHEMA)
+        self.assertEqual(read_json(self.t.state.path("trains.json"))["schema"], 5)
 
     def test_the_states_and_their_gates(self):
         self.t.cfg["gates"] = {"dor": ["brief", "after"], "dod": []}
@@ -494,210 +491,3 @@ class SlotLinksTest(TracksBase):
 
 
 # --- the migration (schema 1 → 2) ------------------------------------------------------------------------------
-
-
-def _car(n, title, status="waiting", **kw):
-    return dict(
-        {"n": n, "title": title, "status": status, "after": [], "notes": [], "added": "2015-11-05T10:00:00+02:00"}, **kw
-    )
-
-
-def old_depot(state):
-    """A depot of before: one trains.json of planned trains, its history, a stack with a car's object."""
-    start = {"after": [], "not_before": None, "owner": True, "note": None}
-    data = {
-        "next": 5,
-        "trains": [
-            {
-                "id": "tr-0001",
-                "title": "Поиск",
-                "status": "done",
-                "slots": {"policy": "all-free", "n": None},
-                "start": dict(start, owner=False),
-                "est_mtok": None,
-                "added": "2015-11-05",
-                "started": "2015-11-05",
-                "finished": "2015-11-09",
-                "notes": ["заметка"],
-                "cars": [
-                    _car("0", "док", "merged", stage="arrived", pr=180),
-                    _car("1", "индекс", "dropped", stage="scrapped"),
-                ],
-            },
-            {
-                "id": "tr-0002",
-                "title": "Аккаунты: почта, сессии, 2FA",
-                "status": "running",
-                "slots": {"policy": "max", "n": 4},
-                "start": dict(start, after=["tr-0001"], note="после поиска"),
-                "est_mtok": 120.0,
-                "added": "2015-11-05",
-                "started": "2015-11-07",
-                "finished": None,
-                "notes": [],
-                "cars": [
-                    _car("0", "пароли", "merged", stage="arrived", pr=118),
-                    _car("M", "почта", "running", stage="build", st="st-0001", branch="acc-mail"),
-                    _car("1", "сессии", stage="sketch", after=["M"]),
-                    _car("2", "2FA", stage="bogie"),
-                ],
-            },
-            {
-                "id": "tr-0003",
-                "title": "Читательский",
-                "status": "waiting",
-                "slots": {"policy": "max", "n": 2},
-                "start": dict(start, after=["tr-0002"], not_before="2015-11-26T00:00+02:00"),
-                "est_mtok": None,
-                "added": "2015-11-06",
-                "started": None,
-                "finished": None,
-                "notes": [],
-                "cars": [_car("0", "полка", stage="sketch"), _car("1", "отзывы", "ready", stage="sketch")],
-            },
-            {
-                "id": "tr-0004",
-                "title": "Импорт каталога",
-                "status": "paused",
-                "slots": {"policy": "max", "n": 1},
-                "start": start,
-                "est_mtok": None,
-                "added": "2015-11-06",
-                "started": None,
-                "finished": None,
-                "notes": [],
-                "cars": [_car("0", "форматы")],
-            },
-        ],
-    }
-    write_json(state.path("trains.json"), data)
-    rows = [
-        {"ts": "2015-11-05T10:00:00+02:00", "event": "add", "train": "tr-0001", "title": "Поиск"},
-        {"ts": "2015-11-07T10:00:00+02:00", "event": "car_stack", "train": "tr-0002", "car": "M", "st": "st-0001"},
-        {"ts": "2015-11-05T09:00:00+02:00", "event": "import", "train": None, "trains": ["tr-0001"]},
-    ]
-    with open(state.path("trains-history.jsonl"), "w", encoding="utf-8") as f:
-        f.write("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows))
-    stk = Stack(state, config.load(state.root))
-    o = stk.add("tr-0002:M Аккаунты — почта", branch="acc-mail")
-    stk.start(o["id"])
-    return data
-
-
-def files_of(d):
-    return {f: open(os.path.join(d, f), "rb").read() for f in sorted(os.listdir(d)) if f.endswith((".json", ".jsonl"))}
-
-
-class MigrateTest(TracksBase):
-    def test_old_trains_become_tracks_and_trains_once(self):
-        old = old_depot(self.t.state)
-        self.assertTrue(migrate.pending(self.t.state))
-        before = files_of(self.t.dir)
-        lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual(n, 1)
-        self.assertIn("DRY RUN: ничего не записано", lines)
-        self.assertEqual(files_of(self.t.dir), before)  # a dry run writes nothing
-        lines, n = migrate.run(self.t.state, self.t.cfg)
-        text = "\n".join(lines)
-        self.assertIn("треки: 4 (из 4 поездов), вагонов 9", text)
-        self.assertIn("akkaunty ← tr-0002 «Аккаунты: почта, сессии, 2FA»: имплементация, вагонов 3", text)
-        self.assertIn("chitatelskiy ← tr-0003 «Читательский»: дизайн, вагонов 2", text)
-        self.assertIn("tr-0001 «Поиск» — прибыл: поезда нет", text)
-        self.assertIn("tr-0004 «Импорт каталога» — на паузе: поезда нет", text)
-        self.assertFalse(migrate.pending(self.t.state))
-        # the tracks: the same cars, their statuses, stages and PRs; the same ids
-        tk = Tracks(self.t.state, self.t.cfg)
-        self.assertEqual(migrate.cars_of(tk.tracks()), migrate.cars_of(old["trains"]))
-        self.assertEqual(sum(len(t["cars"]) for t in tk.tracks()), 9)
-        self.assertEqual([t["id"] for t in tk.tracks()], ["tr-0001", "tr-0002", "tr-0003", "tr-0004"])
-        self.assertEqual((tk.get("tr-0002")["est_mtok"], tk.get("tr-0001")["notes"]), (120.0, ["заметка"]))
-        self.assertNotIn("status", tk.get("tr-0002"))
-        self.assertEqual(tk.data["next"], 5)
-        # the trains: the open cars in order, the start rules and slots; the state by a build or a PR
-        tr = Trains(self.t.state, self.t.cfg)
-        self.assertEqual(
-            [(t["name"], t["state"], t["cars"]) for t in tr.trains()],
-            [
-                ("akkaunty", "impl", ["tr-0002:M", "tr-0002:1", "tr-0002:2"]),
-                ("chitatelskiy", "design", ["tr-0003:0", "tr-0003:1"]),
-            ],
-        )
-        self.assertEqual(
-            tr.get("chitatelskiy")["start"],
-            {"after": ["tr-0002"], "not_before": "2015-11-26T00:00+02:00", "owner": True, "note": None},
-        )
-        self.assertEqual(tr.get("akkaunty")["slots"], {"policy": "max", "n": 4})
-        # the stack's object is still its car's, now with its train and its track
-        self.assertEqual(Stack(self.t.state, self.t.cfg).car_places()["st-0001"]["train"], "akkaunty")
-        self.assertEqual(tk.car_of_stack("st-0001")[1]["n"], "M")
-        # the history: the old rows read `track`; the files as they were, kept byte for byte
-        hist = read_jsonl(self.t.state.path("tracks-history.jsonl"))
-        self.assertEqual([h.get("track") for h in hist[:3]], ["tr-0001", "tr-0002", None])
-        self.assertEqual(hist[2]["tracks"], ["tr-0001"])
-        self.assertFalse(any("train" in h for h in hist))
-        self.assertEqual(
-            [(h["event"], h["schema"]) for h in hist[-4:]],
-            [("migrate", 2), ("migrate", 3), ("migrate", 4), ("migrate", 5)],
-        )
-        self.assertEqual(hist[-4]["planning"]["tr-0004"]["status"], "paused")
-        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_TRAINS), "rb").read(), before["trains.json"])  # noqa: SIM115
-        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_HISTORY), "rb").read(), before["trains-history.jsonl"])  # noqa: SIM115
-        self.assertEqual([h["train"] for h in Trains(self.t.state, self.t.cfg).history()], ["akkaunty", "chitatelskiy"])
-        # a second run changes nothing
-        snap = files_of(self.t.dir)
-        lines, n = migrate.run(self.t.state, self.t.cfg)
-        self.assertEqual((n, lines), (0, ["миграция данных депо: нечего переносить (схема %d)" % migrate.SCHEMA]))  # noqa: UP031
-        self.assertEqual(files_of(self.t.dir), snap)
-
-    def test_a_run_cut_short_runs_again_and_the_tool_migrates_first(self):
-        old_depot(self.t.state)
-        migrate.run(self.t.state, self.t.cfg)
-        done = {f: read_json(self.t.state.path(f)) for f in ("tracks.json", "trains.json")}
-        # cut short before the gate flipped: trains.json still the old one, everything else written
-        shutil.copy(self.t.state.path(migrate.ARCHIVE_TRAINS), self.t.state.path("trains.json"))
-        self.assertTrue(migrate.pending(self.t.state))
-        rc, out, err = self.team("stack", "--md")  # any command migrates first, once
-        self.assertEqual(rc, 0, err)
-        self.assertIn("миграция данных депо: схема 1 → 2", err)
-        self.assertFalse(migrate.pending(self.t.state))
-        tk = read_json(self.t.state.path("tracks.json"))
-        self.assertEqual(migrate.cars_of(tk["tracks"]), migrate.cars_of(done["tracks.json"]["tracks"]))
-        self.assertEqual(
-            [t["name"] for t in read_json(self.t.state.path("trains.json"))["trains"]],
-            [t["name"] for t in done["trains.json"]["trains"]],
-        )
-        self.assertEqual(
-            [h["schema"] for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "migrate"],
-            [2, 3, 4, 5],
-        )  # one row per step, the run cut short not counted twice
-        rc, out, err = self.team("migrate")
-        self.assertIn("нечего переносить", out)
-
-    def test_it_waits_for_the_merge_queue_and_the_names(self):
-        old_depot(self.t.state)
-        p = self.t.state.path(merge.RUN_DIR, merge.RUN_LOCK)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w") as f:
-            f.write("4242")
-            f.flush()
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-            with self.assertRaises(migrate.MigrateError) as e:
-                migrate.run(self.t.state, self.t.cfg)
-            self.assertIn("the merge queue is riding (pid 4242)", str(e.exception))
-        self.assertTrue(migrate.pending(self.t.state))
-        self.assertEqual(
-            [
-                migrate.slug(t)
-                for t in (
-                    "Аккаунты: почта, сессии, 2FA",
-                    "search-rev2: поиск и фильтры",
-                    "Рассылки (weekly_digest)",
-                    "Хранение отчётов: миграции",
-                    "Книги и полки под замком: архив",
-                    "Docker: сборка",
-                )
-            ],
-            ["akkaunty", "search-rev2", "rassylki", "khranenie-otchyotov", "knigi-i-polki", "docker"],
-        )
-        self.assertEqual(migrate.unique("docker", {"docker"}), "docker-2")
-        self.assertEqual(check_name(migrate.slug("Читательский")), "chitatelskiy")

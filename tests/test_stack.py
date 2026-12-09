@@ -1,6 +1,7 @@
 import json
 import os
 
+from helpers import read_history as read_jsonl
 from helpers import slurp
 from test_extras import Base, order, proposal, r2
 from test_round import ans
@@ -11,7 +12,6 @@ from depot2.ledger import Ledger
 from depot2.reflect import changes_since
 from depot2.round import _place_locks
 from depot2.stack import Ballots, Stack, StackError
-from depot2.store import read_jsonl
 from depot2.tstack import TeamStack
 
 
@@ -436,7 +436,7 @@ class BallotsTest(Base):
         self.assertIn("снят", out)
         self.assertEqual(Ballots(self.t.state).get(r2_["id"])["notes"][0][-7:], "устарел")
         self.assertEqual(self.team("ballots", "add", "--round", rid)[0], 1)  # in the queue already
-        os.remove(Ballots(self.t.state).path)
+        self.t.state.save(Ballots(self.t.state).path, {"entries": []})
         self.assertEqual(self.team("ballots", "add", "--round", rid)[0], 0)  # an existing round
         self.assertEqual(Ballots(self.t.state).get(rid)["status"], "waiting")
         self.assertEqual(self.team("ballots", "done", rid)[0], 0)

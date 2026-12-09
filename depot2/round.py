@@ -22,12 +22,9 @@ from .persona import Persona
 from .persona import genders as personas_genders
 from .report import render as render_report
 from .store import (
-    atomic_write,
     now_iso,
-    read_json,
     sha256_text,
     today,
-    write_json,
     write_new,
 )
 
@@ -63,7 +60,7 @@ def last_review_since(state):
     best = None
     if os.path.isdir(rd):
         for d in os.listdir(rd):
-            rj = read_json(os.path.join(rd, d, "round.json"))
+            rj = state.load(os.path.join(rd, d, "round.json"))
             if (
                 rj and rj.get("kind") == "review" and rj.get("status") in ("done", "imported") and not rj.get("pr")
             ):  # a one-PR review does not move the merge window
@@ -304,7 +301,7 @@ def resumable(state, rid):
     debits nothing twice. A brainstorm is not resumed: its fee came back when it aborted (`_brainstorm_failed`).
     """
     rdir = os.path.join(state.rounds_dir(), rid)
-    rec = read_json(os.path.join(rdir, "round.json"))
+    rec = state.load(os.path.join(rdir, "round.json"))
     if rec is None:
         raise ValueError(f"no round {rid} in {state.rounds_dir()}")
     if rec.get("status") != "aborted":
@@ -328,14 +325,14 @@ def quarantine_note(q):
     return t("round.quarantine", file=q["file"], why=q["why"], to=q["to"])
 
 
-def saved_answers(rdir):
+def saved_answers(state, rdir):
     """{(character, "r1"|"r2"): the answer} the round saved in answers/ (the lock pass's are never resumed)."""
     d = os.path.join(rdir, "answers")
     out = {}
-    for f in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+    for f in state.record_names(d):
         cid, _, stage = f[: -len(".json")].rpartition("-") if f.endswith(".json") else ("", "", "")
         if cid in characters.IDS and stage in ("r1", "r2"):
-            out[(cid, stage)] = read_json(os.path.join(d, f))
+            out[(cid, stage)] = state.load(os.path.join(d, f))
     return out
 
 
@@ -512,8 +509,8 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         rid = resume["id"]
         rdir = os.path.join(state.rounds_dir(), rid)
         os.makedirs(os.path.join(rdir, "raw"), exist_ok=True)
-        saved = saved_answers(rdir)
-        old = read_json(os.path.join(rdir, "costs.json")) or {}
+        saved = saved_answers(state, rdir)
+        old = state.load(os.path.join(rdir, "costs.json")) or {}
         costs.extend(old.get("items") or [])
         guard.spent = sum(c.get("mtok") or 0.0 for c in costs)
         guard.calls = sum(1 for c in costs if c.get("status") == "ok")
@@ -905,7 +902,7 @@ def _locks_lifted_since_last_round(state, stk):
     seen = 0
     rd = state.rounds_dir()
     for d in os.listdir(rd) if os.path.isdir(rd) else ():
-        rj = read_json(os.path.join(rd, d, "round.json")) or {}
+        rj = state.load(os.path.join(rd, d, "round.json")) or {}
         if rj.get("status") == "done":
             seen = max(seen, rj.get("stack_history_n") or 0)
     out = []
@@ -1134,20 +1131,20 @@ def _by(costs, key):
 
 
 def _w(state, path, text):
-    atomic_write(path, text)
+    state.atomic_write(path, text)
     state.touch(path)
 
 
 def _wj(state, path, obj):
-    write_json(path, obj)
+    state.save(path, obj)
     state.touch(path)
 
 
 def _print_resume_plan(out, state, cfg, rec, cast, stk):
     """`round --resume R --dry-run`: what the aborted pass kept, the calls still to make, the spend so far."""
     rdir = os.path.join(state.rounds_dir(), rec["id"])
-    saved = saved_answers(rdir)
-    old = read_json(os.path.join(rdir, "costs.json")) or {}
+    saved = saved_answers(state, rdir)
+    old = state.load(os.path.join(rdir, "costs.json")) or {}
 
     def names(ids):
         return ", ".join(characters.name(c) for c in ids)

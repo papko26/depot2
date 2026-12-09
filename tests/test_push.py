@@ -176,7 +176,7 @@ class FirstPushTest(PushBase):
         self.assertEqual(s[0]["argv"][2:], [])
         self.assertIn("commits.txt", s[0]["files"])
         blobs = [f for f in s[0]["files"] if f.startswith("blobs/")]
-        self.assertTrue([f for f in blobs if f.endswith("/ledger.jsonl")])
+        self.assertFalse([f for f in blobs if f.endswith(("/ledger.jsonl", "/depot.sqlite3"))])
         self.assertTrue([f for f in blobs if f.endswith("/note-012.txt")])
         self.assertFalse(os.path.exists(s[0]["argv"][1]))  # the export is gone
         self.assertEqual(s[1]["argv"], ["--repo", self.root])
