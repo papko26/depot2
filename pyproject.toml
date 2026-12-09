@@ -25,6 +25,10 @@ classifiers = [
 [project.scripts]
 depot2 = "depot2.cli:main"
 
+[project.optional-dependencies]
+vector = ["sqlite-vec>=0.1.9,<0.2"]
+remote = ["libsql>=0.1.11,<0.2"]
+
 [tool.uv.build-backend]
 module-root = ""
 

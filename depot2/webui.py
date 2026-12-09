@@ -493,6 +493,21 @@ def extra_hosts(value):
 # --- the server ------------------------------------------------------------------------------------------------
 
 
+def search_results(state, cfg, q):
+    from .storage.search import search
+
+    if not state.is_sqlite:
+        raise ValueError("Initialize a SQLite depot with: depot2 init")
+    return search(
+        state.repository,
+        (q.get("q") or [""])[0],
+        kind=(q.get("type") or [None])[0],
+        stage=(q.get("stage") or [None])[0],
+        limit=int((q.get("limit") or [20])[0]),
+        offset=int((q.get("offset") or [0])[0]),
+    )
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = NAME
     sys_version = ""
@@ -711,6 +726,7 @@ class Server(http.server.ThreadingHTTPServer):
         parts = name.split("/", 1)
         head, rest = parts[0], (parts[1] if len(parts) > 1 else None)
         simple = {
+            "search": lambda c: search_results(st, c, q),
             "board": lambda c: board(st, c, q),
             "tracks": lambda c: tracks(st, c),
             "trains": lambda c: trains(st, c),
@@ -753,7 +769,11 @@ class Server(http.server.ThreadingHTTPServer):
             return 404, {"error": i18n.t("webui.no_api", name=name)}
         from . import migrate
 
-        if name.split("/", 1)[0] not in ("meta", "doc") and migrate.pending(self.state):
+        try:
+            waits = name.split("/", 1)[0] not in ("meta", "doc") and migrate.pending(self.state)
+        except Exception:  # a database it cannot read: the reading below says why  # noqa: BLE001
+            waits = False
+        if waits:
             return 503, {
                 "error": i18n.t("webui.migrate_pending", old=migrate.version(self.state), new=migrate.SCHEMA),
                 "retry": True,
@@ -762,9 +782,14 @@ class Server(http.server.ThreadingHTTPServer):
         last = None
         for attempt in range(2):
             try:
-                return 200, fn(self.cfg())
+                with self.state.snapshot():
+                    return 200, fn(self.cfg())
             except NotFound as e:
                 return 404, {"error": str(e)}
+            except ValueError as e:
+                if name == "search":
+                    return 400, {"error": str(e)}
+                last = e
             except Exception as e:  # a state read mid-write: once more, then a plain error  # noqa: BLE001
                 last = e
                 if attempt == 0:

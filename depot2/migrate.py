@@ -1,12 +1,20 @@
-"""The depot's data, brought to today's form once: the schema migrations (1 → 6), run by `migrate` or before the
-first command that writes (cli._migrate_first).
+"""The depot's data, brought to today's form once: the schema migrations (1 → 6) and the move of a depot's files of
+before into its SQLite database, run by `migrate` or before the first command that writes (cli._migrate_first).
+
+The steps of the schemas read and write the files of before (FileState): a depot of files runs them in place, then its
+files go into the database, each read back and compared before they leave the tree (its git keeps them); a database of
+an older schema is exported to files, brought to today's form there and loaded into a new database that replaces it.
 
 Each step reads the data of one schema and writes the next, with a history row that keeps what it moved; a step that
 has nothing to move says so. A reading never migrates: the web view answers 503 and a reading command says «the depot
 waits for migrate», until a command that writes (or `migrate`) does it.
 """
 
+import contextlib
 import os
+import shutil
+import sqlite3
+import tempfile
 
 from . import i18n
 from . import priority as pri
@@ -15,8 +23,10 @@ from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import transitions as car_transitions
 from .store import (
+    FileState,
     append_jsonl,
     atomic_write,
+    dumps_line,
     now_iso,
     read_json,
     read_jsonl,
@@ -92,11 +102,11 @@ def version_of(state):
     """
     from .queues import OLD_QUEUES
 
-    old = [q[0] + ".json" for q in OLD_QUEUES if os.path.exists(state.path(q[0] + ".json"))]
-    d = read_json(state.path("trains.json"))
+    old = [q[0] + ".json" for q in OLD_QUEUES if _exists(state, q[0] + ".json")]
+    d = _head(state, "trains.json")
     if d is not None:
         return d.get("schema", 1), "trains.json"
-    d = read_json(state.path("tracks.json"))
+    d = _head(state, "tracks.json")
     if d is not None and not (old and d.get("schema", 2) >= 5):
         return d.get("schema", 2), "tracks.json"
     return (5, old[0]) if old else (None, None)
@@ -110,8 +120,128 @@ def version(state):
 
 
 def pending(state):
+    if legacy(state):
+        return True
     v = version(state)
     return v is not None and v < SCHEMA
+
+
+def _exists(state, name):
+    """A document of the state: a file of before in the depot's directory, or in its database."""
+    return os.path.isfile(state.path(name)) or state.path_exists(state.path(name))
+
+
+def _head(state, name):
+    """A document's head fields (its `schema`), without reading its records: a file of before (still in the depot's
+    directory, or a FileState's) read whole; the database's from the document's head row.
+    """
+    if isinstance(state, FileState) or not state.is_sqlite or os.path.isfile(state.path(name)):
+        return read_json(state.path(name))
+    if not state.repository.available():
+        return None
+    with state.repository.connection() as db:
+        row = db.execute(
+            "SELECT c.schema, EXISTS(SELECT 1 FROM record_fields f WHERE f.record_id=r.root_id AND f.name='schema') "
+            "FROM resources r JOIN collection_heads c ON c.record_id=r.root_id WHERE r.name=?",
+            (name.removesuffix(".json"),),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"schema": int(row[0])} if row[1] else {}
+
+
+# --- the files of before → the database -------------------------------------------------------------------------
+
+STATE_DIRS = ("rounds", "reflections", ".backup", "characters")
+
+
+def legacy(state):
+    """{key: path}: the state's files of before SQLite still in the depot's directory (the keys the database keeps,
+    storage.managed). A depot that has none is read from its database alone.
+    """
+    from .storage import managed
+
+    root = state.root
+    out = {}
+    if not os.path.isdir(root):
+        return out
+    for name in sorted(os.listdir(root)):
+        p = os.path.join(root, name)
+        if os.path.isfile(p) and managed(name):
+            out[name] = p
+    for top in STATE_DIRS:
+        base = os.path.join(root, top)
+        if not os.path.isdir(base):
+            continue
+        for d, dirs, names in os.walk(base):
+            dirs.sort()
+            for n in sorted(names):
+                p = os.path.join(d, n)
+                key = os.path.relpath(p, root).replace(os.sep, "/")
+                if managed(key) and os.path.isfile(p):
+                    out[key] = p
+    return out
+
+
+def _items(files):
+    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows."""
+    return [(k, read_jsonl(p) if k.endswith(".jsonl") else read_json(p)) for k, p in sorted(files.items())]
+
+
+def _counts(items):
+    streams = [v for k, v in items if k.endswith(".jsonl")]
+    return {"docs": len(items) - len(streams), "streams": len(streams), "rows": sum(len(v) for v in streams)}
+
+
+def _load_checked(items, db_path):
+    """A new database at db_path with the items in it, each read back and compared; on any difference it is removed
+    and the move refused.
+    """
+    from .storage import SQLiteRepository
+    from .storage.rows import equivalent
+
+    repo = SQLiteRepository.create(db_path)
+    try:
+        repo.load_files(items)
+        for key, value in items:
+            back = repo.records(key) if key.endswith(".jsonl") else repo.read(key)
+            if not equivalent(back, value):
+                raise MigrateError(f"{key}: the database reads back other data than the file; nothing moved")
+        repo.check()
+        repo.enable_wal()
+    except BaseException:
+        for p in (db_path, db_path + "-wal", db_path + "-shm"):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(p)
+        raise
+    return repo
+
+
+def export_files(state, dest):
+    """Every resource of the depot's database written into dest as the files of before (a document as JSON, a history
+    as JSONL, the same names): the way back from the database, and what `db export` writes. → the keys written.
+    """
+    written = []
+    if not state.repository.available():
+        return written
+    with state.repository.connection() as db:
+        rows = db.execute("SELECT name, mode FROM resources ORDER BY name").fetchall()
+    for name, mode in rows:
+        key = name + (".jsonl" if mode == "events" else ".json")
+        path = os.path.join(dest, *key.split("/"))
+        if mode == "events":
+            atomic_write(path, "".join(dumps_line(r) + "\n" for r in state.repository.records(key)))
+        else:
+            write_json(path, state.repository.read(key))
+        written.append(key)
+    return written
+
+
+def _quiet(db_path):
+    """The database's WAL folded into it and switched off, so the file alone is the whole database."""
+    with contextlib.closing(sqlite3.connect(db_path, isolation_level=None)) as db:
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        db.execute("PRAGMA journal_mode=DELETE")
 
 
 def slug(title):
@@ -288,9 +418,20 @@ def history_rows(state):
 
 
 def run(state, cfg, dry_run=False, names=None):
+    """The schemas' steps and the move into the database, as far as they are due. → (lines, 1 when it wrote).
+
+    One way for every depot: its database (if any) exported to a work folder, its files of before laid beside them,
+    the steps run there, the whole loaded into a new database, read back and compared, which then takes the old one's
+    place (kept beside it as depot.sqlite3-schema-N); only then do the files leave the depot's tree (its git keeps
+    them). Cut short anywhere, the depot is as it was; a file the database already holds the same is a leftover of
+    such a cut and simply goes.
+    """
+    files = legacy(state)
     v, by = version_of(state)
-    if v is None or v >= SCHEMA:
+    if not files and (v is None or v >= SCHEMA):
         return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data")], 0
+    if not state.is_sqlite:
+        raise MigrateError("migrate moves the state into the SQLite database; this depot's storage is another")
     from .merge import lock_held
 
     pid = lock_held(state)
@@ -299,6 +440,125 @@ def run(state, cfg, dry_run=False, names=None):
             f"the merge queue is riding (pid {pid}): its old code would write the old trains.json; "
             "stop it (or let it finish), then migrate"
         )
+    has_db = state.repository.available()
+    if has_db and files:
+        left = {}
+        for key, path in files.items():
+            if not state.repository.exists(key):
+                continue
+            mine = read_jsonl(path) if key.endswith(".jsonl") else read_json(path)
+            theirs = state.repository.records(key) if key.endswith(".jsonl") else state.repository.read(key)
+            from .storage.rows import equivalent
+
+            if not equivalent(mine, theirs):
+                raise MigrateError(
+                    f"both the database and the file {key} hold it, and not the same: move one away by hand; "
+                    "nothing written"
+                )
+            left[key] = path
+        if left and not dry_run:  # a move cut short after the database took its place: the files only go
+            for p in left.values():
+                os.unlink(p)
+            _commit_files(state, sorted(left.values()), "team: migrate: the files the database holds left the tree")
+        files = {k: p for k, p in files.items() if k not in left}
+        v, by = version_of(state)
+        if not files and (v is None or v >= SCHEMA):
+            return [t("migrate.nothing", v=v, file=by)], 1 if left else 0
+    v_db = version_of(_DatabaseOnly(state))[0] if has_db else None
+    work = tempfile.mkdtemp(prefix="depot2-migrate-")
+    try:
+        if has_db:
+            export_files(state, work)
+        for key, path in files.items():
+            dest = os.path.join(work, *key.split("/"))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(path, dest)
+        db_name = os.path.basename(state.database_path)
+        for name in os.listdir(state.root):  # the files beside the state the steps read too (the archives of before)
+            p = os.path.join(state.root, name)
+            if os.path.isfile(p) and not name.startswith((db_name, ".sqlite-import-", ".lock")):
+                if not os.path.exists(os.path.join(work, name)):
+                    shutil.copy2(p, os.path.join(work, name))
+        fs = FileState(work)
+        L, n = steps(fs, cfg, dry_run, names)
+        items = _items(legacy(fs))
+        db = os.path.relpath(state.database_path, state.root)
+        if files:
+            L.append(t("migrate.import_head", db=db, **_counts(items)))
+        if dry_run:
+            return [t("migrate.dry_run"), *L], 1
+        tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
+        _load_checked(items, tmp)
+        moved = set(legacy(fs))
+        for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state (the archives): files in git
+            for name in names_:
+                p = os.path.join(d, name)
+                rel = os.path.relpath(p, work)
+                if rel.replace(os.sep, "/") in moved or os.path.exists(state.path(rel)):
+                    continue
+                os.makedirs(os.path.dirname(state.path(rel)), exist_ok=True)
+                shutil.copy2(p, state.path(rel))
+                state.touch(state.path(rel))
+        if has_db:
+            kept = state.database_path + "-schema-%s" % (v_db or 0)
+            _quiet(state.database_path)
+            os.replace(state.database_path, kept)
+            L.append(t("migrate.db_kept", kept=os.path.basename(kept)))
+        os.replace(tmp, state.database_path)
+        gone = sorted(files.values())
+        for p in gone:
+            os.unlink(p)
+        if files:
+            L.append(t("migrate.import_checked"))
+        for p in gone:
+            state.touch(p)
+        _commit_files(state, gone, f"team: migrate the depot to schema {SCHEMA}, its state in {db}")
+        return L, 1
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+class _DatabaseOnly:
+    """A state seen through its database alone (the files of before beside it left out): its schema."""
+
+    is_sqlite = True
+
+    def __init__(self, state):
+        self._state = state
+        self.repository = state.repository
+
+    def path(self, *parts):
+        return os.path.join(self._state.root, ".database-only", *parts)
+
+    def path_exists(self, path):
+        return self._state.path_exists(self._state.path(os.path.basename(path)))
+
+
+def _commit_files(state, gone, message):
+    """The depot's git: the files that left staged as removed, the archives the steps wrote added, the database's
+    names in .gitignore; one commit.
+    """
+    if not state.is_git():
+        state.touched.clear()
+        return
+    state.init_git()  # the database's names in .gitignore
+    rel = sorted({os.path.relpath(p, state.root) for p in [*gone, *state.touched]} | {".gitignore"})
+    present = [r for r in rel if os.path.exists(state.path(r))]
+    tracked_gone = [r for r in state.git("ls-files", "--", *rel).stdout.splitlines() if r and r not in present]
+    if present:
+        state.git("add", "--", *present)
+    if tracked_gone:
+        state.git("rm", "-q", "--cached", "--ignore-unmatch", "--", *tracked_gone)
+    state.touched.clear()
+    if state.git("diff", "--cached", "--name-only").stdout.strip():
+        state.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
+
+
+def steps(state, cfg, dry_run=False, names=None):
+    """The schemas' steps on a depot's files (FileState), from its schema to today's. → (lines, 1 when due)."""
+    v, _by = version_of(state)
+    if v is None or v >= SCHEMA:
+        return [], 0
     L = []
     if v < 2:
         L += step_tracks_trains(state, dry_run, names)
@@ -309,7 +569,7 @@ def run(state, cfg, dry_run=False, names=None):
     if v < 5:
         L += step_arrivals(state, cfg, dry_run, planned=dry_run and v < 4)
     L += step_queues(state, cfg, dry_run, planned=dry_run and v < 2)
-    return ([t("migrate.dry_run")] + L if dry_run else L), 1
+    return L, 1
 
 
 def step_tracks_trains(state, dry_run=False, names=None):
@@ -874,7 +1134,7 @@ def step_spend(state, cfg, dry_run=False, planned=False):
     dry run).
     Returns (lines, whether it wrote).
     """
-    if not os.path.exists(state.path("agents.json")):  # no run ever: nothing to say
+    if not state.path_exists(state.path("agents.json")):  # no run ever: nothing to say
         return [], False
     L = [t("migrate.spend_head")]
     if planned:

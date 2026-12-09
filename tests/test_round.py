@@ -4,6 +4,8 @@ import unittest
 
 from fake_executor import minimal
 from helpers import BALLOT, TempState, slurp
+from helpers import append_history as append_jsonl
+from helpers import write_state as write_json
 
 from depot2 import characters, schema
 from depot2.bundle import parse_points
@@ -13,7 +15,6 @@ from depot2.persona import Persona
 from depot2.reflect import changes_since, reflect
 from depot2.report import order_points, render
 from depot2.round import RoundAborted, run_round, trim_to
-from depot2.store import append_jsonl, write_json
 
 
 def ans(points=(), main="главное", thought="мысль"):
@@ -459,12 +460,11 @@ class StakeReportTest(unittest.TestCase):
 
     def test_a_tampered_ledger_does_not_match(self):
         r = self.mixed()
-        led = Ledger(self.t.state)
-        txs = [json.loads(l) for l in slurp(led.path).splitlines()]  # noqa: E741
-        back = next(t for t in txs if t["type"] == "auto_refund" and t["character"] == "chronicler")
-        back["amount"] = 1
-        with open(led.path, "w") as f:
-            f.write("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in txs))
+        # Simulate administrative corruption after deliberately bypassing the DB's
+        # append-only guard. The independent report check must still detect it.
+        with self.t.state.repository.connection(write=True) as db:
+            db.execute("DROP TRIGGER ledger_transactions_immutable_update")
+            db.execute("UPDATE ledger_transactions SET amount=1 WHERE type='auto_refund' AND character='chronicler'")
         self.assertIn("НЕ СХОДИТСЯ с журналом: Перо, Летописец", render(self.t.state, r["id"]))
 
     def test_after_the_round_shows_payouts_and_fines(self):

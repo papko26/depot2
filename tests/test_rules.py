@@ -10,11 +10,11 @@ import shutil
 import tempfile
 from unittest import mock
 
+from helpers import read_history as read_jsonl
 from test_agents import AgentsBase
 from test_extras import Base
 
 from depot2 import artifacts, webui
-from depot2.store import read_jsonl
 
 
 class RulesTest(Base):

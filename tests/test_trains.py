@@ -5,12 +5,14 @@ import json
 import os
 import shutil
 
-from helpers import BRIEF_TEXT
+from helpers import BRIEF_TEXT, append_history, to_files
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
+from helpers import write_state as write_json
 from test_tracks import FUTURE, PAST, TracksBase
 
 from depot2 import config, merge, migrate
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
 from depot2.trains import TrainError, Trains, check_name, parse_slots
 
@@ -69,7 +71,7 @@ class ModelTest(TracksBase):
         events = [(h["event"], h["train"]) for h in self.trains().history()]
         self.assertIn(("car_drop", "export-n-print"), events)
         self.assertIn(("set", "export-n-print"), events)
-        self.assertEqual(read_json(self.t.state.path("trains.json"))["schema"], migrate.SCHEMA)
+        self.assertEqual(read_json(self.t.state.path("trains.json"))["schema"], 6)
 
     def test_the_states_and_their_gates(self):
         self.t.cfg["gates"] = {"dor": ["brief", "after"], "dod": []}
@@ -576,8 +578,8 @@ def old_depot(state):
         {"ts": "2015-11-07T10:00:00+02:00", "event": "car_stack", "train": "tr-0002", "car": "M", "st": "st-0001"},
         {"ts": "2015-11-05T09:00:00+02:00", "event": "import", "train": None, "trains": ["tr-0001"]},
     ]
-    with open(state.path("trains-history.jsonl"), "w", encoding="utf-8") as f:
-        f.write("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows))
+    for r in rows:
+        append_history(state.path("trains-history.jsonl"), r)
     stk = Stack(state, config.load(state.root))
     o = stk.add("tr-0002:M Аккаунты — почта", branch="acc-mail")
     stk.start(o["id"])
@@ -591,6 +593,7 @@ def files_of(d):
 class MigrateTest(TracksBase):
     def test_old_trains_become_tracks_and_trains_once(self):
         old = old_depot(self.t.state)
+        to_files(self.t.state)  # a depot of before: its state in files
         self.assertTrue(migrate.pending(self.t.state))
         before = files_of(self.t.dir)
         lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
@@ -655,7 +658,9 @@ class MigrateTest(TracksBase):
         old_depot(self.t.state)
         migrate.run(self.t.state, self.t.cfg)
         done = {f: read_json(self.t.state.path(f)) for f in ("tracks.json", "trains.json")}
-        # cut short before the gate flipped: trains.json still the old one, everything else written
+        # a depot of files whose run (by the code of before) was cut short before the gate flipped: trains.json still
+        # the old one, everything else written
+        to_files(self.t.state)
         shutil.copy(self.t.state.path(migrate.ARCHIVE_TRAINS), self.t.state.path("trains.json"))
         self.assertTrue(migrate.pending(self.t.state))
         rc, out, err = self.team("agents", "settle")  # a command that writes migrates first, once

@@ -8,11 +8,11 @@ import re
 import unittest
 
 import helpers
+from helpers import write_state as write_json
 from test_merge import MergeBase
 
 from depot2 import characters, config, i18n
 from depot2.stack import Stack
-from depot2.store import write_json
 from depot2.tracks import Tracks
 
 CYRILLIC = re.compile("[Ѐ-ӿ]")

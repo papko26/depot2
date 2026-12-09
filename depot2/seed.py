@@ -12,7 +12,7 @@ from .i18n import t
 from .ledger import Decisions, Ledger, Pending
 from .persona import Persona, genders
 from .reflect import changes_since, owner_facts, run_portrait_calls
-from .store import read_text, write_json
+from .store import read_text
 
 VOTE_HEAD = re.compile(r"^(B\d+)\.\s+(.*)$")
 
@@ -24,9 +24,9 @@ def init_state(state, brief_path):
     state.init_git()
     cfg_path = state.path("config.json")
     if not os.path.exists(cfg_path):
-        write_json(cfg_path, {})
+        state.save(cfg_path, {})
         state.touch(cfg_path)
-    specs = characters.extract_specs(read_text(os.path.expanduser(brief_path)))
+    specs = characters.extract_specs(state.read_text(os.path.expanduser(brief_path)))
     for cid in characters.IDS:
         c = characters.BY_ID[cid]
         text = t("seed.spec", name=c["name"], full=c["full"], brief=os.path.basename(brief_path), spec=specs[cid])
@@ -46,7 +46,7 @@ def init_empty(state, balance=5):
     state.init_git()
     cfg_path = state.path("config.json")
     if not os.path.exists(cfg_path):
-        write_json(cfg_path, {})
+        state.save(cfg_path, {})
         state.touch(cfg_path)
     for cid in characters.IDS:
         c = characters.BY_ID[cid]
@@ -72,7 +72,7 @@ def seed_ledger(state, seed):
         rdir = os.path.join(state.rounds_dir(), r["id"])
         os.makedirs(rdir, exist_ok=True)
         rj = os.path.join(rdir, "round.json")
-        write_json(
+        state.save(
             rj,
             {
                 "id": r["id"],

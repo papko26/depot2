@@ -16,6 +16,18 @@ from . import effort
 DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 
 DEFAULTS = {
+    "storage": {"backend": "sqlite", "path": None, "url": None, "token_env": "DEPOT2_DB_AUTH_TOKEN", "timeout_s": 10.0},
+    "search": {
+        "embeddings": {
+            "enabled": False,
+            "provider": None,
+            "model": None,
+            "dimensions": None,
+            "endpoint": None,
+            "api_key_env": "DEPOT2_EMBEDDING_API_KEY",
+            "timeout_s": 30.0,
+        }
+    },
     # The project this depot plans and merges, in one line for the team rounds' prompts.
     "project": {"name": "example", "description": "A software project; set project.description in config.json."},
     # The language of every message (i18n.py): en or ru; $DEPOT2_LANG, when set, beats it.

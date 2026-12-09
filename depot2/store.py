@@ -1,15 +1,19 @@
-"""Local state: checked writes, append-only JSONL, a lock, and git commits of what changed.
+"""SQLite state and file artifacts.
 
-Every write is read back and compared. Nothing here deletes a record.
+State routes operational records through SQL repositories. JSON file helpers are
+used only for configuration and external API inputs; Git tracks file artifacts.
 """
 
 import contextlib
 import fcntl
 import hashlib
 import json
+import math
 import os
 import subprocess
 import time
+
+from .storage import DATABASE, Repository, SQLiteRepository, managed
 
 
 class WriteCheckError(RuntimeError):
@@ -94,45 +98,146 @@ def dumps_line(rec):
     return line
 
 
+def read_jsonl(path):
+    """The rows of a JSONL file of before (a depot's files before SQLite, an archive); none when it is missing."""
+    text = read_text(path)
+    return [] if text is None else [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
 def append_jsonl(path, rec):
-    """Append one record, fsync, then check the file's last line is exactly that record."""
-    line = dumps_line(rec)
+    """One row more in a JSONL file of before (only `migrate` writes them, on a depot's files before SQLite)."""
+    line = dumps_line(rec) + "\n"
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
-        f.write(line + "\n")
+        f.write(line)
         _sync(f)
-    with open(path, "rb") as f:
-        f.seek(0, os.SEEK_END)
-        size = f.tell()
-        f.seek(max(0, size - len(line.encode("utf-8")) - 1))
-        tail = f.read().decode("utf-8")
-    if tail.rstrip("\n").split("\n")[-1] != line:
-        raise WriteCheckError(f"append did not read back: {path}")
     return rec
 
 
-def read_jsonl(path):
-    out = []
-    if not os.path.exists(path):
-        return out
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                raise ValueError("%s:%d is not valid JSON" % (path, n))  # noqa: B904, UP031
-    return out
-
-
 class State:
-    """The state dir (a local git repo). Collects the paths a command touched, then commits them."""
+    """SQLite unit of work, SQL command audit, and Git commits for file artifacts."""
 
     def __init__(self, root) -> None:
         self.root = os.path.abspath(os.path.expanduser(root))
         self.touched: set[str] = set()
+        self._repository: Repository = SQLiteRepository(self.path(DATABASE))
+        self._repository.state_root = self.root  # type: ignore[attr-defined]
+        self.database_path = self.path(DATABASE)
+        self._storage_signature = None
+        self._storage_timeout = LOCK_WAIT_S
+
+    def configure_storage(self, cfg):
+        from .storage.remote import RemoteRepository
+
+        storage = cfg.get("storage") or {}
+        backend = storage.get("backend", "auto")
+        path = os.environ.get("DEPOT2_DB_PATH") or storage.get("path") or DATABASE
+        url = os.environ.get("DEPOT2_DB_URL") or storage.get("url")
+        if not isinstance(path, str) or (url is not None and not isinstance(url, str)):
+            raise ValueError("storage.path and storage.url must be strings")
+        if backend not in ("auto", "sqlite", "libsql"):
+            raise ValueError("storage.backend must be auto, sqlite or libsql")
+        if backend == "libsql" and not url:
+            raise ValueError("storage.url or DEPOT2_DB_URL is required for libsql")
+        if url and not url.startswith(("libsql://", "https://", "http://")):
+            raise ValueError("Remote storage needs a libsql://, https:// or http:// URL")
+        timeout = float(storage.get("timeout_s", LOCK_WAIT_S))
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("storage.timeout_s must be positive")
+        self._storage_timeout = timeout
+        self.database_path = os.path.abspath(os.path.join(self.root, os.path.expanduser(path)))
+        signature = backend, self.database_path, url, storage.get("token_env", "DEPOT2_DB_AUTH_TOKEN"), timeout
+        if self._storage_signature == signature:
+            return
+        self._storage_signature = signature
+        if url:
+            self._repository = RemoteRepository(url, signature[3], timeout)
+        else:
+            self._repository = SQLiteRepository(self.database_path, timeout)
+            self._repository.state_root = self.root  # type: ignore[attr-defined]
+
+    @property
+    def is_sqlite(self):
+        return isinstance(self._repository, SQLiteRepository)
+
+    @property
+    def repository(self):
+        return self._repository
+
+    def storage_key(self, path):
+        key = os.path.relpath(os.path.abspath(os.fspath(path)), self.root).replace(os.sep, "/")
+        return key if managed(key) else None
+
+    def load(self, path, default=None):
+        key = self.storage_key(path)
+        return self.repository.read(key, default) if key else read_json(path, default)
+
+    def save(self, path, value):
+        key = self.storage_key(path)
+        if key:
+            self.repository.write(key, value)
+            self.touch(path)
+        else:
+            write_json(path, value)
+
+    def events(self, path):
+        key = self.storage_key(path)
+        if not key:
+            raise ValueError(f"Not a state event stream: {path}")
+        return self.repository.records(key)
+
+    def append_event(self, path, record):
+        key = self.storage_key(path)
+        if not key:
+            raise ValueError(f"Not a state event stream: {path}")
+        result = self.repository.append(key, record)
+        self.touch(path)
+        return result
+
+    def path_exists(self, path):
+        key = self.storage_key(path)
+        return self.repository.exists(key) if key else os.path.exists(path)
+
+    def revision(self, path):
+        key = self.storage_key(path)
+        if not key:
+            raise ValueError(f"Not a state record: {path}")
+        return self.repository.revision(key)
+
+    def read_text(self, path, default=None):
+        key = self.storage_key(path)
+        if not key or not self.is_sqlite:
+            return read_text(path, default)
+        if not self.repository.exists(key):
+            return default
+        if key.endswith(".jsonl"):
+            return "".join(dumps_line(r) + "\n" for r in self.repository.records(key))
+        return json.dumps(self.repository.read(key), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+    def atomic_write(self, path, text):
+        key = self.storage_key(path)
+        if not key or not self.is_sqlite:
+            return atomic_write(path, text)
+        if key.endswith(".json"):
+            return self.save(path, json.loads(text))
+        rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+        with self.transaction():
+            old = self.events(path)
+            if rows[: len(old)] != old:
+                raise ValueError("Existing history is append-only")
+            for row in rows[len(old) :]:
+                self.append_event(path, row)
+        return None
+
+    def record_names(self, directory):
+        prefix = os.path.relpath(directory, self.root).replace(os.sep, "/") + "/"
+        return [key[len(prefix) :] + ".json" for key in self.repository.keys(prefix) if "/" not in key[len(prefix) :]]
+
+    def transaction(self):
+        return self.repository.transaction()
+
+    def snapshot(self):
+        return self.repository.snapshot()
 
     def path(self, *parts):
         return os.path.join(self.root, *parts)
@@ -162,7 +267,7 @@ class State:
         return os.path.isdir(self.root)
 
     @contextlib.contextmanager
-    def lock(self, wait_s=None, on_busy=None):
+    def lock(self, wait_s=None, on_busy=None, database=True):
         """The state's lock. A command waits up to LOCK_WAIT_S for it (the backup's snapshot holds
         it for about a second), then fails; the merge runner and the backup's snapshot wait longer
         (wait_s). on_busy(path): called once when the first try finds it held, for a line in a log.
@@ -189,7 +294,13 @@ class State:
                             )
                         )
                     time.sleep(0.2)
-            yield
+            try:
+                with self.transaction() if database else contextlib.nullcontext():
+                    yield
+            except BaseException:
+                if self.is_sqlite:
+                    self.touched.clear()
+                raise
         finally:
             os.close(fd)
 
@@ -206,12 +317,26 @@ class State:
         gi = self.path(".gitignore")
         if not os.path.exists(gi):
             atomic_write(gi, ".lock\n*.tmp-*\n")
+        if self.is_sqlite:
+            text = read_text(gi, "")
+            db_relative = os.path.relpath(self.database_path, self.root)
+            patterns = [".sqlite-import-*"]
+            if not db_relative.startswith(".." + os.sep):
+                patterns += [db_relative, db_relative + "-*"]
+            for pattern in patterns:
+                if pattern not in text.splitlines():
+                    text += ("" if not text or text.endswith("\n") else "\n") + pattern + "\n"
+            atomic_write(gi, text)
         self.touch(gi)
 
     def commit(self, message):
         """git add exactly the touched paths (never -A) and commit: a touched path that is gone is staged as removed
         when git has it (an archived file of before). Returns the commit id or None.
         """
+        if self.touched:
+            self.repository.audit(now_iso(), message)
+        self.repository.checkpoint()
+        self.touched = {p for p in self.touched if not self.storage_key(p)}
         if not self.is_git() or not self.touched:
             return None
         rel = sorted(os.path.relpath(p, self.root) for p in self.touched if os.path.exists(p))
@@ -230,4 +355,70 @@ class State:
         if left:
             raise WriteCheckError(f"state commit left changes: {left}")
         self.touched.clear()
+        return self.git("rev-parse", "HEAD").stdout.strip()
+
+
+class FileState(State):
+    """A depot's state as the files of before SQLite: JSON documents and JSONL histories in its directory. Only
+    `migrate` (migrate.py) uses it: it brings such files to today's form, then moves them into the database.
+    """
+
+    @property
+    def is_sqlite(self):
+        return False
+
+    def load(self, path, default=None):
+        return read_json(path, default)
+
+    def save(self, path, value):
+        write_json(path, value)
+        self.touch(path)
+
+    def events(self, path):
+        return read_jsonl(path)
+
+    def append_event(self, path, record):
+        append_jsonl(path, record)
+        self.touch(path)
+        return record
+
+    def path_exists(self, path):
+        return os.path.exists(path)
+
+    def revision(self, path):
+        return (os.stat(path).st_mtime_ns, os.stat(path).st_size) if os.path.exists(path) else None
+
+    def read_text(self, path, default=None):
+        return read_text(path, default)
+
+    def atomic_write(self, path, text):
+        return atomic_write(path, text)
+
+    def record_names(self, directory):
+        if not os.path.isdir(directory):
+            return []
+        return sorted(n for n in os.listdir(directory) if n.endswith(".json"))
+
+    def transaction(self):
+        return contextlib.nullcontext()
+
+    def snapshot(self):
+        return contextlib.nullcontext()
+
+    def commit(self, message):
+        """git add exactly the touched paths (gone ones as removed) and commit; no database here."""
+        if not self.is_git() or not self.touched:
+            self.touched.clear()
+            return None
+        rel = sorted(os.path.relpath(p, self.root) for p in self.touched if os.path.exists(p))
+        gone = sorted(os.path.relpath(p, self.root) for p in self.touched if not os.path.exists(p))
+        if gone:
+            rel = sorted(rel + [g for g in self.git("ls-files", "--", *gone).stdout.splitlines() if g])
+        self.touched.clear()
+        if not rel:
+            return None
+        self.git("add", "--", *rel)
+        if not self.git("diff", "--cached", "--name-only").stdout.strip():
+            return None
+        self.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD").stdout.strip()

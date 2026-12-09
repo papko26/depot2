@@ -6,11 +6,11 @@ invented. A run's last line is old against the real clock, so a run «works» on
 import json
 import os
 
+from helpers import read_history as read_jsonl
 from test_agents import SUB
 from test_agents_queue import RUN, QueueBase
 
 from depot2.agents import read_transcript
-from depot2.store import read_jsonl
 
 RUN2 = "a1b2c3d4e5f6a7b8c"
 WORKS = ("--set", "agents.silent_min=100000000")  # the last line is not «silent»: the run works

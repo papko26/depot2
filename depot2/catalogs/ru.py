@@ -86,6 +86,10 @@ MESSAGES = {
     "migrate.no_train": "без поезда: {n}",
     "migrate.nothing": "миграция данных депо: нечего переносить (схема {v}, по {file})",
     "migrate.nothing_no_data": "миграция данных депо: нечего переносить (нет ни trains.json, ни tracks.json, ни прежних очередей: данных со схемой ещё нет)",
+    "migrate.import_head": "файлы состояния → база ({db}): документов {docs}, историй {streams} ({rows} строк)",
+    "migrate.import_checked": "каждый прочитан из базы и сверен: то же; файлы ушли из дерева депо (их хранит его git)",
+    "migrate.db_kept": "прежняя база лежит рядом с новой как {kept} (вне git)",
+    "cli.db_export": "выгружено ресурсов базы: {n}, в {dir} (документы JSON, истории JSONL)",
     "migrate.dry_run": "DRY RUN: ничего не записано",
     "migrate.history": (
         "история: {n} строк → tracks-history.jsonl; прежний файл — {hist}, прежний trains.json — {trains}"

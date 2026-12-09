@@ -9,12 +9,12 @@ import json
 import os
 
 from helpers import BRIEF_TEXT, GATES_ALL
+from helpers import read_history as read_jsonl
 from test_agents_hand import RUN2
 from test_agents_queue import RUN, QueueBase, at
 from test_marks import GOOD, DepotBase
 from test_merge import MergeBase
 
-from depot2.store import read_jsonl
 from depot2.tracks import Tracks
 from depot2.trains import Trains
 

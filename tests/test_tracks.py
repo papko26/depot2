@@ -2,10 +2,10 @@ import datetime
 import json
 import os
 
+from helpers import read_history as read_jsonl
 from test_extras import Base
 
 from depot2.stack import Stack
-from depot2.store import read_jsonl
 from depot2.tracks import TrackError, Tracks
 from depot2.trains import Trains
 
@@ -442,7 +442,7 @@ class ImportTest(TracksBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("DRY RUN: would import 3 tracks, 6 cars", out)
         self.assertIn("## Трек tr-0002 Читалка", out)
-        self.assertFalse(os.path.exists(os.path.join(self.t.dir, "tracks.json")))
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("tracks.json")))
         rc, out, err = self.team("tracks", "import", path)
         self.assertEqual(rc, 0, err)
         tr = self.tracks()
@@ -462,7 +462,7 @@ class ImportTest(TracksBase):
         rc, _, err = self.team("tracks", "import", self.write(spec))
         self.assertEqual(rc, 1)
         self.assertIn("tr-0002 Читалка: tr-0002 has no car R9", err)
-        self.assertFalse(os.path.exists(os.path.join(self.t.dir, "tracks.json")))
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("tracks.json")))
         spec = json.loads(json.dumps(self.SPEC))
         spec["tracks"][0]["status"] = "running"  # a planning key of before is refused, never dropped unseen
         rc, _, err = self.team("tracks", "import", self.write(spec))
@@ -734,8 +734,9 @@ class CarMoveTest(TracksBase):
         rc, out, err = self.team("tracks", "car", "move", "tr-0001:1", "--to", "tr-0001")  # noqa: RUF059
         self.assertIn("tr-0001:1 stays where it is", err)
         self.assertEqual(self.team("tracks", "car", "move", "tr-0001:1")[0], 1)  # neither --at nor --to/--n
+        from helpers import write_state as write_json
+
         from depot2.merge import FILE, MergeQueue
-        from depot2.store import write_json
 
         write_json(
             self.t.state.path(FILE),
@@ -955,8 +956,9 @@ class ArchiveCloseTest(TracksBase):
         rc, out, err = self.team(*(self.ARCH + ("tracks", "close", "tr-0003")))
         self.assertIn("tr-0003 — трек-архив (tracks.archive): он не закрывается", err)
         # one car that does not move: nothing moves, the track stays open
+        from helpers import write_state as write_json
+
         from depot2.merge import FILE
-        from depot2.store import write_json
 
         write_json(
             self.t.state.path(FILE),

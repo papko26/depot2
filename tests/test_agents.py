@@ -7,7 +7,9 @@ import shutil
 import tempfile
 from unittest import mock
 
-from helpers import BRIEF_TEXT, GATES_ALL
+from helpers import BRIEF_TEXT, GATES_ALL, audit_messages
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
 from test_extras import Base
 
 from depot2 import effort
@@ -21,7 +23,6 @@ from depot2.agents import (
 from depot2.executors import cli_agent
 from depot2.executors.cli_agent import action_arg
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl
 from depot2.tracks import Tracks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,7 +96,7 @@ class StartGateTest(AgentsBase):
         self.assertIn(
             "роль «починка к мерджу»: вагон на этапе «эскиз», а роль берёт этапы: «приёмка», «в очереди»", err
         )
-        self.assertFalse(os.path.exists(self.t.state.path("agents.json")))  # nothing written by a refusal
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("agents.json")))  # nothing written by a refusal
         # the usage window: no reading, no pass; at or over usage.stop_at, no pass
         rc, _, err = self.team("agents", "start", "tr-0001:0", "--role", "sketch")
         self.assertEqual(rc, 1)
@@ -399,7 +400,7 @@ class SpendTest(AgentsBase):
             "status", "--porcelain", "--", "agents.json", "agents-history.jsonl", "tracks.json", "tracks-history.jsonl"
         ).stdout.strip()
         self.assertEqual(left, "")  # committed, not left over
-        self.assertIn("team: agents: ag-0001 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
+        self.assertIn("team: agents: ag-0001 закончил", audit_messages(self.t.state))
 
     def test_an_agent_that_finishes_later_is_shown_not_settled_and_booked_by_settle(self):
         self.start("tr-0001:2", "sketch")
@@ -439,6 +440,8 @@ class SpendTest(AgentsBase):
             for d, dirs, names in os.walk(self.t.state.root):
                 dirs[:] = [x for x in dirs if x != ".git"]
                 for n in names:
+                    if n.startswith("depot.sqlite3"):  # the database: its commits are the audit's rows below
+                        continue
                     p = os.path.join(d, n)
                     with open(p, "rb") as f:
                         out[os.path.relpath(p, self.t.state.root)] = (
@@ -454,7 +457,7 @@ class SpendTest(AgentsBase):
         self.team("agents", "attach", "ag-0002", LIVE)
         with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:
             json.dump({"finished": True}, f)  # over, not settled
-        before, head = files(), self.t.state.git("rev-parse", "HEAD").stdout.strip()
+        before, audit = files(), audit_messages(self.t.state)
         status = self.t.state.git("status", "--porcelain").stdout
         for argv in (
             ("agents",),
@@ -470,7 +473,7 @@ class SpendTest(AgentsBase):
             self.assertEqual(rc, 0, err)
             self.assertNotIn("записано 0.0", out.replace("не записано 0.0", ""), argv)
         self.assertEqual(files(), before)  # not a file changed, not one touched
-        self.assertEqual(self.t.state.git("rev-parse", "HEAD").stdout.strip(), head)  # no commit
+        self.assertEqual(audit_messages(self.t.state), audit)  # no commit
         self.assertEqual(self.t.state.git("status", "--porcelain").stdout, status)
         self.assertIsNone(self.car("tr-0001:2").get("spent_mtok"))
         self.assertEqual(self.agents().get("ag-0002")["state"], "live")
@@ -478,8 +481,7 @@ class SpendTest(AgentsBase):
         rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
         self.assertIn("ag-0002 закончил: на вагон tr-0001:2 записано", out)
-        self.assertNotEqual(self.t.state.git("rev-parse", "HEAD").stdout.strip(), head)
-        self.assertIn("team: agents settle: ag-0002 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
+        self.assertIn("team: agents settle: ag-0002 закончил", audit_messages(self.t.state).splitlines()[-1])
         self.assertEqual(self.t.state.git("status", "--porcelain").stdout, status)  # what it wrote is committed
 
     def test_a_listing_reads_only_the_live_logs_and_takes_no_lock(self):
@@ -524,7 +526,7 @@ class SpendTest(AgentsBase):
             "status", "--porcelain", "--", "agents.json", "agents-history.jsonl", "tracks.json", "tracks-history.jsonl"
         ).stdout.strip()
         self.assertEqual(left, "")
-        self.assertIn("team: agents settle: ag-0002 закончил", self.t.state.git("log", "-1", "--format=%s").stdout)
+        self.assertIn("team: agents settle: ag-0002 закончил", audit_messages(self.t.state).splitlines()[-1])
 
     def test_stop_records_it_and_books_the_spend_so_far(self):
         self.start("tr-0001:2", "plan")

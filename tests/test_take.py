@@ -16,8 +16,7 @@ class TakeBase(QBase):
         return Tracks(self.t.state, self.t.cfg)
 
     def raw(self, name):
-        with open(self.t.state.path(name), encoding="utf-8") as f:
-            return f.read()
+        return self.t.state.read_text(self.t.state.path(name))
 
     def ok(self, *argv):
         rc, out, err = self.team(*argv)

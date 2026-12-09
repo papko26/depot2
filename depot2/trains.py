@@ -20,7 +20,7 @@ from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars import views as car_views
 from .stack import _cell
-from .store import append_jsonl, now_iso, read_json, write_json
+from .store import now_iso
 from .tracks import (
     CAR_DONE,
     CAR_RU,
@@ -140,7 +140,7 @@ class Trains:
         self.cfg = cfg
         self.path = state.path("trains.json")
         self.history_path = state.path("trains-history.jsonl")
-        self.data = read_json(self.path) or {"schema": SCHEMA, "trains": []}
+        self.data = state.load(self.path) or {"schema": SCHEMA, "trains": []}
         self.tracks = tracks if tracks is not None else Tracks(state, cfg, trains=self)
         self._of = None  # {car ref: its live train}; `_save` drops it
 
@@ -198,9 +198,8 @@ class Trains:
         return out
 
     def history(self):
-        from .store import read_jsonl
 
-        return read_jsonl(self.history_path)
+        return self.state.events(self.history_path)
 
     # --- the gates and the slots -----------------------------------------------------------------
 
@@ -400,11 +399,11 @@ class Trains:
     def _save(self, event, name, **fields):
         self._of = None
         self.data["schema"] = SCHEMA
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "train": name}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 
@@ -629,6 +628,10 @@ class Trains:
                     back = self._take_back(tn, added, n)
                     if not isinstance(x, ValueError):
                         raise
+                    if added:
+                        # The compensation completed: keep its add/drop history
+                        # and restored stages when the command reports refusal.
+                        self.state.commit(f"team: trains merge {tn['name']} refused; queued cars returned")
                     raise TrainError(  # noqa: B904
                         i18n.t(
                             "trains.enqueue_failed",

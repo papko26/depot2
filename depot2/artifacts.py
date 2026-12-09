@@ -21,7 +21,7 @@ import time
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .stack import _cell
-from .store import now_iso, read_json
+from .store import now_iso
 
 # A listing walks at most this many entries in all; past it the counts are «at least» (`cut`).
 MAX_WALK = 200000
@@ -181,7 +181,7 @@ class Cars:
             for c in tr["cars"]:
                 if c.get("branch"):  # a car beats its stack object
                     self.by_branch[base_name("%s:%s" % (tr["id"], c["n"]), c["branch"])] = self._car(tr, c)
-        for ag in (read_json(state.path("agents.json")) or {}).get("agents") or []:
+        for ag in (state.load(state.path("agents.json")) or {}).get("agents") or []:
             if isinstance(ag, dict) and isinstance(ag.get("files"), str) and ag.get("car"):
                 self.by_agent[ag["files"]] = ag["car"]  # the folder an agent's start made for its car
 

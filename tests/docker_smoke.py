@@ -28,7 +28,8 @@ def request(port, path, method="GET", host=None):
 
 
 def wait_ready(name):
-    deadline = time.monotonic() + 90
+    # Cold demo seeding performs durable writes; allow slow Docker volumes.
+    deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         state = json.loads(docker("inspect", name))[0]["State"]
         if not state["Running"]:
@@ -63,6 +64,24 @@ def main(image):
         port = int(docker("port", name, "8765/tcp").rsplit(":", 1)[1])
         print("Container healthy; checking the UI and APIs", flush=True)
         assert docker("exec", name, "id", "-u") == "10001"
+        storage = json.loads(docker("exec", name, "python3", "-m", "depot2", "db", "status"))
+        assert storage["backend"] == "sqlite" and not storage["embeddings"]["enabled"]
+        assert json.loads(docker("exec", name, "python3", "-m", "depot2", "db", "check")) == {"integrity": "ok"}
+        docker(
+            "exec",
+            name,
+            "python3",
+            "-c",
+            "import sqlite3; from pathlib import Path; "
+            "db = sqlite3.connect('file:/data/depot/depot.sqlite3?mode=ro', uri=True); "
+            "assert db.execute('PRAGMA user_version').fetchone()[0] == 2; "
+            "assert not db.execute(\"SELECT 1 FROM sqlite_master WHERE name='documents'\").fetchall(); "
+            "assert db.execute('SELECT count(*) FROM tracks').fetchone()[0] == 2; "
+            "assert db.execute('SELECT count(*) FROM cars').fetchone()[0] == 5; "
+            "assert db.execute('SELECT count(*) FROM trains WHERE state IS NOT NULL').fetchone()[0] == 2; "
+            "assert not list(Path('/data/depot').rglob('*.jsonl')); "
+            "assert [p.name for p in Path('/data/depot').rglob('*.json')] == ['config.json']",
+        )
 
         code, body = request(port, "/")
         assert code == 200 and b'<html lang="ru">' in body
@@ -82,6 +101,9 @@ def main(image):
         code, body = request(port, "/api/trains")
         assert code == 200
         assert {t["name"] for t in json.loads(body)["trains"]} == {"search-v1", "accounts"}
+        code, body = request(port, "/api/search?q=ranking&type=car")
+        assert code == 200 and json.loads(body)["results"][0]["ref"] == "tr-0001:0"
+        assert request(port, "/api/search?q=ranking&limit=0")[0] == 400
         assert request(port, "/api/tracks", "POST")[0] == 405
         assert request(port, "/api/tracks", host=f"depot.test:{port:d}")[0] == 200
         assert request(port, "/api/tracks", host=f"192.0.2.10:{port:d}")[0] == 200
@@ -98,11 +120,15 @@ def main(image):
         code, body = request(port, "/api/tracks")
         assert code == 200
         assert [t["title"] for t in json.loads(body)["tracks"]] == ["Search", "Accounts", "Docker persistence"]
+        code, body = request(port, "/api/search?q=Docker")
+        assert code == 200 and json.loads(body)["results"][0]["ref"] == "tr-0003"
+        snapshot = json.loads(docker("exec", name, "python3", "-m", "depot2", "db", "backup", "/tmp/snapshot.sqlite3"))
+        assert snapshot["integrity"] == "ok"
 
         docker("stop", "--time", "5", name)
         state = json.loads(docker("inspect", name))[0]["State"]
         assert not state["Running"] and state["ExitCode"] == 0, state
-        print("OK: non-root startup, Russian UI, APIs, access checks, persistent state and clean shutdown")
+        print("OK: non-root startup, Russian UI, APIs, FTS5, SQLite persistence/backup and clean shutdown")
     except Exception:
         subprocess.run(["docker", "logs", name], check=False)
         raise

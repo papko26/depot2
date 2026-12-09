@@ -19,7 +19,7 @@ from .modules.railway.cars import migrations as car_migrations
 from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import views as car_views
 from .stack import _cell
-from .store import append_jsonl, now_iso, read_json, read_jsonl, today, write_json
+from .store import now_iso, read_json, today
 
 
 class QueueError(ValueError):
@@ -56,7 +56,7 @@ class Queue:
             raise TypeError("Queue subclasses must define NAME")
         self.path = state.path(self.NAME + ".json")
         self.history_path = state.path(self.NAME + "-history.jsonl")
-        self.data = read_json(self.path) or {"next": 1, "entries": []}
+        self.data = state.load(self.path) or {"next": 1, "entries": []}
 
     # --- reading ---------------------------------------------------------------------------------
 
@@ -70,7 +70,7 @@ class Queue:
         raise QueueError(f"no {eid} in {self.NAME}")
 
     def history(self):
-        return read_jsonl(self.history_path)
+        return self.state.events(self.history_path)
 
     def imported(self, path):
         path = os.path.abspath(os.path.expanduser(path))
@@ -85,11 +85,11 @@ class Queue:
     # --- writing ---------------------------------------------------------------------------------
 
     def _save(self, event, eid, **fields):
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "entry": eid}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 
@@ -158,7 +158,7 @@ def archived(state, ref):
     if name is None:
         return None
     path = state.path(ARCHIVE % name)
-    d = read_json(path if os.path.exists(path) else state.path(name + ".json")) or {}
+    d = (read_json(path) if os.path.exists(path) else state.load(state.path(name + ".json"))) or {}
     for e in d.get("entries") or []:
         if e.get("id") == ref:
             return e

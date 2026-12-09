@@ -7,11 +7,14 @@ import datetime
 import json
 import os
 
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
+from helpers import slurp
+from helpers import write_state as write_json
 from test_agents import DONE, LIVE, SUB, AgentsBase
 
 from depot2.agents import read_transcript
 from depot2.executors import cli_agent
-from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
 
 RESUMED = "c2d3e4f5a6b7c8d90"  # DONE cut after its second turn, then grown: a run resumed after its hand-back
@@ -188,8 +191,7 @@ class IncrementTest(SpendBase):
         # the car is gone (an invented ref): the turns are read, the record says where they did not go
         d = read_json(self.t.state.path("agents.json"))
         d["agents"][0]["car"] = "tr-0009:1"
-        with open(self.t.state.path("agents.json"), "w") as f:
-            json.dump(d, f)
+        write_json(self.t.state.path("agents.json"), d)
         self.write(RESUMED, self.lines[9:], finished=True, mode="ab")
         rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
@@ -266,8 +268,7 @@ class CatchUpTest(SpendBase):
         a = d["agents"][0]
         a.pop("booked_upto")
         a["booked"] = {"ts": a["booked"]["ts"], "mtok": 0.0563, "turns": 2}
-        with open(self.t.state.path("agents.json"), "w") as f:
-            json.dump(d, f)
+        write_json(self.t.state.path("agents.json"), d)
         self.write(RESUMED, self.lines[7:], finished=True, mode="ab")
         self.start("tr-0001:2", "sketch")
         self.team("agents", "stop", "ag-0002", "--why", "не понадобился")
@@ -286,14 +287,12 @@ class CatchUpTest(SpendBase):
             a.pop("booked_upto", None)
             if a.get("booked"):
                 a["booked"] = {k: a["booked"][k] for k in ("ts", "mtok", "turns")}
-        with open(self.t.state.path("agents.json"), "w") as f:
-            json.dump(d, f)
+        write_json(self.t.state.path("agents.json"), d)
 
     def files(self):
         out = {}
         for f in ("agents.json", "agents-history.jsonl", "tracks.json", "tracks-history.jsonl"):
-            with open(self.t.state.path(f), "rb") as fh:
-                out[f] = fh.read()
+            out[f] = slurp(self.t.state.path(f))
         return out
 
     def test_migrate_books_what_the_bookings_of_before_left_out_once(self):
@@ -353,8 +352,7 @@ class CatchUpTest(SpendBase):
         self.booked_first_part()
         d = read_json(self.t.state.path("agents.json"))
         d["agents"][0].pop("booked_upto")
-        with open(self.t.state.path("agents.json"), "w") as f:
-            json.dump(d, f)
+        write_json(self.t.state.path("agents.json"), d)
         tr = Tracks(self.t.state, self.t.cfg)
         tr.car("tr-0001:1")[1].pop("ctx")  # a car of before: no context
         write_json(tr.path, tr.data)

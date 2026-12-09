@@ -294,14 +294,12 @@ class TrainGateTest(GateBase):
             "(`depot2 tracks car stack tr-0001:0 --start`, или с --force --why «…»).",
             self.team("trains", "next")[1],
         )
-        before = (
-            open(self.t.state.path("stack.json")).read() if os.path.exists(self.t.state.path("stack.json")) else None  # noqa: SIM115
-        )
+        before = self.t.state.load(self.t.state.path("stack.json"))
         rc, _, err = self.team("tracks", "car", "stack", "tr-0001:0", "--start")
         self.assertEqual(rc, 1)
         self.assertIn("ворота: tr-0001:0 → «сборка» не пройдены: DoR (вход в сборку) — нет брифа", err)
         self.assertEqual(
-            open(self.t.state.path("stack.json")).read() if os.path.exists(self.t.state.path("stack.json")) else None,  # noqa: SIM115
+            self.t.state.load(self.t.state.path("stack.json")),
             before,
         )
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:0", "--start", "--force", "--why", "бриф в голове")

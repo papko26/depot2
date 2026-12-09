@@ -11,11 +11,12 @@ import stat
 import tempfile
 from unittest import mock
 
+from helpers import read_history as read_jsonl
+from helpers import read_state, write_state
 from test_agents import AgentsBase
 from test_extras import Base
 
 from depot2 import artifacts
-from depot2.store import read_jsonl
 
 T0 = 1447322400  # 2015-11-12 10:00 UTC
 NOW = "2015-11-12T10:00:00+00:00"  # the listing's clock, held: its heading is to the minute
@@ -317,11 +318,9 @@ class RunFolderTest(AgentsBase):
         # the agent's record names its folder's car, whatever the folder is called
         os.mkdir(os.path.join(self.art, "cover-notes"))
         p = self.t.state.path("agents.json")
-        with open(p, encoding="utf-8") as f:
-            ags = json.load(f)
+        ags = read_state(p)
         ags["agents"][0]["files"] = "cover-notes"
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(ags, f)
+        write_state(p, ags)
         j = json.loads(self.team("artifacts", "--json")[1])
         self.assertIn(("cover-notes", "tr-0001:2"), [(f["folder"], f["ref"]) for f in j["folders"]])
 

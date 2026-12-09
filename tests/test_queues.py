@@ -6,13 +6,15 @@ import json
 import os
 from unittest import mock
 
-from helpers import TempState, slurp
+from helpers import TempState, append_history, remove_state, slurp, to_files
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
+from helpers import write_state as write_json
 from test_extras import Base
 
 from depot2 import migrate, queues
 from depot2.queues import ROWS
 from depot2.stack import Stack, StackError
-from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import SCHEMA, Tracks
 from depot2.trains import Trains
 from depot2.tstack import TeamStack
@@ -40,10 +42,8 @@ def entry(eid, status, **fields):
 def old_queue(state, name, entries):
     """<name>.json and <name>-history.jsonl as the queue left them: one `add` row an entry."""
     write_json(state.path(name + ".json"), {"next": len(entries) + 1, "entries": entries})
-    with open(state.path(name + "-history.jsonl"), "w", encoding="utf-8") as f:
-        f.writelines(
-            json.dumps({"ts": TS, "event": "add", "entry": e["id"]}, ensure_ascii=False) + "\n" for e in entries
-        )
+    for e in entries:
+        append_history(state.path(name + "-history.jsonl"), {"ts": TS, "event": "add", "entry": e["id"]})
 
 
 def at_schema(state, n):
@@ -79,9 +79,9 @@ class TeamStackTest(QBase):
             ts.start("tm-0003")  # 2 slots
         with self.assertRaises(StackError):
             ts.start("tm-0004")
-        # the agents' stack is a different file: untouched
+        # the agents' stack is a separate SQL collection: untouched
         self.assertEqual(Stack(self.t.state, self.t.cfg).objects(), [])
-        self.assertTrue(os.path.exists(os.path.join(self.t.dir, "team-stack.json")))
+        self.assertTrue(self.t.state.path_exists(self.t.state.path("team-stack.json")))
         self.assertEqual(
             ts.command(ts.get("tm-0001")),
             f"depot2 round --kind discuss --input {topic} --only keeper --item tm-0001 --dry-run",
@@ -569,7 +569,7 @@ class QueuesToTracksTest(QBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("  из них 3 уже вагоны (прерванный прогон): оставлены", out)
         self.assertEqual(read_json(self.t.state.path("tracks.json"))["tracks"], json.loads(cars)["tracks"])
-        self.assertFalse(os.path.exists(self.t.state.path("todo.json")))
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("todo.json")))
         self.assertEqual(read_json(self.t.state.path("todo-v5.json"))["entries"][0]["moved_to"], "tr-0004:1")
 
     def test_one_track_of_the_name_is_taken_and_the_others_are_named(self):
@@ -584,7 +584,7 @@ class QueuesToTracksTest(QBase):
 
     def test_a_depot_without_them_has_nothing_to_move(self):
         for name in ("wishes", "think", "todo"):
-            os.remove(self.t.state.path(name + ".json"))
+            remove_state(self.t.state.path(name + ".json"))
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         self.assertIn("очередей хотелок, «подумать» и todo нет: нечего переносить", out)
@@ -596,7 +596,7 @@ class QueuesOnlyTest(QBase):
     def test_a_depot_that_kept_only_the_queues_migrates_too(self):
         """No trains.json (no track, no train ever written): the queue files alone make the step due."""
         old_queue(self.t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
-        self.assertFalse(os.path.exists(self.t.state.path("trains.json")))
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("trains.json")))
         self.assertTrue(migrate.pending(self.t.state))
         rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
@@ -613,8 +613,8 @@ class SchemaByFileTest(QBase):
 
     def tracks_only(self, schema=None):
         Tracks(self.t.state, self.t.cfg).add("одна тема")
-        if os.path.exists(self.t.state.path("trains.json")):
-            os.remove(self.t.state.path("trains.json"))
+        if self.t.state.path_exists(self.t.state.path("trains.json")):
+            remove_state(self.t.state.path("trains.json"))
         if schema is not None:
             d = read_json(self.t.state.path("tracks.json"))
             d["schema"] = schema
@@ -636,7 +636,7 @@ class SchemaByFileTest(QBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("схема 4 → 5", out)
         self.assertIn("схема 5 → 6", out)
-        self.assertFalse(os.path.exists(self.t.state.path("trains.json")))
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("trains.json")))
         self.assertEqual(read_json(self.t.state.path("tracks.json"))["schema"], SCHEMA)
         self.assertEqual(
             self.team("migrate")[1].strip(), "миграция данных депо: нечего переносить (схема 6, по tracks.json)"
@@ -650,13 +650,13 @@ class SchemaByFileTest(QBase):
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         self.assertIn("todo: записей 1", out)
-        self.assertFalse(os.path.exists(self.t.state.path("todo.json")))
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("todo.json")))
         self.assertEqual(migrate.version_of(self.t.state), (SCHEMA, "tracks.json"))
 
     def test_a_depot_with_no_file_that_has_a_schema_says_so(self):
         for f in ("trains.json", "tracks.json", "wishes.json", "think.json", "todo.json"):
-            if os.path.exists(self.t.state.path(f)):
-                os.remove(self.t.state.path(f))
+            if self.t.state.path_exists(self.t.state.path(f)):
+                remove_state(self.t.state.path(f))
         self.assertEqual(migrate.version_of(self.t.state), (None, None))
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
@@ -696,6 +696,7 @@ class QueuesToTracksGitTest(QBase):
         st.init_git()
         old_queue(st, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         at_schema(st, 5)
+        to_files(st)  # a depot of before: its state in files, in its git
         st.git("add", "--", ".")
         st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "schema 5")
         head = st.git("rev-parse", "HEAD").stdout
@@ -728,6 +729,11 @@ class QueuesToTracksGitTest(QBase):
         self.assertFalse(migrate.pending(st))
         self.assertNotEqual(st.git("rev-parse", "HEAD").stdout, head)
         self.assertEqual(st.git("status", "--porcelain").stdout, "")
+        self.assertIn("файлы состояния → база (depot.sqlite3)", err)
+        tracked = st.git("ls-files").stdout.split()
+        self.assertNotIn("tracks.json", tracked)  # the state left the tree: the database holds it, out of git
+        self.assertNotIn("depot.sqlite3", tracked)
+        self.assertIn("todo-v5.json", tracked)
         rc, out, err = self.team("tracks")
         self.assertEqual(rc, 0, err)
         self.assertNotIn("депо ждёт migrate", err)
@@ -737,6 +743,7 @@ class QueuesToTracksGitTest(QBase):
         self.addCleanup(t.close)
         old_queue(t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         at_schema(t.state, 5)
+        to_files(t.state)
         t.state.git("add", "--", ".")
         t.state.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "schema 5")
         lines, n = migrate.run(t.state, t.cfg)

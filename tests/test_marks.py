@@ -6,12 +6,14 @@ import shutil
 import tempfile
 import unittest
 
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
 from helpers import slurp
+from helpers import write_state as write_json
 from test_board import GateBase
 
 from depot2 import marks, migrate
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import SCHEMA, Tracks
 
 LABELS = {"5", "26", "1", "20", "11", "19", "4", "5a", "23"}

@@ -1,9 +1,9 @@
-import json
 import os
 import tempfile
 import unittest
 
 from helpers import TempState
+from helpers import append_history as append_jsonl
 
 from depot2.ledger import (
     AUTO_REASON,
@@ -13,7 +13,7 @@ from depot2.ledger import (
     OverdraftError,
     Pending,
 )
-from depot2.store import WriteCheckError, append_jsonl, atomic_write
+from depot2.store import WriteCheckError, atomic_write
 
 
 class LedgerTest(unittest.TestCase):
@@ -164,17 +164,16 @@ class LedgerTest(unittest.TestCase):
         self.assertRegex(tx["id"], r"^tx-\d{6}$")
         self.assertEqual(tx["seq"], self.led.last_seq())
 
-    def test_a_corrupt_ledger_is_an_error_not_a_skip(self):
+    def test_legacy_json_files_are_not_a_storage_fallback(self):
+        before = self.led.balances()
         with open(self.led.path, "a") as f:
             f.write('{"broken": \n')
-        with self.assertRaises(ValueError):
-            self.led.balances()
+        self.assertEqual(self.led.balances(), before)
 
     def test_balance_after_is_recorded(self):
         tx = self.led.stake("painter", 2, "r1", "p1")
         self.assertEqual(tx["balance_after"], 3)
-        with open(self.led.path) as f:
-            last = json.loads(f.read().splitlines()[-1])
+        last = self.led.entries()[-1]
         self.assertEqual(last, tx)
 
     def test_pending_amount_null(self):

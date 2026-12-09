@@ -3,7 +3,10 @@ import os
 import time
 import unittest
 
+from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
 from helpers import slurp
+from helpers import write_state as write_json
 from test_extras import Base
 from test_merge import MergeBase
 
@@ -16,7 +19,6 @@ from depot2.modules.railway.cars import views as car_views
 from depot2.modules.railway.cars.errors import StageError
 from depot2.modules.railway.cars.service import CarService
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
 
 

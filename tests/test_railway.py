@@ -9,6 +9,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
+from helpers import write_state as write_json
 from test_extras import Base
 
 from depot2 import webui
@@ -16,7 +17,6 @@ from depot2.modules.railway import Car, StageTransition, TransitionError
 from depot2.modules.railway.cars.errors import StageError
 from depot2.modules.railway.cars.records import CarRecord, record_transition, start
 from depot2.modules.railway.cars.service import CarService
-from depot2.store import write_json
 from depot2.tracks import Tracks
 
 AT = "2026-12-02T12:00:00+00:00"
@@ -294,12 +294,12 @@ class RailwayServiceTest(Base):
         for key in ("stage", "stages", "priority"):
             raw.pop(key, None)
         write_json(tracks.path, tracks.data)
-        before = Path(tracks.path).read_bytes()
+        before = self.t.state.load(tracks.path)
         service = CarService(self.t.state, self.t.cfg, "tr-0001:0")
         entity = service.entity()
         self.assertEqual((entity.stage, entity.priority), ("bogie", 5))
         self.assertIsNone(service.to_json()["priority"])
-        self.assertEqual(Path(tracks.path).read_bytes(), before)
+        self.assertEqual(self.t.state.load(tracks.path), before)
 
 
 class RailwaySourceDiscoveryTest(unittest.TestCase):

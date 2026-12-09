@@ -17,6 +17,89 @@ from depot2.ledger import Ledger
 from depot2.persona import Persona
 from depot2.store import State
 
+
+def state_for(path):
+    current = os.path.abspath(os.path.dirname(path))
+    while True:
+        if os.path.isfile(os.path.join(current, "depot.sqlite3")):
+            state = State(current)
+            if state.storage_key(path):
+                return state
+            return None
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def read_state(path, default=None):
+    from depot2.store import read_json
+
+    state = state_for(path)
+    return state.load(path, default) if state else read_json(path, default)
+
+
+def write_state(path, value):
+    from depot2.store import write_json
+
+    state = state_for(path)
+    return state.save(path, value) if state else write_json(path, value)
+
+
+def remove_state(path):
+    """A document of the state taken away (a test's depot that never had it): its row in the database, or its file."""
+    state = state_for(path)
+    if state is None:
+        os.remove(path)
+        return
+    from depot2.storage.rows import canonical
+
+    key = canonical(state.storage_key(path))
+    with state.repository.connection(write=True) as db:
+        db.execute("UPDATE resources SET root_id=NULL WHERE name=? AND mode='object'", (key,))
+        db.execute("DELETE FROM records WHERE resource=? AND parent_id IS NULL", (key,))
+        db.execute("DELETE FROM entities WHERE source=?", (key + ".json",))
+        db.execute("DELETE FROM resources WHERE name=? AND mode='object'", (key,))
+
+
+def to_files(state):
+    """The test's depot as one from before SQLite: everything its database holds written out as the files of before
+    (migrate.export_files), then the database taken away.
+    """
+    import glob
+
+    from depot2.migrate import export_files
+
+    export_files(state, state.root)
+    for p in glob.glob(state.database_path + "*"):
+        os.remove(p)
+
+
+def read_history(path):
+    state = state_for(path)
+    if state:
+        return state.events(path)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def append_history(path, value):
+    state = state_for(path)
+    if state:
+        return state.append_event(path, value)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(value, ensure_ascii=False) + "\n")
+    return value
+
+
+def audit_messages(state):
+    with state.repository.connection() as db:
+        return "\n".join(row[0] for row in db.execute("SELECT message FROM command_log ORDER BY id").fetchall())
+
+
 FAKE = os.path.join(HERE, "fake_executor.py")
 with open(os.environ["DEPOT2_CONFIG"], encoding="utf-8") as _f:
     TEAM = json.load(_f)["characters"]  # the test project's team of five; config.load sets it again for each depot
@@ -41,6 +124,9 @@ os.environ["PATH"] = NO_NET + os.pathsep + os.environ.get("PATH", "")
 
 
 def slurp(path):
+    state = state_for(path)
+    if state:
+        return state.read_text(path)
     with open(path, encoding="utf-8") as f:
         return f.read()
 

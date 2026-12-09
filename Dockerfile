@@ -21,6 +21,10 @@ COPY examples/demo/ ./examples/demo/
 COPY docker/ ./docker/
 COPY README.md LICENSE NOTICE pyproject.toml ./
 
+# Optional drivers only: the default image needs neither embeddings nor a remote database.
+ARG DEPOT2_EXTRAS=""
+RUN if [ -n "$DEPOT2_EXTRAS" ]; then pip install --no-cache-dir ".[${DEPOT2_EXTRAS}]"; fi
+
 USER depot
 
 EXPOSE 8765

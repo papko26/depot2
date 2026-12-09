@@ -39,7 +39,7 @@ from . import effort, executors, gates, i18n
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
-from .store import append_jsonl, now_iso, read_json, write_json
+from .store import now_iso
 
 
 def parse_ts(text):
@@ -222,7 +222,7 @@ class Agents:
         self.cfg = cfg
         self.path = state.path("agents.json")
         self.history_path = state.path("agents-history.jsonl")
-        self.data = read_json(self.path) or {"schema": SCHEMA, "next": 1, "agents": []}
+        self.data = state.load(self.path) or {"schema": SCHEMA, "next": 1, "agents": []}
         self._tracks = tracks
         self.lines: list[str] = []  # what a command prints besides its table: the spend booked, the stack's lines
         self.files_made = (None, None)  # start: the run's folder for its files, or why it is not there (run_folder)
@@ -247,11 +247,11 @@ class Agents:
         raise AgentError(f"no agent {aid} (depot2 agents --all)")
 
     def _save(self, event, ag, **fields):
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "agent": ag["id"], "car": ag["car"]}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 
@@ -633,14 +633,14 @@ class Agents:
         }
         if dry_run or not done:
             return out
-        write_json(tr.path, tr.data)  # the cars first, then their rows; agents.json last: the gate of a rerun
+        tr.state.save(tr.path, tr.data)  # the cars first, then their rows; agents.json last: the gate of a rerun
         tr.state.touch(tr.path)
         for tid, row in hist:
             tr._hist("agent_spent", tid, **row)
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         for ag in done:
-            append_jsonl(
+            self.state.append_event(
                 self.history_path,
                 {
                     "ts": now_iso(),
@@ -653,7 +653,7 @@ class Agents:
                     "why": why,
                 },
             )
-        append_jsonl(
+        self.state.append_event(
             self.history_path,
             {
                 "ts": now_iso(),
@@ -1952,7 +1952,7 @@ def live_by_object(state, cfg, places):
     """{st: the newest live agent on that object's car, short} for `stack --json` (places: Stack.car_places()).
     Read only: a finished one is booked by `agents settle` or the next `agents` command that writes.
     """
-    if not os.path.exists(state.path("agents.json")):
+    if not state.path_exists(state.path("agents.json")):
         return {}
     ags = Agents(state, cfg)
     by_car = {}

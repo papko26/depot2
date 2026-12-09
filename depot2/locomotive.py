@@ -134,7 +134,7 @@ class Coupling:
     @property
     def agents(self):
         """The runs (agents.py), read once, sharing the Tracks; None when the depot has none."""
-        if self._agents is None and os.path.exists(self.state.path("agents.json")):
+        if self._agents is None and self.state.path_exists(self.state.path("agents.json")):
             from .agents import Agents
 
             self._agents = Agents(self.state, self.cfg, tracks=self.tracks)

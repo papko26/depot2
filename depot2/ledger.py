@@ -5,7 +5,7 @@ The code never lets a balance go below zero, and never closes the same stake twi
 """
 
 from . import characters
-from .store import append_jsonl, now_iso, read_jsonl
+from .store import now_iso
 
 DEBITS = ("stake", "brainstorm_fee", "order", "lock")
 CREDITS = ("seed", "auto_refund", "refund", "payout", "brainstorm_refund", "lock_refund")
@@ -35,7 +35,7 @@ class Ledger:
         self.path = state.ledger_path
 
     def entries(self):
-        return read_jsonl(self.path)
+        return self.state.events(self.path)
 
     def balance(self, cid, entries=None):
         entries = self.entries() if entries is None else entries
@@ -96,7 +96,7 @@ class Ledger:
         for k, v in fields.items():
             if v is not None:
                 rec[k] = v
-        append_jsonl(self.path, rec)
+        self.state.append_event(self.path, rec)
         self.state.touch(self.path)
         # The write is checked: the new balance must be what we computed.
         after = self.balance(cid)
@@ -301,7 +301,7 @@ class Pending:
         self.path = state.pending_path
 
     def records(self):
-        return read_jsonl(self.path)
+        return self.state.events(self.path)
 
     def open_items(self):
         recs = self.records()
@@ -321,7 +321,7 @@ class Pending:
         }
         if ref:
             rec["ref"] = ref
-        append_jsonl(self.path, rec)
+        self.state.append_event(self.path, rec)
         self.state.touch(self.path)
         return rec
 
@@ -331,7 +331,7 @@ class Pending:
         rec = {"id": pend_id, "op": "close", "ts": now_iso(), "note": note}
         if tx_id:
             rec["tx"] = tx_id
-        append_jsonl(self.path, rec)
+        self.state.append_event(self.path, rec)
         self.state.touch(self.path)
         return rec
 
@@ -344,7 +344,7 @@ class Decisions:
         self.path = state.decisions_path
 
     def records(self):
-        return read_jsonl(self.path)
+        return self.state.events(self.path)
 
     def last_seq(self):
         return max([r["seq"] for r in self.records()] or [0])
@@ -358,6 +358,6 @@ class Decisions:
             rec["round"] = round_id
         if point:
             rec["point"] = point
-        append_jsonl(self.path, rec)
+        self.state.append_event(self.path, rec)
         self.state.touch(self.path)
         return rec

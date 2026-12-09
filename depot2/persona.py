@@ -1,12 +1,12 @@
-"""One character's identity on disk: spec, the current portrait and every past version, thoughts.
+"""One character's identity: Markdown artifacts and structured records in SQLite.
 
 characters/<id>/
   spec.md            the character's spec (its config entry, then the owner's edits)
   portrait.md        the current self-portrait (a copy of the newest version)
   history/vNNNN.md   every portrait version ever written, never overwritten or deleted
-  portraits.jsonl    the version index: version, full sha256, source, call
-  thoughts.jsonl     inner thoughts, one per answer
-  meta.json          the reflection markers (what the last reflection already saw)
+
+SQLite stores the portrait version index, inner thoughts and reflection markers.
+The legacy suffixes below are logical resource names, not state files.
 
 The CODE replaces a portrait; the model only proposes the text.
 """
@@ -15,14 +15,8 @@ import os
 
 from .store import (
     WriteCheckError,
-    append_jsonl,
-    atomic_write,
     now_iso,
-    read_json,
-    read_jsonl,
-    read_text,
     sha256_text,
-    write_json,
     write_new,
 )
 
@@ -42,19 +36,19 @@ class Persona:
     # --- spec ---------------------------------------------------------------------------------
 
     def spec(self):
-        return read_text(self.spec_path, "")
+        return self.state.read_text(self.spec_path, "")
 
     def write_spec(self, text):
-        atomic_write(self.spec_path, text.strip() + "\n")
+        self.state.atomic_write(self.spec_path, text.strip() + "\n")
         self.state.touch(self.spec_path)
 
     # --- portrait -----------------------------------------------------------------------------
 
     def portrait(self):
-        return read_text(self.portrait_path, "")
+        return self.state.read_text(self.portrait_path, "")
 
     def versions(self):
-        return read_jsonl(self.index_path)
+        return self.state.events(self.index_path)
 
     def version(self):
         v = self.versions()
@@ -92,7 +86,7 @@ class Persona:
             en = os.path.join(self.history_dir, "v%04d.en.md" % n)  # noqa: UP031
             write_new(en, en_text)
             self.state.touch(en)
-        atomic_write(self.portrait_path, text)
+        self.state.atomic_write(self.portrait_path, text)
         self.state.touch(self.portrait_path)
         digest = sha256_text(text)
         rec = {
@@ -111,8 +105,8 @@ class Persona:
             rec["note"] = note
         if en:
             rec["summary_en_path"] = os.path.relpath(en, self.dir)
-            rec["summary_en_sha256"] = sha256_text(read_text(en))
-        append_jsonl(self.index_path, rec)
+            rec["summary_en_sha256"] = sha256_text(self.state.read_text(en))
+        self.state.append_event(self.index_path, rec)
         self.state.touch(self.index_path)
         self.verify()
         return rec
@@ -121,11 +115,11 @@ class Persona:
         """Every version file matches its full sha256, and portrait.md is the newest one."""
         versions = self.versions()
         for v in versions:
-            body = read_text(os.path.join(self.dir, v["path"]))
+            body = self.state.read_text(os.path.join(self.dir, v["path"]))
             if body is None or sha256_text(body) != v["sha256"]:
                 raise WriteCheckError("%s v%04d does not match its sha256" % (self.cid, v["version"]))  # noqa: UP031
             if v.get("summary_en_path"):
-                en = read_text(os.path.join(self.dir, v["summary_en_path"]))
+                en = self.state.read_text(os.path.join(self.dir, v["summary_en_path"]))
                 if en is None or sha256_text(en) != v["summary_en_sha256"]:
                     raise WriteCheckError("%s v%04d.en does not match its sha256" % (self.cid, v["version"]))  # noqa: UP031
         if versions and sha256_text(self.portrait()) != versions[-1]["sha256"]:
@@ -137,12 +131,12 @@ class Persona:
         v = self.versions()
         if not v or not v[-1].get("summary_en_path"):
             return None
-        return read_text(os.path.join(self.dir, v[-1]["summary_en_path"]))
+        return self.state.read_text(os.path.join(self.dir, v[-1]["summary_en_path"]))
 
     # --- thoughts -----------------------------------------------------------------------------
 
     def thoughts(self, n=None):
-        t = read_jsonl(self.thoughts_path)
+        t = self.state.events(self.thoughts_path)
         return t if n is None else t[-n:]
 
     def add_thought(self, text, round_id, call_id):
@@ -150,21 +144,21 @@ class Persona:
         if not text:
             return None
         rec = {"ts": now_iso(), "round": round_id, "call": call_id, "thought": text}
-        append_jsonl(self.thoughts_path, rec)
+        self.state.append_event(self.thoughts_path, rec)
         self.state.touch(self.thoughts_path)
         return rec
 
     # --- grammatical gender ------------------------------------------------------------------
 
     def gender(self):
-        """'f' or 'm' from meta.json; the seeding default only when the state has none."""
+        """'f' or 'm' from character metadata; the seeding default when the state has none."""
         from . import characters
 
         g = self.meta().get("gender")
         return g if g in characters.GENDERS else characters.BY_ID[self.cid]["default_gender"]
 
     def set_gender(self, gender):
-        """Write the gender to meta.json and its line to spec.md (replacing any older one)."""
+        """Write the gender to SQL metadata and its line to spec.md (replacing any older one)."""
         from . import characters
 
         characters.check_gender(gender)
@@ -181,12 +175,12 @@ class Persona:
     # --- reflection markers -------------------------------------------------------------------
 
     def meta(self):
-        return read_json(self.meta_path, {}) or {}
+        return self.state.load(self.meta_path, {}) or {}
 
     def update_meta(self, **kw):
         m = self.meta()
         m.update(kw)
-        write_json(self.meta_path, m)
+        self.state.save(self.meta_path, m)
         self.state.touch(self.meta_path)
         return m
 

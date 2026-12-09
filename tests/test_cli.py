@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,10 @@ class CliTest(unittest.TestCase):
             raise AssertionError("depot2 %s failed (%d): %s %s" % (args, p.returncode, p.stdout, p.stderr))  # noqa: UP031
         return p
 
+    def audit_log(self):
+        with sqlite3.connect(os.path.join(self.state, "depot.sqlite3")) as db:
+            return "\n".join(row[0] for row in db.execute("SELECT message FROM command_log ORDER BY id"))
+
     def test_unusable_state_directory(self):
         self.state = os.path.join(self.dir, "x" * 256)
         result = self.team("board", ok=False)
@@ -118,8 +123,8 @@ class CliTest(unittest.TestCase):
         cfg = json.loads(self.team("config").stdout)
         self.assertEqual((cfg["model"], cfg["effort"]), ("model-a", "xhigh"))
         self.assertIn("Счетовод: nothing changed", self.team("reflect").stdout)
-        # The state is a git repo with one commit per mutating command, nothing left over.
-        log = subprocess.run(["git", "-C", self.state, "log", "--oneline"], stdout=subprocess.PIPE, text=True).stdout  # noqa: PLW1510
+        # The SQL audit records mutating commands; Git contains only file artifacts.
+        log = self.audit_log()
         # seed, seed portraits, refund, payout, round, reflect, gender; the second
         # reflect had nothing to do
         self.assertEqual(len(log.splitlines()), 7)
@@ -166,9 +171,7 @@ class CliTest(unittest.TestCase):
         self.assertRegex(out, r"Палитра, Краски\s+0\s")
         self.assertRegex(out, r"Копилка\s+2\s")
         self.assertIn(" fine ", self.team("ledger", "--all").stdout)
-        log = subprocess.run(  # noqa: PLW1510
-            ["git", "-C", self.state, "log", "--oneline", "-2"], stdout=subprocess.PIPE, text=True
-        ).stdout
+        log = self.audit_log()
         self.assertIn("team: fine painter 10 (ещё)", log)
         self.assertIn("team: fine all 1 old-review p1", log)
 
@@ -249,9 +252,7 @@ class CliTest(unittest.TestCase):
         p = self.team("refund", "all", "--round", "old-review", "--auto", ok=False)
         self.assertEqual(p.returncode, 1)
         self.assertIn("its 3 stakes came back already", p.stderr)
-        log = subprocess.run(  # noqa: PLW1510
-            ["git", "-C", self.state, "log", "--oneline", "-1"], stdout=subprocess.PIPE, text=True
-        ).stdout
+        log = self.audit_log()
         self.assertIn("team: auto refund old-review (3 stakes, 4 tokens)", log)
 
     def test_no_paid_passes_left(self):

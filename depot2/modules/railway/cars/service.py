@@ -4,8 +4,6 @@ The legacy stores still own persistence and stage inference. Domain rules live
 in model/lifecycle; the CLI and web retain their existing formats through views.
 """
 
-import os
-
 from .... import i18n
 from ....store import now_iso
 from . import labels as stage_labels
@@ -314,7 +312,7 @@ class CarService:
         from ....agents import Agents, ctx_text
 
         cx = dict(self.car.get("ctx") or {})
-        if os.path.exists(self.state.path("agents.json")):
+        if self.state.path_exists(self.state.path("agents.json")):
             ags = Agents(self.state, self.cfg, tracks=self.tracks)
             for a in reversed(ags.holding(self.car_ref)):  # the run with the car in its hands now
                 rd = ags.reading(a)
