@@ -1338,6 +1338,8 @@ MESSAGES = {
     "cli.order_settle_line": "{id} settled {outcome}: {who} {amount} → {balance}",
     "cli.spent_or_transcript": "give --spent-mtok or --transcript, not both",
     "cli.transcript_mtok": "{path}: {mtok} MTok from the transcript",
+    "cli.transcript_none": "no transcript {path}",
+    "cli.transcript_no_usage": "{path}: no turn with its usage in the transcript",
     "cli.closed_car_object": (
         "{oid} is the object of {car}, which is {status}: no stack {act} — the object is left over, close it: {depot2} "
         "stack done {oid} --car {car_status} --reason «…»; new work is a new car ({depot2} tracks car add)"

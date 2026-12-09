@@ -432,15 +432,22 @@ def _clears(a):
     return any(str(getattr(a, k, None) or "").strip().lower() in ("none", "-") for k in ("est_pct", "est_mtok"))
 
 
-def _spent(a):
-    """--spent-mtok, or --transcript: the spend summed from a transcript (effort.from_transcript)."""
-    from . import effort
+def _spent(a, cfg):
+    """--spent-mtok, or --transcript: the spend of a run's log as its executor reads it (agents.read_transcript), the
+    one reading `agents attach` books a run from too.
+    """
+    from .agents import read_transcript
 
     spent, path = getattr(a, "spent_mtok", None), getattr(a, "transcript", None)
     if spent is not None and path:
         raise ValueError(t("cli.spent_or_transcript"))
     if path:
-        v = effort.from_transcript(os.path.expanduser(path))
+        rd = read_transcript(os.path.expanduser(path), cfg=cfg)
+        if rd is None:
+            raise ValueError(t("cli.transcript_none", path=path))
+        if not rd["turns"]:
+            raise ValueError(t("cli.transcript_no_usage", path=path))
+        v = rd["mtok"]
         print(t("cli.transcript_mtok", path=path, mtok=f"{v:.4f}"))
         return v
     return spent
@@ -576,7 +583,7 @@ def cmd_stack(state, cfg, a):
         if was == "slot":
             link += _freed_slot(state, cfg)
     elif act == "set":
-        spent = _spent(a)
+        spent = _spent(a, cfg)
         o = stk.set(
             a.id,
             status=a.status,
@@ -1334,7 +1341,7 @@ def cmd_tstack(state, cfg, a):
         if cmd:
             print(i18n.t("cli.tstack_run", cmd=cmd))
     elif act == "set":
-        spent = _spent(a)
+        spent = _spent(a, cfg)
         if a.cost is not None:  # deprecated: the spend is MTok now; converted once
             from . import effort
 
@@ -1541,7 +1548,7 @@ def _cmd_car(state, cfg, tr, a):
             size=a.size,
             est_mtok=_est(cfg, a),
             clear_est=_clears(a),
-            spent_mtok=_spent(a),
+            spent_mtok=_spent(a, cfg),
             brief=a.brief,
             branch=a.branch,
             pr=None if a.pr == "none" else a.pr,

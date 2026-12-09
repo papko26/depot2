@@ -1317,6 +1317,8 @@ MESSAGES = {
     "cli.order_settle_line": "{id} закрыт {outcome}: {who} {amount} → {balance}",
     "cli.spent_or_transcript": "укажите --spent-mtok или --transcript, не оба",
     "cli.transcript_mtok": "{path}: {mtok} MTok из транскрипта",
+    "cli.transcript_none": "нет транскрипта {path}",
+    "cli.transcript_no_usage": "{path}: в транскрипте нет хода с расходом",
     "cli.closed_car_object": (
         "{oid} — объект {car}, а он {status}: stack {act} нельзя — объект остался лишним, закройте его: {depot2} stack "
         "done {oid} --car {car_status} --reason «…»; новая работа — новый вагон ({depot2} tracks car add)"

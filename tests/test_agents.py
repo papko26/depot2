@@ -12,7 +12,6 @@ from helpers import read_history as read_jsonl
 from helpers import read_state as read_json
 from test_extras import Base
 
-from depot2 import effort
 from depot2.agents import (
     AgentError,
     Agents,
@@ -251,7 +250,6 @@ class TranscriptTest(AgentsBase):
         rd = read_transcript(self.path(DONE))
         self.assertEqual(rd["turns"], 4)  # msg_01 is logged twice (thinking, tool_use): one turn, one usage
         self.assertEqual(rd["mtok"], 0.1525)
-        self.assertEqual(rd["mtok"], effort.from_transcript(self.path(DONE)))  # the same sum as everywhere
         self.assertTrue(rd["finished"])
         self.assertEqual(rd["actions_n"], 4)
         self.assertEqual(

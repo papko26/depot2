@@ -278,9 +278,6 @@ class StackLinkTest(TracksBase):
         with open(path, "w") as f:
             f.write("\n".join(json.dumps(x) for x in lines) + "\nnot json\n")
         # 1000 + 2000 x 1.25 + 1e6 x 0.1 + 500 x 5, then 2e6 x 0.1 + 1000 x 5
-        from depot2.effort import from_transcript
-
-        self.assertEqual(from_transcript(path), 0.311)
         self.team("tracks", "car", "stack", "tr-0001:0", "--start")
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:0", "--transcript", path)
         self.assertEqual(rc, 0, err)

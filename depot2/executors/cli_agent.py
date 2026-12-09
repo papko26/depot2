@@ -492,7 +492,7 @@ def _take(acc, line):
     if not isinstance(msg, dict):
         return
     u = msg.get("usage")
-    if isinstance(u, dict):  # the spend, as effort.from_transcript sums it
+    if isinstance(u, dict):  # the spend: once per message (a streamed one is logged per content block, same usage)
         mid = msg.get("id") or e.get("requestId") or e.get("uuid")
         if mid is None or mid not in acc["seen"]:
             acc["seen"].add(mid)

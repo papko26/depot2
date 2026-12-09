@@ -705,7 +705,9 @@ budget cap and an answer that breaks its schema fail only that call (`CallFailed
 `agents attach ag-N <agentId>` finds `<agents.projects>/*/*/subagents/agent-<agentId>.jsonl` (or takes
 `--transcript PATH`); `agents show|list` read that file and the `.meta.json` beside it on demand, from where the last
 read stopped: the turns (each with its time, its price in MTok and its context), the last tool calls with short
-arguments, the token usage (weighted into MTok), finished or stopped. Nothing else in the log is read.
+arguments, the token usage (weighted into MTok), finished or stopped. Nothing else in the log is read. The spend a
+command takes from a log by hand (`--transcript FILE` of `stack set`, `tstack set`, `tracks car set`) is the same
+reading's: one reader, the executor's, for a run's bookings and for that flag.
 
 **Another runner**, with `tests/fake_executor.py` as the model:
 

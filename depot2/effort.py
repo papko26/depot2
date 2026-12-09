@@ -7,7 +7,6 @@
 - A call that reports a cost but no tokens is converted at `usage.usd_per_mtok`.
 """
 
-import json
 import math
 import re
 
@@ -81,37 +80,6 @@ def costs_mtok(costs, cfg):
     if isinstance(c.get("tokens"), dict) and weighted_mtok(c["tokens"]) > 0:
         return weighted_mtok(c["tokens"])
     return from_usd(c["total_usd"], cfg) if c.get("total_usd") else 0.0
-
-
-def from_transcript(path):
-    """It sums the per-message `usage` with the weights, deduped by message id: a streamed message is
-    logged once per content block with the same usage.
-    """
-    seen = set()
-    tok = dict.fromkeys(WEIGHTS, 0)
-    n = 0
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            if '"usage"' not in line:
-                continue
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            msg = e.get("message") if isinstance(e, dict) else None
-            u = msg.get("usage") if isinstance(msg, dict) else None
-            if not isinstance(u, dict):
-                continue
-            mid = msg.get("id") or e.get("requestId") or e.get("uuid")
-            if mid is not None and mid in seen:
-                continue
-            seen.add(mid)
-            n += 1
-            for api, k in API_KEYS.items():
-                tok[k] += u.get(api) or 0
-    if not n:
-        raise EffortError(f"no usage in {path}")
-    return round(weighted_mtok(tok), 4)
 
 
 def size_mtok(size, cfg):
