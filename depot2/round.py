@@ -69,14 +69,28 @@ def last_review_since(state):
     return best
 
 
+def window_now(cfg):
+    """The usage window before a pass's first call, read as `agents start` reads it: by `agents.usage_cmd`
+    (agents.read_usage). → (the share, None), or (None, why it was not read).
+    """
+    cmd = (cfg.get("agents") or {}).get("usage_cmd")
+    if not cmd:
+        return None, t("round.window_no_cmd")
+    from .agents import read_usage
+
+    return read_usage(cmd)
+
+
 class Guard:
     """The fuse stays a share: a call stops the round when any window it saw is round.stop_at_utilization
     full. Before each call it also adds, to the window's last reading, the spend since that reading and
-    call when that would reach the stop.
+    call when that would reach the stop. The first call of a pass has no reading of its own yet: the window is read
+    for it once (`read_window`, by `window`: window_now); without a reading it goes unchecked, and the line says why.
     """
 
-    def __init__(self, cfg) -> None:
+    def __init__(self, cfg, window=None) -> None:
         self.cfg = cfg
+        self.window = window  # () -> (share, None) | (None, why): the window read before the pass's first call
         self.budget = float(cfg["round"]["budget_mtok"])
         self.max_calls = int(cfg["round"]["max_calls"])
         self.stop_at = float(cfg["round"]["stop_at_utilization"])
@@ -112,6 +126,19 @@ class Guard:
                         "%.0f%%UW" % (self.stop_at * 100),
                     )
                 )
+
+    def read_window(self):
+        """Once, before the pass's first call: the window by `window`, so the first call is checked against it too.
+        → the line that says the reading, or why the first call is not checked (None: read already, or no reader).
+        """
+        if self.window is None or self.week is not None:
+            return None
+        got, why = self.window()
+        self.window = None
+        if got is None:
+            return t("round.window_unread", why=why)
+        self.week, self.since = got, 0.0
+        return t("round.window_read", usage=f"{got * 100:.1f}%UW")
 
     def record(self, res):
         self.calls += 1
@@ -468,7 +495,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         "stack": cfg["stack"],
         "usage": {k: cfg["usage"][k] for k in ("mtok_per_pct", "usd_per_mtok")},
     }
-    guard = Guard(cfg)
+    guard = Guard(cfg, window=lambda: window_now(cfg))
     costs = []
     notes = []  # what the report should say about the process
     quarantined = []  # the raw streams the private scan sent to the quarantine (push.gate_raw)
@@ -550,6 +577,9 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
     rec["readable"] = readable
 
     def call(cid, stage, system_text, user_text, sch, budget, timeout, max_tool_turns):
+        said = guard.read_window()  # the pass's first call: the window read for it
+        if said:
+            out(said)
         guard.check(budget)
         sys_path = os.path.join(rdir, "prompts", f"system-{sha256_text(system_text)}.md")
         if not os.path.exists(sys_path):

@@ -3036,6 +3036,12 @@ MESSAGES = {
     "round.stack_what": "the stack",
     "round.ballots": "The owner's ballot queue (not decided yet)",
     "round.ballots_what": "the ballot queue",
+    "round.window_no_cmd": "agents.usage_cmd is not set",
+    "round.window_read": "the usage window before the first call: {usage} (agents.usage_cmd); the fuse checks it too",
+    "round.window_unread": (
+        "the first call is not checked against the usage window: {why}; the fuse reads the window from the calls' "
+        "answers"
+    ),
     "round.resumed": (
         "the round resumed after a fatal error ({why}): {n} answer(s) taken from the aborted pass "
         "({kept}), calls only for the missing ones"

@@ -258,6 +258,29 @@ class GuardTest(unittest.TestCase):
             g.check(0.0)
         self.assertIn("usage window 91% full (stop at 90%)", str(cm.exception))
 
+    def test_the_first_call_is_checked_against_the_window_read_for_it(self):
+        cfg = config.load("/nonexistent", ["round.budget_mtok=10"])
+        asked = []
+        g = Guard(cfg, window=lambda: (asked.append(1), (0.899, None))[1])
+        self.assertEqual(
+            g.read_window(),
+            "окно расхода перед первым вызовом: 89.9%UW (agents.usage_cmd); предохранитель сверяет и его",
+        )
+        self.assertIsNone(g.read_window())  # once a pass
+        self.assertEqual(asked, [1])
+        g.check(0.95)  # 89.9 + 0.095 < 90
+        with self.assertRaises(RoundStop) as cm:
+            g.check(1.05)  # 89.9 + 0.105 ≥ 90: the first call is refused before it runs
+        self.assertIn("fuse: the window 89.9%UW + 0%UW (0 MTok) since + 0.1", str(cm.exception))
+        # no reading: the first call goes unchecked, as before, and the line says why
+        g = Guard(cfg, window=lambda: (None, "agents.usage_cmd не задан"))
+        self.assertEqual(
+            g.read_window(),
+            "первый вызов не сверен с окном расхода: agents.usage_cmd не задан; предохранитель читает окно из "
+            "ответов вызовов",
+        )
+        g.check(5.0)
+
 
 class RoundInMtokTest(unittest.TestCase):
     def setUp(self):
@@ -289,8 +312,28 @@ class RoundInMtokTest(unittest.TestCase):
         self.assertAlmostEqual(rj["mtok"], 0.04)
         self.assertEqual([l for l in lines if "$" in l], [])  # noqa: E741
         self.assertIn("0.004%UW (0.04 MTok); window 10% → 10%", lines[-1])
-        self.assertIn("0.0004%UW (0.004 MTok)", lines[0])
+        self.assertEqual(
+            lines[0],
+            "первый вызов не сверен с окном расхода: agents.usage_cmd не задан; предохранитель читает окно из "
+            "ответов вызовов",
+        )
+        self.assertIn("0.0004%UW (0.004 MTok)", lines[1])
+        self.assertEqual(len([x for x in lines if "окн" in x]), 1)  # read once, before the first call
         self.assertNotIn("$", r["report"])
+
+    def test_the_first_call_is_checked_against_the_window_of_agents_usage_cmd(self):
+        self.t.cfg["agents"]["usage_cmd"] = [sys.executable, "-c", "print('95 %')"]
+        runner = FakeRunner(self.t.state, {})
+        lines = []
+        r = run_round(self.t.state, self.t.cfg, "ballot", self.input, runner=runner, out=lines.append)
+        self.assertEqual(
+            lines[0], "окно расхода перед первым вызовом: 95.0%UW (agents.usage_cmd); предохранитель сверяет и его"
+        )
+        self.assertEqual(runner.calls, [])  # the window is past the stop (90 %): no call runs, the first one neither
+        self.assertIn("раунд 1 пропущен (fuse: the window 95.0%UW + 0%UW (0 MTok) since", r["report"])
+        self.t.cfg["agents"]["usage_cmd"] = [sys.executable, "-c", "print('42 %')"]
+        r = run_round(self.t.state, self.t.cfg, "ballot", self.input, runner=runner, out=lines.append)
+        self.assertEqual(len(runner.calls), 10)  # under the stop: the round runs
 
     def test_an_old_round_reports_in_mtok(self):
         rid = "2015-11-03-discuss-solo-keeper"

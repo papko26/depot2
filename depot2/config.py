@@ -133,7 +133,8 @@ DEFAULTS = {
     # the same — {"links": [{"dir": "node_modules", "lockfile": "package-lock.json"}]}; a run's own install there is
     # removed by `agents settle` when the run is over; null: off, the runs make their own.
     # usage_cmd: a command that prints the usage window's share (0.62, 62 or 62 %) as its first number: `agents start`,
-    # `next`, `role`, `resume` and `hand` without --usage read the window by it (--usage beats it); null: --usage only.
+    # `next`, `role`, `resume` and `hand` without --usage read the window by it (--usage beats it), and a team round
+    # before its first call (round.Guard); null: --usage only, and a round's first call goes unchecked.
     "agents": {
         "projects": None,
         "silent_min": 20,
