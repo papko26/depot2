@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import urllib.parse
+from collections.abc import Callable
 
 from . import i18n
 
@@ -54,9 +55,13 @@ RE_TRACK = re.compile(r"^tr-\d{4}$")
 RE_TRAIN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_DOC = 2 * 1024 * 1024
 # the queues of the Queues tab: (name, the catalog key of its title, the command that edits it)
-QUEUES = (("ballots", "webui.queue.ballots", "ballots"), ("tstack", "webui.queue.tstack", "tstack"),
-          ("orders", "webui.queue.orders", "orders"), ("brainstorms", "webui.queue.brainstorms", "brainstorm list"))
-RE_MESSAGES = re.compile(r'(<script type="application/json" id="messages">)(.*?)(</script>)', re.S)
+QUEUES = (
+    ("ballots", "webui.queue.ballots", "ballots"),
+    ("tstack", "webui.queue.tstack", "tstack"),
+    ("orders", "webui.queue.orders", "orders"),
+    ("brainstorms", "webui.queue.brainstorms", "brainstorm list"),
+)
+RE_MESSAGES = re.compile(r'(<script type="application/json" id="messages">)(.*?)(</script>)', re.DOTALL)
 RE_LANG = re.compile(r'<html lang="[^"]*">')
 
 
@@ -70,7 +75,8 @@ def now_stamp():
 
 def lang_of(q):
     """The language a request asks for (?lang=, one of i18n.LANGS), else None: the run's. Anything else is not a
-    language and is read as none."""
+    language and is read as none.
+    """
     v = (q.get("lang") or [""])[-1].strip().lower()
     return v if v in i18n.LANGS else None
 
@@ -81,45 +87,51 @@ def _flag(q, key):
 
 # --- the data: the `--json` functions --------------------------------------------------------------------
 
+
 def board(state, cfg, q):
     from .board import VIEWS, Board
+
     view = (q.get("view") or ["all"])[-1]
     if view not in VIEWS:
-        raise NotFound("view: %s" % ", ".join(VIEWS))
+        raise NotFound("view: {}".format(", ".join(VIEWS)))
     return Board(state, cfg).to_json(all_=_flag(q, "all"), view=view)
 
 
 def tracks(state, cfg):
     from .tracks import Tracks
+
     return Tracks(state, cfg).to_json()
 
 
 def track(state, cfg, tid):
     from .tracks import TrackError, Tracks
+
     if not RE_TRACK.match(tid):
         raise NotFound(i18n.t("webui.bad_track", got=repr(tid)))
     tr = Tracks(state, cfg)
     try:
         t = tr.get(tid)
     except TrackError as e:
-        raise NotFound(str(e))
+        raise NotFound(str(e))  # noqa: B904
     return tr.track_json(t)
 
 
 def trains(state, cfg):
     from .trains import Trains
+
     return Trains(state, cfg).to_json()
 
 
 def train(state, cfg, name):
     from .trains import TrainError, Trains
+
     if not RE_TRAIN.match(name):
         raise NotFound(i18n.t("webui.bad_train", got=repr(name)))
     tr = Trains(state, cfg)
     try:
         t = tr.get(name)
     except TrainError as e:
-        raise NotFound(str(e))
+        raise NotFound(str(e))  # noqa: B904
     return tr.train_json(t)
 
 
@@ -127,12 +139,13 @@ def car_of(state, cfg, ref):
     from . import stages
     from .stack import StackError
     from .tracks import TrackError
+
     if not RE_REF.match(ref):
         raise NotFound(i18n.t("webui.bad_ref", got=repr(ref)))
     try:
         return stages.Car(state, cfg, ref)
     except (stages.StageError, TrackError, StackError) as e:
-        raise NotFound(str(e))
+        raise NotFound(str(e))  # noqa: B904
 
 
 def car(state, cfg, ref):
@@ -141,17 +154,20 @@ def car(state, cfg, ref):
 
 def stack(state, cfg):
     from .stack import Stack
+
     return Stack(state, cfg).to_json()
 
 
 def merge_queue(state, cfg):
     from . import merge
+
     return merge.to_json(state)
 
 
 def merge_report(state, cfg, q):
     """`merge report --json [--last N]`: the last merges (?last=N, 1 when not given, as the command)."""
     from . import merge
+
     last = (q.get("last") or [""])[-1].strip()
     if last and not (last.isdigit() and int(last) >= 1):
         raise NotFound(i18n.t("webui.bad_last", got=repr(last)))
@@ -160,16 +176,19 @@ def merge_report(state, cfg, q):
 
 def agents(state, cfg, q):
     from .agents import Agents
+
     return Agents(state, cfg).to_json(include_all=_flag(q, "all"))
 
 
 def principles(state, cfg, q):
     from .principles import Principles
+
     return Principles(state, cfg).to_json(open_only=not _flag(q, "all"))
 
 
 def decisions(state, cfg, q):
     from . import decisions as dec
+
     limit = (q.get("limit") or [""])[-1].strip()
     if limit and not limit.isdigit():
         raise NotFound(i18n.t("webui.bad_limit", got=repr(limit)))
@@ -179,19 +198,23 @@ def decisions(state, cfg, q):
 def queues_overview(state, cfg):
     """`queues --json`: every queue the depot keeps, a row each, with what it is (the Queues tab's head)."""
     from . import queues
+
     return queues.overview_json(state, cfg)
 
 
 def artifacts_listing(state, cfg):
     """`artifacts --json`: the cars' folders under artifacts.dir, their cars and counts (the Queues tab's table)."""
     from . import artifacts
+
     return artifacts.listing(state, cfg)
 
 
 def artifacts_folder(state, cfg, name):
     """`artifacts --car NAME --json` for a folder's name alone (no car ref): its files' names, sizes and dates. The name
-    is looked up among the folders the listing finds, never joined into a path first."""
+    is looked up among the folders the listing finds, never joined into a path first.
+    """
     from . import artifacts
+
     try:
         return artifacts.files(state, cfg, name, folder_only=True)
     except artifacts.ArtifactsError as e:
@@ -203,6 +226,7 @@ def queue(state, cfg, name, q):
     from . import extras
     from .stack import Ballots
     from .tstack import TeamStack
+
     all_ = _flag(q, "all")
     if name == "ballots":
         return Ballots(state).entries(open_only=not all_)
@@ -220,56 +244,86 @@ def plain(words):
 
 def queue_meta():
     """What the page needs to draw the queues: each one's open statuses and their names, its labels (/api/meta).
-    No team (characters.IDS empty): the who-list is `all` alone."""
+    No team (characters.IDS empty): the who-list is `all` alone.
+    """
     from . import characters, extras, prompts, tstack
     from .stack import BALLOT_RU
+
     who = dict({"all": i18n.t("webui.who_all")}, **{c: characters.name(c) for c in characters.IDS})
-    q = {"ballots": (("waiting", "presenting"), BALLOT_RU, {"kind": dict(prompts.KIND_RU.items())}),
-         "tstack": ((), {}, {"kind": tstack.KIND_RU, "who": who}),
-         "orders": (extras.Orders.OPEN, extras.Orders.STATUS_RU, {"who": who}),
-         "brainstorms": (extras.Brainstorms.OPEN, extras.Brainstorms.STATUS_RU, {"who": who})}
-    return [{"name": n, "title": i18n.t(title), "command": "depot2 %s" % c, "open": list(q[n][0]),
-             "status_ru": plain(q[n][1]), "labels": {k: plain(v) for k, v in q[n][2].items()}}
-            for n, title, c in QUEUES]
+    q = {
+        "ballots": (("waiting", "presenting"), BALLOT_RU, {"kind": dict(prompts.KIND_RU.items())}),
+        "tstack": ((), {}, {"kind": tstack.KIND_RU, "who": who}),
+        "orders": (extras.Orders.OPEN, extras.Orders.STATUS_RU, {"who": who}),
+        "brainstorms": (extras.Brainstorms.OPEN, extras.Brainstorms.STATUS_RU, {"who": who}),
+    }
+    return [
+        {
+            "name": n,
+            "title": i18n.t(title),
+            "command": f"depot2 {c}",
+            "open": list(q[n][0]),
+            "status_ru": plain(q[n][1]),
+            "labels": {k: plain(v) for k, v in q[n][2].items()},
+        }
+        for n, title, c in QUEUES
+    ]
 
 
 def merge_meta():
     """What the page needs to draw the merge queue's tab (/api/meta): what the queue is, its steps in their order and
-    the names of the steps, the statuses and the smoke's verdicts, as `merge --md` writes them."""
+    the names of the steps, the statuses and the smoke's verdicts, as `merge --md` writes them.
+    """
     from . import merge
-    return {"means": merge.means(cap=True), "steps": list(merge.STEPS), "step_ru": plain(merge.STEP_RU),
-            "status_ru": plain(merge.STATUS_RU), "smoke_ru": plain(merge.SMOKE_RU)}
+
+    return {
+        "means": merge.means(cap=True),
+        "steps": list(merge.STEPS),
+        "step_ru": plain(merge.STEP_RU),
+        "status_ru": plain(merge.STATUS_RU),
+        "smoke_ru": plain(merge.SMOKE_RU),
+    }
 
 
 def meta(state, cfg, code=None):
     from . import priority as pri
     from . import stages, tracks
-    return {"v": 1, "name": NAME, "repo": cfg.get("repo"), "refresh_s": REFRESH_S, "code": code,
-            "stages": [{"stage": s, "ru": stages.ru(s), "means": stages.STAGE_MEANS.get(s, "")}
-                       for s in stages.STAGES],
-            "route": [s for s in stages.STAGES if s != "scrapped"],
-            "moves": {s: list(m) for s, m in stages.MOVES.items()},
-            "queues": queue_meta(),
-            "merge": merge_meta(),
-            # a car's status words as tracks.py writes its cells: the page reads a cell that starts with `waiting`
-            # as a car with blockers, one that is `ready` alone as a car a free slot could take
-            "car_status": plain(tracks.CAR_RU),
-            "priority": {"min": pri.MIN, "max": pri.MAX, "default": pri.DEFAULT, "means": pri.means()}}
+
+    return {
+        "v": 1,
+        "name": NAME,
+        "repo": cfg.get("repo"),
+        "refresh_s": REFRESH_S,
+        "code": code,
+        "stages": [{"stage": s, "ru": stages.ru(s), "means": stages.STAGE_MEANS.get(s, "")} for s in stages.STAGES],
+        "route": [s for s in stages.STAGES if s != "scrapped"],
+        "moves": {s: list(m) for s, m in stages.MOVES.items()},
+        "queues": queue_meta(),
+        "merge": merge_meta(),
+        # a car's status words as tracks.py writes its cells: the page reads a cell that starts with `waiting`
+        # as a car with blockers, one that is `ready` alone as a car a free slot could take
+        "car_status": plain(tracks.CAR_RU),
+        "priority": {"min": pri.MIN, "max": pri.MAX, "default": pri.DEFAULT, "means": pri.means()},
+    }
 
 
 # --- the code it runs: what it is, whether it changed -----------------------------------------------------------
 
+
 def code_files(root=CODE_ROOT):
     """The files the server's code is, as they are on disk (committed or not): every .py of the package, at any depth
     (depot2/*.py, executors/, the strings' catalogs/ — what /api/meta and the page's texts come from), and every file
-    of depot2/web/ (sorted). __pycache__ is Python's own, not the code."""
+    of depot2/web/ (sorted). __pycache__ is Python's own, not the code.
+    """
     out = []
     pkg = os.path.join(root, "depot2")
     web = os.path.join(pkg, "web")
     for d, dirs, names in os.walk(pkg):
         dirs[:] = sorted(n for n in dirs if n != "__pycache__")
-        out += [os.path.join(d, n) for n in sorted(names)
-                if (n.endswith(".py") or d == web) and os.path.isfile(os.path.join(d, n))]
+        out += [
+            os.path.join(d, n)
+            for n in sorted(names)
+            if (n.endswith(".py") or d == web) and os.path.isfile(os.path.join(d, n))
+        ]
     return out
 
 
@@ -279,17 +333,20 @@ def code_stamp(root=CODE_ROOT):
     for f in code_files(root):
         try:
             st = os.stat(f)
-            h.update(("%s %d %d\n" % (os.path.relpath(f, root), st.st_size, st.st_mtime_ns)).encode("utf-8"))
+            h.update(("%s %d %d\n" % (os.path.relpath(f, root), st.st_size, st.st_mtime_ns)).encode("utf-8"))  # noqa: UP031
         except OSError:
-            h.update(("%s gone\n" % f).encode("utf-8"))
+            h.update((f"{f} gone\n").encode())
     return h.hexdigest()[:12]
 
 
 def code_commit(root=CODE_ROOT):
     """{commit, date, dirty} of the git checkout the code is in, or None outside git."""
+
     def git(*args):
-        return subprocess.run(["git", "-C", root] + list(args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                              universal_newlines=True, timeout=5)
+        return subprocess.run(  # noqa: PLW1510
+            ["git", "-C", root, *list(args)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5
+        )
+
     try:
         r = git("log", "-1", "--format=%h %cI")
         if r.returncode != 0 or not r.stdout.strip():
@@ -309,13 +366,14 @@ def code_broken(root=CODE_ROOT):
             with open(f, encoding="utf-8") as fh:
                 compile(fh.read(), f, "exec")
         except (OSError, SyntaxError, ValueError) as e:
-            return "%s: %s" % (os.path.relpath(f, root), e)
+            return f"{os.path.relpath(f, root)}: {e}"
     return None
 
 
 def reexec(srv):
     """The same process on the new code: the listening socket kept open across exec, its number in DEPOT2_WEB_FD.
-    Never returns."""
+    Never returns.
+    """
     srv.wait_answers()
     fd = srv.socket.fileno()
     os.set_inheritable(fd, True)
@@ -323,10 +381,11 @@ def reexec(srv):
     env[FD_ENV] = str(fd)
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execve(sys.executable, [sys.executable] + sys.argv, env)
+    os.execve(sys.executable, [sys.executable, *sys.argv], env)
 
 
 # --- the files: only .md under the read dirs ---------------------------------------------------------------
+
 
 def inside(real, dirs):
     for d in dirs:
@@ -352,14 +411,22 @@ def safe_md(path, dirs, base=DOCS_BASE):
 
 def url_doc(rel, dirs, base=DOC_BASE):
     """`/api/doc?path=`: a relative path under web.docs.base; never absolute, never `..`, and the real path inside
-    the read dirs (web.docs.dirs)."""
-    if not base or not isinstance(rel, str) or not rel or rel.startswith(("/", "~", "\\")) or "\\" in rel or "\0" in rel:
+    the read dirs (web.docs.dirs).
+    """
+    if (
+        not base
+        or not isinstance(rel, str)
+        or not rel
+        or rel.startswith(("/", "~", "\\"))
+        or "\\" in rel
+        or "\0" in rel
+    ):
         return None
     parts = rel.split("/")
     if any(x in ("", ".", "..") for x in parts) or not rel.endswith(".md"):
         return None
-    joined = os.path.join(os.path.expanduser(base), *parts)
-    if not inside(os.path.abspath(joined), dirs):
+    joined = os.path.join(os.path.realpath(os.path.expanduser(base)), *parts)
+    if not inside(joined, dirs):
         return None
     return safe_md(joined, dirs, base)
 
@@ -372,33 +439,40 @@ def read_md(real):
 
 def csp_for(html):
     """The page's Content-Security-Policy: its own inline script and style by their hashes, nothing else."""
+
     def hashes(tag):
         out = []
-        for m in re.finditer(r"<%s>(.*?)</%s>" % (tag, tag), html, re.S):
+        for m in re.finditer(rf"<{tag}>(.*?)</{tag}>", html, re.DOTALL):
             h = base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode()
-            out.append("'sha256-%s'" % h)
+            out.append(f"'sha256-{h}'")
         return " ".join(out) or "'none'"
-    return ("default-src 'none'; script-src %s; style-src %s; connect-src 'self'; img-src data:; "
-            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'" % (hashes("script"), hashes("style")))
+
+    return (
+        "default-src 'none'; script-src {}; style-src {}; connect-src 'self'; img-src data:; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'".format(hashes("script"), hashes("style"))
+    )
 
 
 def page_html(html, lang=None):
     """The page as served: the run's language in <html lang> and its messages (the catalogs' `web.` keys, English
     filling a gap) in the #messages block. That block is JSON data, never run, so the CSP's script hashes leave it out;
-    every `<` in it is written \\u003c, so no text in a message can end or open a tag there."""
+    every `<` in it is written \\u003c, so no text in a message can end or open a tag there.
+    """
     lang = lang or i18n.language()
     msgs = json.dumps(i18n.web_messages(lang), ensure_ascii=False, sort_keys=True).replace("<", "\\u003c")
-    html = RE_LANG.sub('<html lang="%s">' % lang, html, count=1)
+    html = RE_LANG.sub(f'<html lang="{lang}">', html, count=1)
     return RE_MESSAGES.sub(lambda m: m.group(1) + msgs + m.group(3), html, count=1)
 
 
 # --- the names it answers to -------------------------------------------------------------------------------------
 
+
 def extra_hosts(value):
     """The config's `web.hosts` → (the names to let in besides OWN_NAMES, lower case, in the list's order; what was
     dropped). A name is a host name and nothing else: an empty string, a space, a slash, a colon (so a port, a URL,
     an IPv6 address), a `*` or anything that is not a string is dropped, never repaired. A lone string is a list of
-    one (`--set web.hosts=mybox.local`)."""
+    one (`--set web.hosts=mybox.local`).
+    """
     if value is None:
         return [], []
     if isinstance(value, str):
@@ -417,11 +491,12 @@ def extra_hosts(value):
 
 # --- the server ------------------------------------------------------------------------------------------------
 
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = NAME
     sys_version = ""
 
-    def __getattr__(self, name):  # every method but GET: 405
+    def __getattr__(self, name: str) -> Callable[[], None]:  # every method but GET: 405
         if name.startswith("do_"):
             return self.not_allowed
         raise AttributeError(name)
@@ -431,7 +506,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         if self.server.verbose:
-            sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
+            sys.stderr.write(f"{self.log_date_time_string()} {fmt % args}\n")
 
     def headers_common(self, length, ctype, allow=False):
         self.send_header("Content-Type", ctype)
@@ -454,7 +529,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def send_restart(self):
         """307 to the same path: the browser asks again and the listening socket, kept across the re-exec, hands the
-        request to the new code."""
+        request to the new code.
+        """
         body = json.dumps({"restart": True, "error": i18n.t("webui.restart")}, ensure_ascii=False).encode("utf-8")
         self.server.request_restart()
         with self.server.answering():
@@ -474,7 +550,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def send_page(self, q=None):
         try:
             self.server.cfg()  # the run's language as the config says it now
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass  # a config that does not load: the page still comes (in the language of the start), its API says why
         with open(PAGE, encoding="utf-8") as f:
             html = page_html(f.read(), lang_of(q or {}))
@@ -487,7 +563,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.server.authorize(self):
-            return
+            return None
         if self.server.code_changed():  # new code on disk: this request goes to it, after a re-exec
             return self.send_restart()
         u = urllib.parse.urlsplit(self.path)
@@ -498,15 +574,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_json(404, {"error": i18n.t("webui.no_page", path=path)})
         code, data = self.server.answer(urllib.parse.unquote(path[5:]), q)
         self.send_json(code, data)
+        return None
 
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, state, sets=None, port=PORT, host=HOST, read_dirs=READ_DIRS, doc_base=DOC_BASE,
-                 docs_base=DOCS_BASE, verbose=False, code_root=CODE_ROOT, follow_code=True):
+    def __init__(
+        self,
+        state,
+        sets=None,
+        port=PORT,
+        host=HOST,
+        read_dirs=READ_DIRS,
+        doc_base=DOC_BASE,
+        docs_base=DOCS_BASE,
+        verbose=False,
+        code_root=CODE_ROOT,
+        follow_code=True,
+    ) -> None:
         if host not in LOOPBACK:  # no flag opens it: there is no authorization yet
-            raise ValueError("%s web listens on loopback only (%s), not %r" % (NAME, ", ".join(LOOPBACK), host))
+            raise ValueError("{} web listens on loopback only ({}), not {!r}".format(NAME, ", ".join(LOOPBACK), host))
         if host == "::1":
             self.address_family = socket.AF_INET6
         self.state, self.sets, self.verbose = state, sets, verbose
@@ -526,28 +614,29 @@ class Server(http.server.ThreadingHTTPServer):
         self.names, self.dropped = extra_hosts(web.get("hosts") if isinstance(web, dict) else None)
         fd = os.environ.pop(FD_ENV, None)  # a re-exec: the socket the server before it listened on
         self.resumed = fd is not None
-        super(Server, self).__init__((host, port), Handler, bind_and_activate=not self.resumed)
-        if self.resumed:
+        super().__init__((host, port), Handler, bind_and_activate=not self.resumed)
+        if fd is not None:
             self.socket.close()
             self.socket = socket.socket(fileno=int(fd))
             os.set_inheritable(self.socket.fileno(), False)
             self.server_address = self.socket.getsockname()[:2]
         p = self.server_address[1]
-        self.hosts = {"%s:%d" % (n, p) for n in OWN_NAMES + tuple(self.names)}
+        self.hosts = {"%s:%d" % (n, p) for n in OWN_NAMES + tuple(self.names)}  # noqa: UP031
 
     @property
     def url(self):
         h = self.server_address[0]
-        return "http://%s:%d/" % ("[%s]" % h if ":" in h else h, self.server_address[1])
+        return "http://%s:%d/" % (f"[{h}]" if ":" in h else h, self.server_address[1])  # noqa: UP031
 
     @property
     def urls(self):
         """The same server by the names of `web.hosts`: the same port, still this computer only."""
-        return ["http://%s:%d/" % (n, self.server_address[1]) for n in self.names]
+        return ["http://%s:%d/" % (n, self.server_address[1]) for n in self.names]  # noqa: UP031
 
     def authorize(self, h):
         """The one place a request is let in (a login goes here later): a loopback peer, a Host that names this
-        server (OWN_NAMES and the config's `web.hosts`, with its port). Refused: 403, and nothing is read."""
+        server (OWN_NAMES and the config's `web.hosts`, with its port). Refused: 403, and nothing is read.
+        """
         peer = h.client_address[0]
         host = (h.headers.get("Host") or "").strip().lower()
         if not (peer in LOOPBACK or peer.startswith("::ffff:127.")) or host not in self.hosts:
@@ -557,13 +646,15 @@ class Server(http.server.ThreadingHTTPServer):
 
     def cfg(self):
         from . import config
+
         return config.load(self.state.root, self.sets)
 
     # --- the code it runs ---
 
     def code_changed(self):
         """True once the code on disk differs from what this process runs and compiles (looked at once a second);
-        code that does not compile is kept out (`broken`, shown in /api/meta)."""
+        code that does not compile is kept out (`broken`, shown in /api/meta).
+        """
         if not self.follow_code or self.restarting:
             return self.restarting
         with self._check_lock:
@@ -599,27 +690,40 @@ class Server(http.server.ThreadingHTTPServer):
             self._answering_lock.wait_for(lambda: self._answering == 0, timeout)
 
     def code_info(self):
-        return dict(self.commit or {"commit": None, "date": None, "dirty": None}, stamp=self.stamp,
-                    started=self.started, pid=os.getpid(), broken=self.broken)
+        return dict(
+            self.commit or {"commit": None, "date": None, "dirty": None},
+            stamp=self.stamp,
+            started=self.started,
+            pid=os.getpid(),
+            broken=self.broken,
+        )
 
     def code_line(self):
         c = self.commit
         if not c:
             return i18n.t("webui.code_outside_git", stamp=self.stamp)
-        f = dict(commit=c["commit"], date=c["date"][:16].replace("T", " "))
+        f = {"commit": c["commit"], "date": c["date"][:16].replace("T", " ")}
         return i18n.t("webui.code_dirty", **f) if c["dirty"] else i18n.t("webui.code", **f)
 
     def route(self, name, q):
         st = self.state
         parts = name.split("/", 1)
         head, rest = parts[0], (parts[1] if len(parts) > 1 else None)
-        simple = {"board": lambda c: board(st, c, q), "tracks": lambda c: tracks(st, c),
-                  "trains": lambda c: trains(st, c), "stack": lambda c: stack(st, c),
-                  "merge": lambda c: merge_queue(st, c), "meta": lambda c: meta(st, c, self.code_info()),
-                  "doc": lambda c: self.doc(q), "principles": lambda c: principles(st, c, q),
-                  "decisions": lambda c: decisions(st, c, q), "agents": lambda c: agents(st, c, q),
-                  "queues": lambda c: queues_overview(st, c), "artifacts": lambda c: artifacts_listing(st, c),
-                  "rules": lambda c: self.rules(c)}
+        simple = {
+            "board": lambda c: board(st, c, q),
+            "tracks": lambda c: tracks(st, c),
+            "trains": lambda c: trains(st, c),
+            "stack": lambda c: stack(st, c),
+            "merge": lambda c: merge_queue(st, c),
+            "meta": lambda c: meta(st, c, self.code_info()),
+            "doc": lambda c: self.doc(q),
+            "principles": lambda c: principles(st, c, q),
+            "decisions": lambda c: decisions(st, c, q),
+            "agents": lambda c: agents(st, c, q),
+            "queues": lambda c: queues_overview(st, c),
+            "artifacts": lambda c: artifacts_listing(st, c),
+            "rules": lambda c: self.rules(c),
+        }
         if rest is None and head in simple:
             return simple[head]
         if rest and head == "track":
@@ -647,16 +751,20 @@ class Server(http.server.ThreadingHTTPServer):
         if fn is None:
             return 404, {"error": i18n.t("webui.no_api", name=name)}
         from . import migrate
+
         if name.split("/", 1)[0] not in ("meta", "doc") and migrate.pending(self.state):
-            return 503, {"error": i18n.t("webui.migrate_pending", old=migrate.version(self.state), new=migrate.SCHEMA),
-                         "retry": True, "migrate": True}
+            return 503, {
+                "error": i18n.t("webui.migrate_pending", old=migrate.version(self.state), new=migrate.SCHEMA),
+                "retry": True,
+                "migrate": True,
+            }
         last = None
         for attempt in range(2):
             try:
                 return 200, fn(self.cfg())
             except NotFound as e:
                 return 404, {"error": str(e)}
-            except Exception as e:  # a state read mid-write: once more, then a plain error
+            except Exception as e:  # a state read mid-write: once more, then a plain error  # noqa: BLE001
                 last = e
                 if attempt == 0:
                     time.sleep(RETRY_S)
@@ -675,8 +783,10 @@ class Server(http.server.ThreadingHTTPServer):
 
     def rules(self, cfg):
         """`rules --json`: the project's rules for its builders (rules.files), each shown only as a brief is (safe_md
-        with the read dirs this server started with); the request names no path."""
+        with the read dirs this server started with); the request names no path.
+        """
         from . import rules
+
         return rules.listing(cfg, self.read_dirs, self.docs_base)
 
     def doc(self, q):

@@ -56,14 +56,15 @@ def read_text(path, default=None):
 
 def atomic_write(path, text):
     """Write via a temp file and rename, then read back and compare."""
+    path = os.fsdecode(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = "%s.tmp-%d" % (path, os.getpid())
+    tmp = "%s.tmp-%d" % (path, os.getpid())  # noqa: UP031
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
         _sync(f)
     os.replace(tmp, path)
     if read_text(path) != text:
-        raise WriteCheckError("read-back mismatch: %s" % path)
+        raise WriteCheckError(f"read-back mismatch: {path}")
 
 
 def write_new(path, text):
@@ -74,7 +75,7 @@ def write_new(path, text):
         f.write(text)
         _sync(f)
     if read_text(path) != text:
-        raise WriteCheckError("read-back mismatch: %s" % path)
+        raise WriteCheckError(f"read-back mismatch: {path}")
 
 
 def write_json(path, obj):
@@ -106,7 +107,7 @@ def append_jsonl(path, rec):
         f.seek(max(0, size - len(line.encode("utf-8")) - 1))
         tail = f.read().decode("utf-8")
     if tail.rstrip("\n").split("\n")[-1] != line:
-        raise WriteCheckError("append did not read back: %s" % path)
+        raise WriteCheckError(f"append did not read back: {path}")
     return rec
 
 
@@ -122,16 +123,16 @@ def read_jsonl(path):
             try:
                 out.append(json.loads(line))
             except ValueError:
-                raise ValueError("%s:%d is not valid JSON" % (path, n))
+                raise ValueError("%s:%d is not valid JSON" % (path, n))  # noqa: B904, UP031
     return out
 
 
 class State:
     """The state dir (a local git repo). Collects the paths a command touched, then commits them."""
 
-    def __init__(self, root):
+    def __init__(self, root) -> None:
         self.root = os.path.abspath(os.path.expanduser(root))
-        self.touched = set()
+        self.touched: set[str] = set()
 
     def path(self, *parts):
         return os.path.join(self.root, *parts)
@@ -164,7 +165,8 @@ class State:
     def lock(self, wait_s=None, on_busy=None):
         """The state's lock. A command waits up to LOCK_WAIT_S for it (the backup's snapshot holds
         it for about a second), then fails; the merge runner and the backup's snapshot wait longer
-        (wait_s). on_busy(path): called once when the first try finds it held, for a line in a log."""
+        (wait_s). on_busy(path): called once when the first try finds it held, for a line in a log.
+        """
         os.makedirs(self.root, exist_ok=True)
         fd = os.open(self.path(".lock"), os.O_RDWR | os.O_CREAT, 0o644)
         try:
@@ -179,10 +181,13 @@ class State:
                         told = True
                         on_busy(self.path(".lock"))
                     if time.time() >= deadline:
-                        raise LockBusy("another depot2 has held %s for over %g s, nothing was written: run the "
-                                       "command again in a moment (a write of the merge runner or the backup's snapshot "
-                                       "holds it for about a second, a team round for its whole run)" % (
-                                           self.path(".lock"), LOCK_WAIT_S if wait_s is None else wait_s))
+                        raise LockBusy(  # noqa: B904
+                            "another depot2 has held {} for over {:g} s, nothing was written: run the "
+                            "command again in a moment (a write of the merge runner or the backup's snapshot "
+                            "holds it for about a second, a team round for its whole run)".format(
+                                self.path(".lock"), LOCK_WAIT_S if wait_s is None else wait_s
+                            )
+                        )
                     time.sleep(0.2)
             yield
         finally:
@@ -192,9 +197,7 @@ class State:
         return os.path.isdir(self.path(".git"))
 
     def git(self, *args, check=True):
-        return subprocess.run(["git", "-C", self.root] + list(args), check=check,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True)
+        return subprocess.run(["git", "-C", self.root, *list(args)], check=check, capture_output=True, text=True)
 
     def init_git(self):
         os.makedirs(self.root, exist_ok=True)
@@ -207,7 +210,8 @@ class State:
 
     def commit(self, message):
         """git add exactly the touched paths (never -A) and commit: a touched path that is gone is staged as removed
-        when git has it (an archived file of before). Returns the commit id or None."""
+        when git has it (an archived file of before). Returns the commit id or None.
+        """
         if not self.is_git() or not self.touched:
             return None
         rel = sorted(os.path.relpath(p, self.root) for p in self.touched if os.path.exists(p))
@@ -221,10 +225,9 @@ class State:
         if not staged:
             self.touched.clear()
             return None
-        self.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost",
-                 "commit", "-q", "-m", message)
+        self.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
         left = self.git("status", "--porcelain", "--", *rel).stdout.strip()
         if left:
-            raise WriteCheckError("state commit left changes: %s" % left)
+            raise WriteCheckError(f"state commit left changes: {left}")
         self.touched.clear()
         return self.git("rev-parse", "HEAD").stdout.strip()

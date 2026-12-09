@@ -1,12 +1,13 @@
 """A paused run (`agents pause|resume`) and the rest of a locomotive handed to another run (`agents hand`): a fresh
 agent's record, or the run of a record that is over (`--to`). The depot's clock is fixed; the transcripts are
-invented. A run's last line is old against the real clock, so a run «works» only with a long agents.silent_min."""
+invented. A run's last line is old against the real clock, so a run «works» only with a long agents.silent_min.
+"""
 
 import json
 import os
 
 from test_agents import SUB
-from test_agents_queue import QueueBase, RUN
+from test_agents_queue import RUN, QueueBase
 
 from depot2.agents import read_transcript
 from depot2.store import read_jsonl
@@ -23,15 +24,21 @@ class PauseTest(QueueBase):
         self.ok("agents", "attach", aid, RUN)
         self.clock.m = 2
         out = self.ok(*(WORKS + ("agents", "pause", aid, "--why", "окно к концу")))
-        self.assertIn("ag-0001: пауза (окно к концу), путь за ним; работу снова даёт depot2 agents resume ag-0001 "
-                      "--usage N", out)
-        self.assertIn("сообщение запуску %s (SendMessage):\nПауза (окно к концу): доведи tr-0001:1 «эскиз» до "
-                      "коммита, запушь и сдай короткий отчёт — что сделано и что осталось. Нового не начинай; "
-                      "продолжишь по следующему сообщению." % RUN, out)
+        self.assertIn(
+            "ag-0001: пауза (окно к концу), путь за ним; работу снова даёт depot2 agents resume ag-0001 --usage N", out
+        )
+        self.assertIn(
+            "сообщение запуску %s (SendMessage):\nПауза (окно к концу): доведи tr-0001:1 «эскиз» до "
+            "коммита, запушь и сдай короткий отчёт — что сделано и что осталось. Нового не начинай; "
+            "продолжишь по следующему сообщению." % RUN,
+            out,
+        )
         self.assertIn("is paused already (окно к концу)", self.refused("agents", "pause", aid, "--why", "x"))
         # a paused run gets no work but by resume; its queue may change
-        self.assertIn("ag-0001 is paused (окно к концу): depot2 agents resume ag-0001 --usage N first, then agents next",
-                      self.refused("agents", "next", aid, "--usage", "0.5"))
+        self.assertIn(
+            "ag-0001 is paused (окно к концу): depot2 agents resume ag-0001 --usage N first, then agents next",
+            self.refused("agents", "next", aid, "--usage", "0.5"),
+        )
         self.assertIn("then agents role", self.refused("agents", "role", aid, "docs", "--usage", "0.5"))
         self.ok("agents", "carry", aid, "tr-0001:3")
         # it hands back at its pause: booked when settled, still live, the slot its own
@@ -59,17 +66,26 @@ class PauseTest(QueueBase):
         self.clock.m = 5
         out = self.ok("agents", "resume", aid, "--usage", "0.5")
         self.assertIn("ag-0001: снова в работе — в руках tr-0001:1 (сборка); в очереди 2", out)
-        self.assertIn("сообщение запуску %s (SendMessage):\nПауза окончена: продолжай tr-0001:1 «эскиз» (сборка). "
-                      "Бриф: %s. Когда готов — сдай короткий отчёт по нему." % (RUN, self.brief), out)
+        self.assertIn(
+            "сообщение запуску %s (SendMessage):\nПауза окончена: продолжай tr-0001:1 «эскиз» (сборка). "
+            "Бриф: %s. Когда готов — сдай короткий отчёт по нему." % (RUN, self.brief),
+            out,
+        )
         self.assertIn("ждёт сообщения: tr-0001:1 отдан в ", self.ok("agents"))
         self.assertIn("(agents resume)", self.ok("agents"))
         self.assertIn("ag-0001 is not paused", self.refused("agents", "resume", aid, "--usage", "0.5"))
         self.turns([(6, 0)], finished=False)  # the message resumed it
         self.assertNotIn("ждёт сообщения", self.ok("agents"))
         rows = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] in ("pause", "resume")]
-        self.assertEqual([(h["event"], h.get("why"), h.get("works"), h.get("usage")) for h in rows],
-                         [("pause", "окно к концу", True, None), ("resume", None, None, 0.5),
-                          ("pause", "ещё раз", False, None), ("resume", None, None, 0.5)])
+        self.assertEqual(
+            [(h["event"], h.get("why"), h.get("works"), h.get("usage")) for h in rows],
+            [
+                ("pause", "окно к концу", True, None),
+                ("resume", None, None, 0.5),
+                ("pause", "ещё раз", False, None),
+                ("resume", None, None, 0.5),
+            ],
+        )
         self.assertEqual(rows[1]["paused"]["why"], "окно к концу")
         # the run's turns, each booked once
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], self.part(0, 2))
@@ -82,7 +98,6 @@ class PauseTest(QueueBase):
         a2 = self.start("tr-0001:2", "sketch")
         self.ok("agents", "stop", a2, "--why", "хватит")
         self.assertIn("ag-0002 is stopped", self.refused("agents", "pause", a2, "--why", "x"))
-
 
     def test_a_paused_run_its_user_stopped_is_over(self):
         aid = self.start("tr-0001:1", "build")
@@ -125,22 +140,31 @@ class HandTest(QueueBase):
         out = self.ok("agents", "hand", aid, "--usage", "0.5", "--why", "потолок контекста")
         lines = out.splitlines()
         self.assertEqual(lines[0], "ag-0002")
-        self.assertIn("ag-0001 → ag-0002: остаток локомотива tr-0001:1 — сдано 0, в руках tr-0001:2 (сборка), в "
-                      "очереди 1; ag-0001 остановлен", out)
-        text = out.split("сдача для свежего агента (запусти его с этим текстом, затем depot2 agents attach ag-0002 "
-                         "<id запуска>):\n", 1)[1]
-        self.assertEqual(text.splitlines(), [
-            "Ты принимаешь локомотив tr-0001:1 «эскиз» у ag-0001 (потолок контекста): та же ветка, тот же PR, та же "
-            "папка прогона.",
-            "Бриф: %s." % self.brief,
-            "Ветка: —.",
-            "Сданных вагонов пока нет.",
-            "В руках: tr-0001:2 «второй эскиз» (сборка). Над ним работал ag-0001, его работа — на ветке: доведи вагон; "
-            "если он готов и запушен — сразу сдай короткий отчёт по нему.",
-            "Дальше, по одному, как их отдаёт оркестратор: tr-0001:3 «без брифа» (сборка), снова локомотив tr-0001:1, "
-            "его хвост.",
-            "После каждого вагона: коммиты (его номер в заголовке каждого), пуш, короткий отчёт; потом жди следующего "
-            "сообщения. Сам вагон не начинай."])
+        self.assertIn(
+            "ag-0001 → ag-0002: остаток локомотива tr-0001:1 — сдано 0, в руках tr-0001:2 (сборка), в "
+            "очереди 1; ag-0001 остановлен",
+            out,
+        )
+        text = out.split(
+            "сдача для свежего агента (запусти его с этим текстом, затем depot2 agents attach ag-0002 <id запуска>):\n",
+            1,
+        )[1]
+        self.assertEqual(
+            text.splitlines(),
+            [
+                "Ты принимаешь локомотив tr-0001:1 «эскиз» у ag-0001 (потолок контекста): та же ветка, тот же PR, та же "
+                "папка прогона.",
+                "Бриф: %s." % self.brief,
+                "Ветка: —.",
+                "Сданных вагонов пока нет.",
+                "В руках: tr-0001:2 «второй эскиз» (сборка). Над ним работал ag-0001, его работа — на ветке: доведи вагон; "
+                "если он готов и запушен — сразу сдай короткий отчёт по нему.",
+                "Дальше, по одному, как их отдаёт оркестратор: tr-0001:3 «без брифа» (сборка), снова локомотив tr-0001:1, "
+                "его хвост.",
+                "После каждого вагона: коммиты (его номер в заголовке каждого), пуш, короткий отчёт; потом жди следующего "
+                "сообщения. Сам вагон не начинай.",
+            ],
+        )
         # the old record: stopped, its turns booked, each on the car in its hands then (nothing lost)
         ags = self.agents()
         a1, a2 = ags.get(aid), ags.get("ag-0002")
@@ -148,16 +172,22 @@ class HandTest(QueueBase):
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], self.part(0, 2))
         self.assertEqual(self.car("tr-0001:2")["spent_mtok"], self.part(2, 5))
         # the new one: the same locomotive, slot and queue; the windows of the old one, marked, and the car in hands
-        self.assertEqual((a2["car"], a2["role"], a2["st"], a2["state"], a2["hand_from"]),
-                         ("tr-0001:1", "build", a1["st"], "live", {"agent": aid, "why": "потолок контекста"}))
-        self.assertEqual([(w["car"], w["by"], w.get("agent"), bool(w["to"])) for w in a2["windows"]],
-                         [("tr-0001:1", "start", aid, True), ("tr-0001:2", "next", aid, True),
-                          ("tr-0001:2", "hand", None, False)])
+        self.assertEqual(
+            (a2["car"], a2["role"], a2["st"], a2["state"], a2["hand_from"]),
+            ("tr-0001:1", "build", a1["st"], "live", {"agent": aid, "why": "потолок контекста"}),
+        )
+        self.assertEqual(
+            [(w["car"], w["by"], w.get("agent"), bool(w["to"])) for w in a2["windows"]],
+            [("tr-0001:1", "start", aid, True), ("tr-0001:2", "next", aid, True), ("tr-0001:2", "hand", None, False)],
+        )
         self.assertEqual([x["car"] for x in a2["queue"]], ["tr-0001:3"])
         self.assertEqual(ags.view(a2)["state"], "unattached")
         out = self.ok("agents", "show", "ag-0002")
-        self.assertIn("- вагоны (локомотив tr-0001:1): ✓ tr-0001:1 (сборка, ag-0001) · ✓ tr-0001:2 (сборка, ag-0001) "
-                      "· ▶ tr-0001:2 (сборка) · ○ tr-0001:3 (сборка)", out)
+        self.assertIn(
+            "- вагоны (локомотив tr-0001:1): ✓ tr-0001:1 (сборка, ag-0001) · ✓ tr-0001:2 (сборка, ag-0001) "
+            "· ▶ tr-0001:2 (сборка) · ○ tr-0001:3 (сборка)",
+            out,
+        )
         self.assertIn("- остаток локомотива принят у ag-0001 (потолок контекста)", out)
         self.assertIn("- остаток передан ag-0002", self.ok("agents", "show", aid))
         self.assertIn("передан ag-0002 ", self.ok("agents", "--all"))
@@ -180,8 +210,10 @@ class HandTest(QueueBase):
         spent = sum(self.car(r)["spent_mtok"] or 0 for r in ("tr-0001:1", "tr-0001:2"))
         self.assertEqual(round(spent, 4), round(total, 4))
         hand = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "hand"]
-        self.assertEqual([(h["agent"], h.get("to"), h.get("from"), h["give"], h.get("queue")) for h in hand],
-                         [(aid, "ag-0002", None, "tr-0001:2", None), ("ag-0002", None, aid, "tr-0001:2", ["tr-0001:3"])])
+        self.assertEqual(
+            [(h["agent"], h.get("to"), h.get("from"), h["give"], h.get("queue")) for h in hand],
+            [(aid, "ag-0002", None, "tr-0001:2", None), ("ag-0002", None, aid, "tr-0001:2", ["tr-0001:3"])],
+        )
         v = json.loads(self.ok("agents", "show", "ag-0002", "--json"))
         self.assertEqual((v["hand_from"]["agent"], v["hands"]["car"]), (aid, "tr-0001:3"))
 
@@ -191,36 +223,63 @@ class HandTest(QueueBase):
         self.turns([(0, 30)], finished=True)  # the locomotive's part handed back; car 2 in its queue: it waits
         self.ok("agents", "attach", aid, RUN)
         a2 = self.start("tr-0001:0", "sketch")
-        self.assertIn("ag-0001 is live, with work of its own", self.refused("agents", "hand", a2, "--to", aid,
-                                                                           "--usage", "0.5", "--why", "x"))
+        self.assertIn(
+            "ag-0001 is live, with work of its own",
+            self.refused("agents", "hand", a2, "--to", aid, "--usage", "0.5", "--why", "x"),
+        )
         self.turns([(0, 40)], finished=True, ctx=361000, run=RUN2)
         self.ok("agents", "attach", a2, RUN2)  # its sketch handed in: finished
         self.assertEqual(self.agents().get(a2)["state"], "finished")
         self.clock.m = 5
-        self.assertIn("--to is another agent's record", self.refused("agents", "hand", aid, "--to", aid, "--usage",
-                                                                    "0.5", "--why", "x"))
-        self.assertIn("ag-0002 is закончил: nothing to hand", self.refused("agents", "hand", a2, "--usage", "0.5",
-                                                                          "--why", "x"))
+        self.assertIn(
+            "--to is another agent's record",
+            self.refused("agents", "hand", aid, "--to", aid, "--usage", "0.5", "--why", "x"),
+        )
+        self.assertIn(
+            "ag-0002 is закончил: nothing to hand", self.refused("agents", "hand", a2, "--usage", "0.5", "--why", "x")
+        )
         # the run that takes it: the context ceiling on it
-        err = self.refused("--set", "agents.ctx_max=350000", "agents", "hand", aid, "--to", a2, "--next", "--usage",
-                           "0.5", "--why", "свободный запуск")
-        self.assertIn("потолок контекста — запуск ag-0002: контекст 361 тыс. > потолок 350 тыс. (agents.ctx_max) — "
-                      "остаток свежему агенту (без --to)", err)
+        err = self.refused(
+            "--set",
+            "agents.ctx_max=350000",
+            "agents",
+            "hand",
+            aid,
+            "--to",
+            a2,
+            "--next",
+            "--usage",
+            "0.5",
+            "--why",
+            "свободный запуск",
+        )
+        self.assertIn(
+            "потолок контекста — запуск ag-0002: контекст 361 тыс. > потолок 350 тыс. (agents.ctx_max) — "
+            "остаток свежему агенту (без --to)",
+            err,
+        )
         out = self.ok("agents", "hand", aid, "--to", a2, "--next", "--usage", "0.5", "--why", "свободный запуск")
         self.assertEqual(out.splitlines()[0], "ag-0003")
         self.assertIn("ag-0003 берёт запуск ag-0002 (закончил): пишет с хода 1; ag-0002 больше не пишет", out)
-        self.assertIn("ag-0001 → ag-0003: остаток локомотива tr-0001:1 — сдано 0, в руках tr-0001:2 (сборка), в "
-                      "очереди 0; ag-0001 остановлен", out)
+        self.assertIn(
+            "ag-0001 → ag-0003: остаток локомотива tr-0001:1 — сдано 0, в руках tr-0001:2 (сборка), в "
+            "очереди 0; ag-0001 остановлен",
+            out,
+        )
         self.assertIn("сообщение запуску %s (SendMessage):\nТы принимаешь локомотив tr-0001:1" % RUN2, out)
-        self.assertIn("\nВ руках: tr-0001:2 «второй эскиз» (сборка), новый вагон. Когда готов — сдай короткий отчёт по "
-                      "нему.\nДальше, по одному, как их отдаёт оркестратор: снова локомотив tr-0001:1, его хвост.\n",
-                      out)
+        self.assertIn(
+            "\nВ руках: tr-0001:2 «второй эскиз» (сборка), новый вагон. Когда готов — сдай короткий отчёт по "
+            "нему.\nДальше, по одному, как их отдаёт оркестратор: снова локомотив tr-0001:1, его хвост.\n",
+            out,
+        )
         ags = self.agents()
         a3 = ags.get("ag-0003")
-        self.assertEqual((ags.get(a2)["run_to"], a3["run_from"], a3["agent_id"]),
-                         ("ag-0003", {"agent": a2, "n": 1}, RUN2))
-        self.assertEqual([(w["car"], bool(w["to"])) for w in a3["windows"]],
-                         [("tr-0001:1", True), ("tr-0001:2", False)])
+        self.assertEqual(
+            (ags.get(a2)["run_to"], a3["run_from"], a3["agent_id"]), ("ag-0003", {"agent": a2, "n": 1}, RUN2)
+        )
+        self.assertEqual(
+            [(w["car"], bool(w["to"])) for w in a3["windows"]], [("tr-0001:1", True), ("tr-0001:2", False)]
+        )
         self.assertIn("ждёт сообщения: tr-0001:2 отдан в ", self.ok("agents"))  # its message not sent yet
         self.assertIn("(agents hand)", self.ok("agents"))
         self.assertIn(("pass", a2), self.events())

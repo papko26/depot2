@@ -22,9 +22,7 @@ the pulled cars as its queue, in order.
 import os
 import re
 
-from . import gates
-from . import i18n
-from . import stages
+from . import gates, stages
 from .i18n import t
 from .store import now_iso, read_text
 
@@ -54,7 +52,8 @@ def model_of(c, cfg):
 
 def branch_of(tr, c):
     """(branch, PR) of a car: its own, else its live stack object's. One rule for the coupling (a pulled car rides its
-    locomotive's branch) and for the run's gate «one branch per agent» (agents.branch_unmet)."""
+    locomotive's branch) and for the run's gate «one branch per agent» (agents.branch_unmet).
+    """
     b, pr = c.get("branch"), c.get("pr")
     if c.get("st") and tr.stack._dep_open(c["st"]):
         o = tr.stack.get(c["st"])
@@ -64,7 +63,8 @@ def branch_of(tr, c):
 
 def capacity(cfg, model):
     """How many cars a locomotive run with `model` pulls (`locomotive.capacity`: its model's, else "*"), or None: no
-    limit. A model's name is matched without regard to case."""
+    limit. A model's name is matched without regard to case.
+    """
     cap = cfg_of(cfg).get("capacity")
     if not cap:
         return None
@@ -76,7 +76,8 @@ def capacity(cfg, model):
 
 def area_of(t, c):
     """A car's area: its own `area`, else its track's id (one rule: the orchestrator names an area across tracks with
-    `--area`, a track's id too)."""
+    `--area`, a track's id too).
+    """
     return c.get("area") or t["id"]
 
 
@@ -97,7 +98,8 @@ def solo_of(tracks, t, c, cfg):
 
 def section_named(path, refs):
     """Whether the brief at `path` has a heading (or a bold label at a line's start) that names one of `refs` as a
-    whole ref (tr-0001:3, not tr-0001:31)."""
+    whole ref (tr-0001:3, not tr-0001:31).
+    """
     text = read_text(os.path.expanduser(path)) if path else None
     if not text:
         return False
@@ -107,6 +109,7 @@ def section_named(path, refs):
 
 def status_word(c):
     from .tracks import CAR_RU
+
     return CAR_RU[c["status"]]
 
 
@@ -114,9 +117,10 @@ def is_terminal(tracks, c):
     return c["status"] in ("merged", "dropped") or tracks.stage_of(c) in stages.TERMINAL
 
 
-class Coupling(object):
+class Coupling:
     """The couplings of one command: reads and writes through the depot's Tracks (tracks.py), which keeps the pulled
-    cars following their locomotive."""
+    cars following their locomotive.
+    """
 
     def __init__(self, tracks):
         self.tracks = tracks
@@ -129,12 +133,14 @@ class Coupling(object):
         """The runs (agents.py), read once, sharing the Tracks; None when the depot has none."""
         if self._agents is None and os.path.exists(self.state.path("agents.json")):
             from .agents import Agents
+
             self._agents = Agents(self.state, self.cfg, tracks=self.tracks)
         return self._agents
 
     def lead_run(self, lref):
         """The live run whose locomotive this car is (the newest; a record whose run went on elsewhere left out), or
-        None."""
+        None.
+        """
         ags = self.agents
         if ags is None:
             return None
@@ -171,7 +177,8 @@ class Coupling(object):
 
     def unmet(self, lt, lc, xt, x, before, pulled):
         """What the coupling misses, {"fit"|"DoR"|"capacity"|"context": [text]}. before: the refs ahead of it in the
-        coupling (its `after` may name them); pulled: how many cars the locomotive pulls with this one."""
+        coupling (its `after` may name them); pulled: how many cars the locomotive pulls with this one.
+        """
         tr, cfg = self.tracks, self.cfg
         lref, xref = ref_of(lt, lc), ref_of(xt, x)
         out = {"fit": [], "DoR": [], "capacity": [], "context": [], "branch": []}
@@ -180,8 +187,7 @@ class Coupling(object):
             out["fit"].append(t("loco.other_area", ref=xref, area=xa, lead=lref, lead_area=la))
         sizes = list(cfg_of(cfg).get("sizes") or ())
         if sizes and x.get("size") not in sizes:
-            out["fit"].append(t("loco.size", ref=xref, size=x.get("size") or t("loco.no_size"),
-                                sizes="/".join(sizes)))
+            out["fit"].append(t("loco.size", ref=xref, size=x.get("size") or t("loco.no_size"), sizes="/".join(sizes)))
         for car_t, car, who in ((xt, x, xref), (lt, lc, lref)):
             solo = solo_of(tr, car_t, car, cfg)
             if solo:
@@ -201,11 +207,13 @@ class Coupling(object):
 
     def lead_branch(self, lref, lc):
         """The branch a locomotive's cars ride: its own, else its live stack object's, else the name rule
-        (artifacts.base_name: tr-0001-0 for tr-0001:0). → (branch, its PR or None, True when the rule named it)."""
+        (artifacts.base_name: tr-0001-0 for tr-0001:0). → (branch, its PR or None, True when the rule named it).
+        """
         b, pr = branch_of(self.tracks, lc)
         if b:
             return b, pr, False
         from .artifacts import base_name
+
         return base_name(lref), pr, True
 
     # --- one branch: a locomotive and its cars ride `lead_branch` -----------------------------------------------------
@@ -215,11 +223,18 @@ class Coupling(object):
         own other than it takes it (pr: a PR of its own too — the locomotive's PR); a locomotive with no branch gets the
         name rule's, on it and on its live stack object, when a car needs one. One code for `tracks car carry`,
         `agents carry` and a locomotive's new branch (`rebranch`). → (branch, PR, {ref: {"branch"|"pr": what it had}},
-        the branch named or None)."""
+        the branch named or None).
+        """
         tr = self.tracks
         lb, lpr, ruled = self.lead_branch(lref, lc)
-        was = {ref_of(xt, x): {k: v for k, v, lead_v in (("branch", x.get("branch"), lb), ("pr", x.get("pr"), lpr))
-                               if v and v != lead_v and (pr or k == "branch")} for xt, x in cars}
+        was = {
+            ref_of(xt, x): {
+                k: v
+                for k, v, lead_v in (("branch", x.get("branch"), lb), ("pr", x.get("pr"), lpr))
+                if v and v != lead_v and (pr or k == "branch")
+            }
+            for xt, x in cars
+        }
         named = None
         if ruled and any("branch" in w for w in was.values()):
             lc["branch"] = named = lb
@@ -248,7 +263,8 @@ class Coupling(object):
         """A locomotive's branch changed (`tracks car set --branch`, `stack set|start --branch` on its object): its
         cars ride the new one, by `ride`, in memory. The branch a car had goes into its coupling (`branch_was`); its
         history row and a line for each car go with the Tracks' next `_save` (`_pending`, `follow_lines`). A car that
-        arrived (merged, dropped) keeps the branch it arrived in."""
+        arrived (merged, dropped) keeps the branch it arrived in.
+        """
         tr = self.tracks
         lref = ref_of(lt, lc)
         cars = [(xt, x) for xt, x in tr.coupled(lc) if not is_terminal(tr, x)]
@@ -262,15 +278,20 @@ class Coupling(object):
             b = was[xref].get("branch")
             if b:
                 x.setdefault("coupled", {})["branch_was"] = b
-                tr._pending.append(("car_branch", xt["id"], dict(car=x["n"], lead=lref, branch=lb, branch_was=b,
-                                                                  by=by)))
-            tr.follow_lines.append(t("loco.branch_follows", ref=xref, lead=lref, branch=lb, was=b) if b else
-                                   t("loco.branch_rides", ref=xref, lead=lref, branch=lb))
+                tr._pending.append(
+                    ("car_branch", xt["id"], dict(car=x["n"], lead=lref, branch=lb, branch_was=b, by=by))
+                )
+            tr.follow_lines.append(
+                t("loco.branch_follows", ref=xref, lead=lref, branch=lb, was=b)
+                if b
+                else t("loco.branch_rides", ref=xref, lead=lref, branch=lb)
+            )
 
     def branch_gate(self, xt, x, branch, force=False, why=None):
         """`tracks car set --branch` on a pulled car: its branch is its locomotive's (lead_branch); another one is a
         soft refusal with the ready command (`--force --why`, recorded on the car's row). → None, or what --force
-        passed."""
+        passed.
+        """
         lt, lc = self.tracks.lead_of(x)
         if lc is None:
             return None
@@ -288,7 +309,8 @@ class Coupling(object):
 
     def dor_unmet(self, lt, lc, xt, x, before, after=True):
         """A pulled car's DoR (the items of `gates.dor` it has): its own section in the locomotive's brief, no open
-        question, its `after` met or a car ahead of it in the coupling (`before`; after=False: its `after` aside)."""
+        question, its `after` met or a car ahead of it in the coupling (`before`; after=False: its `after` aside).
+        """
         tr, items = self.tracks, gates.dor_items(self.cfg)
         lref, xref = ref_of(lt, lc), ref_of(xt, x)
         out = []
@@ -300,8 +322,14 @@ class Coupling(object):
         if "questions" in items:
             qs = gates.open_questions([x])
             if qs:
-                out.append(t("loco.questions", ref=xref, n=len(qs), list="; ".join(
-                    "%d. %s" % (q["n"], q["q"]) for q in qs[:3]) + (" …" if len(qs) > 3 else "")))
+                out.append(
+                    t(
+                        "loco.questions",
+                        ref=xref,
+                        n=len(qs),
+                        list="; ".join("%d. %s" % (q["n"], q["q"]) for q in qs[:3]) + (" …" if len(qs) > 3 else ""),
+                    )
+                )
         if "after" in items and after:
             mates = {lref} | set(before)
             waits = []
@@ -317,12 +345,13 @@ class Coupling(object):
 
     def dor(self, xt, x):
         """The DoR of a car its locomotive pulls, where it stands in the coupling (its `after` aside: what holds a
-        start is the locomotive's)."""
+        start is the locomotive's).
+        """
         lt, lc = self.tracks.lead_of(x)
         if lc is None:
             return []
         xref, q = ref_of(xt, x), lc.get("carries") or []
-        return self.dor_unmet(lt, lc, xt, x, q[:q.index(xref)] if xref in q else q, after=False)
+        return self.dor_unmet(lt, lc, xt, x, q[: q.index(xref)] if xref in q else q, after=False)
 
     @staticmethod
     def unmet_text(unmet):
@@ -332,7 +361,8 @@ class Coupling(object):
 
     def carry(self, lead, refs, at=None, by=None, force=False, why=None, dry_run=False):
         """Couple the cars `refs` to the locomotive `lead` (at `at` in its coupling, 1 = first; default: the end), all
-        of them or none. Returns the lines to print: «pulls» for each, and what follows. dry_run: the answer only."""
+        of them or none. Returns the lines to print: «pulls» for each, and what follows. dry_run: the answer only.
+        """
         tr = self.tracks
         lt, lc = tr.car(lead)
         lref = ref_of(lt, lc)
@@ -362,17 +392,28 @@ class Coupling(object):
             if xref not in missing:
                 return t("loco.pulls", lead=lref, ref=xref, n=len(q) + i + 1, cap=self.cap_text(lc))
             text = self.unmet_text(missing[xref])
-            return t("loco.pulls_forced", lead=lref, ref=xref, n=len(q) + i + 1, cap=self.cap_text(lc), text=text) \
-                if forced else t("loco.wont_pull", lead=lref, ref=xref, text=text)
+            return (
+                t("loco.pulls_forced", lead=lref, ref=xref, n=len(q) + i + 1, cap=self.cap_text(lc), text=text)
+                if forced
+                else t("loco.wont_pull", lead=lref, ref=xref, text=text)
+            )
+
         if dry_run or (missing and not force):
             answers = [answer(i, r, False) for i, r in enumerate(added)]
             if dry_run:
                 return answers
-            raise LocomotiveError("\n".join(answers + [t("loco.force_hint", cmd="depot2 tracks car carry %s %s" % (
-                lref, " ".join(added)))]))
+            raise LocomotiveError(
+                "\n".join(
+                    answers + [t("loco.force_hint", cmd="depot2 tracks car carry %s %s" % (lref, " ".join(added)))]
+                )
+            )
         if missing and not (why or "").strip():
-            raise LocomotiveError(t("gates.force_needs_why", text="; ".join(
-                "%s: %s" % (r, self.unmet_text(u)) for r, u in missing.items())))
+            raise LocomotiveError(
+                t(
+                    "gates.force_needs_why",
+                    text="; ".join("%s: %s" % (r, self.unmet_text(u)) for r, u in missing.items()),
+                )
+            )
         now = now_iso()
         model, effort = defaults(self.cfg)
         if model and not lc.get("model"):
@@ -385,18 +426,48 @@ class Coupling(object):
         lb, _, was, named = self.ride(lref, lc, cars, pr=True)
         for (xt, x), xref in zip(cars, added):
             x["in"] = lref
-            x["coupled"] = {k: v for k, v in (("at", now), ("by", by), ("forced", True if xref in missing else None),
-                                              ("why", why.strip() if xref in missing else None),
-                                              ("gates", missing.get(xref)), ("branch_was", was[xref].get("branch")),
-                                              ("pr_was", was[xref].get("pr"))) if v}
-        tr._save("car_carry", lt["id"], car=lc["n"], give=added, at=pos + 1, by=by, model=lc.get("model"),
-                 effort=lc.get("effort"), forced=True if missing else None, why=why.strip() if missing else None,
-                 gates=missing or None, branch_named=named)
+            x["coupled"] = {
+                k: v
+                for k, v in (
+                    ("at", now),
+                    ("by", by),
+                    ("forced", True if xref in missing else None),
+                    ("why", why.strip() if xref in missing else None),
+                    ("gates", missing.get(xref)),
+                    ("branch_was", was[xref].get("branch")),
+                    ("pr_was", was[xref].get("pr")),
+                )
+                if v
+            }
+        tr._save(
+            "car_carry",
+            lt["id"],
+            car=lc["n"],
+            give=added,
+            at=pos + 1,
+            by=by,
+            model=lc.get("model"),
+            effort=lc.get("effort"),
+            forced=True if missing else None,
+            why=why.strip() if missing else None,
+            gates=missing or None,
+            branch_named=named,
+        )
         for (xt, x), xref in zip(cars, added):
-            tr._hist("car_carried", xt["id"], car=x["n"], lead=lref, at=lc["carries"].index(xref) + 1, by=by,
-                     forced=True if xref in missing else None, why=why.strip() if xref in missing else None,
-                     gates=missing.get(xref), branch=lb if was[xref] else None, branch_was=was[xref].get("branch"),
-                     pr_was=was[xref].get("pr"))
+            tr._hist(
+                "car_carried",
+                xt["id"],
+                car=x["n"],
+                lead=lref,
+                at=lc["carries"].index(xref) + 1,
+                by=by,
+                forced=True if xref in missing else None,
+                why=why.strip() if xref in missing else None,
+                gates=missing.get(xref),
+                branch=lb if was[xref] else None,
+                branch_was=was[xref].get("branch"),
+                pr_was=was[xref].get("pr"),
+            )
         lines = [answer(i, r, True) for i, r in enumerate(added)] + self.ride_lines(lref, lb, was, named)
         lines += tr.pop_follow_lines()
         lines += self.queue_follows(lref, added)
@@ -404,7 +475,8 @@ class Coupling(object):
 
     def uncarry(self, lead, ref, why, by=None):
         """A car out of the coupling, with why: back on its track, its own open status and planning stage (a car of a
-        live run's queue that it has not started leaves the queue too; its spend stays on it)."""
+        live run's queue that it has not started leaves the queue too; its spend stays on it).
+        """
         if not (why or "").strip():
             raise LocomotiveError(t("loco.uncarry_why"))
         tr = self.tracks
@@ -419,10 +491,27 @@ class Coupling(object):
         by = (by or "tracks car uncarry").strip()
         row = tr.uncouple(lc, xt, x, by, why.strip())
         tr._save("car_uncarry", lt["id"], car=lc["n"], give=xref, why=why.strip(), by=by)
-        tr._hist("car_uncarried", xt["id"], car=x["n"], lead=lref, why=why.strip(), by=by, status=x["status"],
-                 stage=stages.hist(row))
-        lines = [t("loco.uncarried", ref=xref, lead=lref, status=status_word(x), stage=stages.ru(tr.stage_of(x)),
-                   n=len(lc.get("carries") or []), cap=self.cap_text(lc))]
+        tr._hist(
+            "car_uncarried",
+            xt["id"],
+            car=x["n"],
+            lead=lref,
+            why=why.strip(),
+            by=by,
+            status=x["status"],
+            stage=stages.hist(row),
+        )
+        lines = [
+            t(
+                "loco.uncarried",
+                ref=xref,
+                lead=lref,
+                status=status_word(x),
+                stage=stages.ru(tr.stage_of(x)),
+                n=len(lc.get("carries") or []),
+                cap=self.cap_text(lc),
+            )
+        ]
         lines += tr.pop_follow_lines()
         ags, run = self.agents, self.lead_run(lref)
         if run is not None and any(e["car"] == xref for e in run.get("queue") or ()):
@@ -439,6 +528,7 @@ class Coupling(object):
         if run is None:
             return []
         from .agents import cars_of
+
         _, lc = self.tracks.car(lref)
         held = set(cars_of(run))
         q = list(run.get("queue") or [])
@@ -452,13 +542,23 @@ class Coupling(object):
                 out.append(t("loco.not_queued", ref=xref, id=run["id"], why="; ".join(busy)))
                 continue
             for other in ags.data["agents"]:  # a car another live run has only in its queue moves here
-                if other is not run and any(e["car"] == xref for e in other.get("queue") or ()) and \
-                        other.get("state") != "stopped" and not other.get("run_to"):
+                if (
+                    other is not run
+                    and any(e["car"] == xref for e in other.get("queue") or ())
+                    and other.get("state") != "stopped"
+                    and not other.get("run_to")
+                ):
                     other["queue"] = [e for e in other["queue"] if e["car"] != xref]
-                    ags._save("uncarry", other, give=xref, why=t("agents.moved_why", id=run["id"]),
-                              by="tracks car carry", to=run["id"])
+                    ags._save(
+                        "uncarry",
+                        other,
+                        give=xref,
+                        why=t("agents.moved_why", id=run["id"]),
+                        by="tracks car carry",
+                        to=run["id"],
+                    )
             entry = {"car": xref, "role": run["role"], "at": now_iso(), "by": "tracks car carry"}
-            later =[i for i, e in enumerate(q) if e["car"] in order and order.index(e["car"]) > order.index(xref)]
+            later = [i for i, e in enumerate(q) if e["car"] in order and order.index(e["car"]) > order.index(xref)]
             q.insert(later[0] if later else len(q), entry)
             out.append(t("loco.queued", ref=xref, id=run["id"], n=q.index(entry) + 1, total=len(q)))
         if q != list(run.get("queue") or []):
@@ -476,7 +576,8 @@ class Coupling(object):
     def marks(self, lref, refs):
         """{ref: done|hands|waits} for the pulled cars: arrived or merged, or delivered by a run of the locomotive
         (Agents.delivered: handed in, by the rule of the runs' tables and of its next run's queue) — done; in its newest
-        run's hands now — hands; else waits (a car a run was stopped on mid-work too: the next run gets it)."""
+        run's hands now — hands; else waits (a car a run was stopped on mid-work too: the next run gets it).
+        """
         run = None
         ags = self.agents
         delivered = {}
@@ -487,6 +588,7 @@ class Coupling(object):
                     break
             delivered = ags.delivered(lref)
         from .agents import hands
+
         h = (hands(run) or {}).get("car") if run is not None else None
         out = {}
         for r in refs:
@@ -507,7 +609,8 @@ class Coupling(object):
 
     def view(self, t_, c):
         """A car as a locomotive or a pulled car, for `car show`, the trains and the JSON: {"locomotive": {model,
-        effort, why, pulls, capacity, cars: [{ref, title, mark, sign}], run, ctx}} or {"rides": ref}, or {}."""
+        effort, why, pulls, capacity, cars: [{ref, title, mark, sign}], run, ctx}} or {"rides": ref}, or {}.
+        """
         ref = ref_of(t_, c)
         out = {}
         if c.get("in"):
@@ -528,13 +631,22 @@ class Coupling(object):
             if run is not None and self.agents is not None:
                 rd = self.agents.reading(run)
                 ctx = {"now": (rd or {}).get("ctx"), "max": self.cfg["agents"].get("ctx_max")}
-            out["locomotive"] = {"model": model, "effort": effort, "why": c.get("model_why"), "pulls": len(cars),
-                                 "capacity": cap, "cars": cars, "run": run["id"] if run else None, "ctx": ctx}
+            out["locomotive"] = {
+                "model": model,
+                "effort": effort,
+                "why": c.get("model_why"),
+                "pulls": len(cars),
+                "capacity": cap,
+                "cars": cars,
+                "run": run["id"] if run else None,
+                "ctx": ctx,
+            }
         return out
 
     def lines(self, t_, c):
         """`car show`'s lines: a locomotive's model, «pulls k/N» and its cars ✓ ▶ ○; a pulled car's «rides LOCO»; a
-        car with a model of its own, its model."""
+        car with a model of its own, its model.
+        """
         v = self.view(t_, c)
         out = []
         if v.get("rides"):
@@ -549,22 +661,46 @@ class Coupling(object):
             for x in lo["cars"]:
                 out.append("- %s %s «%s»" % (x["sign"], x["ref"], x["title"]))
         elif c.get("model") or c.get("effort"):
-            out.append(t("loco.show_model", model=c.get("model") or "—", effort=c.get("effort") or "—",
-                         why=t("loco.why_part", why=c["model_why"]) if c.get("model_why") else ""))
+            out.append(
+                t(
+                    "loco.show_model",
+                    model=c.get("model") or "—",
+                    effort=c.get("effort") or "—",
+                    why=t("loco.why_part", why=c["model_why"]) if c.get("model_why") else "",
+                )
+            )
         return out
 
     def head_line(self, ref, lo):
         ctx = ""
         if lo.get("ctx") and lo["ctx"].get("now") is not None:
             from .agents import ctx_text
-            ctx = t("loco.ctx_part", now=ctx_text(lo["ctx"]["now"]),
-                    max=ctx_text(lo["ctx"]["max"]) if lo["ctx"].get("max") else "—", id=lo["run"])
-        return t("loco.show_head", ref=ref, model=lo["model"] or "—", effort=lo["effort"] or "—",
-                 why=t("loco.why_part", why=lo["why"]) if lo.get("why") else "", k=lo["pulls"],
-                 n=lo["capacity"] if lo["capacity"] is not None else "∞", ctx=ctx)
+
+            ctx = t(
+                "loco.ctx_part",
+                now=ctx_text(lo["ctx"]["now"]),
+                max=ctx_text(lo["ctx"]["max"]) if lo["ctx"].get("max") else "—",
+                id=lo["run"],
+            )
+        return t(
+            "loco.show_head",
+            ref=ref,
+            model=lo["model"] or "—",
+            effort=lo["effort"] or "—",
+            why=t("loco.why_part", why=lo["why"]) if lo.get("why") else "",
+            k=lo["pulls"],
+            n=lo["capacity"] if lo["capacity"] is not None else "∞",
+            ctx=ctx,
+        )
 
     def short(self, ref, lo):
         """One line for a train: the locomotive, its model, «pulls k/N» and its cars with their signs."""
-        return t("loco.short", ref=ref, model=lo["model"] or "—", effort=lo["effort"] or "—", k=lo["pulls"],
-                 n=lo["capacity"] if lo["capacity"] is not None else "∞",
-                 cars=", ".join("%s %s" % (x["sign"], x["ref"]) for x in lo["cars"]) or "—")
+        return t(
+            "loco.short",
+            ref=ref,
+            model=lo["model"] or "—",
+            effort=lo["effort"] or "—",
+            k=lo["pulls"],
+            n=lo["capacity"] if lo["capacity"] is not None else "∞",
+            cars=", ".join("%s %s" % (x["sign"], x["ref"]) for x in lo["cars"]) or "—",
+        )

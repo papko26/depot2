@@ -1,8 +1,5 @@
-
 import json
 import os
-import shutil
-import tempfile
 
 from helpers import slurp
 from test_queues import entry, old_queue
@@ -11,10 +8,9 @@ from test_tracks import PAST, TracksBase
 from depot2 import migrate
 from depot2 import priority as pri
 from depot2.stack import Stack
-from depot2.store import State, read_json, read_jsonl, write_json
+from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import SCHEMA, Tracks
 from depot2.tstack import TeamStack
-
 
 
 class PBase(TracksBase):
@@ -27,12 +23,23 @@ class PBase(TracksBase):
         """A refusal: the tool's error (exit 1), or the parser's (exit 2, a bad --priority); its words."""
         import contextlib
         import io
+
         from depot2 import cli as team
+
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                rc = team.main(["--state", self.t.dir, "--set", "deep_repo.clone=", "--set", "executor_bin=/nonexistent"]
-                               + list(argv))
+                rc = team.main(
+                    [
+                        "--state",
+                        self.t.dir,
+                        "--set",
+                        "deep_repo.clone=",
+                        "--set",
+                        "executor_bin=/nonexistent",
+                        *list(argv),
+                    ]
+                )
             except SystemExit as x:
                 rc = x.code
         self.assertIn(rc, (1, 2), out.getvalue())
@@ -41,35 +48,50 @@ class PBase(TracksBase):
 
 class ParseTest(PBase):
     def test_the_range_the_words_and_the_default(self):
-        self.assertEqual([pri.parse(x) for x in (1, "10", "P7", "p3", " 5 ", "high", "normal", "later", "высокий")],
-                         [1, 10, 7, 3, 5, 8, 5, 2, 8])
+        self.assertEqual(
+            [pri.parse(x) for x in (1, "10", "P7", "p3", " 5 ", "high", "normal", "later", "высокий")],
+            [1, 10, 7, 3, 5, 8, 5, 2, 8],
+        )
         for bad in (0, 11, "11", "P0", "urgent", "", "5.5", True):
             with self.assertRaises(pri.PriorityError):
                 pri.parse(bad)
         self.assertEqual((pri.of({}), pri.of({"priority": 9}), pri.cell({"priority": 9})), (5, 9, "P9"))
-        self.assertEqual(pri.counts_cell(pri.counts([{"priority": 2}, {"priority": 8}, {}, {"priority": 8}])),
-                         "P8 2 · P5 1 · P2 1")
-        self.assertEqual(pri.ordered([{"id": 1}, {"id": 2, "priority": 9}, {"id": 3}, {"id": 4, "priority": 9}]),
-                         [{"id": 2, "priority": 9}, {"id": 4, "priority": 9}, {"id": 1}, {"id": 3}])  # ties: in order
+        self.assertEqual(
+            pri.counts_cell(pri.counts([{"priority": 2}, {"priority": 8}, {}, {"priority": 8}])), "P8 2 · P5 1 · P2 1"
+        )
+        self.assertEqual(
+            pri.ordered([{"id": 1}, {"id": 2, "priority": 9}, {"id": 3}, {"id": 4, "priority": 9}]),
+            [{"id": 2, "priority": 9}, {"id": 4, "priority": 9}, {"id": 1}, {"id": 3}],
+        )  # ties: in order
 
 
 class SetTest(PBase):
     def setUp(self):
-        super(SetTest, self).setUp()
+        super().setUp()
         tk = self.tracks()
         tk.add("Каталог")
         tk.add("Второй")
 
     def test_every_add_and_set_takes_it_and_every_table_shows_it(self):
-        self.assertIn("tr-0001:1 added, P7", self.ok("tracks", "car", "add", "tr-0001", "--title", "приоритет",
-                                                    "--n", "1", "--priority", "7"))
+        self.assertIn(
+            "tr-0001:1 added, P7",
+            self.ok("tracks", "car", "add", "tr-0001", "--title", "приоритет", "--n", "1", "--priority", "7"),
+        )
         self.assertIn("tr-0001:2 added, P5", self.ok("tracks", "car", "add", "tr-0001", "--title", "без"))
-        self.assertIn("katalog added (position 1, «дизайн», P9)", self.ok(
-            "trains", "add", "--name", "katalog", "--title", "Каталог", "--car", "tr-0001:1", "--priority", "9"))
-        self.assertIn("st-0001 added to the queue (1/10), autostart no, P3",
-                      self.ok("stack", "add", "--title", "чужой", "--priority", "P3"))
-        self.assertIn("tm-0001 added to the team queue (1/4), P6",
-                      self.ok("tstack", "add", "--kind", "question", "--priority", "6"))
+        self.assertIn(
+            "katalog added (position 1, «дизайн», P9)",
+            self.ok(
+                "trains", "add", "--name", "katalog", "--title", "Каталог", "--car", "tr-0001:1", "--priority", "9"
+            ),
+        )
+        self.assertIn(
+            "st-0001 added to the queue (1/10), autostart no, P3",
+            self.ok("stack", "add", "--title", "чужой", "--priority", "P3"),
+        )
+        self.assertIn(
+            "tm-0001 added to the team queue (1/4), P6",
+            self.ok("tstack", "add", "--kind", "question", "--priority", "6"),
+        )
         # set, on every kind
         self.ok("tracks", "car", "set", "tr-0001:2", "--priority", "2")
         self.ok("trains", "set", "katalog", "--priority", "1")
@@ -82,7 +104,7 @@ class SetTest(PBase):
         self.assertEqual(TeamStack(self.t.state, self.t.cfg).get("tm-0001")["priority"], 1)
         # out of range: the parser's error, nothing written
         before = slurp(self.t.state.path("tracks.json"))
-        self.assertIn("priority is 1–10", self.refused("tracks", "car", "set", "tr-0001:2", "--priority", "11"))
+        self.assertIn("priority is 1-10", self.refused("tracks", "car", "set", "tr-0001:2", "--priority", "11"))
         self.assertIn("priority is a whole number", self.refused("stack", "set", "st-0001", "--priority", "urgent"))
         self.assertEqual(slurp(self.t.state.path("tracks.json")), before)
         # the tables
@@ -97,10 +119,12 @@ class SetTest(PBase):
         out = self.ok("stack", "--md")
         self.assertIn("| № | Где | Задача | Приоритет | Ветка / PR |", out)
         self.assertIn("| 1 | очередь | st-0001 чужой | P10 |", out)
-        self.assertIn("Приоритет: приоритет 1–10 (10 — важнее всего", out)
+        self.assertIn("Приоритет: приоритет 1-10 (10 — важнее всего", out)
         self.assertIn("| 1 | очередь | tm-0001 вопрос команде | P1 |", self.ok("tstack", "--md"))
-        self.assertIn("Приоритет: P7 (1–10, 10 — важнее всего; `depot2 priority tr-0001:1 N`).",
-                      self.ok("car", "show", "tr-0001:1"))
+        self.assertIn(
+            "Приоритет: P7 (1-10, 10 — важнее всего; `depot2 priority tr-0001:1 N`).",
+            self.ok("car", "show", "tr-0001:1"),
+        )
         self.assertEqual(json.loads(self.ok("tracks", "--json"))["tracks"][0]["cars"][0]["priority"], 7)
         self.assertEqual(json.loads(self.ok("trains", "--json"))["trains"][0]["priority"], 1)
         self.assertEqual(json.loads(self.ok("stack", "--json"))["queue"][0]["priority"], 10)
@@ -117,10 +141,10 @@ class SetTest(PBase):
         TeamStack(self.t.state, self.t.cfg).add("question")
         for ref, n in (("katalog", 9), ("tr-0001:1", 8), ("st-0001", 7), ("tm-0001", 6)):
             self.assertIn(": приоритет P5 → P%d" % n, self.ok("priority", ref, str(n)))
-            self.assertIn("%s: приоритет P%d (1–10" % (ref, n), self.ok("priority", ref))
+            self.assertIn("%s: приоритет P%d (1-10" % (ref, n), self.ok("priority", ref))
         self.assertIn("приоритет P6 (был тот же)", self.ok("priority", "tm-0001", "6"))
         self.assertIn("трек (тема)", self.refused("priority", "tr-0001", "5"))
-        self.assertIn("priority is 1–10", self.refused("priority", "st-0001", "0"))
+        self.assertIn("priority is 1-10", self.refused("priority", "st-0001", "0"))
         self.assertIn("no train wl-0001", self.refused("priority", "wl-0001", "5"))  # an id of the queues of before
         self.assertIn("no train nope", self.refused("priority", "nope", "5"))
         # a car and its object: one car — whichever is named, both get it
@@ -129,8 +153,10 @@ class SetTest(PBase):
         stk = Stack(self.t.state, self.t.cfg)
         self.assertEqual(stk.get("st-0002")["priority"], 8)  # the new object takes its car's
         self.assertIn("tr-0001:1 (объект st-0002): приоритет P8 → P10", self.ok("priority", "st-0002", "10"))
-        self.assertEqual((self.tracks().car("tr-0001:1")[1]["priority"],
-                          Stack(self.t.state, self.t.cfg).get("st-0002")["priority"]), (10, 10))
+        self.assertEqual(
+            (self.tracks().car("tr-0001:1")[1]["priority"], Stack(self.t.state, self.t.cfg).get("st-0002")["priority"]),
+            (10, 10),
+        )
         self.ok("tracks", "car", "set", "tr-0001:1", "--priority", "4")
         self.assertEqual(Stack(self.t.state, self.t.cfg).get("st-0002")["priority"], 4)
         out = self.ok("stack", "set", "st-0002", "--priority", "6")
@@ -167,15 +193,19 @@ class NextByPriorityTest(PBase):
         self.ride("tr-0001", "first", slots="all-free")
         self.ride("tr-0002", "second", slots="all-free")
         nx = self.trains().next(PAST)  # all at 5: as before, the queue order and the train's order
-        self.assertEqual(["%s:%s" % (p["track"]["id"], p["car"]["n"]) for p in nx["picks"]],
-                         ["tr-0001:0", "tr-0001:1", "tr-0001:2", "tr-0001:3"])
-        self.trains().set("second", priority=8)        # the second train is more important: it goes first
+        self.assertEqual(
+            ["{}:{}".format(p["track"]["id"], p["car"]["n"]) for p in nx["picks"]],
+            ["tr-0001:0", "tr-0001:1", "tr-0001:2", "tr-0001:3"],
+        )
+        self.trains().set("second", priority=8)  # the second train is more important: it goes first
         tk = self.tracks()
-        tk.car_set("tr-0001:2", priority=7)           # within a train, by the car's priority
+        tk.car_set("tr-0001:2", priority=7)  # within a train, by the car's priority
         tk.car_set("tr-0001:3", priority=7)
         nx = self.trains().next(PAST)
-        self.assertEqual(["%s:%s" % (p["track"]["id"], p["car"]["n"]) for p in nx["picks"]],
-                         ["tr-0002:0", "tr-0001:2", "tr-0001:3", "tr-0001:0"])
+        self.assertEqual(
+            ["{}:{}".format(p["track"]["id"], p["car"]["n"]) for p in nx["picks"]],
+            ["tr-0002:0", "tr-0001:2", "tr-0001:3", "tr-0001:0"],
+        )
         lines = "\n".join(self.trains().next_lines(PAST))
         self.assertIn("tr-0002:0 «b0» (поезд second P8, вагон P5)", lines)
         self.assertIn("Порядок: ремонт вне очереди, потом поезда в «имплементации» по приоритету поезда", lines)
@@ -185,18 +215,28 @@ class NextByPriorityTest(PBase):
         self.trains().set_state("second", "design")
         nx = self.trains().next(PAST)
         self.assertEqual([o["id"] for o in nx["stack"]], ["st-0002", "st-0001"])
-        self.assertIn("st-0002 (P9) — `depot2 stack start st-0002`", "\n".join(
-            __import__("depot2.trains", fromlist=["x"]).freed_slot_lines(self.t.state, self.t.cfg)))
+        self.assertIn(
+            "st-0002 (P9) — `depot2 stack start st-0002`",
+            "\n".join(__import__("depot2.trains", fromlist=["x"]).freed_slot_lines(self.t.state, self.t.cfg)),
+        )
 
 
 class MigrateTest(PBase):
     """Schema 3 → 4: every record gets `priority`; the queues' `prio` words 8 / 5 / 2 (a `prio:` note, else 5), the
     field off, kept in the queues' history rows; the gate last; a second run changes nothing. (Schema 6 then makes the
-    queues tracks: their files are the archive.)"""
+    queues tracks: their files are the archive.)
+    """
 
     FILES = ("tracks.json", "trains.json", "stack.json", "team-stack.json", "wishes.json", "think.json", "todo.json")
-    AFTER = ("tracks.json", "trains.json", "stack.json", "team-stack.json", "wishes-v5.json", "think-v5.json",
-             "todo-v5.json")
+    AFTER = (
+        "tracks.json",
+        "trains.json",
+        "stack.json",
+        "team-stack.json",
+        "wishes-v5.json",
+        "think-v5.json",
+        "todo-v5.json",
+    )
 
     def depot3(self, state):
         """A depot as schema 3 left it: no `priority` anywhere, the queues' `prio` words."""
@@ -207,11 +247,23 @@ class MigrateTest(PBase):
         self.trains().add("katalog", "Каталог", cars=["tr-0001:0"])
         Stack(state, self.t.cfg).add("чужой")
         TeamStack(state, self.t.cfg).add("question")
-        old_queue(state, "wishes", [entry("wl-0001", "waiting", title="высокая", area="product"),
-                                    entry("wl-0002", "waiting", title="потом", area="product")])
+        old_queue(
+            state,
+            "wishes",
+            [
+                entry("wl-0001", "waiting", title="высокая", area="product"),
+                entry("wl-0002", "waiting", title="потом", area="product"),
+            ],
+        )
         old_queue(state, "think", [entry("th-0001", "waiting", topic="обычная")])
-        old_queue(state, "todo", [entry("td-%04d" % i, "open", text=text, version="v", kind="bug") for i, text in
-                                  enumerate(("из поля", "из заметки", "без ничего", "поле и заметка"), 1)])
+        old_queue(
+            state,
+            "todo",
+            [
+                entry("td-%04d" % i, "open", text=text, version="v", kind="bug")
+                for i, text in enumerate(("из поля", "из заметки", "без ничего", "поле и заметка"), 1)
+            ],
+        )
         prio = {"wl-0001": "high", "wl-0002": "later", "th-0001": "normal", "td-0001": "later", "td-0004": "high"}
         for f in self.FILES:
             d = read_json(state.path(f))
@@ -235,18 +287,27 @@ class MigrateTest(PBase):
         before = {f: slurp(self.t.state.path(f)) for f in self.FILES}
         lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
         self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
-        self.assertIn("todo: prio → priority у 4 (high 8, normal 5, later 2; без слова — 5): P8 2 · P5 1 · P2 1; "
-                      "из заметки «prio: …»: td-0002", lines)
-        self.assertIn("приоритет 5 (по умолчанию): поездов 1, вагонов треков 1, объектов стека 2, стека команды 1 "
-                      "(объект вагона — как у его вагона)", lines)
+        self.assertIn(
+            "todo: prio → priority у 4 (high 8, normal 5, later 2; без слова — 5): P8 2 · P5 1 · P2 1; "
+            "из заметки «prio: …»: td-0002",
+            lines,
+        )
+        self.assertIn(
+            "приоритет 5 (по умолчанию): поездов 1, вагонов треков 1, объектов стека 2, стека команды 1 "
+            "(объект вагона — как у его вагона)",
+            lines,
+        )
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in self.FILES}, before)  # a dry run writes nothing
         rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 3 → 4", err)
         self.assertEqual(migrate.version(self.t.state), SCHEMA)
         self.assertEqual(read_json(self.t.state.path("tracks.json"))["schema"], SCHEMA)
-        arch = [e for f in ("wishes-v5.json", "think-v5.json", "todo-v5.json")
-                for e in read_json(self.t.state.path(f))["entries"]]
+        arch = [
+            e
+            for f in ("wishes-v5.json", "think-v5.json", "todo-v5.json")
+            for e in read_json(self.t.state.path(f))["entries"]
+        ]
         want = {"wl-0001": 8, "wl-0002": 2, "th-0001": 5, "td-0001": 2, "td-0002": 8, "td-0003": 5, "td-0004": 8}
         self.assertEqual({e["id"]: e["priority"] for e in arch}, want)
         self.assertFalse(any("prio" in e for e in arch))
@@ -256,28 +317,47 @@ class MigrateTest(PBase):
         self.assertEqual([o["priority"] for o in Stack(self.t.state, self.t.cfg).objects()], [5, 5])
         self.assertEqual(TeamStack(self.t.state, self.t.cfg).get("tm-0001")["priority"], 5)
         rows = [h for h in read_jsonl(self.t.state.path("todo-history-v5.jsonl")) if h["event"] == "migrate_priority"]
-        self.assertEqual([(h["prio"], h["from_notes"]) for h in rows],
-                         [({"td-0001": "later", "td-0002": "high", "td-0003": None, "td-0004": "high"}, ["td-0002"])])
+        self.assertEqual(
+            [(h["prio"], h["from_notes"]) for h in rows],
+            [({"td-0001": "later", "td-0002": "high", "td-0003": None, "td-0004": "high"}, ["td-0002"])],
+        )
         row = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h.get("schema") == 4]
         self.assertEqual([h["priority"]["todo"] for h in row], [4])
         rc, out, err = self.team("track", "tr-0004")  # the reading, once the data are migrated
         self.assertEqual(rc, 0, err)
         self.assertIn("| 2 | P8 | из заметки (2015-11-06: prio: high — из заметки) (+1) |", out)
         snap = {f: slurp(self.t.state.path(f)) for f in self.AFTER}
-        self.assertEqual(migrate.run(self.t.state, self.t.cfg),
-                         (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % SCHEMA], 0))
+        self.assertEqual(
+            migrate.run(self.t.state, self.t.cfg),
+            (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % SCHEMA], 0),
+        )
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in self.AFTER}, snap)
 
     def run_team(self, state_dir, *argv):
         import subprocess
         import sys
+
         here = os.path.dirname(os.path.abspath(__file__))
-        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(here), "depot2"), "--state", state_dir,
-                            "--set", "deep_repo.clone=", "--set", "executor_bin=/nonexistent"] + list(argv),
-                           capture_output=True, text=True, env=dict(os.environ, DEPOT2_BACKUP="off"))
+        p = subprocess.run(  # noqa: PLW1510
+            [
+                sys.executable,
+                os.path.join(os.path.dirname(here), "depot2"),
+                "--state",
+                state_dir,
+                "--set",
+                "deep_repo.clone=",
+                "--set",
+                "executor_bin=/nonexistent",
+                *list(argv),
+            ],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, DEPOT2_BACKUP="off"),
+        )
         return p.returncode, p.stdout, p.stderr
 
 
 if __name__ == "__main__":
     import unittest
+
     unittest.main()

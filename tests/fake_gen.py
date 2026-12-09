@@ -21,11 +21,15 @@ def main():
         with open(log, "a") as f:
             f.write(json.dumps({"argv": argv, "cwd": os.getcwd()}) + "\n")
     if argv[0] == "generated":
-        out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], stdout=subprocess.PIPE,
-                             universal_newlines=True, check=True).stdout.split()
+        out = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+            stdout=subprocess.PIPE,
+            text=True,
+            check=True,
+        ).stdout.split()
         files = sorted(f for f in out if f != "docs/GENERATED.md")
         with open("docs/GENERATED.md", "w") as f:
-            f.write("files: %d\n\n%s\n" % (len(files), "\n".join(files)))
+            f.write("files: %d\n\n%s\n" % (len(files), "\n".join(files)))  # noqa: UP031
         return 0
     if argv[0] == "snapshots":
         test = argv[1]
@@ -33,19 +37,20 @@ def main():
             words = f.read().split()
         d, name = os.path.split(test)
         with open(os.path.join(d, "__snapshots__", name + ".snap"), "w") as f:
-            f.write("snap: %s\n" % " ".join(sorted(words)))
+            f.write("snap: {}\n".format(" ".join(sorted(words))))
         return 1 if "BROKEN" in words else 0
     if argv[0] == "golden":
         if os.environ.get("FAKE_GEN_GOLDEN_FAIL"):
             sys.stderr.write("primary-ci: the job failed\n")
             return 1
-        rows = subprocess.run(["git", "show", argv[1] + ":ranking.txt"], stdout=subprocess.PIPE,
-                              universal_newlines=True, check=True).stdout.split()
+        rows = subprocess.run(
+            ["git", "show", argv[1] + ":ranking.txt"], stdout=subprocess.PIPE, text=True, check=True
+        ).stdout.split()
         os.makedirs(os.path.join(argv[2], "golden"), exist_ok=True)
         with open(os.path.join(argv[2], "golden", "ranking.golden.json"), "w") as f:
-            f.write("golden of %s\n" % " ".join(sorted(rows)))
+            f.write("golden of {}\n".format(" ".join(sorted(rows))))
         return 0
-    sys.stderr.write("fake gen: unknown %s\n" % argv)
+    sys.stderr.write(f"fake gen: unknown {argv}\n")
     return 2
 
 

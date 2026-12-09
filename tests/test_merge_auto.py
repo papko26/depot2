@@ -1,13 +1,12 @@
-
 import json
 import os
 import sys
 import unittest
 
 from helpers import HERE
+from test_merge import MergeBase
 
 from depot2 import merge, mergeauto
-from test_merge import MergeBase
 
 FAKE_GEN = os.path.join(HERE, "fake_gen.py")
 MAP0 = "files: 3\n\na.txt\nb.txt\nc.txt\n"
@@ -15,14 +14,15 @@ MAP0 = "files: 3\n\na.txt\nb.txt\nc.txt\n"
 
 class AutoBase(MergeBase):
     def setUp(self):
-        super(AutoBase, self).setUp()
+        super().setUp()
         self.genlog = os.path.join(self.tmp, "gen.jsonl")
         os.environ["FAKE_GEN_LOG"] = self.genlog
-        self.sets += ["merge.auto.generated.cmd=" + json.dumps([sys.executable, FAKE_GEN, "generated"]),
-                      "merge.auto.snapshots.cmd=" + json.dumps([sys.executable, FAKE_GEN, "snapshots", "{test}", "-u"]),
-                      "merge.auto.golden.cmd=" + json.dumps([sys.executable, FAKE_GEN, "golden", "{remote}/{branch}",
-                                                             "{out}"]),
-                      "merge.net_retry_s=0"]
+        self.sets += [
+            "merge.auto.generated.cmd=" + json.dumps([sys.executable, FAKE_GEN, "generated"]),
+            "merge.auto.snapshots.cmd=" + json.dumps([sys.executable, FAKE_GEN, "snapshots", "{test}", "-u"]),
+            "merge.auto.golden.cmd=" + json.dumps([sys.executable, FAKE_GEN, "golden", "{remote}/{branch}", "{out}"]),
+            "merge.net_retry_s=0",
+        ]
 
     def write(self, d, files):
         for name, text in files.items():
@@ -34,7 +34,7 @@ class AutoBase(MergeBase):
         return "\n".join(self.entry(ref)["log"])
 
     def show(self, ref, path):
-        return self.g(self.tmp, "--git-dir", self.bare, "show", "%s:%s" % (ref, path))
+        return self.g(self.tmp, "--git-dir", self.bare, "show", f"{ref}:{path}")
 
     def trial_refs(self):
         return self.g(self.tmp, "--git-dir", self.bare, "for-each-ref", "--format=%(refname)", "refs/heads/mq/").split()
@@ -54,16 +54,19 @@ class AdditionsTest(AutoBase):
 
     def test_both_sides_only_added_one_merge_commit_and_a_journal_line(self):
         self.main_commit({"README.md": self.BASE})
-        self.pr(301, "feat-a", {"README.md": self.BASE.replace("| a | 1 |\n", "| a | 1 |\n| b | 2 |\n") +
-                                "\nbranch note\n"})
+        self.pr(
+            301, "feat-a", {"README.md": self.BASE.replace("| a | 1 |\n", "| a | 1 |\n| b | 2 |\n") + "\nbranch note\n"}
+        )
         before = self.bare_head("refs/heads/feat-a")
         self.main_commit({"README.md": self.BASE.replace("| a | 1 |\n", "| a | 1 |\n| c | 3 |\n") + "\nmain note\n"})
         self.team("merge", "add", "301", "--word", "мердж")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         # the rows of one table join with no blank line; two paragraphs get one; the branch's first, then main's
-        self.assertEqual(self.show("main", "README.md"),
-                         "# T\n\nintro\n\n| k | v |\n| a | 1 |\n| b | 2 |\n| c | 3 |\n\nend\n\nbranch note\n\nmain note")
+        self.assertEqual(
+            self.show("main", "README.md"),
+            "# T\n\nintro\n\n| k | v |\n| a | 1 |\n| b | 2 |\n| c | 3 |\n\nend\n\nbranch note\n\nmain note",
+        )
         self.assertIn("the queue resolved in the merge of origin/main (", out)
         self.assertIn("README.md: both sides only added (2 places): the branch's lines, then main's", self.log(301))
         head = self.g(self.clone, "rev-parse", "refs/heads/feat-a")
@@ -113,11 +116,24 @@ class GeneratedTest(AutoBase):
         self.assertIn("docs/GENERATED.md: git's merge of it was stale, rebuilt", self.log(301))
 
     def snapshot_repo(self, broken=False):
-        self.main_commit({"strings.txt": "hello\n", "test/parser.test.ts": "// the strings\n",
-                          "test/__snapshots__/parser.test.ts.snap": "snap: hello\n"})
-        self.pr(301, "feat-a", {"strings.txt": "hello\nzeta\n" + ("BROKEN\n" if broken else ""),
-                                "test/__snapshots__/parser.test.ts.snap": "snap: hello zeta\n"})
-        self.main_commit({"strings.txt": "alpha\nhello\n", "test/__snapshots__/parser.test.ts.snap": "snap: alpha hello\n"})
+        self.main_commit(
+            {
+                "strings.txt": "hello\n",
+                "test/parser.test.ts": "// the strings\n",
+                "test/__snapshots__/parser.test.ts.snap": "snap: hello\n",
+            }
+        )
+        self.pr(
+            301,
+            "feat-a",
+            {
+                "strings.txt": "hello\nzeta\n" + ("BROKEN\n" if broken else ""),
+                "test/__snapshots__/parser.test.ts.snap": "snap: hello zeta\n",
+            },
+        )
+        self.main_commit(
+            {"strings.txt": "alpha\nhello\n", "test/__snapshots__/parser.test.ts.snap": "snap: alpha hello\n"}
+        )
         self.team("merge", "add", "301", "--word", "мердж")
 
     def test_a_snapshot_takes_mains_side_and_its_test_updates_it(self):
@@ -151,9 +167,10 @@ class GeneratedTest(AutoBase):
         self.assertEqual(self.show("main", g), "golden of s-branch s-main s1")
         self.assertEqual(len(self.pushed_to("feat-a")), 2)
         head = self.g(self.clone, "rev-parse", "refs/heads/feat-a")
-        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "log", "-1", "--format=%s", head),
-                         "Re-record %s on the merge" % g)
-        self.assertIn("main's %s is in " % g, self.log(301))
+        self.assertEqual(
+            self.g(self.tmp, "--git-dir", self.bare, "log", "-1", "--format=%s", head), f"Re-record {g} on the merge"
+        )
+        self.assertIn(f"main's {g} is in ", self.log(301))
         self.assertEqual(self.gens("golden")[0]["argv"][1], "origin/feat-a")
         self.assertIsNone(self.entry(301).get("golden_pending"))
 
@@ -162,7 +179,7 @@ class GeneratedTest(AutoBase):
         os.environ["FAKE_GEN_GOLDEN_FAIL"] = "1"
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
-        self.assertIn("STOP: the re-record of %s on feat-a @ " % g, out)
+        self.assertIn(f"STOP: the re-record of {g} on feat-a @ ", out)
         self.assertTrue(self.entry(301).get("golden_pending"))
         os.environ.pop("FAKE_GEN_GOLDEN_FAIL")
         self.team("merge", "resume", "--reason", "primary вернулся")
@@ -179,7 +196,7 @@ class TrialTest(AutoBase):
         self.main_commit({"docs/GENERATED.md": MAP0})
         for n, br, f in ((301, "feat-a", "d.txt"), (302, "feat-b", "e.txt"), (303, "feat-c", "f.txt")):
             self.pr(n, br, {f: f + "\n", "docs/GENERATED.md": MAP0.replace("files: 3", "files: 4") + f + "\n"})
-            self.team("merge", "add", str(n), "--word", "мердж %d" % n)
+            self.team("merge", "add", str(n), "--word", "мердж %d" % n)  # noqa: UP031
 
     def test_trials_on_top_of_the_one_riding_and_its_tree_tested_already(self):
         self.three()
@@ -205,15 +222,19 @@ class TrialTest(AutoBase):
         hist = [(h["event"], h["entry"]) for h in self.q().history()]
         self.assertLess(hist.index(("trial", "mq-0002")), hist.index(("merged_pr", "mq-0001")))
         md = self.team("merge")[1]
-        self.assertIn("Пробы (ветки mq/<PR>, глубина 2): #302 — mq/302 %s поверх origin/main + #301 (CI на mq/302)"
-                      % t2["sha"][:7], md)
-        self.assertIn("ждёт · проба mq/303 %s" % t3["sha"][:7], md)
+        self.assertIn(
+            "Пробы (ветки mq/<PR>, глубина 2): #302 — mq/302 {} поверх origin/main + #301 (CI на mq/302)".format(
+                t2["sha"][:7]
+            ),
+            md,
+        )
+        self.assertIn("ждёт · проба mq/303 {}".format(t3["sha"][:7]), md)
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         # each PR's own sync after the one before merged: the same tree its trial had
         for n, br, t in ((302, "feat-b", t2), (303, "feat-c", t3)):
-            self.assertEqual(self.bare_head("refs/heads/%s^{tree}" % br), t["tree"])
-            self.assertIn("is the trial mq/%d's" % n, self.log(n))
+            self.assertEqual(self.bare_head(f"refs/heads/{br}^{{tree}}"), t["tree"])
+            self.assertIn("is the trial mq/%d's" % n, self.log(n))  # noqa: UP031
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^2"), m301)
         self.assertEqual(self.trial_refs(), [])  # the trials' branches go with the merges
         self.assertEqual(self.show("main", "docs/GENERATED.md"), "files: 6\n\na.txt\nb.txt\nc.txt\nd.txt\ne.txt\nf.txt")
@@ -225,7 +246,7 @@ class TrialTest(AutoBase):
             self.team("merge", "add", str(n), "--word", "мердж")
         self.ci(feat_a=["in_progress", "failure"])
         feat_b0 = self.bare_head("refs/heads/feat-b")
-        rc, out, _ = self.team("merge", "run")
+        rc, _out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
         self.assertEqual(len(self.pushed_to("mq/302")), 2)  # pushed, then deleted
         self.assertTrue(any("--delete" in p["argv"] for p in self.pushed_to("mq/302")))
@@ -269,31 +290,40 @@ class TrialTest(AutoBase):
         self.assertEqual([h["status"] for h in built], ["golden", "pushed"])  # while #301 rode; its own at its turn
         self.assertIn("not pushed: %s takes main's side and is re-recorded at its turn" % g, self.log(302))
         e = self.entry(302)  # its own trial: the head with the golden re-recorded, the one that merged
-        self.assertEqual([p["argv"][-1] for p in self.pushed_to("mq/302") if "--delete" not in p["argv"]],
-                         ["%s:refs/heads/mq/302" % e["head"]])
+        self.assertEqual(
+            [p["argv"][-1] for p in self.pushed_to("mq/302") if "--delete" not in p["argv"]],
+            ["%s:refs/heads/mq/302" % e["head"]],
+        )
         self.assertEqual(self.show("main", g), "golden of s-a s0 s1")
         self.assertEqual(len(self.gens("golden")), 1)
 
     def test_the_dry_run_shows_the_trials_and_pushes_nothing(self):
         self.main_commit({"docs/GENERATED.md": MAP0})
-        self.pr(301, "feat-a", {"a.txt": "from a\n", "d.txt": "d\n",
-                                "docs/GENERATED.md": MAP0.replace("files: 3", "files: 4") + "d.txt\n"})
+        self.pr(
+            301,
+            "feat-a",
+            {
+                "a.txt": "from a\n",
+                "d.txt": "d\n",
+                "docs/GENERATED.md": MAP0.replace("files: 3", "files: 4") + "d.txt\n",
+            },
+        )
         self.pr(302, "feat-b", {"e.txt": "e\n", "docs/GENERATED.md": MAP0.replace("files: 3", "files: 4") + "e.txt\n"})
         self.pr(303, "feat-c", {"a.txt": "from c\n"})
         for n in (301, 302, 303):
-            self.team("merge", "add", str(n), "--word", "мердж %d" % n)
+            self.team("merge", "add", str(n), "--word", "мердж %d" % n)  # noqa: UP031
         files = (merge.FILE, merge.HISTORY, "stack.json")
         before = {p: self.bytes(p) for p in files}
         rc, out, err = self.team("merge", "run", "--dry-run")
         self.assertEqual(rc, 0, err)
         self.assertIn("trials: the 2 PR(s) after the one riding are tried on top of it on mq/<PR>", out)
         self.assertIn("the one riding has its own: a PR merges only when the full run of its tree is green", out)
-        part = out[out.index("1. mq-0001 PR #301"):out.index("2. mq-0002 PR #302")]
+        part = out[out.index("1. mq-0001 PR #301") : out.index("2. mq-0002 PR #302")]
         self.assertIn("trial: mq/301 = its head after the sync, pushed as it is at its CI step", part)
-        part = out[out.index("2. mq-0002 PR #302"):out.index("3. mq-0003 PR #303")]
+        part = out[out.index("2. mq-0002 PR #302") : out.index("3. mq-0003 PR #303")]
         self.assertIn("the queue resolves by itself: docs/GENERATED.md: main's side, rebuilt (`", part)
         self.assertIn("trial: mq/302 = #302 + (origin/main + #301), built while #301 rides", part)
-        part = out[out.index("3. mq-0003 PR #303"):]
+        part = out[out.index("3. mq-0003 PR #303") :]
         self.assertIn("STOP: no prepared resolution for a.txt", part)
         self.assertIn("#303: конфликт с #301 в a.txt", part)
         self.assertIn("trial: mq/303 = #303 + (origin/main + #301 + #302), built while #302 rides", part)
@@ -306,13 +336,16 @@ class TrialTest(AutoBase):
 
 class TrialRaceTest(AutoBase):
     """A PR's sync at its turn and its trial built behind the one that rode: when the synced head has the trial's tree
-    and the trial's run still goes, the push waits for that run (two runs of one tree would race for its tree mark)."""
+    and the trial's run still goes, the push waits for that run (two runs of one tree would race for its tree mark).
+    """
 
     def trial_pushes(self, name):
         return [p for p in self.pushed_to(name) if "--delete" not in p["argv"]]
 
     def asked(self, branch):
-        return [c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if c[c.index("--branch") + 1] == branch]
+        return [
+            c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if c[c.index("--branch") + 1] == branch
+        ]
 
     def two(self, trial_runs):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
@@ -338,9 +371,13 @@ class TrialRaceTest(AutoBase):
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^{tree}"), t["tree"])
         self.assertNotEqual(e["head"], feat_b0)  # the sync made a merge commit and pushed it, after the wait
         what = "the full run of #302's tree %s on its trial mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])
-        wait, green, pushed, reuse = self.lines(302, what + " still goes: the push of feat-b (%s, the same tree) waits for it" % e["head"][:7],
-                                                what + ": green, feat-b is pushed now", "into feat-b: %s, CI anew" % e["head"][:7],
-                                                "its run is the full run of that tree, nothing pushed again")
+        wait, green, pushed, reuse = self.lines(
+            302,
+            what + " still goes: the push of feat-b (%s, the same tree) waits for it" % e["head"][:7],
+            what + ": green, feat-b is pushed now",
+            "into feat-b: %s, CI anew" % e["head"][:7],
+            "its run is the full run of that tree, nothing pushed again",
+        )
         self.assertLess(wait, green)
         self.assertLess(green, pushed)
         self.assertLess(pushed, reuse)
@@ -364,8 +401,10 @@ class TrialRaceTest(AutoBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(302)
         self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "sync"))
-        self.assertRegex(e["stop"]["reason"], r"^the full run of #302's tree [0-9a-f]{7} on its trial mq/302 @ %s: failure"
-                         % e["trial"]["sha"][:7])
+        self.assertRegex(
+            e["stop"]["reason"],
+            r"^the full run of #302's tree [0-9a-f]{7} on its trial mq/302 @ %s: failure" % e["trial"]["sha"][:7],
+        )
         self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)  # the sync's push never went
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
 
@@ -392,7 +431,9 @@ class RidingTrialTest(AutoBase):
 
     def asked(self, branch):
         """The commits `run list` asked for on branch, in order."""
-        return [c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if c[c.index("--branch") + 1] == branch]
+        return [
+            c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if c[c.index("--branch") + 1] == branch
+        ]
 
     def test_the_first_pr_gets_a_trial_of_its_head_and_merges_after_its_full_run(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
@@ -416,8 +457,10 @@ class RidingTrialTest(AutoBase):
         calls = self.gh_calls()
         full = [i for i, c in enumerate(calls) if c[:2] == ["run", "list"] and "mq/301" in c]
         self.assertLess(full[-1], calls.index([c for c in calls if c[:2] == ["pr", "merge"]][0]))
-        self.assertIn("the full run of #301's tree %s on its trial mq/301 @ %s: green" % (t["tree"][:7], t["sha"][:7]),
-                      self.log(301))
+        self.assertIn(
+            "the full run of #301's tree %s on its trial mq/301 @ %s: green" % (t["tree"][:7], t["sha"][:7]),
+            self.log(301),
+        )
         self.assertEqual(self.trial_refs(), [])  # its trial's branch goes with its merge
 
     def test_a_red_full_run_of_its_tree_stops_the_queue_before_the_merge_and_a_fix_rides_on(self):
@@ -431,8 +474,11 @@ class RidingTrialTest(AutoBase):
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "ci"))
         self.assertIn("CI green on feat-a @ %s" % e["head"][:7], self.log(301))
-        self.assertRegex(e["stop"]["reason"], r"^the full run of #301's tree [0-9a-f]{7} on its trial mq/301 @ %s: "
-                         r"failure: Test and build failure$" % e["head"][:7])
+        self.assertRegex(
+            e["stop"]["reason"],
+            r"^the full run of #301's tree [0-9a-f]{7} on its trial mq/301 @ %s: "
+            r"failure: Test and build failure$" % e["head"][:7],
+        )
         self.assertEqual(self.gh_calls("pr", "merge"), [])
         self.assertEqual(self.load_gh()["prs"]["301"]["state"], "OPEN")
         self.assertIn("остановлен (шаг «CI на голове и пробе»", self.team("merge")[1])
@@ -481,8 +527,9 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(302)
         self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "ci"))
-        self.assertIn("on its trial mq/302 @ %s: failure: Test and build failure" % e["trial"]["sha"][:7],
-                      e["stop"]["reason"])
+        self.assertIn(
+            "on its trial mq/302 @ %s: failure: Test and build failure" % e["trial"]["sha"][:7], e["stop"]["reason"]
+        )
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
 
     def test_a_trial_of_another_tree_does_not_count(self):
@@ -498,8 +545,10 @@ class RidingTrialTest(AutoBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         e = self.entry(302)
-        self.assertIn("is not the trial mq/302's (%s): CI anew: the CI step pushes its head as its trial"
-                      % old["tree"][:7], self.log(302))
+        self.assertIn(
+            "is not the trial mq/302's (%s): CI anew: the CI step pushes its head as its trial" % old["tree"][:7],
+            self.log(302),
+        )
         self.assertEqual((e["status"], e["trial"]["sha"]), ("merged", e["head"]))
         self.assertNotEqual(e["trial"]["tree"], old["tree"])
         self.assertEqual(self.asked("mq/302"), [e["head"]])  # the old trial's run is never asked for
@@ -519,6 +568,7 @@ class RidingTrialTest(AutoBase):
                 self.g(self.seed, "checkout", "-q", "main")
                 moved.append(self.bare_head("refs/heads/feat-a"))
             sleep(s)
+
         merge.SLEEP = sleep_then_push
         try:
             rc, out, err = self.team("merge", "run")
@@ -526,8 +576,11 @@ class RidingTrialTest(AutoBase):
             merge.SLEEP = sleep
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
-        self.assertEqual(e["stop"]["reason"], "no trial of #301: origin/feat-a is %s on GitHub (the branch moved), not "
-                                              "the head %s its CI tested" % (moved[0][:7], e["head"][:7]))
+        self.assertEqual(
+            e["stop"]["reason"],
+            "no trial of #301: origin/feat-a is %s on GitHub (the branch moved), not "
+            "the head %s its CI tested" % (moved[0][:7], e["head"][:7]),
+        )
         self.assertEqual(self.pushed_to("mq/301"), [])
         self.assertEqual(self.gh_calls("pr", "merge"), [])
 
@@ -553,8 +606,10 @@ class RideErrorTest(AutoBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
-        self.assertEqual(e["stop"]["reason"], "the runner's error at the step sync: MergeError: gh pr view: exit 1: "
-                                              "no pull requests found for 301")
+        self.assertEqual(
+            e["stop"]["reason"],
+            "the runner's error at the step sync: MergeError: gh pr view: exit 1: no pull requests found for 301",
+        )
         self.assertIn("depot2 merge resume 301", out)
         self.assertIn("остановлен (шаг «подтягиваю main, скан, пуш»", self.team("merge")[1])
         self.gh = self.load_gh()
@@ -568,6 +623,7 @@ class RideErrorTest(AutoBase):
     def test_an_error_of_the_runner_itself_stops_it_too(self):
         def boom(rider, e):
             raise KeyError("head")
+
         real = merge.Rider.step_ci
         merge.Rider.step_ci = boom
         try:
@@ -578,8 +634,9 @@ class RideErrorTest(AutoBase):
             merge.Rider.step_ci = real
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
-        self.assertEqual((e["status"], e["stop"]["reason"]),
-                         ("stopped", "the runner's error at the step ci: KeyError: 'head'"))
+        self.assertEqual(
+            (e["status"], e["stop"]["reason"]), ("stopped", "the runner's error at the step ci: KeyError: 'head'")
+        )
 
 
 class NetworkTest(AutoBase):
@@ -589,7 +646,9 @@ class NetworkTest(AutoBase):
         self.team("merge", "add", "301", "--word", "мердж")
         fail = os.path.join(self.tmp, "git-fail")
         with open(fail, "w") as f:
-            f.write("push 2 unable to access 'https://github.com/x/y/': Connection timed out after 300001 milliseconds\n")
+            f.write(
+                "push 2 unable to access 'https://github.com/x/y/': Connection timed out after 300001 milliseconds\n"
+            )
         os.environ["FAKE_GIT_FAIL"] = fail
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
@@ -608,14 +667,18 @@ class NetworkTest(AutoBase):
         self.assertEqual(out.count("network: gh pr view failed (error connecting to api.github.com"), 2)
         self.assertEqual(out.count("network: gh run list failed"), 1)
 
-    GRAPHQL = ("GraphQL: Something went wrong while executing your query on 2015-11-12T00:00:00Z. Please include "
-               "`0000:00000:0000000:0000000:00000000` when reporting this issue.")
+    GRAPHQL = (
+        "GraphQL: Something went wrong while executing your query on 2015-11-12T00:00:00Z. Please include "
+        "`0000:00000:0000000:0000000:00000000` when reporting this issue."
+    )
 
     def test_github_s_own_error_on_the_merge_is_tried_again_after_a_look(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
         self.team("merge", "add", "301", "--word", "мердж")
         self.gh = self.load_gh()
-        self.gh["gh_error"] = {"pr merge": [self.GRAPHQL, "HTTP 500: Internal Server Error (https://api.github.com/graphql)"]}
+        self.gh["gh_error"] = {
+            "pr merge": [self.GRAPHQL, "HTTP 500: Internal Server Error (https://api.github.com/graphql)"]
+        }
         self.save_gh()
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
@@ -650,9 +713,12 @@ class NetworkTest(AutoBase):
         self.assertEqual(len(self.gh_calls("pr", "merge")), 3)
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
-        self.assertTrue(e["stop"]["reason"].startswith(
-            "the merge of #301 failed 3 times, 0 s apart (GitHub, transient): GraphQL: Something went wrong"),
-            e["stop"]["reason"])
+        self.assertTrue(
+            e["stop"]["reason"].startswith(
+                "the merge of #301 failed 3 times, 0 s apart (GitHub, transient): GraphQL: Something went wrong"
+            ),
+            e["stop"]["reason"],
+        )
         self.gh = self.load_gh()
         self.assertEqual(self.gh["prs"]["301"]["state"], "OPEN")
         self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
@@ -696,8 +762,11 @@ class NetworkTest(AutoBase):
         self.assertIn("#301: look 12 of 12 at the merged PR failed (%s)\n" % self.NET, out)  # the last: no «again»
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
-        self.assertEqual(e["stop"]["reason"], "#301 is merged, but GitHub did not show its merge commit: 12 looks, 0 s "
-                         "apart, one call each; the last failed (%s)" % self.NET)
+        self.assertEqual(
+            e["stop"]["reason"],
+            "#301 is merged, but GitHub did not show its merge commit: 12 looks, 0 s "
+            "apart, one call each; the last failed (%s)" % self.NET,
+        )
         sha = self.load_gh()["prs"]["301"]["mergeCommit"]["oid"]
         self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
         rc, out, err = self.team("merge", "run")
@@ -737,8 +806,11 @@ class NetworkTest(AutoBase):
         old = self.g(self.bare, "rev-parse", "refs/heads/feat-a^").strip()
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
-        self.assertEqual(e["stop"]["reason"], "PR #301's head on GitHub is %s, origin/feat-a is %s (6 looks, 0 s apart, "
-                         "one call each; the last failed: %s)" % (old[:7], head[:7], self.NET))
+        self.assertEqual(
+            e["stop"]["reason"],
+            "PR #301's head on GitHub is %s, origin/feat-a is %s (6 looks, 0 s apart, "
+            "one call each; the last failed: %s)" % (old[:7], head[:7], self.NET),
+        )
         self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
@@ -757,8 +829,11 @@ class NetworkTest(AutoBase):
         self.assertIn("again in 60 s (2 of 2)", out)
         e = self.entry(301)
         self.assertEqual(e["status"], "stopped")
-        self.assertEqual(e["stop"]["reason"], "the runner's error at the step %s: MergeError: gh pr view failed 3 times, "
-                         "60 s apart (network, transient): %s" % (e["stop"]["step"], self.NET[len("exit 1: "):]))
+        self.assertEqual(
+            e["stop"]["reason"],
+            "the runner's error at the step %s: MergeError: gh pr view failed 3 times, "
+            "60 s apart (network, transient): %s" % (e["stop"]["step"], self.NET[len("exit 1: ") :]),
+        )
 
     def test_a_merge_refused_for_another_reason_stops_at_once(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
@@ -769,8 +844,9 @@ class NetworkTest(AutoBase):
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
         self.assertEqual(len(self.gh_calls("pr", "merge")), 1)
-        self.assertEqual(self.entry(301)["stop"]["reason"],
-                         "the merge of #301 was refused: GraphQL: Pull request is not mergeable")
+        self.assertEqual(
+            self.entry(301)["stop"]["reason"], "the merge of #301 was refused: GraphQL: Pull request is not mergeable"
+        )
         self.assertNotIn("GitHub:", out)
 
     def test_a_push_refused_for_another_reason_still_stops(self):
@@ -791,9 +867,11 @@ class NetworkTest(AutoBase):
         self.team("merge", "add", "301", "--word", "мердж")
         self.ci(feat_a=["failure!", "success"])
         self.gh = self.load_gh()
-        self.gh["failed_log"] = {"feat-a": "Test and build\tSet up job\t##[error]Failed to download action "
-                                           "'https://api.github.com/repos/actions/checkout/tarball/x'. Error: "
-                                           "The request was canceled due to the configured HttpClient.Timeout of 100 seconds"}
+        self.gh["failed_log"] = {
+            "feat-a": "Test and build\tSet up job\t##[error]Failed to download action "
+            "'https://api.github.com/repos/actions/checkout/tarball/x'. Error: "
+            "The request was canceled due to the configured HttpClient.Timeout of 100 seconds"
+        }
         self.save_gh()
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
@@ -815,27 +893,33 @@ class NetworkTest(AutoBase):
 
 
 class RulesTest(unittest.TestCase):
-    AUTO = {"generated": {"file": "docs/GENERATED.md", "cmd": ["x"]},
-            "snapshots": {"glob": "test/__snapshots__/*.snap", "cmd": ["x"]},
-            "golden": {"file": "test/golden/ranking.golden.json", "cmd": ["x"]},
-            "union": ["README.md", "NOTES.md", "docs/*/GUIDE.md"]}
+    AUTO = {  # noqa: RUF012
+        "generated": {"file": "docs/GENERATED.md", "cmd": ["x"]},
+        "snapshots": {"glob": "test/__snapshots__/*.snap", "cmd": ["x"]},
+        "golden": {"file": "test/golden/ranking.golden.json", "cmd": ["x"]},
+        "union": ["README.md", "NOTES.md", "docs/*/GUIDE.md"],
+    }
 
     def test_rule_of(self):
-        r = lambda p: mergeauto.rule_of(p, self.AUTO)  # noqa: E731
+        def r(p):
+            return mergeauto.rule_of(p, self.AUTO)
+
         self.assertEqual(r("docs/GENERATED.md"), "generated")
         self.assertEqual(r("test/__snapshots__/parser.test.ts.snap"), "snapshot")
         self.assertEqual(r("test/golden/ranking.golden.json"), "golden")
-        self.assertEqual([r(p) for p in ("README.md", "NOTES.md", "docs/api/GUIDE.md", "docs/web/ui/GUIDE.md")],
-                         ["union"] * 4)
-        self.assertEqual([r(p) for p in ("src/app/search.py", "tools/x/README.md", "GUIDE.md", "docs/README.md")],
-                         [None] * 4)
+        self.assertEqual(
+            [r(p) for p in ("README.md", "NOTES.md", "docs/api/GUIDE.md", "docs/web/ui/GUIDE.md")], ["union"] * 4
+        )
+        self.assertEqual(
+            [r(p) for p in ("src/app/search.py", "tools/x/README.md", "GUIDE.md", "docs/README.md")], [None] * 4
+        )
         self.assertIsNone(mergeauto.rule_of("README.md", None))
         self.assertEqual(mergeauto.snapshot_test("test/__snapshots__/parser.test.ts.snap"), "test/parser.test.ts")
         self.assertIsNone(mergeauto.snapshot_test("test/strings.snap"))
 
     def hunk(self, ours, base, theirs):
         o, b, s, t = mergeauto.markers()
-        return "\n".join(["top", o] + ours + [b] + base + [s] + theirs + [t, "bottom", ""])
+        return "\n".join(["top", o, *ours, b, *base, s, *theirs, t, "bottom", ""])
 
     def test_union(self):
         text, n = mergeauto.union(self.hunk(["", "branch para"], [], ["", "main para"]))
@@ -847,21 +931,30 @@ class RulesTest(unittest.TestCase):
         text, _ = mergeauto.union(self.hunk(["Files: a, b, c"], ["Files: a, b"], ["Files: a, b, d"]))
         self.assertEqual(text, "top\nFiles: a, b, c, d\nbottom\n")  # one line both appended to
         self.assertEqual(mergeauto.union(self.hunk(["Files: a, c"], ["Files: a, b"], ["Files: a, b, d"]))[0], None)
-        self.assertEqual(mergeauto.union(self.hunk(["the branch's"], ["common"], ["main's"])),
-                         (None, "both sides changed the common text at line 2"))
+        self.assertEqual(
+            mergeauto.union(self.hunk(["the branch's"], ["common"], ["main's"])),
+            (None, "both sides changed the common text at line 2"),
+        )
         self.assertEqual(mergeauto.union("plain\ntext\n"), ("plain\ntext\n", 0))
         crlf = self.hunk(["A"], [], ["B"]).replace("\n", "\r\n")  # markers it cannot read: nothing joined
         self.assertEqual(mergeauto.union(crlf), (crlf, 0))
 
     def test_is_net(self):
         net = mergeauto.is_net
-        self.assertTrue(net(128, "fatal: unable to access 'https://github.com/x/': Connection timed out after 300000 ms"))
+        self.assertTrue(
+            net(128, "fatal: unable to access 'https://github.com/x/': Connection timed out after 300000 ms")
+        )
         self.assertTrue(net(128, "fatal: the remote end hung up unexpectedly"))
         self.assertTrue(net(1, "error connecting to api.github.com"))
         self.assertTrue(net(1, 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout'))
         self.assertTrue(net(None, ""))
-        self.assertTrue(net(1, "GraphQL: Something went wrong while executing your query on 2015-11-12T00:00:00Z. "
-                               "Please include `0000:0000` when reporting this issue."))
+        self.assertTrue(
+            net(
+                1,
+                "GraphQL: Something went wrong while executing your query on 2015-11-12T00:00:00Z. "
+                "Please include `0000:0000` when reporting this issue.",
+            )
+        )
         self.assertTrue(net(1, "HTTP 500: Internal Server Error (https://api.github.com/graphql)"))
         self.assertTrue(net(1, "HTTP 502: Bad Gateway"))
         self.assertFalse(net(1, "GraphQL: Pull request is not mergeable"))

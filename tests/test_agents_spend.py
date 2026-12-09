@@ -1,12 +1,13 @@
 """The spend by the turns: a booking takes the turns after `booked_upto` (a run resumed after its hand-back too), the
 context of a run and of its car, and `depot2 migrate` booking once what the bookings of before left out. The
-transcripts are cut and grown from the invented fixtures (tests/transcripts/)."""
+transcripts are cut and grown from the invented fixtures (tests/transcripts/).
+"""
 
 import datetime
 import json
 import os
 
-from test_agents import AgentsBase, DONE, LIVE, SUB
+from test_agents import DONE, LIVE, SUB, AgentsBase
 
 from depot2.agents import read_transcript
 from depot2.executors import cli_agent
@@ -14,18 +15,22 @@ from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
 
 RESUMED = "c2d3e4f5a6b7c8d90"  # DONE cut after its second turn, then grown: a run resumed after its hand-back
-TURNS = [("2015-11-20T10:00:05.100Z", 0.035003, 20003), ("2015-11-20T10:01:00.000Z", 0.021252, 105002),
-         ("2015-11-20T10:02:00.000Z", 0.040002, 204002), ("2015-11-20T10:06:00.000Z", 0.056251, 301001)]
+TURNS = [
+    ("2015-11-20T10:00:05.100Z", 0.035003, 20003),
+    ("2015-11-20T10:01:00.000Z", 0.021252, 105002),
+    ("2015-11-20T10:02:00.000Z", 0.040002, 204002),
+    ("2015-11-20T10:06:00.000Z", 0.056251, 301001),
+]
 
 
 def now_ts(minutes_ago=0):
-    d = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=minutes_ago)
+    d = datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=minutes_ago)
     return d.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 class SpendBase(AgentsBase):
     def setUp(self):
-        super(SpendBase, self).setUp()
+        super().setUp()
         with open(self.path(DONE), "rb") as f:
             self.lines = f.read().splitlines(keepends=True)  # 1-3 msg_01, 5 msg_02, 7 msg_03, 9 msg_04 (hand-back)
 
@@ -45,8 +50,11 @@ class SpendBase(AgentsBase):
         return (json.dumps(e) + "\n").encode()
 
     def spent_rows(self):
-        return [(h["agent"], h["spent_mtok"], h.get("turns"), h.get("upto"), h.get("why"))
-                for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "agent_spent"]
+        return [
+            (h["agent"], h["spent_mtok"], h.get("turns"), h.get("upto"), h.get("why"))
+            for h in read_jsonl(self.t.state.path("tracks-history.jsonl"))
+            if h["event"] == "agent_spent"
+        ]
 
     def events(self):
         return [h["event"] for h in read_jsonl(self.t.state.path("agents-history.jsonl"))]
@@ -81,8 +89,9 @@ class IncrementTest(SpendBase):
         self.booked_first_part()
         ag = self.agents().get("ag-0001")
         self.assertEqual(ag["booked"]["mtok"], 0.0563)
-        self.assertEqual(ag["booked_upto"], {"n": 2, "at": "2015-11-20T10:01:00.000Z",
-                                             "bytes": sum(len(x) for x in self.lines[:7])})
+        self.assertEqual(
+            ag["booked_upto"], {"n": 2, "at": "2015-11-20T10:01:00.000Z", "bytes": sum(len(x) for x in self.lines[:7])}
+        )
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.0563)
         # resumed: the log says it works again (no `finished`), a turn of now — not booked while it works
         self.write(RESUMED, [self.fresh(x, now_ts()) for x in self.lines[7:9]], finished=False, mode="ab")
@@ -91,16 +100,27 @@ class IncrementTest(SpendBase):
         self.assertNotIn("ag-0001: после сдачи", out)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.0563)
         rc, out, err = self.team("agents", "show", "ag-0001")
-        self.assertIn("- ходов: 3; потрачено: 0.0096%UW (0.096 MTok); на вагон записано 0.0056%UW (0.056 MTok), ещё не "
-                      "записано 0.004%UW (0.04 MTok) (ходов после записи: 1)", out)
+        self.assertIn(
+            "- ходов: 3; потрачено: 0.0096%UW (0.096 MTok); на вагон записано 0.0056%UW (0.056 MTok), ещё не "
+            "записано 0.004%UW (0.04 MTok) (ходов после записи: 1)",
+            out,
+        )
         self.assertIn("- контекст: сейчас 204 тыс., пик 204 тыс.", out)
         v = json.loads(self.team("agents", "show", "ag-0001", "--json")[1])
-        self.assertEqual((v["turns"], v["booked_mtok"], v["unbooked_turns"], v["unbooked_mtok"], v["ctx"], v["ctx_max"]),
-                         (3, 0.0563, 1, 0.04, 204002, 204002))
+        self.assertEqual(
+            (v["turns"], v["booked_mtok"], v["unbooked_turns"], v["unbooked_mtok"], v["ctx"], v["ctx_max"]),
+            (3, 0.0563, 1, 0.04, 204002, 204002),
+        )
         # the numbers go out with their texts, as the lines above write them: the page formats none of its own
-        self.assertEqual((v["spent_text"], v["booked_text"], v["unbooked_text"], v["by_car_text"]),
-                         ("0.0096%UW (0.096 MTok)", "0.0056%UW (0.056 MTok)", "0.004%UW (0.04 MTok)",
-                          {"tr-0001:1": "0.0056%UW (0.056 MTok)"}))
+        self.assertEqual(
+            (v["spent_text"], v["booked_text"], v["unbooked_text"], v["by_car_text"]),
+            (
+                "0.0096%UW (0.096 MTok)",
+                "0.0056%UW (0.056 MTok)",
+                "0.004%UW (0.04 MTok)",
+                {"tr-0001:1": "0.0056%UW (0.056 MTok)"},
+            ),
+        )
         self.assertEqual((v["ctx_text"], v["ctx_max_text"], v["ctx_ceiling_text"]), ("204 тыс.", "204 тыс.", "—"))
         # it hands back again: a reading books nothing; settled, the new turns go on the car, and the bookings add up
         # to the log
@@ -123,8 +143,16 @@ class IncrementTest(SpendBase):
         self.assertEqual(self.events(), ["start", "attach", "finish", "book"])
         ag = self.agents().get("ag-0001")
         self.assertEqual((ag["booked"]["mtok"], ag["booked"]["turns"], ag["booked_upto"]["n"]), (0.1525, 4, 4))
-        self.assertEqual(self.car("tr-0001:1")["ctx"], {"max": 301001, "max_by": "ag-0001", "last": 301001,
-                                                        "last_by": "ag-0001", "last_at": "2015-11-20T10:06:00.000Z"})
+        self.assertEqual(
+            self.car("tr-0001:1")["ctx"],
+            {
+                "max": 301001,
+                "max_by": "ag-0001",
+                "last": 301001,
+                "last_by": "ag-0001",
+                "last_at": "2015-11-20T10:06:00.000Z",
+            },
+        )
 
     def test_a_resumed_run_that_falls_silent_is_booked_and_a_stopped_one_too(self):
         self.write(RESUMED, self.lines[:7], finished=False)
@@ -143,14 +171,14 @@ class IncrementTest(SpendBase):
 
     def test_lines_without_a_turn_are_read_once_and_a_gone_car_is_written_down(self):
         from depot2 import agents as agents_mod
+
         self.booked_first_part()
         self.write(RESUMED, [self.lines[8]], finished=True, mode="ab")  # a line, no turn
         rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.events(), ["start", "attach", "finish", "book"])
         ag = self.agents().get("ag-0001")
-        self.assertEqual((ag["booked_upto"]["n"], ag["booked_upto"]["bytes"]),
-                         (2, os.path.getsize(self.path(RESUMED))))
+        self.assertEqual((ag["booked_upto"]["n"], ag["booked_upto"]["bytes"]), (2, os.path.getsize(self.path(RESUMED))))
         read, real = [], agents_mod.read_transcript
         cli_agent._CACHE.clear()
         with mock_read(agents_mod, read, real):
@@ -172,12 +200,15 @@ class IncrementTest(SpendBase):
         self.assertNotIn("⚠", self.team("agents", "settle")[1])  # once
 
 
-class mock_read(object):
+class mock_read:
     """agents.read_transcript counted: the paths it opened go into `read`."""
 
     def __init__(self, mod, read, real):
         from unittest import mock
-        self.p = mock.patch.object(mod, "read_transcript", lambda path, *rest: (read.append(path), real(path, *rest))[1])
+
+        self.p = mock.patch.object(
+            mod, "read_transcript", lambda path, *rest: (read.append(path), real(path, *rest))[1]
+        )
 
     def __enter__(self):
         return self.p.__enter__()
@@ -194,23 +225,42 @@ class CarSpendTest(SpendBase):
         self.team("agents", "attach", "ag-0002", LIVE)
         rc, out, err = self.team("car", "show", "tr-0001:1")
         self.assertEqual(rc, 0, err)
-        self.assertIn("Потрачено: 0.0056%UW (0.056 MTok). Контекст: сейчас 52 тыс. (ag-0002); последний записанный "
-                      "105 тыс. (ag-0001); пик 105 тыс. (ag-0001).", out)
+        self.assertIn(
+            "Потрачено: 0.0056%UW (0.056 MTok). Контекст: сейчас 52 тыс. (ag-0002); последний записанный "
+            "105 тыс. (ag-0001); пик 105 тыс. (ag-0001).",
+            out,
+        )
         j = json.loads(self.team("car", "show", "tr-0001:1", "--json")[1])
-        self.assertEqual(j["spend"], {"spent_mtok": 0.0563, "spent_text": "0.0056%UW (0.056 MTok)", "ctx": {
-            "max": 105002, "max_by": "ag-0001", "last": 105002, "last_by": "ag-0001",
-            "last_at": "2015-11-20T10:01:00.000Z", "now": 52001, "now_by": "ag-0002"},
-            "ctx_text": {"now": "52 тыс.", "last": "105 тыс.", "max": "105 тыс."}})
+        self.assertEqual(
+            j["spend"],
+            {
+                "spent_mtok": 0.0563,
+                "spent_text": "0.0056%UW (0.056 MTok)",
+                "ctx": {
+                    "max": 105002,
+                    "max_by": "ag-0001",
+                    "last": 105002,
+                    "last_by": "ag-0001",
+                    "last_at": "2015-11-20T10:01:00.000Z",
+                    "now": 52001,
+                    "now_by": "ag-0002",
+                },
+                "ctx_text": {"now": "52 тыс.", "last": "105 тыс.", "max": "105 тыс."},
+            },
+        )
         rc, out, _ = self.team("car", "show", "tr-0001:3")  # nothing spent, no run: no line
         self.assertNotIn("Потрачено", out)
-        self.assertEqual(json.loads(self.team("car", "show", "tr-0001:3", "--json")[1])["spend"],
-                         {"spent_mtok": None, "spent_text": "—", "ctx": None, "ctx_text": None})
+        self.assertEqual(
+            json.loads(self.team("car", "show", "tr-0001:3", "--json")[1])["spend"],
+            {"spent_mtok": None, "spent_text": "—", "ctx": None, "ctx_text": None},
+        )
 
 
 class CatchUpTest(SpendBase):
     def old_booking(self):
         """ag-0001 booked as the depot booked before `booked_upto` (once, at its first end), then resumed: two turns
-        more in its log. ag-0002: never attached; ag-0003: its log gone; ag-0004: an empty log; ag-0005: live."""
+        more in its log. ag-0002: never attached; ag-0003: its log gone; ag-0004: an empty log; ag-0005: live.
+        """
         self.booked_first_part()
         d = read_json(self.t.state.path("agents.json"))
         a = d["agents"][0]
@@ -221,8 +271,10 @@ class CatchUpTest(SpendBase):
         self.write(RESUMED, self.lines[7:], finished=True, mode="ab")
         self.start("tr-0001:2", "sketch")
         self.team("agents", "stop", "ag-0002", "--why", "не понадобился")
-        for aid, ref, role, name in (("ag-0003", "tr-0001:3", "sketch", "e0e0e0e0e0e0e0e1"),
-                                     ("ag-0004", "tr-0001:2", "plan", "e0e0e0e0e0e0e0e2")):
+        for aid, ref, role, name in (
+            ("ag-0003", "tr-0001:3", "sketch", "e0e0e0e0e0e0e0e1"),
+            ("ag-0004", "tr-0001:2", "plan", "e0e0e0e0e0e0e0e2"),
+        ):
             self.write(name, [], finished=True)
             self.start(ref, role)
             self.team("agents", "attach", aid, name)
@@ -255,10 +307,15 @@ class CatchUpTest(SpendBase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.files(), before)  # a dry run writes nothing
         self.assertIn("DRY RUN: ничего не записано", out)
-        self.assertIn("вагонов 1, запусков 1: дописать 0.0096%UW (0.096 MTok); без недочёта 0 (им — booked_upto); "
-                      "пропущено 3", out)
-        self.assertIn("- tr-0001:1 «эскиз»: +0.0096%UW (0.096 MTok) — ag-0001 +2 ходов после записанных 2, "
-                      "0.0096%UW (0.096 MTok)", out)
+        self.assertIn(
+            "вагонов 1, запусков 1: дописать 0.0096%UW (0.096 MTok); без недочёта 0 (им — booked_upto); пропущено 3",
+            out,
+        )
+        self.assertIn(
+            "- tr-0001:1 «эскиз»: +0.0096%UW (0.096 MTok) — ag-0001 +2 ходов после записанных 2, "
+            "0.0096%UW (0.096 MTok)",
+            out,
+        )
         self.assertIn("- ag-0002 (tr-0001:2): расшифровки нет (не привязан)", out)
         self.assertIn("- ag-0003 (tr-0001:3): файла расшифровки нет: ", out)
         self.assertIn("- ag-0004 (tr-0001:2): в расшифровке нет ходов", out)
@@ -273,8 +330,9 @@ class CatchUpTest(SpendBase):
         self.assertEqual((ag["booked"]["mtok"], ag["booked"]["turns"], ag["booked_upto"]["n"]), (0.1525, 4, 4))
         hist = read_jsonl(self.t.state.path("agents-history.jsonl"))
         self.assertEqual([(h["event"], h["agent"]) for h in hist[-2:]], [("book", "ag-0001"), ("migrate", None)])
-        self.assertEqual((hist[-1]["booked"], hist[-1]["mtok"], hist[-1]["skipped"]),
-                         (1, 0.0962, ["ag-0002", "ag-0003", "ag-0004"]))
+        self.assertEqual(
+            (hist[-1]["booked"], hist[-1]["mtok"], hist[-1]["skipped"]), (1, 0.0962, ["ag-0002", "ag-0003", "ag-0004"])
+        )
         # once: run again, nothing changes
         after = self.files()
         for argv in (("migrate",), ("migrate", "--dry-run")):
@@ -284,8 +342,9 @@ class CatchUpTest(SpendBase):
             self.assertEqual(self.files(), after)
         # from now on the run is booked by its turns: a later resumption goes on the car by itself
         self.write(RESUMED, [self.lines[7]], finished=True, mode="ab")  # msg_03 logged again: no new turn
-        self.write(RESUMED, [self.fresh(self.lines[9], now_ts(90)).replace(b"msg_04", b"msg_05")], finished=True,
-                   mode="ab")
+        self.write(
+            RESUMED, [self.fresh(self.lines[9], now_ts(90)).replace(b"msg_04", b"msg_05")], finished=True, mode="ab"
+        )
         rc, out, err = self.team("agents", "settle")
         self.assertIn("ag-0001: после сдачи ещё ходов 1 — на вагон tr-0001:1 дописано", out)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.2088)
@@ -303,8 +362,9 @@ class CatchUpTest(SpendBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("дописывать нечего; запусков, которым — только booked_upto: 1", out)
         self.assertEqual(self.agents().get("ag-0001")["booked_upto"]["n"], 2)
-        self.assertEqual((self.car("tr-0001:1")["ctx"]["max"], self.car("tr-0001:1")["ctx"]["max_by"]),
-                         (105002, "ag-0001"))
+        self.assertEqual(
+            (self.car("tr-0001:1")["ctx"]["max"], self.car("tr-0001:1")["ctx"]["max_by"]), (105002, "ag-0001")
+        )
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.0563)
         self.assertEqual(len(self.spent_rows()), 1)
         self.assertEqual(self.events()[-1], "migrate")

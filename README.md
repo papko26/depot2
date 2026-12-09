@@ -13,7 +13,7 @@ queue that merges the finished pull requests one at a time.
 
 It grew inside one project and was cut out of it: everything that was that project's own (its checks, its deploy,
 its paths and machines, its team) now comes from a project config and from plugins, and the depot itself knows
-nothing about what it plans. Python 3.8+, the standard library only.
+nothing about what it plans. Requires Python 3.11 through 3.15 and uses only the standard library.
 
 **Status: extracted, not released.** The command line, the reports, the web view and the round prompts speak English
 by default; Russian is the second language (`language` in the config, or `$DEPOT2_LANG`; see [Languages](#languages)).
@@ -387,8 +387,8 @@ The config is read in layers, each deep-merged over the one before:
 | `rules.files` | `[]` | the project's rules for its builders, Markdown files ([Rules for builders](#rules-for-builders)) |
 | `tracks.archive` | null (off) | the archive track, `tr-NNNN`: the one track an arrived car moves to ([Tracks and trains](#tracks-and-trains)) |
 
-**The effort unit.** Spend is stored in MTok: millions of price-weighted input-equivalent tokens (input ×1, cache
-write ×1.25, cache read ×0.1, output ×5). It prints as `X%UW (Y MTok)`: the share of a usage window, at
+**The effort unit.** Spend is stored in MTok: millions of price-weighted input-equivalent tokens (input x1, cache
+write x1.25, cache read x0.1, output x5). It prints as `X%UW (Y MTok)`: the share of a usage window, at
 `usage.mtok_per_pct` MTok per percent. Set it to your runner's own budget; the sizes of cars (`usage.sizes`) are in
 `%UW`.
 
@@ -548,7 +548,7 @@ with the user prompt on its stdin:
   saved to resume, and anything that would ask for a permission is denied;
 - the system prompt and the answer's JSON schema are depot2's; the tools are read-only (`tools`: Read, Grep, Glob or
   fewer; a reflection gets none), confined to the round's dirs (a snapshot of `deep_repo`, and `read_dirs`) with `deny_read` on top;
-- `--max-budget-usd` is the call's cap in MTok × `usage.usd_per_mtok`, since the runner takes its cap in dollars; the
+- `--max-budget-usd` is the call's cap in MTok x `usage.usd_per_mtok`, since the runner takes its cap in dollars; the
   runner has no turn-cap flag, so depot2 counts the tool turns in the stream and kills the process group at the cap or
   the timeout;
 - the child's environment is the caller's without `CLAUDECODE`, any `CLAUDE_CODE_*` variable, `ANTHROPIC_API_KEY` and
@@ -576,7 +576,7 @@ arguments, the token usage (weighted into MTok), finished or stopped. Nothing el
 - any other runner is a module of its own with the three functions, named in `executor`. `run_call` gets a `CallSpec`
   (`depot2/executors/__init__.py`: the prompts, the schema, the tools, the dirs, the caps in turns, MTok and seconds)
   and returns a dict with `structured` (the answer), `usage` (`input`, `cache_write`, `cache_read`, `output`; or
-  `cost_usd` alone), `status`, and `utilization` / `week_utilization` (window shares, 0–1) when the runner reports
+  `cost_usd` alone), `status`, and `utilization` / `week_utilization` (window shares, 0-1) when the runner reports
   them; it raises `CallFailed` or `FatalError` with that dict. `find_transcript` returns a log's path;
   `read_transcript` returns `{turns, mtok, first_at, last_at, actions, finished, stopped_by_user, per_turn, ctx,
   ctx_max, bytes}` — `per_turn` is every turn in order, `{at, mtok, ctx}`, which the bookings count — or None.
@@ -786,8 +786,9 @@ depot2 seed                        # one-off: state, specs, ledger, first portra
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests            # the standard library only, no network
-python3 -m unittest discover -s tests -p 'test_merge*.py'
+make test                                   # full suite in parallel with line coverage
+uv run --locked pytest tests/test_merge.py  # one module, serially
+python3 -m unittest discover -s tests       # standard-library runner
 ```
 
 No test reaches GitHub, a runner or the network: `tests/` has stand-ins for `gh`, `git` (a logging wrapper), `rclone`,
@@ -797,6 +798,21 @@ checks that every command this README names exists, and that the «Commands» bl
 
 CI: `.github/workflows/tests.yml` runs the same suite on GitHub-hosted runners, on Python 3.8 (the floor) and
 3.12, for every pull request into the working branch and every push to it; nothing to install, no secrets.
+### Development checks
+
+From the repository root, use uv to create `.venv` and install the project and development tools from `uv.lock`.
+
+```sh
+make install      # uv sync --locked
+make check        # check lint, formatting, types, and tests
+```
+
+Run checks individually with `make lint`, `make typecheck`, or `make test`.
+`make lint` applies safe Ruff fixes and reports any remaining violations.
+`make format` formats all Python files under the repository with Ruff. Run
+`uv run --locked ruff format path/to/file.py` on files you edit, or add `--check` to preview which files need formatting.
+
+When changing dependencies in `pyproject.toml`, run `uv lock` and commit the updated `uv.lock` alongside it.
 
 ## Layout
 

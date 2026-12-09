@@ -43,7 +43,8 @@ class ArtifactsError(ValueError):
 
 def base_name(ref, branch=None):
     """A car's folder name without a role's word: its branch, made a plain name (a `/` and the like become `-`); no
-    branch, or one that is not a name: the ref, `tr-0001-2` for tr-0001:2."""
+    branch, or one that is not a name: the ref, `tr-0001-2` for tr-0001:2.
+    """
     b = RE_UNSAFE.sub("-", branch or "").strip("-")
     if not b or b.startswith(".") or len(b) > 200:
         b = RE_UNSAFE.sub("-", ref).strip("-")
@@ -70,7 +71,8 @@ def _make(path):
 def ensure(cfg, name):
     """`agents start`: <artifacts.dir>/<name> made when it is not there, artifacts.dir first (owner only, MODE); what
     is there is left as it is (its mode, its dates, its files). Returns (the folder as the config names it, with a
-    trailing /; None) — or (None, why it could not) — or (None, None): artifacts.dir is off."""
+    trailing /; None) — or (None, why it could not) — or (None, None): artifacts.dir is off.
+    """
     value, top = root(cfg)
     if top is None:
         return None, None
@@ -106,7 +108,7 @@ def when(s):
 
 
 def size_text(n):
-    for unit, k in (("gb", 1024 ** 3), ("mb", 1024 ** 2), ("kb", 1024)):
+    for unit, k in (("gb", 1024**3), ("mb", 1024**2), ("kb", 1024)):
         if n >= k:
             return t("artifacts.size_" + unit, n="%.1f" % (n / float(k)))
     return t("artifacts.size_b", n=n)
@@ -131,7 +133,8 @@ def _names(top):
 
 def _walk(top, budget):
     """Every regular file under top, no link followed or listed, no dot-name: ([(name under top, bytes, mtime)], cut).
-    budget: a one-item list, the entries the listing may still look at."""
+    budget: a one-item list, the entries the listing may still look at.
+    """
     out, todo = [], [""]
     while todo:
         rel = todo.pop()
@@ -160,12 +163,13 @@ def _walk(top, budget):
     return out, False
 
 
-class Cars(object):
+class Cars:
     """A folder's name → its car: {ref, title, stage, stage_ru}, or None."""
 
     def __init__(self, state, cfg):
         from .stack import Stack
         from .tracks import Tracks
+
         self.stk = Stack(state, cfg)
         self.tk = Tracks(state, cfg)
         self.tk._stack = self.stk
@@ -183,8 +187,12 @@ class Cars(object):
 
     def _car(self, tr, c):
         s = self.tk.stage_of(c)
-        return {"ref": "%s:%s" % (tr["id"], c["n"]), "title": c.get("title") or "", "stage": s,
-                "stage_ru": stages.ru(s)}
+        return {
+            "ref": "%s:%s" % (tr["id"], c["n"]),
+            "title": c.get("title") or "",
+            "stage": s,
+            "stage_ru": stages.ru(s),
+        }
 
     def _obj(self, o):
         s = self.stk.stage_of(o)
@@ -196,8 +204,8 @@ class Cars(object):
             if got:
                 return got
         for word in ("",) + tuple(sorted(PREFIX.values())):
-            if name.startswith(word) and name[len(word):] in self.by_branch:
-                return self.by_branch[name[len(word):]]
+            if name.startswith(word) and name[len(word) :] in self.by_branch:
+                return self.by_branch[name[len(word) :]]
         m = RE_NAME.match(name)
         if not m:
             return None
@@ -233,15 +241,26 @@ def _head(cfg):
 def _folder(name, car, files, cut):
     n = sum(f[1] for f in files)
     newest = max((f[2] for f in files), default=None)
-    out = {"folder": name, "ref": None, "title": None, "stage": None, "stage_ru": None, "files": len(files),
-           "bytes": n, "size": size_text(n), "newest": iso(newest) if newest is not None else None, "cut": cut}
+    out = {
+        "folder": name,
+        "ref": None,
+        "title": None,
+        "stage": None,
+        "stage_ru": None,
+        "files": len(files),
+        "bytes": n,
+        "size": size_text(n),
+        "newest": iso(newest) if newest is not None else None,
+        "cut": cut,
+    }
     out.update(car or {})
     return out
 
 
 def listing(state, cfg):
     """`artifacts --json` (the web's /api/artifacts): every folder, the newest first (by its newest file; an empty one
-    by its own date: a run just started is on top), with its car and counts."""
+    by its own date: a run just started is on top), with its car and counts.
+    """
     out = _head(cfg)
     out.update(folders=[], files=0, bytes=0, size=size_text(0), cut=False)
     if not out["exists"]:
@@ -260,7 +279,8 @@ def listing(state, cfg):
 
 def files(state, cfg, ask, folder_only=False):
     """`artifacts --car REF --json` (the web's /api/artifacts/<folder>): the files of the folder named REF, or of every
-    folder whose car is REF (folder_only: a folder's name alone), the newest first."""
+    folder whose car is REF (folder_only: a folder's name alone), the newest first.
+    """
     out = _head(cfg)
     if not out["on"]:
         raise ArtifactsError(t("artifacts.off"))
@@ -293,6 +313,7 @@ def files(state, cfg, ask, folder_only=False):
 
 # --- what it prints ----------------------------------------------------------------------------------------------
 
+
 def _state_line(j):
     if not j["on"]:
         return t("artifacts.off")
@@ -320,9 +341,18 @@ def listing_md(j):
     L.append(t("artifacts.header"))
     L.append("|---|---|---|---|---|---|")
     for f in j["folders"]:
-        L.append("| %s | %s | %s | %s%d | %s | %s |" % (
-            _cell(f["folder"]), _car_cell(f), f["stage_ru"] or "—", "≥" if f["cut"] else "", f["files"], f["size"],
-            when(f["newest"])))
+        L.append(
+            "| %s | %s | %s | %s%d | %s | %s |"
+            % (
+                _cell(f["folder"]),
+                _car_cell(f),
+                f["stage_ru"] or "—",
+                "≥" if f["cut"] else "",
+                f["files"],
+                f["size"],
+                when(f["newest"]),
+            )
+        )
     if j["cut"]:
         L += ["", t("artifacts.cut", n=MAX_WALK)]
     return "\n".join(L) + "\n"
@@ -331,10 +361,17 @@ def listing_md(j):
 def files_md(j):
     L = []
     for f in j["folders"]:
-        car = t("artifacts.of_car", ref=f["ref"], title=_cell(f["title"]), stage=f["stage_ru"]) if f["ref"] else \
-            t("artifacts.no_car")
-        L += [t("artifacts.files_heading", folder=f["folder"], car=car), "",
-              t("artifacts.files_summary", files=f["files"], size=f["size"], newest=when(f["newest"])), ""]
+        car = (
+            t("artifacts.of_car", ref=f["ref"], title=_cell(f["title"]), stage=f["stage_ru"])
+            if f["ref"]
+            else t("artifacts.no_car")
+        )
+        L += [
+            t("artifacts.files_heading", folder=f["folder"], car=car),
+            "",
+            t("artifacts.files_summary", files=f["files"], size=f["size"], newest=when(f["newest"])),
+            "",
+        ]
         if f["entries"]:
             L += [t("artifacts.files_header"), "|---|---|---|"]
             L += ["| %s | %s | %s |" % (_cell(e["name"]), e["size"], when(e["mtime"])) for e in f["entries"]]
@@ -353,5 +390,11 @@ def overview_row(cfg):
     if bad:
         return (t("queues.ov.artifacts"), bad, [], "artifacts", None, None)
     names = sorted(_names(j["path"]), key=lambda x: (x[1], x[0]), reverse=True)
-    return (t("queues.ov.artifacts"), t("queues.ov.artifacts_count", n=len(names)), [n for n, _ in names[:3]],
-            "artifacts", None, len(names))
+    return (
+        t("queues.ov.artifacts"),
+        t("queues.ov.artifacts_count", n=len(names)),
+        [n for n, _ in names[:3]],
+        "artifacts",
+        None,
+        len(names),
+    )

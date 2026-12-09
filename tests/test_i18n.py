@@ -1,5 +1,6 @@
 """The message catalogs (depot2/i18n.py): en and ru hold the same keys with the same fields, every key the code names
-is in them, no Russian text is left outside the Russian catalog, and the language follows the config and $DEPOT2_LANG."""
+is in them, no Russian text is left outside the Russian catalog, and the language follows the config and $DEPOT2_LANG.
+"""
 
 import argparse
 import glob
@@ -10,7 +11,7 @@ import re
 import string
 import unittest
 
-import helpers  # noqa: F401
+import helpers
 
 import depot2
 from depot2 import config, i18n
@@ -19,8 +20,10 @@ ROOT = os.path.dirname(helpers.HERE)
 PKG = os.path.join(ROOT, "depot2")
 CYRILLIC = re.compile("[Ѐ-ӿ]")
 # t("key"), i18n.t("key"), rx("in.key"), is_word(x, "in.key"), matches(x, "key"), forms("key"), message("key")
-RE_KEY = re.compile(r"""(?:\bt|\bi18n\.t|\brx|\bforms|\bmessage)\(\s*["']([a-z0-9_.\-]*[a-z0-9_\-])["']\s*[,)]|"""
-                    r"""(?:\bis_word|\bmatches)\([^()]*?,\s*["']([a-z0-9_.\-]*[a-z0-9_\-])["']\)""")
+RE_KEY = re.compile(
+    r"""(?:\bt|\bi18n\.t|\brx|\bforms|\bmessage)\(\s*["']([a-z0-9_.\-]*[a-z0-9_\-])["']\s*[,)]|"""
+    r"""(?:\bis_word|\bmatches)\([^()]*?,\s*["']([a-z0-9_.\-]*[a-z0-9_\-])["']\)"""
+)
 RE_WEB_KEY = re.compile(r"""\bT\(\s*["']([A-Za-z0-9_.\-]+)["']""")
 
 
@@ -43,12 +46,12 @@ class CatalogTest(unittest.TestCase):
         for key in en:
             if key.startswith(i18n.INPUT):
                 continue  # regex fragments, never formatted
-            self.assertIsInstance(en[key], str, "%s: the English message is one string (no gender)" % key)
+            self.assertIsInstance(en[key], str, f"{key}: the English message is one string (no gender)")
             want = fields(en[key])
             for form in variants(ru[key]):
-                self.assertEqual(fields(form), want, "%s: ru fields differ from en" % key)
+                self.assertEqual(fields(form), want, f"{key}: ru fields differ from en")
             if isinstance(ru[key], dict):
-                self.assertEqual(sorted(ru[key]), ["f", "m"], "%s: a gender pair is f and m" % key)
+                self.assertEqual(sorted(ru[key]), ["f", "m"], f"{key}: a gender pair is f and m")
             for form in variants(en[key]) + variants(ru[key]):
                 form.format(**{f.split(".")[0].split("[")[0]: "x" for f in want})  # braces balanced, fields named
 
@@ -68,11 +71,11 @@ class CatalogTest(unittest.TestCase):
             for m in RE_KEY.finditer(text):
                 key = m.group(1) or m.group(2)
                 if key not in en:
-                    missing.append("%s: %s" % (os.path.relpath(path, ROOT), key))
+                    missing.append(f"{os.path.relpath(path, ROOT)}: {key}")
         with open(os.path.join(PKG, "web", "index.html"), encoding="utf-8") as f:
             page = f.read()
         web = i18n.web_messages("en")
-        missing += ["depot2/web/index.html: web.%s" % k for k in RE_WEB_KEY.findall(page) if k not in web]
+        missing += [f"depot2/web/index.html: web.{k}" for k in RE_WEB_KEY.findall(page) if k not in web]
         self.assertEqual(missing, [])
 
     def test_every_label_family_resolves_in_both(self):
@@ -84,20 +87,20 @@ class CatalogTest(unittest.TestCase):
                 if isinstance(v, i18n.Labels):
                     for k in v:
                         for lang in i18n.LANGS:
-                            self.assertIn("%s.%s" % (v.prefix, k), i18n.catalog(lang), "%s.%s" % (mod.name, name))
+                            self.assertIn(f"{v.prefix}.{k}", i18n.catalog(lang), f"{mod.name}.{name}")
 
     def test_no_russian_outside_the_russian_catalog(self):
         """The code, its comments and the web page are English; Russian lives in depot2/catalogs/ru.py alone."""
         bad = []
-        paths = glob.glob(os.path.join(PKG, "**", "*.py"), recursive=True) + [os.path.join(PKG, "web", "index.html")]
+        paths = [*glob.glob(os.path.join(PKG, "**", "*.py"), recursive=True), os.path.join(PKG, "web", "index.html")]
         for path in sorted(paths):
             if os.path.abspath(path) == os.path.join(PKG, "catalogs", "ru.py"):
                 continue
             with open(path, encoding="utf-8") as f:
                 for n, line in enumerate(f, 1):
                     if CYRILLIC.search(line):
-                        bad.append("%s:%d" % (os.path.relpath(path, ROOT), n))
-        self.assertEqual(bad, [], "%d lines with Russian outside ru.py" % len(bad))
+                        bad.append("%s:%d" % (os.path.relpath(path, ROOT), n))  # noqa: UP031
+        self.assertEqual(bad, [], "%d lines with Russian outside ru.py" % len(bad))  # noqa: UP031
 
 
 class LanguageTest(unittest.TestCase):
@@ -141,14 +144,14 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(i18n.t("team.agree", gender="m", lang="en"), i18n.t("team.agree", gender="f", lang="en"))
 
     def test_words_are_read_in_every_language(self):
-        self.assertTrue(i18n.is_word("Род: мужской", "in.spec_gender") or
-                        re.search(i18n.rx("in.spec_gender"), "Род: мужской"))
+        self.assertTrue(
+            i18n.is_word("Род: мужской", "in.spec_gender") or re.search(i18n.rx("in.spec_gender"), "Род: мужской")
+        )
         self.assertTrue(re.search(i18n.rx("in.spec_gender"), "Grammatical gender: f"))
 
 
-
 # the English word «slot» as prose: never a {field}, a config key (stack.slots, default_slots), a flag (--slots) or code
-SLOT_WORD = re.compile(r"(?<![{._\w`-])slots?(?![\w}_`])", re.I)
+SLOT_WORD = re.compile(r"(?<![{._\w`-])slots?(?![\w}_`])", re.IGNORECASE)
 
 
 def _parsers(p):
@@ -166,7 +169,8 @@ def _parsers(p):
 
 class LinesWordsTest(unittest.TestCase):
     """The stack's slots are lines («пути») in every message, help and text, not only in the web view, and the stage
-    queued is «в очереди» in Russian («на путях» would say «on the lines»); the data keep `slots` and `queued`."""
+    queued is «в очереди» in Russian («на путях» would say «on the lines»); the data keep `slots` and `queued`.
+    """
 
     def setUp(self):
         self.env = os.environ.get(i18n.ENV)
@@ -180,12 +184,18 @@ class LinesWordsTest(unittest.TestCase):
 
     def test_no_catalog_string_says_slot(self):
         for lang in i18n.LANGS:
-            bad = [k for k, m in i18n.catalog(lang).items() if not k.startswith(i18n.INPUT)
-                   for v in variants(m) if "слот" in v.lower() or SLOT_WORD.search(v)]
+            bad = [
+                k
+                for k, m in i18n.catalog(lang).items()
+                if not k.startswith(i18n.INPUT)
+                for v in variants(m)
+                if "слот" in v.lower() or SLOT_WORD.search(v)
+            ]
             self.assertEqual(bad, [], lang)
 
     def test_no_cli_help_says_slot(self):
         from depot2 import cli
+
         for lang in i18n.LANGS:
             os.environ[i18n.ENV] = lang
             i18n.configure()
@@ -203,6 +213,7 @@ class LinesWordsTest(unittest.TestCase):
 
     def test_the_stage_queued_reads_in_the_queue(self):
         from depot2 import stages
+
         self.assertEqual(i18n.t("stage.queued", lang="ru"), "в очереди")
         self.assertEqual(i18n.t("stage.queued", lang="en"), "queued")
         for key in ("tracks.stage_legend", "stack.stage_legend"):
@@ -210,8 +221,16 @@ class LinesWordsTest(unittest.TestCase):
         self.assertTrue(i18n.t("cli.help.agents_role", lang="ru").endswith("mergefix — приёмка, в очереди"))
         self.assertIn("**В очереди — мердж-очередь", i18n.t("merge.stack_heading", n=1, lang="ru"))
         # no Russian message names the stage by its old name any more; the old name typed is still read
-        self.assertEqual([k for k, m in i18n.catalog("ru").items() if not k.startswith(i18n.INPUT) for v in variants(m)
-                          if any(w in v.lower() for w in ("→ на путях", "на путях →", "«на путях»", "приёмка, на путях"))], [])
+        self.assertEqual(
+            [
+                k
+                for k, m in i18n.catalog("ru").items()
+                if not k.startswith(i18n.INPUT)
+                for v in variants(m)
+                if any(w in v.lower() for w in ("→ на путях", "на путях →", "«на путях»", "приёмка, на путях"))
+            ],
+            [],
+        )
         for typed in ("в очереди", "В очереди", "на путях", "На  путях", "queued"):
             self.assertEqual(stages.parse(typed), "queued", typed)
 

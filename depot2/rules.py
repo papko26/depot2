@@ -28,6 +28,7 @@ def docs_of(cfg):
 def why_not(path, dirs):
     """Why a rule's file is not shown (a catalog key), looked at before anything of it is read; None: it is."""
     from .webui import inside
+
     p = os.path.expanduser(path)
     if not p.endswith(".md"):
         return "rules.not_md"
@@ -55,6 +56,7 @@ def title_of(text, path):
 def check(path, dirs, base=None):
     """(its real path, None) when the file is shown, else (None, why not: a catalog key); nothing of it is read."""
     from .webui import safe_md
+
     key = why_not(path, dirs)
     real = safe_md(path, dirs, base) if key is None else None  # the briefs' own check, last
     return (real, None) if real else (None, key or "rules.no_file")
@@ -62,8 +64,18 @@ def check(path, dirs, base=None):
 
 def entry(path, dirs, base=None):
     from .webui import read_md
-    out = {"path": path, "title": os.path.basename(path), "shown": False, "why": None, "bytes": None, "size": None,
-           "mtime": None, "text": None, "cut": False}
+
+    out = {
+        "path": path,
+        "title": os.path.basename(path),
+        "shown": False,
+        "why": None,
+        "bytes": None,
+        "size": None,
+        "mtime": None,
+        "text": None,
+        "cut": False,
+    }
     real, key = check(path, dirs, base)
     if real is None:
         out["why"] = t(key)
@@ -74,8 +86,15 @@ def entry(path, dirs, base=None):
     except OSError:
         out["why"] = t("rules.no_file")
         return out
-    out.update(title=title_of(text, path), shown=True, bytes=st.st_size, size=size_text(st.st_size),
-               mtime=iso(st.st_mtime), text=text, cut=cut)
+    out.update(
+        title=title_of(text, path),
+        shown=True,
+        bytes=st.st_size,
+        size=size_text(st.st_size),
+        mtime=iso(st.st_mtime),
+        text=text,
+        cut=cut,
+    )
     return out
 
 
@@ -89,7 +108,8 @@ def listing(cfg, dirs=None, base=None):
 
 def named(cfg):
     """`agents start`'s line: the files of rules.files, as the config names them, in its order — ([those shown],
-    [(one not shown, why)]); the Rules tab's check (`check`), nothing of a file read."""
+    [(one not shown, why)]); the Rules tab's check (`check`), nothing of a file read.
+    """
     dirs, base = docs_of(cfg)
     shown, not_shown = [], []
     for p in (cfg.get("rules") or {}).get("files") or []:
@@ -108,8 +128,16 @@ def listing_md(j):
     L += [t("rules.summary", n=j["n"], shown=j["shown"]), "", t("rules.header"), "|---|---|---|---|"]
     for f in j["files"]:
         if f["shown"]:
-            L.append("| %s | `%s` | %s%s | %s |" % (_cell(f["title"]), _cell(f["path"]), f["size"],
-                                                   t("rules.cut_mark") if f["cut"] else "", when(f["mtime"])))
+            L.append(
+                "| %s | `%s` | %s%s | %s |"
+                % (
+                    _cell(f["title"]),
+                    _cell(f["path"]),
+                    f["size"],
+                    t("rules.cut_mark") if f["cut"] else "",
+                    when(f["mtime"]),
+                )
+            )
         else:
             L.append("| — | `%s` | ⚠ %s | — |" % (_cell(f["path"]), _cell(f["why"])))
     return "\n".join(L) + "\n"

@@ -1,6 +1,7 @@
 """One run, several cars: its queue (`agents carry|uncarry|next`), a new role on the same car (`agents role`), the
 windows of the spend (each turn on the car in the run's hands at its time), the state «waiting», and a run taken
-from a stopped record of the same car (`agents attach`). The depot's clock is fixed; the transcripts are invented."""
+from a stopped record of the same car (`agents attach`). The depot's clock is fixed; the transcripts are invented.
+"""
 
 import datetime
 import json
@@ -8,7 +9,7 @@ import os
 from unittest import mock
 
 from helpers import GATES_ALL
-from test_agents import AgentsBase, DONE, SUB
+from test_agents import DONE, SUB, AgentsBase
 
 from depot2 import effort
 from depot2.agents import read_transcript, windows_of
@@ -16,14 +17,14 @@ from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
 
 RUN = "d4e5f6a7b8c9d0e1f"
-T0 = datetime.datetime(2015, 11, 20, 10, 0, tzinfo=datetime.timezone.utc)
+T0 = datetime.datetime(2015, 11, 20, 10, 0, tzinfo=datetime.UTC)
 
 
 def at(m, s=0):
     return T0 + datetime.timedelta(minutes=m, seconds=s)
 
 
-class Clock(object):
+class Clock:
     """The depot's now (agents.now_iso): minutes after T0."""
 
     def __init__(self):
@@ -35,7 +36,7 @@ class Clock(object):
 
 class QueueBase(AgentsBase):
     def setUp(self):
-        super(QueueBase, self).setUp()
+        super().setUp()
         self.clock = Clock()
         p = mock.patch("depot2.agents.now_iso", self.clock)
         p.start()
@@ -47,12 +48,25 @@ class QueueBase(AgentsBase):
         with open(self.path(run), "ab") as f:
             for m, s in times:
                 self.n += 1
-                e = {"agentId": run, "uuid": "t%03d" % self.n, "timestamp": at(m, s).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-                     "type": "assistant", "message": {
-                         "id": "msg_t%03d" % self.n, "type": "message", "role": "assistant", "model": "test-model",
-                         "content": [{"type": "text", "text": "ok"}],
-                         "usage": {"input_tokens": 1, "cache_creation_input_tokens": 1000,
-                                   "cache_read_input_tokens": ctx - 1001, "output_tokens": 100 * self.n}}}
+                e = {
+                    "agentId": run,
+                    "uuid": "t%03d" % self.n,
+                    "timestamp": at(m, s).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                    "type": "assistant",
+                    "message": {
+                        "id": "msg_t%03d" % self.n,
+                        "type": "message",
+                        "role": "assistant",
+                        "model": "test-model",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "usage": {
+                            "input_tokens": 1,
+                            "cache_creation_input_tokens": 1000,
+                            "cache_read_input_tokens": ctx - 1001,
+                            "output_tokens": 100 * self.n,
+                        },
+                    },
+                }
                 f.write((json.dumps(e) + "\n").encode())
         meta = {"agentType": "general-purpose", "description": "invented"}
         if finished:
@@ -76,8 +90,11 @@ class QueueBase(AgentsBase):
         return round(upto(j) - upto(i), 4)
 
     def spent_rows(self):
-        return [(h["agent"], h["car"], h["spent_mtok"], h["turns"], h["upto"], h.get("windows"))
-                for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "agent_spent"]
+        return [
+            (h["agent"], h["car"], h["spent_mtok"], h["turns"], h["upto"], h.get("windows"))
+            for h in read_jsonl(self.t.state.path("tracks-history.jsonl"))
+            if h["event"] == "agent_spent"
+        ]
 
     def events(self):
         return [(h["event"], h["agent"]) for h in read_jsonl(self.t.state.path("agents-history.jsonl"))]
@@ -97,9 +114,12 @@ class QueueTest(QueueBase):
         out = self.ok("agents", "next", aid, "--usage", "0.5")
         self.assertIn("ag-0001: tr-0001:1 сдан; в руках tr-0001:2 (сборка); в очереди 0", out)
         self.assertIn("ag-0001: на вагон tr-0001:1 записано", out)
-        self.assertIn("сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "
-                      "%s. Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
-                      % (RUN, self.brief), out)
+        self.assertIn(
+            "сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "
+            "%s. Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
+            % (RUN, self.brief),
+            out,
+        )
         # it hands car 2 back: it waits (booked so far, by settle), it has not finished
         self.turns([(6, 0), (7, 0)], finished=True)
         self.assertIn("ag-0001: на вагон tr-0001:2 записано", self.ok("agents", "settle"))
@@ -127,13 +147,23 @@ class QueueTest(QueueBase):
         self.assertEqual(c1, round(self.part(0, 2) + self.part(4, 6), 4))
         self.assertEqual(c2, self.part(2, 4))
         self.assertEqual(round(c1 + c2, 4), read_transcript(self.path(RUN))["mtok"])
-        self.assertEqual(self.spent_rows(), [("ag-0001", "1", self.part(0, 2), 2, 2, [1]),
-                                             ("ag-0001", "2", self.part(2, 4), 2, 4, [2]),
-                                             ("ag-0001", "1", self.part(4, 6), 2, 6, [3])])
+        self.assertEqual(
+            self.spent_rows(),
+            [
+                ("ag-0001", "1", self.part(0, 2), 2, 2, [1]),
+                ("ag-0001", "2", self.part(2, 4), 2, 4, [2]),
+                ("ag-0001", "1", self.part(4, 6), 2, 6, [3]),
+            ],
+        )
         self.assertEqual(ag["booked"]["by_car"], {"tr-0001:1": c1, "tr-0001:2": c2})
-        self.assertEqual([(w["car"], w["by"], w["from"][11:16], (w["to"] or "")[11:16]) for w in ag["windows"]],
-                         [("tr-0001:1", "start", "10:00", "10:05"), ("tr-0001:2", "next", "10:05", "10:10"),
-                          ("tr-0001:1", "next", "10:10", "10:13")])
+        self.assertEqual(
+            [(w["car"], w["by"], w["from"][11:16], (w["to"] or "")[11:16]) for w in ag["windows"]],
+            [
+                ("tr-0001:1", "start", "10:00", "10:05"),
+                ("tr-0001:2", "next", "10:05", "10:10"),
+                ("tr-0001:1", "next", "10:10", "10:13"),
+            ],
+        )
         self.assertEqual([e for e, _ in self.events()], ["start", "carry", "attach", "next", "book", "next", "finish"])
         self.assertEqual(self.car("tr-0001:2")["ctx"]["max_by"], "ag-0001")  # each car's context from its turns
         out = self.ok("agents", "show", aid)
@@ -141,10 +171,15 @@ class QueueTest(QueueBase):
         v = json.loads(self.ok("agents", "--all", "--json"))
         self.assertIsNone(v["ctx_max"])
         a = v["agents"][0]
-        self.assertEqual((a["hands"], a["queue"], len(a["windows"]), a["by_car"]),
-                         (None, [], 3, {"tr-0001:1": c1, "tr-0001:2": c2}))
-        self.assertEqual(a["by_car_text"], {r: effort.fmt(m, self.t.cfg) for r, m in a["by_car"].items()})  # its texts beside
-        self.assertIn("✓ tr-0001:2 (сборка, %s)" % a["by_car_text"]["tr-0001:2"], out)  # the line writes the view's text
+        self.assertEqual(
+            (a["hands"], a["queue"], len(a["windows"]), a["by_car"]), (None, [], 3, {"tr-0001:1": c1, "tr-0001:2": c2})
+        )
+        self.assertEqual(
+            a["by_car_text"], {r: effort.fmt(m, self.t.cfg) for r, m in a["by_car"].items()}
+        )  # its texts beside
+        self.assertIn(
+            "✓ tr-0001:2 (сборка, %s)" % a["by_car_text"]["tr-0001:2"], out
+        )  # the line writes the view's text
 
     def test_next_has_the_gates_of_a_start_and_the_context_ceiling(self):
         dor = ["--set", "gates.dor=" + json.dumps(GATES_ALL["dor"])]
@@ -162,13 +197,31 @@ class QueueTest(QueueBase):
         self.assertIn("DoR (вход в сборку) — нет брифа", err)
         self.assertNotIn("потолок контекста", err)  # off by default
         err = self.refused(*(dor + ["--set", "agents.ctx_max=350000", "agents", "next", aid, "--usage", "0.5"]))
-        self.assertIn("потолок контекста — контекст 361 тыс. > потолок 350 тыс. (agents.ctx_max): остаток ag-0001 — "
-                      "свежему агенту: depot2 agents hand ag-0001 --next --usage N --why «…»", err)
+        self.assertIn(
+            "потолок контекста — контекст 361 тыс. > потолок 350 тыс. (agents.ctx_max): остаток ag-0001 — "
+            "свежему агенту: depot2 agents hand ag-0001 --next --usage N --why «…»",
+            err,
+        )
         self.assertIn("depot2 agents next ag-0001 --force --why «…»", err)
         ag = self.agents().get(aid)
         self.assertEqual((len(ag["queue"]), len(ag["windows"])), (1, 1))  # nothing moved by a refusal
-        out = self.ok(*(dor + ["--set", "agents.ctx_max=350000", "agents", "next", aid, "--usage", "0.5", "--force",
-                               "--why", "последний короткий вагон"]))
+        out = self.ok(
+            *(
+                dor
+                + [
+                    "--set",
+                    "agents.ctx_max=350000",
+                    "agents",
+                    "next",
+                    aid,
+                    "--usage",
+                    "0.5",
+                    "--force",
+                    "--why",
+                    "последний короткий вагон",
+                ]
+            )
+        )
         self.assertIn("ag-0001: ворота пройдены с --force (последний короткий вагон): ", out)
         w = self.agents().get(aid)["windows"][-1]
         self.assertEqual((w["car"], w["forced"], sorted(w["gates"])), ("tr-0001:3", True, ["DoR", "context"]))
@@ -190,7 +243,9 @@ class QueueTest(QueueBase):
         self.assertEqual([x["car"] for x in self.agents().get(a1)["queue"]], ["tr-0001:3", "tr-0001:2"])
         self.assertIn("tr-0001:2 is in the queue of ag-0001 already", self.refused("agents", "carry", a1, "tr-0001:2"))
         self.assertIn("tr-0001:1 is the locomotive of ag-0001", self.refused("agents", "carry", a1, "tr-0001:1"))
-        self.assertIn("--at is a place in the queue, 1–3", self.refused("agents", "carry", a1, "tr-0001:0", "--at", "5"))
+        self.assertIn(
+            "--at is a place in the queue, 1-3", self.refused("agents", "carry", a1, "tr-0001:0", "--at", "5")
+        )
         # a car not started in another run's queue moves; one another run works on is refused
         out = self.ok("agents", "carry", a2, "tr-0001:2", "--role", "sketch")
         self.assertIn("tr-0001:2 ушёл из очереди ag-0001 к ag-0002", out)
@@ -203,17 +258,21 @@ class QueueTest(QueueBase):
         # test_carry_gives_a_car_the_runs_branch_and_refuses_only_a_pr_of_its_own)
         Tracks(self.t.state, self.t.cfg).car_set("tr-0001:3", pr=9)
         err = self.refused("agents", "carry", a2, "tr-0001:3")
-        self.assertIn("одна ветка у агента — tr-0001:3: PR #9 — не его локомотива (tr-0001:0): у агента одна ветка и "
-                      "один PR", err)
+        self.assertIn(
+            "одна ветка у агента — tr-0001:3: PR #9 — не его локомотива (tr-0001:0): у агента одна ветка и один PR", err
+        )
         # a start on a car another run has in its queue: refused, with how to take it out
         err = self.refused("agents", "start", "tr-0001:3", "--role", "build", "--usage", "0.5")
         self.assertIn("tr-0001:3 в очереди ag-0001, не начат: depot2 agents uncarry ag-0001 tr-0001:3 --why «…»", err)
         out = self.ok("agents", "uncarry", a1, "tr-0001:3", "--why", "не нужен")
         self.assertIn("ag-0001: tr-0001:3 убран из очереди (не нужен); осталось 0", out)
-        self.assertIn("tr-0001:3 is not in the queue of ag-0001",
-                      self.refused("agents", "uncarry", a1, "tr-0001:3", "--why", "x"))
-        self.assertIn("tr-0001:1 was in the hands of ag-0001: a started car stays with its run",
-                      self.refused("agents", "uncarry", a1, "tr-0001:1", "--why", "x"))
+        self.assertIn(
+            "tr-0001:3 is not in the queue of ag-0001", self.refused("agents", "uncarry", a1, "tr-0001:3", "--why", "x")
+        )
+        self.assertIn(
+            "tr-0001:1 was in the hands of ag-0001: a started car stays with its run",
+            self.refused("agents", "uncarry", a1, "tr-0001:1", "--why", "x"),
+        )
         self.assertEqual([e for e, a in self.events() if a == a1], ["start", "carry", "carry", "uncarry", "uncarry"])
 
     def test_carry_gives_a_car_the_runs_branch_and_refuses_only_a_pr_of_its_own(self):
@@ -231,11 +290,15 @@ class QueueTest(QueueBase):
         self.assertEqual(Tracks(self.t.state, self.t.cfg).stack.get(lead["st"])["branch"], "tr-0001-1")
         self.assertEqual(self.agents().get(aid)["queue"][0]["branch_was"], "feat-two")
         rows = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "carry"]
-        self.assertEqual([(h["give"], h.get("branch"), h.get("branch_was"), h.get("branch_named"), h.get("pr_was"))
-                          for h in rows], [("tr-0001:2", "tr-0001-1", "feat-two", "tr-0001-1", None)])
+        self.assertEqual(
+            [(h["give"], h.get("branch"), h.get("branch_was"), h.get("branch_named"), h.get("pr_was")) for h in rows],
+            [("tr-0001:2", "tr-0001-1", "feat-two", "tr-0001-1", None)],
+        )
         rows = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "car_branch"]
-        self.assertEqual([(h["car"], h["lead"], h["branch"], h["branch_was"], h["agent"]) for h in rows],
-                         [("2", "tr-0001:1", "tr-0001-1", "feat-two", aid)])
+        self.assertEqual(
+            [(h["car"], h["lead"], h["branch"], h["branch_was"], h["agent"]) for h in rows],
+            [("2", "tr-0001:1", "tr-0001-1", "feat-two", aid)],
+        )
         # a PR of its own: a soft refusal with the ready command; forced, it takes the run's (none yet)
         err = self.refused("agents", "carry", aid, "tr-0001:3")
         self.assertIn("одна ветка у агента — tr-0001:3: PR #9 — не его локомотива (tr-0001:1)", err)
@@ -266,14 +329,17 @@ class RoleTest(QueueBase):
         out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
         self.assertIn("tr-0001:1 → st-0001 in the stack queue", out)  # the build's slot, as a start of it gives
         self.assertIn("ag-0001: tr-0001:1 — теперь сборка (было: эскиз)", out)
-        self.assertIn("tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт."
-                      % self.brief, out)
+        self.assertIn(
+            "tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт." % self.brief,
+            out,
+        )
         ag = self.agents().get(aid)
         self.assertEqual((ag["state"], ag["role"], ag["st"]), ("live", "build", "st-0001"))
         self.assertEqual(self.car("tr-0001:1")["stage"], "build")
         self.assertIn("ждёт сообщения: tr-0001:1 отдан в ", self.ok("agents"))
-        self.assertIn("ag-0001 has tr-0001:1 as сборка already", self.refused("agents", "role", aid, "build",
-                                                                            "--usage", "0.5"))
+        self.assertIn(
+            "ag-0001 has tr-0001:1 as сборка already", self.refused("agents", "role", aid, "build", "--usage", "0.5")
+        )
         self.turns([(6, 0)], finished=False)  # the orchestrator's message resumed it
         self.assertEqual(self.agents().get(aid)["state"], "live")
         self.turns([(7, 0)], finished=True)
@@ -293,14 +359,19 @@ class TakeTest(QueueBase):
         self.turns([(0, 30), (1, 0)], finished=False)
         self.ok("agents", "attach", a1, RUN)
         self.clock.m = 3
-        self.assertIn("ag-0001 остановлен: на вагон tr-0001:1 записано", self.ok("agents", "stop", a1, "--why", "эскиз"))
+        self.assertIn(
+            "ag-0001 остановлен: на вагон tr-0001:1 записано", self.ok("agents", "stop", a1, "--why", "эскиз")
+        )
         a2 = self.start("tr-0001:2", "sketch")
         self.assertIn("%s is ag-0001's, on another car (tr-0001:1)" % RUN, self.refused("agents", "attach", a2, RUN))
         self.clock.m = 4
         a3 = self.start("tr-0001:1", "build")
         out = self.ok("agents", "attach", a3, RUN)
-        self.assertIn("ag-0003 берёт запуск ag-0001 (остановлен, тот же вагон tr-0001:1): пишет с хода 2; ag-0001 "
-                      "больше не пишет", out)
+        self.assertIn(
+            "ag-0003 берёт запуск ag-0001 (остановлен, тот же вагон tr-0001:1): пишет с хода 2; ag-0001 "
+            "больше не пишет",
+            out,
+        )
         self.turns([(5, 0), (6, 0)], finished=True)  # the same run builds, then hands back
         self.clock.m = 7
         out = self.ok("agents", "settle")
@@ -326,5 +397,6 @@ class TakeTest(QueueBase):
         self.ok("agents", "attach", aid, DONE)
         ag = self.agents().get(aid)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.1525)
-        self.assertEqual([(w["car"], w["from"], w["to"]) for w in windows_of(ag)],
-                         [("tr-0001:1", ag["started"], ag["finished"])])
+        self.assertEqual(
+            [(w["car"], w["from"], w["to"]) for w in windows_of(ag)], [("tr-0001:1", ag["started"], ag["finished"])]
+        )

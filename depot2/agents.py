@@ -32,15 +32,10 @@ agents-history.jsonl every change of a run ({"agent": ag-NNNN, "event": start|at
 
 import collections
 import datetime
-import glob
-import json
 import os
 import re
 
-from . import effort, executors
-from . import gates
-from . import i18n
-from . import stages
+from . import effort, executors, gates, i18n, stages
 from .i18n import t
 from .store import append_jsonl, now_iso, read_json, write_json
 
@@ -54,12 +49,13 @@ def parse_ts(text):
         t = t[:-1] + "+00:00"
     m = re.match(r"^(.*T\d\d:\d\d:\d\d)\.(\d+)(.*)$", t)
     if m:  # Python 3.8 takes 3 or 6 digits only
-        t = "%s.%s%s" % (m.group(1), (m.group(2) + "000000")[:6], m.group(3))
+        t = "{}.{}{}".format(m.group(1), (m.group(2) + "000000")[:6], m.group(3))
     try:
         d = datetime.datetime.fromisoformat(t)
     except ValueError:
         return None
     return d if d.tzinfo else d.astimezone()
+
 
 SCHEMA = 1
 ROLES = ("sketch", "plan", "build", "docs", "mergefix")
@@ -74,6 +70,8 @@ GIVEN = ("next", "role", "attach", "hand")  # the windows the depot opens for a 
 def state_means():
     """What each state word means, in one line (the agents table's legend)."""
     return t("agents.state_means")
+
+
 RE_AGENT = re.compile(r"^ag-\d{4}$")
 RE_AGENT_ID = re.compile(r"^(?:agent-)?([A-Za-z0-9_-]{4,64})$")
 
@@ -83,6 +81,7 @@ class AgentError(ValueError):
 
 
 # --- the run's log: the executor's (executors/) ------------------------------------------------------------------
+
 
 def read_transcript(path, tail=10, cfg=None):
     """The run's log read by the executor: {turns, mtok, first_at, last_at, actions, actions_n, finished, ...} or None."""
@@ -97,7 +96,7 @@ def find_transcript(cfg, agent_id):
 def _tilde(path):
     home = os.path.expanduser("~")
     path = os.path.abspath(os.path.expanduser(path))
-    return "~" + path[len(home):] if home not in ("", "~", "/") and path.startswith(home + "/") else path
+    return "~" + path[len(home) :] if home not in ("", "~", "/") and path.startswith(home + "/") else path
 
 
 def parse_usage(text):
@@ -107,11 +106,11 @@ def parse_usage(text):
     try:
         v = float(t.rstrip("%").strip())
     except ValueError:
-        raise AgentError("--usage is the usage window's share: 0.62, 62 or 62%%, got %r" % text)
+        raise AgentError(f"--usage is the usage window's share: 0.62, 62 or 62%, got {text!r}")  # noqa: B904
     if pct or v > 1:
         v = v / 100.0
     if not 0 <= v <= 1:
-        raise AgentError("--usage is the usage window's share, 0–100 %%, got %r" % text)
+        raise AgentError(f"--usage is the usage window's share, 0-100 %, got {text!r}")
     return v
 
 
@@ -120,6 +119,7 @@ def _pct(u):
 
 
 # --- the cars in a run's hands: its windows -------------------------------------------------------------------------
+
 
 def _ended_at(ag):
     if ag.get("state") not in ("finished", "stopped"):
@@ -130,7 +130,8 @@ def _ended_at(ag):
 def windows_of(ag):
     """The cars the run had in its hands, in order: [{car, role, from, to, by, ...}]; the last one with no `to` is in
     its hands now (none: the run is over). A record from before the windows had its car in its hands from its start
-    to its end: one window."""
+    to its end: one window.
+    """
     return ag.get("windows") or [{"car": ag["car"], "role": ag["role"], "from": ag["started"], "to": _ended_at(ag)}]
 
 
@@ -145,7 +146,8 @@ def window_handed(ag, i):
     hand --next`), or it is the last one and the run handed that car back at its end — `handed`, marked at its stop,
     its finish and its hand-over (`Agents.handed_back`); a record from before the mark: a run that finished did. A
     window its stop or its end closed with the car unfinished is not: ○, the car waits for the next run. The one rule
-    of the runs' tables (queue_text), the locomotive's marks and its next run's queue (handed_in, Agents.delivered)."""
+    of the runs' tables (queue_text), the locomotive's marks and its next run's queue (handed_in, Agents.delivered).
+    """
     ws = windows_of(ag)
     if i + 1 < len(ws):
         return True
@@ -156,11 +158,12 @@ def window_handed(ag, i):
 
 def handed_in(ag):
     """{car: its window} for the cars the run handed in: a car whose last window is handed in (window_handed); a car
-    given again later waits for that later window."""
+    given again later waits for that later window.
+    """
     ws = windows_of(ag)
     out = {}
     for i, w in enumerate(ws):
-        if any(x["car"] == w["car"] for x in ws[i + 1:]):
+        if any(x["car"] == w["car"] for x in ws[i + 1 :]):
             continue  # given again later: its last window decides
         if window_handed(ag, i):
             out[w["car"]] = w
@@ -187,7 +190,8 @@ def cars_of(ag):
 def turn_windows(ag, per):
     """For every turn of a reading, the index of the window that held its time, or None: outside every window (before
     the first, after one closed and before the next opened) — the locomotive's. A turn with no time goes where the
-    turn before it went."""
+    turn before it went.
+    """
     bounds = [(parse_ts(w["from"]), parse_ts(w.get("to"))) for w in windows_of(ag)]
     out, prev = [], None
     for x in per:
@@ -209,23 +213,25 @@ def turn_windows(ag, per):
 
 # --- the agents ----------------------------------------------------------------------------------------------------
 
-class Agents(object):
-    def __init__(self, state, cfg, tracks=None):
+
+class Agents:
+    def __init__(self, state, cfg, tracks=None) -> None:
         self.state = state
         self.cfg = cfg
         self.path = state.path("agents.json")
         self.history_path = state.path("agents-history.jsonl")
         self.data = read_json(self.path) or {"schema": SCHEMA, "next": 1, "agents": []}
         self._tracks = tracks
-        self.lines = []  # what a command prints besides its table: the spend booked, the stack's lines
+        self.lines: list[str] = []  # what a command prints besides its table: the spend booked, the stack's lines
         self.files_made = (None, None)  # start: the run's folder for its files, or why it is not there (run_folder)
-        self.rules_named = ([], [])  # start: the builders' rules shown, and those not with why (rules.named)
-        self.hand_done = []  # hand: the cars handed in that go over with the rest (hand_text)
+        self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
+        self.hand_done: list = []  # hand: the cars handed in that go over with the rest (hand_text)
 
     @property
     def tracks(self):
         if self._tracks is None:
             from .tracks import Tracks
+
             self._tracks = Tracks(self.state, self.cfg)
         return self._tracks
 
@@ -236,7 +242,7 @@ class Agents(object):
         for a in self.data["agents"]:
             if a["id"] == aid:
                 return a
-        raise AgentError("no agent %s (depot2 agents --all)" % aid)
+        raise AgentError(f"no agent {aid} (depot2 agents --all)")
 
     def _save(self, event, ag, **fields):
         write_json(self.path, self.data)
@@ -251,7 +257,8 @@ class Agents(object):
 
     def reading(self, ag):
         """The run's log read now; None: not attached, or its run went on in another record (`run_to`), which reads
-        it from there."""
+        it from there.
+        """
         if not ag.get("transcript") or ag.get("run_to"):
             return None
         return read_transcript(ag["transcript"], int(self.cfg["agents"]["tail"]), self.cfg)
@@ -259,14 +266,16 @@ class Agents(object):
     def given(self, ag, rd):
         """The window in the run's hands was opened by the depot after the run's hand-back (`agents next|role|hand`, or
         an attach that took the run: GIVEN), or the run was resumed after it (`agents resume`) — the orchestrator's
-        message has not resumed it yet."""
+        message has not resumed it yet.
+        """
         since = self.given_at(ag)
         last = parse_ts(rd["last_at"])
         return last is not None and since is not None and last < since[0]
 
     def given_at(self, ag):
         """(when, by): the newest time the depot gave the run its work — the window in its hands opened by GIVEN, or
-        `agents resume`; None: neither."""
+        `agents resume`; None: neither.
+        """
         h = hands(ag)
         if h is None:
             return None
@@ -278,7 +287,8 @@ class Agents(object):
 
     def waits(self, ag, rd):
         """The run handed back and has more to get: a car in its queue, the locomotive's tail (another car is in its
-        hands), or the car the depot gave it after that hand-back (`given`). A run its user stopped does not wait."""
+        hands), or the car the depot gave it after that hand-back (`given`). A run its user stopped does not wait.
+        """
         if rd is None or not rd["finished"] or rd["stopped_by_user"]:
             return False
         if ag.get("paused"):  # it handed back at its pause: it keeps its slot and waits for `agents resume`
@@ -302,15 +312,23 @@ class Agents(object):
         """(state, words): working | silent | waiting | paused | finished | stopped | unattached | lost."""
         if ag.get("state") == "stopped":
             s = ag.get("stopped") or {}
-            return "stopped", t("agents.st_handed" if s.get("hand_to") else "agents.st_stopped",
-                                at=str(s.get("ts") or "")[:16].replace("T", " "), why=s.get("why") or "",
-                                to=s.get("hand_to"))
+            return "stopped", t(
+                "agents.st_handed" if s.get("hand_to") else "agents.st_stopped",
+                at=str(s.get("ts") or "")[:16].replace("T", " "),
+                why=s.get("why") or "",
+                to=s.get("hand_to"),
+            )
         if ag.get("state") == "finished":
             return "finished", t("agents.st_finished_at", at=str(ag.get("finished") or "")[:16].replace("T", " "))
         if ag.get("paused"):
             p = ag["paused"]
-            now = STATE_RU["unattached"] if not ag.get("transcript") else STATE_RU["lost"] if rd is None else \
-                t("agents.paused_rests" if rd["finished"] else "agents.paused_works")
+            now = (
+                STATE_RU["unattached"]
+                if not ag.get("transcript")
+                else STATE_RU["lost"]
+                if rd is None
+                else t("agents.paused_rests" if rd["finished"] else "agents.paused_works")
+            )
             return "paused", t("agents.st_paused", at=_hm(p["ts"]), why=p["why"], id=ag["id"], now=now)
         if not ag.get("transcript"):
             return "unattached", t("agents.st_unattached", id=ag["id"])
@@ -326,32 +344,43 @@ class Agents(object):
         mins = int((now - last).total_seconds() // 60) if last else None
         if mins is not None and mins >= float(self.cfg["agents"]["silent_min"]):
             from .stack import age_ru
+
             return "silent", t("agents.st_silent", age=age_ru(last.isoformat(), now))
         return "working", STATE_RU["working"]
 
     def unsettled(self, ag, rd):
         """Its record is live, its log says it finished and it waits for no next car: the run is over and not settled.
         A reading (`agents`, `agents show`, the web view) writes nothing: it shows the run so, with the spend not booked
-        yet counted from the log in memory; `agents settle`, or any `agents` command that writes, books it."""
+        yet counted from the log in memory; `agents settle`, or any `agents` command that writes, books it.
+        """
         return ag.get("state") == "live" and rd is not None and rd["finished"] and not self.waits(ag, rd)
 
     def handed_back(self, ag, rd):
         """The car in the run's hands is handed back: its log says it finished (its hand-back, not its user's stop),
         it is not paused (a pause hands back a car half done), and the car was not given after that hand-back
-        (`given`)."""
-        return rd is not None and rd["finished"] and not rd["stopped_by_user"] and not ag.get("paused") and \
-            hands(ag) is not None and not self.given(ag, rd)
+        (`given`).
+        """
+        return (
+            rd is not None
+            and rd["finished"]
+            and not rd["stopped_by_user"]
+            and not ag.get("paused")
+            and hands(ag) is not None
+            and not self.given(ag, rd)
+        )
 
     def is_live(self, ag, rd=None):
         """Not finished and not stopped: by its record, and by its transcript when it has one (a run that waits for
-        its next car is live)."""
+        its next car is live).
+        """
         if ag.get("state") in ("finished", "stopped"):
             return False
         return not (rd or {}).get("finished") or self.waits(ag, rd)
 
     def view(self, ag, now=None, rd=None):
         """An agent as the tables and `--json` show it: its record, its state and what its transcript says now. A run
-        taken from another record (`run_from`) counts its own turns alone."""
+        taken from another record (`run_from`) counts its own turns alone.
+        """
         rd = rd if rd is not None else self.reading(ag)
         state, words = self.status(ag, rd, now)
         booked = ag.get("booked") or {}
@@ -370,21 +399,41 @@ class Agents(object):
         out = dict(ag)
         # a spend or a context goes out with its text beside it (`*_text`): the tables and the page write what the view
         # says, and none of them formats the numbers again
-        out.update(state=state, state_ru=STATE_RU[state], state_text=words, live=self.is_live(ag, rd),
-                   role_ru=ROLE_RU.get(ag["role"], ag["role"]), turns=turns, spent_mtok=mtok,
-                   spent_text=effort.fmt(mtok, self.cfg),
-                   booked_mtok=booked.get("mtok"), booked_text=effort.fmt(booked.get("mtok"), self.cfg),
-                   unbooked_mtok=left_mtok, unbooked_text=effort.fmt(left_mtok, self.cfg),
-                   unbooked_turns=len(left) if booked or unsettled else None, unsettled=unsettled,
-                   ctx=src.get("ctx"), ctx_max=src.get("ctx_max"),
-                   ctx_ceiling=cap, ctx_text=ctx_text(src.get("ctx")), ctx_max_text=ctx_text(src.get("ctx_max")),
-                   ctx_ceiling_text=ctx_text(cap), ctx_part_text=ctx_part_text(src.get("ctx"), cap),
-                   last_action=acts[-1] if acts else None, last_at=(rd or {}).get("last_at"),
-                   actions=acts, actions_n=(rd or {}).get("actions_n"), model=(rd or {}).get("model"),
-                   effort=(rd or {}).get("effort"), slot=self.slot_of(ag),
-                   windows=windows_of(ag), queue=list(ag.get("queue") or []),
-                   hands={"car": h["car"], "role": h["role"], "since": h["from"]} if h else None,
-                   by_car=by_car, by_car_text={ref: effort.fmt(m, self.cfg) for ref, m in by_car.items()})
+        out.update(
+            state=state,
+            state_ru=STATE_RU[state],
+            state_text=words,
+            live=self.is_live(ag, rd),
+            role_ru=ROLE_RU.get(ag["role"], ag["role"]),
+            turns=turns,
+            spent_mtok=mtok,
+            spent_text=effort.fmt(mtok, self.cfg),
+            booked_mtok=booked.get("mtok"),
+            booked_text=effort.fmt(booked.get("mtok"), self.cfg),
+            unbooked_mtok=left_mtok,
+            unbooked_text=effort.fmt(left_mtok, self.cfg),
+            unbooked_turns=len(left) if booked or unsettled else None,
+            unsettled=unsettled,
+            ctx=src.get("ctx"),
+            ctx_max=src.get("ctx_max"),
+            ctx_ceiling=cap,
+            ctx_text=ctx_text(src.get("ctx")),
+            ctx_max_text=ctx_text(src.get("ctx_max")),
+            ctx_ceiling_text=ctx_text(cap),
+            ctx_part_text=ctx_part_text(src.get("ctx"), cap),
+            last_action=acts[-1] if acts else None,
+            last_at=(rd or {}).get("last_at"),
+            actions=acts,
+            actions_n=(rd or {}).get("actions_n"),
+            model=(rd or {}).get("model"),
+            effort=(rd or {}).get("effort"),
+            slot=self.slot_of(ag),
+            windows=windows_of(ag),
+            queue=list(ag.get("queue") or []),
+            hands={"car": h["car"], "role": h["role"], "since": h["from"]} if h else None,
+            by_car=by_car,
+            by_car_text={ref: effort.fmt(m, self.cfg) for ref, m in by_car.items()},
+        )
         return out
 
     def slot_of(self, ag):
@@ -410,8 +459,11 @@ class Agents(object):
 
     def holding(self, ref):
         """The live runs with the car in their hands now."""
-        return [a for a in self.data["agents"] if (hands(a) or {}).get("car") == ref and a.get("state") == "live"
-                and self.is_live(a, self.reading(a))]
+        return [
+            a
+            for a in self.data["agents"]
+            if (hands(a) or {}).get("car") == ref and a.get("state") == "live" and self.is_live(a, self.reading(a))
+        ]
 
     # --- the spend on the car, by the turns not booked yet ------------------------------------------------------------
 
@@ -420,7 +472,8 @@ class Agents(object):
         every live agent whose transcript says it finished: finished, and its turns booked on its cars — or, when
         it waits for its next car (`waits`), its new turns booked and nothing else; every run booked before whose
         transcript has new turns and rests (`grown`: resumed after its hand-back): those turns booked. One rule for
-        every role and every end: a booking takes the turns after `booked_upto` and no other."""
+        every role and every end: a booking takes the turns after `booked_upto` and no other.
+        """
         for ag in self.data["agents"]:
             if ag.get("state") == "live":
                 rd = self.reading(ag)
@@ -464,7 +517,8 @@ class Agents(object):
         """A finished or stopped run, booked by its turns (`booked_upto`), whose transcript is longer than the bytes
         read at that booking and that rests — it says it finished, or its last line is agents.silent_min old: its
         reading; else None. A file no longer than those bytes is not opened. A booking from before `booked_upto` waits
-        for `depot2 migrate`, which books what it left out once (`catch_up`)."""
+        for `depot2 migrate`, which books what it left out once (`catch_up`).
+        """
         up = ag.get("booked_upto")
         if ag.get("state") not in ("finished", "stopped") or not up or not ag.get("transcript") or ag.get("run_to"):
             return None
@@ -475,7 +529,11 @@ class Agents(object):
         if size <= int(up.get("bytes") or 0):
             return None
         rd = self.reading(ag)
-        if rd is None or rd.get("bytes") == up.get("bytes") and rd["turns"] <= int(up["n"]) or not self.rests(rd, now):
+        if (
+            rd is None
+            or (rd.get("bytes") == up.get("bytes") and rd["turns"] <= int(up["n"]))
+            or not self.rests(rd, now)
+        ):
             return None
         return rd
 
@@ -490,7 +548,8 @@ class Agents(object):
     @staticmethod
     def booked_n(ag):
         """How many of its turns are on the car: `booked_upto.n`; a booking from before it took the whole log of
-        then — its `turns`; no booking — 0."""
+        then — its `turns`; no booking — 0.
+        """
         up = ag.get("booked_upto")
         if up:
             return int(up["n"])
@@ -498,7 +557,8 @@ class Agents(object):
 
     def new_turns(self, ag, rd):
         """(booked_n, the turns of the reading after it, their MTok): the sum up to the last turn less the sum up to
-        the booked ones, each rounded as a whole booking rounds it — the bookings of a run add up to its log's MTok."""
+        the booked ones, each rounded as a whole booking rounds it — the bookings of a run add up to its log's MTok.
+        """
         per = rd.get("per_turn") or []
         n0 = self.booked_n(ag)
         upto = lambda n: round(sum(x["mtok"] for x in per[:n]), 4)
@@ -513,7 +573,8 @@ class Agents(object):
         its own end. Every car read gets its context (car_ctx). tracks.json is written once, then the history rows,
         then agents.json: run again, it finds nothing to do. Returns {"cars": [{"car", "title", "mtok", "agents":
         [{"id", "turns", "booked_turns", "mtok"}]}] (the most first), "agents": n, "same": n, "skipped": [{"id",
-        "car", "why"}], "mtok": the sum}."""
+        "car", "why"}], "mtok": the sum}.
+        """
         tr = self.tracks
         why, by = t("migrate.spend_why"), by or t("migrate.spend_by")
         cars, skipped, hist, done, same = collections.OrderedDict(), [], [], [], 0
@@ -525,10 +586,17 @@ class Agents(object):
                 continue
             rd = self.reading(ag) if ag.get("transcript") else None
             n0 = self.booked_n(ag)
-            miss = (t("migrate.spend_no_log") if not ag.get("transcript") else
-                    t("migrate.spend_lost", path=ag["transcript"]) if rd is None else
-                    t("migrate.spend_empty") if not rd["turns"] else
-                    t("migrate.spend_short", n=rd["turns"], booked=n0) if rd["turns"] < n0 else None)
+            miss = (
+                t("migrate.spend_no_log")
+                if not ag.get("transcript")
+                else t("migrate.spend_lost", path=ag["transcript"])
+                if rd is None
+                else t("migrate.spend_empty")
+                if not rd["turns"]
+                else t("migrate.spend_short", n=rd["turns"], booked=n0)
+                if rd["turns"] < n0
+                else None
+            )
             try:
                 _, c = tr.car(ag["car"])
             except ValueError:
@@ -554,8 +622,13 @@ class Agents(object):
                 car_ctx(c, ag["id"], rd)
             done.append(ag)
         rows = sorted(cars.values(), key=lambda r: -r["mtok"])
-        out = {"cars": rows, "skipped": skipped, "same": same, "agents": sum(len(r["agents"]) for r in rows),
-               "mtok": round(sum(r["mtok"] for r in rows), 4)}
+        out = {
+            "cars": rows,
+            "skipped": skipped,
+            "same": same,
+            "agents": sum(len(r["agents"]) for r in rows),
+            "mtok": round(sum(r["mtok"] for r in rows), 4),
+        }
         if dry_run or not done:
             return out
         write_json(tr.path, tr.data)  # the cars first, then their rows; agents.json last: the gate of a rerun
@@ -565,11 +638,34 @@ class Agents(object):
         write_json(self.path, self.data)
         self.state.touch(self.path)
         for ag in done:
-            append_jsonl(self.history_path, {"ts": now_iso(), "event": "book", "agent": ag["id"], "car": ag["car"],
-                                             "booked": ag["booked"], "upto": ag["booked_upto"], "by": by, "why": why})
-        append_jsonl(self.history_path, {"ts": now_iso(), "event": "migrate", "agent": None, "car": None, "by": by,
-                                         "why": why, "agents": len(done), "booked": out["agents"], "mtok": out["mtok"],
-                                         "skipped": [x["id"] for x in skipped] or None})
+            append_jsonl(
+                self.history_path,
+                {
+                    "ts": now_iso(),
+                    "event": "book",
+                    "agent": ag["id"],
+                    "car": ag["car"],
+                    "booked": ag["booked"],
+                    "upto": ag["booked_upto"],
+                    "by": by,
+                    "why": why,
+                },
+            )
+        append_jsonl(
+            self.history_path,
+            {
+                "ts": now_iso(),
+                "event": "migrate",
+                "agent": None,
+                "car": None,
+                "by": by,
+                "why": why,
+                "agents": len(done),
+                "booked": out["agents"],
+                "mtok": out["mtok"],
+                "skipped": [x["id"] for x in skipped] or None,
+            },
+        )
         self.state.touch(self.history_path)
         return out
 
@@ -577,7 +673,8 @@ class Agents(object):
         """The turns per[n0:] by the car that was in the run's hands at each turn's time (turn_windows; outside every
         window: the locomotive): [(car, MTok, its turns, the numbers of its windows)], in the order the cars come.
         Each stretch of one window is the sum up to its end less the sum up to its start, rounded as a whole booking
-        is: the parts add up to the booking (new_turns). Nothing new: the locomotive, with nothing."""
+        is: the parts add up to the booking (new_turns). Nothing new: the locomotive, with nothing.
+        """
         ks = turn_windows(ag, per)
         ws = windows_of(ag)
         upto = lambda n: round(sum(x["mtok"] for x in per[:n]), 4)
@@ -604,7 +701,8 @@ class Agents(object):
         agent `booked` sums what is on the cars (`by_car`: by car), `booked_upto` is the last turn booked (its number,
         its time, the bytes read). Returns the MTok booked, or None: nothing new on a run booked before, or no car
         there. hist: a list that takes the history rows instead (a migration writes tracks.json once, then the rows).
-        key: each car's line (none with `why`: a migration's); by default by the record's state."""
+        key: each car's line (none with `why`: a migration's); by default by the record's state.
+        """
         if rd is None:
             return None
         n0, new, mtok = self.new_turns(ag, rd)
@@ -617,8 +715,13 @@ class Agents(object):
             upto["unbooked"] = lost
         was = ag.get("booked") or {}
         if why is None and key is None:
-            key = ("agents.booked_more" if was else
-                   "agents.booked_finished" if ag.get("state") == "finished" else "agents.booked_stopped")
+            key = (
+                "agents.booked_more"
+                if was
+                else "agents.booked_finished"
+                if ag.get("state") == "finished"
+                else "agents.booked_stopped"
+            )
         parts = self.parts(ag, rd.get("per_turn") or [], n0)
         many = len(windows_of(ag)) > 1 or bool(ag.get("queue"))  # a run with several cars
         cars, booked, any_car = booked_by_car(ag), 0.0, False
@@ -627,8 +730,11 @@ class Agents(object):
                 trk, c = tr.car(ref)
             except ValueError as e:  # the car is gone: the turns are read, and the record says where they did not go
                 lost = upto.get("unbooked") or {"turns": 0, "mtok": 0.0}
-                upto["unbooked"] = {"turns": lost["turns"] + len(turns), "mtok": round(lost["mtok"] + m, 4),
-                                    "why": str(e)}
+                upto["unbooked"] = {
+                    "turns": lost["turns"] + len(turns),
+                    "mtok": round(lost["mtok"] + m, 4),
+                    "why": str(e),
+                }
                 self.lines.append("⚠ " + t("agents.no_car", id=ag["id"], car=ref, mtok=effort.fmt(m, self.cfg), why=e))
                 continue
             any_car = True
@@ -636,8 +742,17 @@ class Agents(object):
             if why is None or not c.get("transcript"):  # the newest run's file; a migration's booking keeps it
                 c["transcript"] = ag["transcript"]
             car_ctx(c, ag["id"], rd, turns)
-            row = dict(car=c["n"], agent=ag["id"], spent_mtok=m, total_mtok=c["spent_mtok"], turns=len(turns),
-                       upto=n0 + len(new), transcript=ag["transcript"], by=by, why=why)
+            row = dict(
+                car=c["n"],
+                agent=ag["id"],
+                spent_mtok=m,
+                total_mtok=c["spent_mtok"],
+                turns=len(turns),
+                upto=n0 + len(new),
+                transcript=ag["transcript"],
+                by=by,
+                why=why,
+            )
             if many:  # a run with several cars: which of its windows, and the whole booking they are a part of
                 row.update(windows=wins or None, of_mtok=mtok)
             if hist is None:
@@ -649,13 +764,27 @@ class Agents(object):
             booked = round(booked + m, 4)
             cars[ref] = round(cars.get(ref, 0.0) + m, 4)
             if key:
-                self.lines.append(t(key, id=ag["id"], car=ref, mtok=effort.fmt(m, self.cfg), turns=len(turns),
-                                    total=effort.fmt(c["spent_mtok"], self.cfg)))
+                self.lines.append(
+                    t(
+                        key,
+                        id=ag["id"],
+                        car=ref,
+                        mtok=effort.fmt(m, self.cfg),
+                        turns=len(turns),
+                        total=effort.fmt(c["spent_mtok"], self.cfg),
+                    )
+                )
         if not any_car:
             ag["booked_upto"] = upto
             return None
-        ag["booked"] = {"ts": now_iso(), "mtok": round(float(was.get("mtok") or 0) + booked, 4),
-                        "turns": n0 + len(new), "ctx": rd.get("ctx"), "ctx_max": rd.get("ctx_max"), "by_car": cars}
+        ag["booked"] = {
+            "ts": now_iso(),
+            "mtok": round(float(was.get("mtok") or 0) + booked, 4),
+            "turns": n0 + len(new),
+            "ctx": rd.get("ctx"),
+            "ctx_max": rd.get("ctx_max"),
+            "by_car": cars,
+        }
         ag["booked_upto"] = upto
         return booked
 
@@ -668,18 +797,19 @@ class Agents(object):
         if re.match(r"^st-\d{4}$", ref):
             t, c = tr.car_by_stack(ref)
             if c is None:
-                raise AgentError("%s is no track's car: an agent runs on a car (tr-NNNN:N)" % ref)
+                raise AgentError(f"{ref} is no track's car: an agent runs on a car (tr-NNNN:N)")
         else:
             t, c = tr.car(ref)
-        return t, c, "%s:%s" % (t["id"], c["n"])
+        return t, c, "{}:{}".format(t["id"], c["n"])
 
     def start_unmet(self, trk, c, ref, role, usage, me=None):
         """What the gates of `agents start` miss: {"role"|"window"|"agent"|"DoR"|"limit": [text]}; and whether a build
-        goes into a slot first. me: the run that takes the role itself (`agents role` on its locomotive)."""
+        goes into a slot first. me: the run that takes the role itself (`agents role` on its locomotive).
+        """
         tr = self.tracks
         stk = tr.stack
         stage = tr.stage_of(c)
-        unmet = {"role": [], "window": [], "agent": []}
+        unmet: dict[str, list[str]] = {"role": [], "window": [], "agent": []}
         to_slot = False
         in_slot = bool(c.get("st")) and any(o["id"] == c["st"] for o in stk.in_slots())
         if role == "build" and c.get("in"):  # a pulled car is built in its locomotive's run (locomotive.py)
@@ -687,21 +817,41 @@ class Agents(object):
         elif role == "build":
             if not in_slot:
                 to_slot = True
-                if stage not in stages.PLANNING + ("build",):
+                if stage not in (*stages.PLANNING, "build"):
                     unmet["role"].append(t("agents.role_build_stage", role=ROLE_RU[role], stage=stages.ru(stage)))
                 else:
                     obj = stk.get(c["st"]) if c.get("st") and stk._dep_open(c["st"]) else None
                     unmet.update(tr.build_unmet(trk, c, obj, tr.parked(c)))
         elif role == "docs":  # the stage holds the build's slot (stages.py): the agent works there, takes none
             if stage != "docs":
-                unmet["role"].append(t("agents.role_docs_stage", role=ROLE_RU[role], stage=stages.ru(stage),
-                                       docs=stages.ru("docs"), ref=ref))
+                unmet["role"].append(
+                    t(
+                        "agents.role_docs_stage",
+                        role=ROLE_RU[role],
+                        stage=stages.ru(stage),
+                        docs=stages.ru("docs"),
+                        ref=ref,
+                    )
+                )
             elif not in_slot:  # only a forced `car stage` leaves it there out of a slot
-                unmet["role"].append(t("agents.role_docs_slot", role=ROLE_RU[role], docs=stages.ru("docs"),
-                                       st=c.get("st") or ref, ref=ref))
+                unmet["role"].append(
+                    t(
+                        "agents.role_docs_slot",
+                        role=ROLE_RU[role],
+                        docs=stages.ru("docs"),
+                        st=c.get("st") or ref,
+                        ref=ref,
+                    )
+                )
         elif stage not in ROLE_STAGES[role]:
-            unmet["role"].append(t("agents.role_stages", role=ROLE_RU[role], stage=stages.ru(stage),
-                                   stages=", ".join("«%s»" % stages.ru(s) for s in ROLE_STAGES[role])))
+            unmet["role"].append(
+                t(
+                    "agents.role_stages",
+                    role=ROLE_RU[role],
+                    stage=stages.ru(stage),
+                    stages=", ".join(f"«{stages.ru(s)}»" for s in ROLE_STAGES[role]),
+                )
+            )
         unmet["window"] = self.window_unmet(usage)
         unmet["agent"] = self.agent_unmet(ref, me)
         return unmet, to_slot
@@ -717,7 +867,8 @@ class Agents(object):
 
     def agent_unmet(self, ref, me=None, moving=False):
         """The gate «one live run per car»: every other live run that holds the car (on_car); one that has it only in
-        its queue, not started, is left out when `moving` (`agents carry` moves it from there)."""
+        its queue, not started, is left out when `moving` (`agents carry` moves it from there).
+        """
         out = []
         for other in self.on_car(ref):
             if other is me:
@@ -735,7 +886,8 @@ class Agents(object):
     def ctx_unmet(self, ag, handed=False, to=False):
         """The context ceiling (`agents.ctx_max`; null: off): the run's context now, its last turn's, over it — with the
         command that hands the rest of its locomotive to a fresh agent (`agents hand`; handed: the car in its hands
-        was handed in, as `agents next` takes it — `--next`). to: the run that would take it (`agents hand --to`)."""
+        was handed in, as `agents next` takes it — `--next`). to: the run that would take it (`agents hand --to`).
+        """
         cap = self.cfg["agents"].get("ctx_max")
         rd = self.reading(ag) if cap else None
         now = (rd or {}).get("ctx")
@@ -749,26 +901,31 @@ class Agents(object):
     def branch_of(self, c):
         """(branch, PR) of a car: its own, else its live stack object's (locomotive.branch_of, the coupling's rule)."""
         from .locomotive import branch_of
+
         return branch_of(self.tracks, c)
 
     def branch_unmet(self, ag, ref, c, own_branch=True):
         """One branch and one PR per run, its locomotive's (locomotive.py `lead_branch`, the coupling's rule): a car with
         a branch or a PR of its own is not given to it. own_branch=False (`agents carry`): a branch of its own is no
-        reason — the carry gives it the run's (`ride`); a PR of its own and a car that rides another locomotive are."""
+        reason — the carry gives it the run's (`ride`); a PR of its own and a car that rides another locomotive are.
+        """
         try:
             _, lead = self.tracks.car(ag["car"])
             lb, lpr, _ = self.tracks.coupling.lead_branch(ag["car"], lead)
         except ValueError:
             lb, lpr = None, None
         b, pr = self.branch_of(c)
-        what = ([t("agents.own_branch_b", branch=b)] if own_branch and b and b != lb else []) + \
-               (["PR #%s" % pr] if pr and pr != lpr else []) + \
-               ([t("agents.own_branch_rides", lead=c["in"])] if c.get("in") and c["in"] != ag["car"] else [])
+        what = (
+            ([t("agents.own_branch_b", branch=b)] if own_branch and b and b != lb else [])
+            + (["PR #%s" % pr] if pr and pr != lpr else [])
+            + ([t("agents.own_branch_rides", lead=c["in"])] if c.get("in") and c["in"] != ag["car"] else [])
+        )
         return [t("agents.own_branch", ref=ref, what=", ".join(what), lead=ag["car"])] if what else []
 
     def role_unmet(self, trk, c, ref, role):
         """A car given to a run in its queue (no slot of its own: it goes with its locomotive): its stage fits the role,
-        and a build's DoR."""
+        and a build's DoR.
+        """
         tr = self.tracks
         stage = tr.stage_of(c)
         out = {"role": [], "DoR": []}
@@ -780,20 +937,40 @@ class Agents(object):
                 out["DoR"] = tr.build_unmet(trk, c, obj, tr.parked(c))["DoR"]
         elif role == "docs":
             if stage != "docs":
-                out["role"].append(t("agents.role_docs_stage", role=ROLE_RU[role], stage=stages.ru(stage),
-                                     docs=stages.ru("docs"), ref=ref))
+                out["role"].append(
+                    t(
+                        "agents.role_docs_stage",
+                        role=ROLE_RU[role],
+                        stage=stages.ru(stage),
+                        docs=stages.ru("docs"),
+                        ref=ref,
+                    )
+                )
         elif stage not in ROLE_STAGES[role]:
-            out["role"].append(t("agents.role_stages", role=ROLE_RU[role], stage=stages.ru(stage),
-                                 stages=", ".join("«%s»" % stages.ru(s) for s in ROLE_STAGES[role])))
+            out["role"].append(
+                t(
+                    "agents.role_stages",
+                    role=ROLE_RU[role],
+                    stage=stages.ru(stage),
+                    stages=", ".join("«%s»" % stages.ru(s) for s in ROLE_STAGES[role]),
+                )
+            )
         return out
 
     def give_unmet(self, ag, trk, c, ref, role, usage, new, handed=False):
         """The gates of every car given to a run (`agents next|role|resume`), one rule with a start's: the usage window,
         the context ceiling, and for a car new in its hands (not its locomotive) its role and DoR, one live run on it,
         one branch. handed: the car in its hands was handed in (`agents next`): over the ceiling, `agents hand
-        --next`."""
-        unmet = {"role": [], "DoR": [], "window": self.window_unmet(usage),
-                 "context": self.ctx_unmet(ag, handed=handed), "agent": [], "branch": []}
+        --next`.
+        """
+        unmet = {
+            "role": [],
+            "DoR": [],
+            "window": self.window_unmet(usage),
+            "context": self.ctx_unmet(ag, handed=handed),
+            "agent": [],
+            "branch": [],
+        }
         if new:
             unmet.update(self.role_unmet(trk, c, ref, role))
             unmet["agent"] = self.agent_unmet(ref, ag)
@@ -802,45 +979,69 @@ class Agents(object):
 
     def start(self, ref, role, by=None, usage=None, force=False, why=None):
         """The gates (soft), then the record; a build not in a slot goes into one first (`tracks car stack --start`).
-        Returns the new agent."""
+        Returns the new agent.
+        """
         if role not in ROLES:
-            raise AgentError("a role is one of %s" % ", ".join(ROLES))
+            raise AgentError("a role is one of {}".format(", ".join(ROLES)))
         self.settle(by="agents start")  # an agent that finished meanwhile no longer holds the car
         trk, c, ref = self.car_of(ref)
         unmet, to_slot = self.start_unmet(trk, c, ref, role, usage)
-        cmd = "depot2 agents start %s --role %s" % (ref, role)
+        cmd = f"depot2 agents start {ref} --role {role}"
         passed = gates.check(unmet, force, why, ref, t("agents.target", role=ROLE_RU[role]), cmd, error=AgentError)
         if to_slot:  # its own gate again, with what --force passed (the stage's history row says forced)
             _, msgs = self.tracks.car_stack(ref, start=True, force=force and bool(passed), why=why)
             self.lines += self.tracks.stack.notes + msgs
         started = now_iso()
-        ag = {"id": "ag-%04d" % int(self.data["next"]), "car": ref, "role": role,
-              "by": (by or t("agents.by_orchestrator")).strip(), "started": started, "state": "live", "usage": usage,
-              "stop_at": float(self.cfg["usage"]["stop_at"]), "st": c.get("st"),
-              "windows": [{"car": ref, "role": role, "from": started, "to": None, "by": "start"}]}
+        ag = {
+            "id": "ag-%04d" % int(self.data["next"]),  # noqa: UP031
+            "car": ref,
+            "role": role,
+            "by": (by or t("agents.by_orchestrator")).strip(),
+            "started": started,
+            "state": "live",
+            "usage": usage,
+            "stop_at": float(self.cfg["usage"]["stop_at"]),
+            "st": c.get("st"),
+            "windows": [{"car": ref, "role": role, "from": started, "to": None, "by": "start"}],
+        }
         if passed:
             ag.update(forced=True, why=why.strip(), gates=passed)
         from .locomotive import model_of
+
         model, effort = model_of(c, self.cfg)  # what the locomotive is best run with: printed, in the history
         ag.update({k: v for k, v in (("model", model), ("effort", effort)) if v})
         if c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
             ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
         from . import rules
+
         self.rules_named = rules.named(self.cfg)
         if self.rules_named[0]:
             ag["rules"] = list(self.rules_named[0])
         self.data["next"] = int(self.data["next"]) + 1
         self.data["agents"].append(ag)
-        self._save("start", ag, role=role, by=ag["by"], usage=usage, st=ag["st"], forced=ag.get("forced"),
-                   why=ag.get("why"), gates=ag.get("gates"), files=ag.get("files"), rules=ag.get("rules"),
-                   model=ag.get("model"), effort=ag.get("effort"),
-                   queue=[e["car"] for e in ag.get("queue") or ()] or None)
+        self._save(
+            "start",
+            ag,
+            role=role,
+            by=ag["by"],
+            usage=usage,
+            st=ag["st"],
+            forced=ag.get("forced"),
+            why=ag.get("why"),
+            gates=ag.get("gates"),
+            files=ag.get("files"),
+            rules=ag.get("rules"),
+            model=ag.get("model"),
+            effort=ag.get("effort"),
+            queue=[e["car"] for e in ag.get("queue") or ()] or None,
+        )
         return ag
 
     def delivered(self, lref):
         """{car: (the run, when)} for the cars the earlier runs of the locomotive `lref` handed in (handed_in), by
-        their records in order: a newer record that had the car and did not hand it in takes it back out."""
+        their records in order: a newer record that had the car and did not hand it in takes it back out.
+        """
         out = {}
         for other in self.data["agents"]:
             if other["car"] != lref:
@@ -859,33 +1060,41 @@ class Agents(object):
     def lead_queue(self, ag, c):
         """A locomotive's start: the cars it pulls not delivered yet (`delivered`: handed in by its earlier runs, said
         in `lines`), in order, as the run's queue in its role (a car another live run has only in its queue, not
-        started, moves here; one another live run works on stays there, said in `lines`)."""
+        started, moves here; one another live run works on stays there, said in `lines`).
+        """
         q = []
         done = self.delivered(ag["car"])
         for xref in c.get("carries") or ():
             if xref in done:
                 by, at = done[xref]
-                self.lines.append(t("agents.lead_delivered", ref=xref, by=by, id=ag["id"],
-                                    at=str(at or "")[:16].replace("T", " ")))
+                self.lines.append(
+                    t("agents.lead_delivered", ref=xref, by=by, id=ag["id"], at=str(at or "")[:16].replace("T", " "))
+                )
                 continue
             busy = self.agent_unmet(xref, moving=True)
             if busy:
                 self.lines.append(t("agents.lead_not_queued", ref=xref, why="; ".join(busy)))
                 continue
             for other in self.data["agents"]:
-                if any(x["car"] == xref for x in other.get("queue") or ()) and other.get("state") != "stopped" and \
-                        not other.get("run_to"):
+                if (
+                    any(x["car"] == xref for x in other.get("queue") or ())
+                    and other.get("state") != "stopped"
+                    and not other.get("run_to")
+                ):
                     other["queue"] = [x for x in other["queue"] if x["car"] != xref]
-                    self._save("uncarry", other, give=xref, why=t("agents.moved_why", id=ag["id"]), by=ag["by"],
-                               to=ag["id"])
+                    self._save(
+                        "uncarry", other, give=xref, why=t("agents.moved_why", id=ag["id"]), by=ag["by"], to=ag["id"]
+                    )
             q.append({"car": xref, "role": ag["role"], "at": ag["started"], "by": "start"})
         return q
 
     def run_folder(self, ag, c):
         """The run's folder for its files (artifacts.py), made when artifacts.dir is on: its name goes into the record
         (`files`). Returns (the folder as the config names it, None), (None, why it is not there) or (None, None):
-        off. A folder that could not be made stops nothing: the start is recorded, its answer says why."""
+        off. A folder that could not be made stops nothing: the start is recorded, its answer says why.
+        """
         from . import artifacts
+
         branch = c.get("branch")
         if not branch and c.get("st"):
             obj = self.tracks.stack.get(c["st"]) if self.tracks.stack._dep_open(c["st"]) else None
@@ -899,26 +1108,31 @@ class Agents(object):
     def attach(self, aid, agent_id, transcript=None):
         ag = self.get(aid)
         if ag.get("state") != "live":
-            raise AgentError("%s is %s: only a live agent is attached" % (aid, STATE_RU.get(ag.get("state"), ag.get("state"))))
+            raise AgentError(
+                "{} is {}: only a live agent is attached".format(aid, STATE_RU.get(ag.get("state"), ag.get("state")))
+            )
         m = RE_AGENT_ID.match(str(agent_id or "").strip())
         if not m:
-            raise AgentError("a run id is letters and digits (the executor's run id), got %r" % agent_id)
+            raise AgentError(f"a run id is letters and digits (the executor's run id), got {agent_id!r}")
         agent_id = m.group(1)
         if transcript:
             path = os.path.abspath(os.path.expanduser(transcript))
             if not os.path.isfile(path):
-                raise AgentError("no file %s" % transcript)
+                raise AgentError(f"no file {transcript}")
         else:
             path = find_transcript(self.cfg, agent_id)
         path = _tilde(path)
         if ag.get("agent_id") and (ag["agent_id"], ag.get("transcript")) != (agent_id, path):
-            raise AgentError("%s is attached to %s already (%s)" % (aid, ag["agent_id"], ag.get("transcript")))
+            raise AgentError("{} is attached to {} already ({})".format(aid, ag["agent_id"], ag.get("transcript")))
         if ag.get("agent_id"):
             return ag
         took = None
         for other in self.data["agents"]:
-            if other is ag or other.get("run_to") or not (other.get("agent_id") == agent_id or
-                                                          other.get("transcript") == path):
+            if (
+                other is ag
+                or other.get("run_to")
+                or not (other.get("agent_id") == agent_id or other.get("transcript") == path)
+            ):
                 continue  # a record that passed its run on holds it no more
             took = self.may_take(ag, other, agent_id)
         ag.update(agent_id=agent_id, transcript=path, attached=now_iso())
@@ -931,23 +1145,35 @@ class Agents(object):
             if hands(ag) is not None:  # given to a run that rests: it waits for the orchestrator's message
                 self._windows(ag)[-1]["by"] = "attach"
             self._save("pass", took, to=ag["id"], n=n)
-            self.lines.append(t("agents.took", id=ag["id"], other=took["id"], state=STATE_RU[took["state"]],
-                                car=ag["car"], n=n))
-        self._save("attach", ag, agent_id=agent_id, transcript=path, took=took["id"] if took else None,
-                   n=ag["run_from"]["n"] if took else None)
+            self.lines.append(
+                t("agents.took", id=ag["id"], other=took["id"], state=STATE_RU[took["state"]], car=ag["car"], n=n)
+            )
+        self._save(
+            "attach",
+            ag,
+            agent_id=agent_id,
+            transcript=path,
+            took=took["id"] if took else None,
+            n=ag["run_from"]["n"] if took else None,
+        )
         self.settle(by="agents attach")
         return ag
 
     def may_take(self, ag, other, agent_id):
         """A run another record holds: taken when that record is over (finished or stopped) and it was on the same car
-        — a sketch and its build by one run (or `agents role`, the same record); else AgentError."""
+        — a sketch and its build by one run (or `agents role`, the same record); else AgentError.
+        """
         if other.get("state") not in ("finished", "stopped"):
-            raise AgentError("%s is %s's, and %s is live: stop it first (depot2 agents stop %s --why «…») or give it "
-                             "the new role itself (depot2 agents role %s ROLE)"
-                             % (agent_id, other["id"], other["id"], other["id"], other["id"]))
+            raise AgentError(
+                "%s is %s's, and %s is live: stop it first (depot2 agents stop %s --why «…») or give it "
+                "the new role itself (depot2 agents role %s ROLE)"
+                % (agent_id, other["id"], other["id"], other["id"], other["id"])
+            )
         if ag["car"] not in cars_of(other):
-            raise AgentError("%s is %s's, on another car (%s): a run takes another car through its queue (depot2 agents "
-                             "carry %s %s)" % (agent_id, other["id"], other["car"], other["id"], ag["car"]))
+            raise AgentError(
+                "%s is %s's, on another car (%s): a run takes another car through its queue (depot2 agents "
+                "carry %s %s)" % (agent_id, other["id"], other["car"], other["id"], ag["car"])
+            )
         return other
 
     def stop(self, aid, why, by=None):
@@ -972,18 +1198,23 @@ class Agents(object):
 
     def _may_give(self, ag):
         """A run that gets work: live, or finished (its run resumes by the orchestrator's message). A stopped one does
-        not; a record whose run went on in another one does not either."""
+        not; a record whose run went on in another one does not either.
+        """
         if ag.get("run_to"):
             raise AgentError("%s passed its run on to %s: give the work there" % (ag["id"], ag["run_to"]))
         if ag.get("state") == "stopped":
-            raise AgentError("%s is stopped: a new record takes its run — depot2 agents start %s --role R, then "
-                             "depot2 agents attach ag-N %s" % (ag["id"], ag["car"], ag.get("agent_id") or "<run id>"))
+            raise AgentError(
+                "%s is stopped: a new record takes its run — depot2 agents start %s --role R, then "
+                "depot2 agents attach ag-N %s" % (ag["id"], ag["car"], ag.get("agent_id") or "<run id>")
+            )
 
     def _not_paused(self, ag, cmd):
         """A paused run gets no work but by `agents resume` (its queue may change: carry, uncarry)."""
         if ag.get("paused"):
-            raise AgentError("%s is paused (%s): depot2 agents resume %s --usage N first, then agents %s"
-                             % (ag["id"], ag["paused"]["why"], ag["id"], cmd))
+            raise AgentError(
+                "%s is paused (%s): depot2 agents resume %s --usage N first, then agents %s"
+                % (ag["id"], ag["paused"]["why"], ag["id"], cmd)
+            )
 
     def _reopen(self, ag):
         """A finished run that gets work again: live (its end stays in the history)."""
@@ -998,7 +1229,8 @@ class Agents(object):
         Gates (soft): one live run per car (a car another live run has only in its queue, not started, moves here) and
         one PR per run; a branch of its own gives way to the run's (`carry_branch`, the coupling's rule). The car's own
         gates come when it is given (`agents next`). Returns (the run, its queue's
-        entry, the runs whose queue it left)."""
+        entry, the runs whose queue it left).
+        """
         self.settle(by="agents carry")
         ag = self.get(aid)
         self._may_give(ag)
@@ -1014,11 +1246,20 @@ class Agents(object):
         if (hands(ag) or {}).get("car") == ref:
             raise AgentError("%s is in the hands of %s now" % (ref, aid))
         if at is not None and not 1 <= int(at) <= len(q) + 1:
-            raise AgentError("--at is a place in the queue, 1–%d" % (len(q) + 1))
-        unmet = {"agent": self.agent_unmet(ref, ag, moving=True),
-                 "branch": self.branch_unmet(ag, ref, c, own_branch=False)}
-        passed = gates.check(unmet, force, why, ref, t("agents.target_carry", id=aid),
-                             "depot2 agents carry %s %s" % (aid, ref), error=AgentError)
+            raise AgentError("--at is a place in the queue, 1-%d" % (len(q) + 1))
+        unmet = {
+            "agent": self.agent_unmet(ref, ag, moving=True),
+            "branch": self.branch_unmet(ag, ref, c, own_branch=False),
+        }
+        passed = gates.check(
+            unmet,
+            force,
+            why,
+            ref,
+            t("agents.target_carry", id=aid),
+            "depot2 agents carry %s %s" % (aid, ref),
+            error=AgentError,
+        )
         who = (by or t("agents.by_orchestrator")).strip()
         entry = {"car": ref, "role": role, "at": now_iso(), "by": who}
         if passed:
@@ -1027,18 +1268,35 @@ class Agents(object):
         entry.update({k: ride[k] for k in ("branch_was", "pr_was") if ride[k]})
         left = []
         for other in self.data["agents"]:
-            if other is not ag and any(x["car"] == ref for x in other.get("queue") or ()) and \
-                    other.get("state") != "stopped" and not other.get("run_to"):
+            if (
+                other is not ag
+                and any(x["car"] == ref for x in other.get("queue") or ())
+                and other.get("state") != "stopped"
+                and not other.get("run_to")
+            ):
                 other["queue"] = [x for x in other["queue"] if x["car"] != ref]
                 left.append(other["id"])
                 self._save("uncarry", other, give=ref, why=t("agents.moved_why", id=aid), by=who, to=aid)
         q.insert(len(q) if at is None else int(at) - 1, entry)
         ag["queue"] = q
         reopened = self._reopen(ag)
-        self._save("carry", ag, give=ref, role=role, at=q.index(entry) + 1, by=who, reopened=reopened,
-                   moved_from=left or None, forced=entry.get("forced"), why=entry.get("why"), gates=passed,
-                   branch=ride["branch"], branch_was=ride["branch_was"], pr_was=ride["pr_was"],
-                   branch_named=ride["branch_named"])
+        self._save(
+            "carry",
+            ag,
+            give=ref,
+            role=role,
+            at=q.index(entry) + 1,
+            by=who,
+            reopened=reopened,
+            moved_from=left or None,
+            forced=entry.get("forced"),
+            why=entry.get("why"),
+            gates=passed,
+            branch=ride["branch"],
+            branch_was=ride["branch_was"],
+            pr_was=ride["pr_was"],
+            branch_named=ride["branch_named"],
+        )
         return ag, entry, left
 
     def carry_branch(self, ag, trk, c, ref, by, pr=False):
@@ -1046,7 +1304,8 @@ class Agents(object):
         a branch of its own gives way (pr: a PR of its own forced past the gate too), the locomotive with none takes
         the name rule's; what it had goes into its queue entry and the history rows, a line for each change. A car that
         rides another locomotive keeps that one's. → {"branch", "branch_was", "pr_was", "branch_named"}, None each
-        when nothing changed."""
+        when nothing changed.
+        """
         out = dict.fromkeys(("branch", "branch_was", "pr_was", "branch_named"))
         if c.get("in") and c["in"] != ag["car"]:
             return out
@@ -1060,14 +1319,25 @@ class Agents(object):
         if not w:
             return out
         out.update(branch=lb, branch_was=w.get("branch"), pr_was=w.get("pr"), branch_named=named)
-        tr._save("car_branch", trk["id"], car=c["n"], lead=ag["car"], branch=lb if "branch" in w else None,
-                 branch_was=w.get("branch"), pr_was=w.get("pr"), by=by, agent=ag["id"], branch_named=named)
+        tr._save(
+            "car_branch",
+            trk["id"],
+            car=c["n"],
+            lead=ag["car"],
+            branch=lb if "branch" in w else None,
+            branch_was=w.get("branch"),
+            pr_was=w.get("pr"),
+            by=by,
+            agent=ag["id"],
+            branch_named=named,
+        )
         self.lines += tr.coupling.ride_lines(ag["car"], lb, was, named)
         return out
 
     def uncarry(self, aid, ref, why, by=None):
         """A car not started out of the run's queue, with why; a started one (it was in its hands) stays: its turns
-        are on it, and its work is on the run's branch."""
+        are on it, and its work is on the run's branch.
+        """
         if not (why or "").strip():
             raise AgentError("agents uncarry needs a reason: --why «…»")
         ag = self.get(aid)
@@ -1081,8 +1351,10 @@ class Agents(object):
         ref = hit[0]["car"] if hit else str(ref or "").strip()
         if not hit:
             if names & set(cars_of(ag)):
-                raise AgentError("%s was in the hands of %s: a started car stays with its run (its turns are on it, its "
-                                 "work on the run's branch)" % (ref, aid))
+                raise AgentError(
+                    "%s was in the hands of %s: a started car stays with its run (its turns are on it, its "
+                    "work on the run's branch)" % (ref, aid)
+                )
             raise AgentError("%s is not in the queue of %s" % (ref, aid))
         ag["queue"] = [x for x in q if x is not hit[0]]
         self._save("uncarry", ag, give=ref, why=why.strip(), by=(by or t("agents.by_orchestrator")).strip())
@@ -1091,7 +1363,8 @@ class Agents(object):
     def next(self, aid, usage=None, by=None, force=False, why=None):
         """The car in the run's hands handed in (its window closed, its turns booked) and the next one given: the
         first of its queue, or after the queue its locomotive again (its tail). The gates of a start (give_unmet).
-        Returns (the run, the car handed in, the text for the orchestrator's message to the run)."""
+        Returns (the run, the car handed in, the text for the orchestrator's message to the run).
+        """
         self.settle(by="agents next")
         ag = self.get(aid)
         self._may_give(ag)
@@ -1104,27 +1377,47 @@ class Agents(object):
         elif (h or windows_of(ag)[-1])["car"] != ag["car"]:
             give, new = {"car": ag["car"], "role": lead_role(ag)}, False
         else:
-            raise AgentError("nothing to give %s: its queue is empty and its locomotive %s is in its hands — depot2 "
-                             "agents carry %s REF first, or the run ends by its hand-back" % (aid, ag["car"], aid))
+            raise AgentError(
+                "nothing to give %s: its queue is empty and its locomotive %s is in its hands — depot2 "
+                "agents carry %s REF first, or the run ends by its hand-back" % (aid, ag["car"], aid)
+            )
         trk, c, ref = self.car_of(give["car"])
         unmet = self.give_unmet(ag, trk, c, ref, give["role"], usage, new, handed=True)
-        passed = gates.check(unmet, force, why, aid, t("agents.target_give", ref=ref,
-                                                         role=ROLE_RU.get(give["role"], give["role"])),
-                             "depot2 agents next %s" % aid, error=AgentError)
+        passed = gates.check(
+            unmet,
+            force,
+            why,
+            aid,
+            t("agents.target_give", ref=ref, role=ROLE_RU.get(give["role"], give["role"])),
+            "depot2 agents next %s" % aid,
+            error=AgentError,
+        )
         self._book(ag, self.reading(ag), "agents next", key="agents.booked_part")
         w = self._open(ag, give["car"], give["role"], "next", usage, passed, why)
         if new:
             ag["queue"] = q[1:]
         reopened = self._reopen(ag)
-        self._save("next", ag, give=give["car"], role=give["role"], handed=was, usage=usage, reopened=reopened,
-                   booked=ag.get("booked"), forced=w.get("forced"), why=w.get("why"), gates=passed)
+        self._save(
+            "next",
+            ag,
+            give=give["car"],
+            role=give["role"],
+            handed=was,
+            usage=usage,
+            reopened=reopened,
+            booked=ag.get("booked"),
+            forced=w.get("forced"),
+            why=w.get("why"),
+            gates=passed,
+        )
         return ag, was, self.say(ag, ref, c, give["role"], "next" if new else "tail")
 
     def role(self, aid, role, usage=None, by=None, force=False, why=None):
         """The same run, the same car (the one in its hands; a finished run: its last), a new role — a sketch, then its
         build. The gates of that role: on the locomotive a start's (a build goes into a slot first), on a car of its
         queue a given car's (give_unmet); and the context ceiling. Returns (the run, the role before, the text for the
-        orchestrator's message)."""
+        orchestrator's message).
+        """
         if role not in ROLES:
             raise AgentError("a role is one of %s" % ", ".join(ROLES))
         self.settle(by="agents role")
@@ -1141,8 +1434,15 @@ class Agents(object):
             unmet["context"] = self.ctx_unmet(ag)
         else:
             unmet, to_slot = self.give_unmet(ag, trk, c, ref, role, usage, True), False
-        passed = gates.check(unmet, force, why, ref, t("agents.target_role", id=aid, role=ROLE_RU[role]),
-                             "depot2 agents role %s %s" % (aid, role), error=AgentError)
+        passed = gates.check(
+            unmet,
+            force,
+            why,
+            ref,
+            t("agents.target_role", id=aid, role=ROLE_RU[role]),
+            "depot2 agents role %s %s" % (aid, role),
+            error=AgentError,
+        )
         if to_slot:  # its own gate again, with what --force passed (the stage's history row says forced)
             _, msgs = self.tracks.car_stack(ref, start=True, force=force and bool(passed), why=why)
             self.lines += self.tracks.stack.notes + msgs
@@ -1152,9 +1452,21 @@ class Agents(object):
             ag["st"] = c.get("st")
             self.files_made = self.run_folder(ag, c)
         reopened = self._reopen(ag)
-        self._save("role", ag, give=w0["car"], role=role, was=w0["role"], usage=usage, reopened=reopened,
-                   st=ag.get("st"), files=ag.get("files") if lead else None, booked=ag.get("booked"),
-                   forced=w.get("forced"), why=w.get("why"), gates=passed)
+        self._save(
+            "role",
+            ag,
+            give=w0["car"],
+            role=role,
+            was=w0["role"],
+            usage=usage,
+            reopened=reopened,
+            st=ag.get("st"),
+            files=ag.get("files") if lead else None,
+            booked=ag.get("booked"),
+            forced=w.get("forced"),
+            why=w.get("why"),
+            gates=passed,
+        )
         return ag, w0["role"], self.say(ag, w0["car"], c, role, "role")
 
     # --- a pause; the rest of a locomotive handed to another run --------------------------------------------------
@@ -1163,7 +1475,8 @@ class Agents(object):
         """The run gets nothing until `agents resume`: it brings the car in its hands to a commit, pushes it and hands
         back (the orchestrator's message, when it has not handed back yet); its record stays live and its slot its own
         (a hand-back at its pause is no end: `waits`). Returns (the run, whether it works now — the message is sent —,
-        the text of that message)."""
+        the text of that message).
+        """
         if not (why or "").strip():
             raise AgentError("agents pause needs a reason: --why «…»")
         self.settle(by="agents pause")
@@ -1183,7 +1496,8 @@ class Agents(object):
     def resume(self, aid, usage=None, by=None, force=False, why=None):
         """A paused run gets its work again — the car in its hands — through the gates of `agents next` (give_unmet:
         the usage window, the context ceiling; a car of its queue in its hands: its role and DoR, one live run, one
-        branch). Its turns so far booked. Returns (the run, its pause, the text for the orchestrator's message)."""
+        branch). Its turns so far booked. Returns (the run, its pause, the text for the orchestrator's message).
+        """
         self.settle(by="agents resume")
         ag = self.get(aid)
         self._may_give(ag)
@@ -1192,9 +1506,15 @@ class Agents(object):
         h = hands(ag)
         trk, c, ref = self.car_of(h["car"])
         unmet = self.give_unmet(ag, trk, c, ref, h["role"], usage, h["car"] != ag["car"])
-        passed = gates.check(unmet, force, why, aid, t("agents.target_resume", ref=ref,
-                                                         role=ROLE_RU.get(h["role"], h["role"])),
-                             "depot2 agents resume %s" % aid, error=AgentError)
+        passed = gates.check(
+            unmet,
+            force,
+            why,
+            aid,
+            t("agents.target_resume", ref=ref, role=ROLE_RU.get(h["role"], h["role"])),
+            "depot2 agents resume %s" % aid,
+            error=AgentError,
+        )
         self._book(ag, self.reading(ag), "agents resume", key="agents.booked_part")
         p = ag.pop("paused")
         who = (by or t("agents.by_orchestrator")).strip()
@@ -1203,8 +1523,18 @@ class Agents(object):
             ag["resumed"]["usage"] = usage
         if passed:
             ag["resumed"].update(forced=True, why=why.strip(), gates=passed)
-        self._save("resume", ag, give=h["car"], paused=p, usage=usage, by=who, booked=ag.get("booked"),
-                   forced=ag["resumed"].get("forced"), why=ag["resumed"].get("why"), gates=passed)
+        self._save(
+            "resume",
+            ag,
+            give=h["car"],
+            paused=p,
+            usage=usage,
+            by=who,
+            booked=ag.get("booked"),
+            forced=ag["resumed"].get("forced"),
+            why=ag["resumed"].get("why"),
+            gates=passed,
+        )
         return ag, p, self.say(ag, ref, c, h["role"], "resume")
 
     def hand(self, aid, why, to=None, usage=None, by=None, handed=False, force=False):
@@ -1217,7 +1547,8 @@ class Agents(object):
         Gates (soft), give_unmet's: the usage window, the ceiling on the run that takes it, a car of the queue its role
         and DoR, one live run, one branch; and the old run rests (else it still works on the branch). The old record is
         stopped, its turns booked, its window closed. Returns (the old run, the new record, «the hand-over»: the text
-        for the run that takes it)."""
+        for the run that takes it).
+        """
         if not (why or "").strip():
             raise AgentError("agents hand needs a reason: --why «…»")
         why = why.strip()
@@ -1225,8 +1556,10 @@ class Agents(object):
         ag = self.get(aid)
         self._may_give(ag)
         if ag.get("state") != "live":
-            raise AgentError("%s is %s: nothing to hand — a new run on its locomotive: depot2 agents start %s --role R"
-                             % (aid, STATE_RU.get(ag.get("state"), ag.get("state")), ag["car"]))
+            raise AgentError(
+                "%s is %s: nothing to hand — a new run on its locomotive: depot2 agents start %s --role R"
+                % (aid, STATE_RU.get(ag.get("state"), ag.get("state")), ag["car"])
+            )
         h = hands(ag)
         q = list(ag.get("queue") or [])
         if not handed:
@@ -1236,12 +1569,20 @@ class Agents(object):
         elif h["car"] != ag["car"]:
             give, rest = {"car": ag["car"], "role": lead_role(ag)}, []
         else:
-            raise AgentError("nothing to hand with --next: the queue of %s is empty and its locomotive %s is in its "
-                             "hands (without --next it goes over in the hands)" % (aid, ag["car"]))
+            raise AgentError(
+                "nothing to hand with --next: the queue of %s is empty and its locomotive %s is in its "
+                "hands (without --next it goes over in the hands)" % (aid, ag["car"])
+            )
         trk, c, ref = self.car_of(give["car"])
         other = self._taker(ag, to) if to else None
-        unmet = {"role": [], "DoR": [], "window": self.window_unmet(usage),
-                 "context": self.ctx_unmet(other, to=True) if other is not None else [], "agent": [], "branch": []}
+        unmet = {
+            "role": [],
+            "DoR": [],
+            "window": self.window_unmet(usage),
+            "context": self.ctx_unmet(other, to=True) if other is not None else [],
+            "agent": [],
+            "branch": [],
+        }
         if give["car"] != ag["car"]:  # a car of its queue in the hands: as agents next gives it
             unmet.update(self.role_unmet(trk, c, ref, give["role"]))
             unmet["agent"] = self.agent_unmet(ref, ag)
@@ -1249,10 +1590,15 @@ class Agents(object):
         rd = self.reading(ag)
         if rd is not None and not self.rests(rd):
             unmet["agent"].append(t("agents.hand_works", id=aid, at=_hm(rd["last_at"])))
-        passed = gates.check(unmet, force, why, aid,
-                             t("agents.target_hand", ref=ag["car"], to=other["id"] if other else t("agents.fresh")),
-                             "depot2 agents hand %s%s%s" % (aid, " --to " + other["id"] if other else "",
-                                                            " --next" if handed else ""), error=AgentError)
+        passed = gates.check(
+            unmet,
+            force,
+            why,
+            aid,
+            t("agents.target_hand", ref=ag["car"], to=other["id"] if other else t("agents.fresh")),
+            "depot2 agents hand %s%s%s" % (aid, " --to " + other["id"] if other else "", " --next" if handed else ""),
+            error=AgentError,
+        )
         ts, who, nid = now_iso(), (by or t("agents.by_orchestrator")).strip(), "ag-%04d" % int(self.data["next"])
         ag["state"] = "stopped"
         ag["stopped"] = {"ts": ts, "why": why, "by": who, "hand_to": nid}
@@ -1266,10 +1612,20 @@ class Agents(object):
             w["usage"] = usage
         if passed:
             w.update(forced=True, why=why, gates=passed)
-        nag = {"id": nid, "car": ag["car"], "role": give["role"], "by": who, "started": ts, "state": "live",
-               "usage": usage, "stop_at": float(self.cfg["usage"]["stop_at"]), "st": ag.get("st"),
-               "windows": [dict(x, agent=x.get("agent") or aid) for x in windows_of(ag)] + [w],
-               "queue": [dict(x) for x in rest], "hand_from": {"agent": aid, "why": why}}
+        nag = {
+            "id": nid,
+            "car": ag["car"],
+            "role": give["role"],
+            "by": who,
+            "started": ts,
+            "state": "live",
+            "usage": usage,
+            "stop_at": float(self.cfg["usage"]["stop_at"]),
+            "st": ag.get("st"),
+            "windows": [dict(x, agent=x.get("agent") or aid) for x in windows_of(ag)] + [w],
+            "queue": [dict(x) for x in rest],
+            "hand_from": {"agent": aid, "why": why},
+        }
         if passed:
             nag.update(forced=True, why=why, gates=passed)
         for k in ("model", "effort", "files"):
@@ -1277,6 +1633,7 @@ class Agents(object):
                 nag[k] = ag[k]
         if nag.get("files"):  # the same run's folder (made again when it is gone)
             from . import artifacts
+
             self.files_made = artifacts.ensure(self.cfg, nag["files"])
         else:
             try:
@@ -1284,6 +1641,7 @@ class Agents(object):
             except ValueError:
                 pass
         from . import rules
+
         self.rules_named = rules.named(self.cfg)
         if self.rules_named[0]:
             nag["rules"] = list(self.rules_named[0])
@@ -1291,42 +1649,76 @@ class Agents(object):
         if other is not None:
             n = self.booked_n(other)
             up = other.get("booked_upto") or {}
-            nag.update(agent_id=other["agent_id"], transcript=other["transcript"], attached=ts,
-                       run_from={"agent": other["id"], "n": n},
-                       booked_upto={"n": n, "at": up.get("at"), "bytes": up.get("bytes")})
+            nag.update(
+                agent_id=other["agent_id"],
+                transcript=other["transcript"],
+                attached=ts,
+                run_from={"agent": other["id"], "n": n},
+                booked_upto={"n": n, "at": up.get("at"), "bytes": up.get("bytes")},
+            )
             other["run_to"] = nid
             self.lines.append(t("agents.hand_took", id=nid, other=other["id"], state=STATE_RU[other["state"]], n=n))
         self.data["next"] = int(self.data["next"]) + 1
         self.data["agents"].append(nag)
-        self._save("hand", ag, to=nid, give=give["car"], why=why, by=who, next=handed or None,
-                   booked=ag.get("booked"), upto=ag.get("booked_upto"))
+        self._save(
+            "hand",
+            ag,
+            to=nid,
+            give=give["car"],
+            why=why,
+            by=who,
+            next=handed or None,
+            booked=ag.get("booked"),
+            upto=ag.get("booked_upto"),
+        )
         if other is not None:
             self._save("pass", other, to=nid, n=n)
-        self._save("hand", nag, why=why, by=who, give=give["car"], role=give["role"], usage=usage, st=nag["st"],
-                   queue=[x["car"] for x in rest] or None, took=other["id"] if other else None, n=n,
-                   files=nag.get("files"), rules=nag.get("rules"), model=nag.get("model"), effort=nag.get("effort"),
-                   forced=nag.get("forced"), gates=passed, **{"from": aid})
+        self._save(
+            "hand",
+            nag,
+            why=why,
+            by=who,
+            give=give["car"],
+            role=give["role"],
+            usage=usage,
+            st=nag["st"],
+            queue=[x["car"] for x in rest] or None,
+            took=other["id"] if other else None,
+            n=n,
+            files=nag.get("files"),
+            rules=nag.get("rules"),
+            model=nag.get("model"),
+            effort=nag.get("effort"),
+            forced=nag.get("forced"),
+            gates=passed,
+            **{"from": aid},
+        )
         return ag, nag, self.hand_text(ag, nag, c, ref, handed)
 
     def _taker(self, ag, to):
         """`agents hand --to`: the record whose run takes the rest — another one, over (finished or stopped), attached,
-        its run not passed on yet and resting; else AgentError."""
+        its run not passed on yet and resting; else AgentError.
+        """
         other = self.get(str(to).strip())
         if other is ag:
             raise AgentError("--to is another agent's record, not %s itself" % ag["id"])
         if other.get("run_to"):
             raise AgentError("%s passed its run on to %s: --to %s" % (other["id"], other["run_to"], other["run_to"]))
         if other.get("state") not in ("finished", "stopped"):
-            raise AgentError("%s is live, with work of its own: --to takes the run of a record that is over (finished "
-                             "or stopped)" % other["id"])
+            raise AgentError(
+                "%s is live, with work of its own: --to takes the run of a record that is over (finished "
+                "or stopped)" % other["id"]
+            )
         if not other.get("agent_id"):
             raise AgentError("%s has no run: it was never attached" % other["id"])
         rd = self.reading(other)
         if rd is None:
             raise AgentError("%s: its transcript is not found (%s)" % (other["id"], other.get("transcript")))
         if not self.rests(rd):
-            raise AgentError("the run of %s works now (its last line %s): it takes the rest when it rests"
-                             % (other["id"], _hm(rd["last_at"])))
+            raise AgentError(
+                "the run of %s works now (its last line %s): it takes the rest when it rests"
+                % (other["id"], _hm(rd["last_at"]))
+            )
         return other
 
     def _title(self, ref):
@@ -1341,7 +1733,8 @@ class Agents(object):
     def hand_text(self, old, nag, c, ref, handed):
         """«The hand-over»: what the run that takes a locomotive's rest is told — the locomotive, its brief, its branch
         and PR, the run's folder; the cars handed in (their commits on the branch, each with its ref in its title); the
-        car in its hands now; the rest of the queue and the locomotive's tail; how to go on."""
+        car in its hands now; the rest of the queue and the locomotive's tail; how to go on.
+        """
         lead = nag["car"]
         try:
             lc = self.tracks.car(lead)[1]
@@ -1360,8 +1753,11 @@ class Agents(object):
             if x["car"] != lead and (handed or x["car"] != w["car"]) and x["car"] not in [d[0] for d in done]:
                 done.append((x["car"], x["role"]))
         self.hand_done = [r for r, _ in done]
-        L.append(t("agents.hand_done", cars=", ".join(self._item(r, ro) for r, ro in done)) if done else
-                 t("agents.hand_done_none"))
+        L.append(
+            t("agents.hand_done", cars=", ".join(self._item(r, ro) for r, ro in done))
+            if done
+            else t("agents.hand_done_none")
+        )
         brief = t("agents.say_brief", path=c["brief"]) if c.get("brief") and c["brief"] != lc.get("brief") else ""
         key = "agents.hand_on" if not handed else "agents.hand_next" if w["car"] != lead else "agents.hand_tail"
         L.append(t(key, car=self._item(ref, w["role"]), brief=brief, id=old["id"]))
@@ -1386,11 +1782,19 @@ class Agents(object):
 
     def say(self, ag, ref, c, role, kind):
         """What the orchestrator sends the run (its message, SendMessage): the car given, its brief, what to do at its
-        end. kind: next (a car of its queue), tail (its locomotive again), role (the same car, a new role)."""
+        end. kind: next (a car of its queue), tail (its locomotive again), role (the same car, a new role).
+        """
         brief = t("agents.say_brief", path=c["brief"]) if c.get("brief") else ""
         left = len(ag.get("queue") or [])
-        return t("agents.say_" + kind, ref=ref, title=c.get("title") or "", role=ROLE_RU.get(role, role), brief=brief,
-                 left=left, lead=ag["car"])
+        return t(
+            "agents.say_" + kind,
+            ref=ref,
+            title=c.get("title") or "",
+            role=ROLE_RU.get(role, role),
+            brief=brief,
+            left=left,
+            lead=ag["car"],
+        )
 
     # --- the tables ------------------------------------------------------------------------------------------------
 
@@ -1398,9 +1802,13 @@ class Agents(object):
         """The agents as the tables show them. Without include_all only the live ones and those over, not settled
         (`unsettled`), and only their transcripts are read: one whose record says finished or stopped is not live
         (is_live), so its log is never opened (a depot with hundreds of finished runs would read every one of them on
-        each listing)."""
-        ags = self.data["agents"] if include_all else [a for a in self.data["agents"]
-                                                       if a.get("state") not in ("finished", "stopped")]
+        each listing).
+        """
+        ags = (
+            self.data["agents"]
+            if include_all
+            else [a for a in self.data["agents"] if a.get("state") not in ("finished", "stopped")]
+        )
         out = [self.view(a, now) for a in ags]
         return out if include_all else [v for v in out if v["live"] or v["unsettled"]]
 
@@ -1413,43 +1821,92 @@ class Agents(object):
             L.append(t("agents.table"))
             L.append("|---|---|---|---|---|---|---|---|---|---|")
             for v in rows:
-                L.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
-                    v["id"], _cell(car_cell(v)), v["role_ru"], _cell(v["by"]), _when(v["started"], now),
-                    _cell(v["state_text"] + (" · " + t("agents.forced_mark") if v.get("forced") else "")),
-                    v["turns"] if v["turns"] is not None else "—", v["spent_text"], _cell(action_text(v["last_action"])),
-                    _cell(slot_text(v["slot"]))))
+                L.append(
+                    "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+                        v["id"],
+                        _cell(car_cell(v)),
+                        v["role_ru"],
+                        _cell(v["by"]),
+                        _when(v["started"], now),
+                        _cell(v["state_text"] + (" · " + t("agents.forced_mark") if v.get("forced") else "")),
+                        v["turns"] if v["turns"] is not None else "—",
+                        v["spent_text"],
+                        _cell(action_text(v["last_action"])),
+                        _cell(slot_text(v["slot"])),
+                    )
+                )
         L.append("")
         L.append(t("agents.legend", means=state_means()))
         return "\n".join(L) + "\n"
 
     def show_md(self, aid, now=None):
         v = self.view(self.get(aid), now)
-        L = ["## %s — %s, %s" % (v["id"], v["role_ru"], v["car"]), ""]
-        L.append(t("agents.show_who_usage", by=v["by"], at=_when(v["started"], now), usage=_pct(v["usage"]),
-                   stop=_pct(v["stop_at"])) if v.get("usage") is not None else
-                 t("agents.show_who", by=v["by"], at=_when(v["started"], now)))
+        L = ["## {} — {}, {}".format(v["id"], v["role_ru"], v["car"]), ""]
+        L.append(
+            t(
+                "agents.show_who_usage",
+                by=v["by"],
+                at=_when(v["started"], now),
+                usage=_pct(v["usage"]),
+                stop=_pct(v["stop_at"]),
+            )
+            if v.get("usage") is not None
+            else t("agents.show_who", by=v["by"], at=_when(v["started"], now))
+        )
         if v.get("forced"):
             L.append(t("agents.show_forced", why=v.get("why"), gates=gates.gates_text(v.get("gates"))))
         L.append(t("agents.show_state", text=v["state_text"]))
         if v.get("agent_id"):
-            L.append(t("agents.show_agent", agent=v["agent_id"], path=v["transcript"]) + ((", %s %s" % (
-                v.get("model") or "", v.get("effort") or "")).rstrip(", ") if v.get("model") else ""))
+            L.append(
+                t("agents.show_agent", agent=v["agent_id"], path=v["transcript"])
+                + (
+                    (", {} {}".format(v.get("model") or "", v.get("effort") or "")).rstrip(", ")
+                    if v.get("model")
+                    else ""
+                )
+            )
         turns = v["turns"] if v["turns"] is not None else "—"
         if v.get("unbooked_turns") and v.get("booked"):  # turns after the booking, not booked yet: a run resumed
             # after its hand-back, or one over and not settled (`unsettled`: its state line says how much)
-            L.append(t("agents.show_turns_part", turns=turns, spent=v["spent_text"], booked=v["booked_text"],
-                       n=v["unbooked_turns"], left=v["unbooked_text"]))
+            L.append(
+                t(
+                    "agents.show_turns_part",
+                    turns=turns,
+                    spent=v["spent_text"],
+                    booked=v["booked_text"],
+                    n=v["unbooked_turns"],
+                    left=v["unbooked_text"],
+                )
+            )
         else:
-            L.append(t("agents.show_turns_booked" if v.get("booked") else "agents.show_turns", turns=turns,
-                       spent=v["spent_text"]))
+            L.append(
+                t(
+                    "agents.show_turns_booked" if v.get("booked") else "agents.show_turns",
+                    turns=turns,
+                    spent=v["spent_text"],
+                )
+            )
         if v.get("ctx") is not None:
-            L.append(t("agents.show_ctx_cap" if v.get("ctx_ceiling") else "agents.show_ctx", now=v["ctx_text"],
-                       max=v["ctx_max_text"], cap=v["ctx_ceiling_text"]))
+            L.append(
+                t(
+                    "agents.show_ctx_cap" if v.get("ctx_ceiling") else "agents.show_ctx",
+                    now=v["ctx_text"],
+                    max=v["ctx_max_text"],
+                    cap=v["ctx_ceiling_text"],
+                )
+            )
         if len(v["windows"]) > 1 or v["queue"]:
             L.append(t("agents.show_queue", lead=v["car"], items=queue_text(v)))
         if v.get("paused"):
-            L.append(t("agents.show_paused", at=_when(v["paused"]["ts"], now), why=v["paused"]["why"],
-                       by=v["paused"]["by"], id=v["id"]))
+            L.append(
+                t(
+                    "agents.show_paused",
+                    at=_when(v["paused"]["ts"], now),
+                    why=v["paused"]["why"],
+                    by=v["paused"]["by"],
+                    id=v["id"],
+                )
+            )
         if v.get("hand_from"):
             L.append(t("agents.show_hand_from", other=v["hand_from"]["agent"], why=v["hand_from"]["why"]))
         if (v.get("stopped") or {}).get("hand_to"):
@@ -1468,19 +1925,27 @@ class Agents(object):
             L.append("")
             L.append(t("agents.show_actions", n=len(v["actions"]), total=v.get("actions_n")))
             for x in v["actions"]:
-                L.append("- %s %s" % (_hm(x.get("at")), action_text(x)))
+                L.append("- {} {}".format(_hm(x.get("at")), action_text(x)))
         return "\n".join(L) + "\n"
 
     def to_json(self, include_all=False, now=None):
-        return {"v": 1, "generated": now_iso(), "all": bool(include_all), "silent_min": self.cfg["agents"]["silent_min"],
-                "stop_at": self.cfg["usage"]["stop_at"], "ctx_max": self.cfg["agents"].get("ctx_max"),
-                "ctx_max_text": ctx_text(self.cfg["agents"].get("ctx_max")),
-                "roles": [{"role": r, "ru": ROLE_RU[r]} for r in ROLES], "agents": self.views(include_all, now)}
+        return {
+            "v": 1,
+            "generated": now_iso(),
+            "all": bool(include_all),
+            "silent_min": self.cfg["agents"]["silent_min"],
+            "stop_at": self.cfg["usage"]["stop_at"],
+            "ctx_max": self.cfg["agents"].get("ctx_max"),
+            "ctx_max_text": ctx_text(self.cfg["agents"].get("ctx_max")),
+            "roles": [{"role": r, "ru": ROLE_RU[r]} for r in ROLES],
+            "agents": self.views(include_all, now),
+        }
 
 
 def live_by_object(state, cfg, places):
     """{st: the newest live agent on that object's car, short} for `stack --json` (places: Stack.car_places()).
-    Read only: a finished one is booked by `agents settle` or the next `agents` command that writes."""
+    Read only: a finished one is booked by `agents settle` or the next `agents` command that writes.
+    """
     if not os.path.exists(state.path("agents.json")):
         return {}
     ags = Agents(state, cfg)
@@ -1498,10 +1963,18 @@ def live_by_object(state, cfg, places):
             continue
         state_, words = ags.status(a, rd)
         acts = (rd or {}).get("actions") or []
-        out[st] = {"id": a["id"], "role": a["role"], "role_ru": ROLE_RU.get(a["role"], a["role"]), "state": state_,
-                   "state_ru": STATE_RU[state_], "state_text": words, "turns": (rd or {}).get("turns"),
-                   "spent_mtok": (rd or {}).get("mtok"), "last_action": acts[-1] if acts else None,
-                   "last_at": (rd or {}).get("last_at")}
+        out[st] = {
+            "id": a["id"],
+            "role": a["role"],
+            "role_ru": ROLE_RU.get(a["role"], a["role"]),
+            "state": state_,
+            "state_ru": STATE_RU[state_],
+            "state_text": words,
+            "turns": (rd or {}).get("turns"),
+            "spent_mtok": (rd or {}).get("mtok"),
+            "last_action": acts[-1] if acts else None,
+            "last_at": (rd or {}).get("last_at"),
+        }
     return out
 
 
@@ -1516,7 +1989,8 @@ def booked_by_car(ag):
 def car_ctx(c, aid, rd, turns=None):
     """A car's context, from a reading of one of its runs (`ctx` on the car): the largest of any turn booked on it
     (`max`, `max_by`: the run) and the newest booked turn's (`last`, `last_by`, `last_at`). turns: the turns of the
-    reading booked on this car (a run with several cars); default: all of them."""
+    reading booked on this car (a run with several cars); default: all of them.
+    """
     per = turns if turns is not None else rd.get("per_turn") or []
     if not per:
         return
@@ -1537,7 +2011,8 @@ def ctx_text(n):
 
 def ctx_part_text(n, cap):
     """A context's share of the ceiling (agents.ctx_max) in whole percent, in the run's language (agents.ctx_part): the
-    words inside the web view's ring; no context or no ceiling -> None."""
+    words inside the web view's ring; no context or no ceiling -> None.
+    """
     if n is None or not cap:
         return None
     return t("agents.ctx_part", pct=int(round(100.0 * n / cap)))
@@ -1557,7 +2032,8 @@ def car_cell(v):
 def queue_text(v):
     """A run's windows in order — ✓ handed in (window_handed), ▶ in its hands, ○ stopped or ended mid-work — then ○
     its queue; a window another run had (taken over by `agents hand`) names it; a car's spend by this run at its last
-    window (the view's `by_car_text`)."""
+    window (the view's `by_car_text`).
+    """
     by_car = v.get("by_car_text") or {}
     ws, h = v["windows"], v.get("hands")
     last = {w["car"]: i for i, w in enumerate(ws)}
@@ -1565,10 +2041,16 @@ def queue_text(v):
     for i, w in enumerate(ws):
         spent = by_car.get(w["car"]) if last[w["car"]] == i else None
         sign = "▶" if h is not None and i == len(ws) - 1 else "✓" if window_handed(v, i) else "○"
-        items.append("%s %s (%s%s%s)" % (sign, w["car"],
-                                          ROLE_RU.get(w["role"], w["role"]),
-                                          ", " + w["agent"] if w.get("agent") and w["agent"] != v["id"] else "",
-                                          ", " + spent if spent is not None else ""))
+        items.append(
+            "%s %s (%s%s%s)"
+            % (
+                sign,
+                w["car"],
+                ROLE_RU.get(w["role"], w["role"]),
+                ", " + w["agent"] if w.get("agent") and w["agent"] != v["id"] else "",
+                ", " + spent if spent is not None else "",
+            )
+        )
     items += ["○ %s (%s)" % (x["car"], ROLE_RU.get(x["role"], x["role"])) for x in v.get("queue") or []]
     return " · ".join(items)
 
@@ -1576,7 +2058,7 @@ def queue_text(v):
 def action_text(act):
     if not act:
         return "—"
-    return "%s: %s" % (act["name"], act["arg"]) if act.get("arg") else act["name"]
+    return "{}: {}".format(act["name"], act["arg"]) if act.get("arg") else act["name"]
 
 
 def agent_cell(a):
@@ -1584,8 +2066,14 @@ def agent_cell(a):
         return ""
     last = a.get("last_action")
     if last:
-        return t("agents.cell_last", id=a["id"], role=a["role_ru"], state=a["state_text"], action=action_text(last),
-                 at=_hm(last.get("at")))
+        return t(
+            "agents.cell_last",
+            id=a["id"],
+            role=a["role_ru"],
+            state=a["state_text"],
+            action=action_text(last),
+            at=_hm(last.get("at")),
+        )
     return t("agents.cell", id=a["id"], role=a["role_ru"], state=a["state_text"])
 
 
@@ -1593,7 +2081,7 @@ def slot_text(slot):
     if not slot:
         return "—"
     where = t("agents.where_queue") if slot["where"] == "queue" else slot["where"]
-    return "%s %s" % (slot["n"] or where, slot["object"])
+    return "{} {}".format(slot["n"] or where, slot["object"])
 
 
 def _hm(iso):
@@ -1603,10 +2091,11 @@ def _hm(iso):
 
 def _when(iso, now=None):
     from .stack import age_ru
+
     d = parse_ts(iso)
     if d is None:
         return "—"
-    return "%s (%s)" % (d.astimezone().strftime("%Y-%m-%d %H:%M"), age_ru(d.isoformat(), now))
+    return "{} ({})".format(d.astimezone().strftime("%Y-%m-%d %H:%M"), age_ru(d.isoformat(), now))
 
 
 def _cell(text):

@@ -48,15 +48,21 @@ def legend():
     return t("marks.legend", section=section())
 
 
-RE_SECTION = re.compile(r"(?i)%s" % rx("in.marks.section"))
-RE_SUBLABEL = re.compile(r"(?i)%s" % rx("in.marks.sublabel"))  # a sub-heading inside the section, not its end
+RE_SECTION = re.compile(r"(?i){}".format(rx("in.marks.section")))
+RE_SUBLABEL = re.compile(r"(?i){}".format(rx("in.marks.sublabel")))  # a sub-heading inside the section, not its end
 RE_HEAD = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 RE_BOLD = re.compile(r"^\s{0,3}\*\*(.+?)\*\*")
 RE_FENCE = re.compile(r"^\s{0,3}(```|~~~)")
-RE_ITEM = re.compile(r"^\s*[-*+]\s+(?:%s\s+)?(\d+)((?:[a-z]|%s)?)\b\s*[:.)—–-]?\s*(.*)$"
-                     % (rx("in.marks.principle"), rx("in.marks.suffix_a")), re.I)
-RE_MARK = re.compile(r"^(%s|%s|%s)(?![\w/])\s*[—–:,.;-]*\s*(.*)$"
-                     % (rx("in.marks.na"), rx("in.marks.bad"), rx("in.marks.ok")), re.I)
+RE_ITEM = re.compile(
+    r"^\s*[-*+]\s+(?:{}\s+)?(\d+)((?:[a-z]|{})?)\b\s*[:.)—\u2013-]?\s*(.*)$".format(
+        rx("in.marks.principle"), rx("in.marks.suffix_a")
+    ),
+    re.IGNORECASE,
+)
+RE_MARK = re.compile(
+    r"^({}|{}|{})(?![\w/])\s*[—\u2013:,.;-]*\s*(.*)$".format(rx("in.marks.na"), rx("in.marks.bad"), rx("in.marks.ok")),
+    re.IGNORECASE,
+)
 
 
 class MarksError(ValueError):
@@ -73,15 +79,16 @@ def mark_of(word):
 
 def norm_label(n, suffix=""):
     s = (suffix or "").lower()
-    return "%d%s" % (int(n), "a" if s and i18n.is_word(s, "in.marks.suffix_a") else s)
+    return "%d%s" % (int(n), "a" if s and i18n.is_word(s, "in.marks.suffix_a") else s)  # noqa: UP031
 
 
 def _clip(text, n=120):
     s = " ".join(str(text or "").split())
-    return s if len(s) <= n else s[:n - 1] + "…"
+    return s if len(s) <= n else s[: n - 1] + "…"
 
 
 # --- the PR's section ------------------------------------------------------------------------------------------
+
 
 def parse(body, labels=None):
     """The section starts at a heading (or a bold label at a line's start) that names it and ends at the next heading of
@@ -134,7 +141,8 @@ def parse(body, labels=None):
 
 def car_part(body, ref):
     """The part of a PR body under the first heading that names the car `ref` (a whole ref: tr-0001:3, not
-    tr-0001:31), to the next heading of its level or higher; None when no heading names it."""
+    tr-0001:31), to the next heading of its level or higher; None when no heading names it.
+    """
     rx_ = re.compile(r"(?<![\w:-])%s(?![\w-])" % re.escape(ref))
     out, level, fence = None, 0, False
     for line in (body or "").replace("\r\n", "\n").split("\n"):
@@ -152,7 +160,8 @@ def car_part(body, ref):
 
 def coupling(state, cfg, ref):
     """(the locomotive's ref, the refs of the cars it pulls) when `ref` is a locomotive or a car it pulls; else
-    (None, [])."""
+    (None, []).
+    """
     if not ref:
         return None, []
     try:
@@ -173,12 +182,13 @@ def coupling(state, cfg, ref):
 
 def from_pr(old, parsed, pr, at=None):
     """The marks after a read of PR `pr`: the hand marks stay, every other mark is the read's (a number the read has
-    no line for loses the mark an earlier read gave)."""
+    no line for loses the mark an earlier read gave).
+    """
     at = at or now_iso()
     new = {k: dict(v) for k, v in (old or {}).items() if is_hand(v.get("by"))}
     for label, m in parsed["marks"].items():
         if label not in new:
-            new[label] = {"mark": m["mark"], "text": m["text"], "by": "PR #%s" % pr, "at": at}
+            new[label] = {"mark": m["mark"], "text": m["text"], "by": f"PR #{pr}", "at": at}
     return new
 
 
@@ -190,32 +200,48 @@ def by_hand(old, label, mark, text=None, at=None):
 
 # --- the verdict: the gates and the score ----------------------------------------------------------------------
 
+
 def signed(n):
-    return "+%d" % n if n > 0 else ("−%d" % -n if n < 0 else "0")
+    return "+%d" % n if n > 0 else ("-%d" % -n if n < 0 else "0")  # noqa: UP031
 
 
 def evaluate(marks, plist):
     """The marks against the third check (plist: `Principles.check_list()`): every principle with its mark, the gate of
-    priority 1 (passed: each has a line, none is bad), the score of priority 2 and what is not checked."""
+    priority 1 (passed: each has a line, none is bad), the score of priority 2 and what is not checked.
+    """
     marks = marks or {}
     items = []
     for p in plist or ():
         m = marks.get(p["label"]) or {}
         mark = m.get("mark") if m.get("mark") in MARKS else None
-        items.append(dict(p, mark=mark, mark_ru=MARK_RU.get(mark) or t("marks.unchecked"), text=m.get("text"),
-                          by=m.get("by"), at=m.get("at")))
+        items.append(
+            dict(
+                p,
+                mark=mark,
+                mark_ru=MARK_RU.get(mark) or t("marks.unchecked"),
+                text=m.get("text"),
+                by=m.get("by"),
+                at=m.get("at"),
+            )
+        )
     p1 = [i for i in items if i["priority"] == 1]
     p2 = [i for i in items if i["priority"] != 1]
     missing = [i["label"] for i in p1 if i["mark"] is None]
     bad = [i["label"] for i in p1 if i["mark"] == "bad"]
     counts = {k: len([i for i in p2 if i["mark"] == k]) for k in MARKS}
     counts["none"] = len([i for i in p2 if i["mark"] is None])
-    v = {"listed": bool(items), "read": any(i["mark"] for i in items),
-         "gate": {"passed": not missing and not bad, "missing": missing, "bad": bad, "of": [i["label"] for i in p1]},
-         "score": counts["ok"] - counts["bad"], "max": len(p2), "counts": counts,
-         "unchecked": [i["label"] for i in p2 if i["mark"] is None], "items": items,
-         "hand": [i["label"] for i in items if is_hand(i["by"])],
-         "sources": sorted({i["by"] for i in items if i["by"] and not is_hand(i["by"])})}
+    v = {
+        "listed": bool(items),
+        "read": any(i["mark"] for i in items),
+        "gate": {"passed": not missing and not bad, "missing": missing, "bad": bad, "of": [i["label"] for i in p1]},
+        "score": counts["ok"] - counts["bad"],
+        "max": len(p2),
+        "counts": counts,
+        "unchecked": [i["label"] for i in p2 if i["mark"] is None],
+        "items": items,
+        "hand": [i["label"] for i in items if is_hand(i["by"])],
+        "sources": sorted({i["by"] for i in items if i["by"] and not is_hand(i["by"])}),
+    }
     v["passed"] = v["gate"]["passed"]
     v["unmet"] = [] if v["passed"] else ["; ".join(gate_parts(v))]
     v["text"] = text(v)
@@ -225,8 +251,9 @@ def evaluate(marks, plist):
 
 def gate_parts(v):
     g = v["gate"]
-    return ([t("marks.gate_missing", labels=", ".join(g["missing"]))] if g["missing"] else []) + \
-        ([t("marks.gate_bad", labels=", ".join(g["bad"]))] if g["bad"] else [])
+    return ([t("marks.gate_missing", labels=", ".join(g["missing"]))] if g["missing"] else []) + (
+        [t("marks.gate_bad", labels=", ".join(g["bad"]))] if g["bad"] else []
+    )
 
 
 def gate_ru(v):
@@ -240,8 +267,11 @@ def score_ru(v, full=True, bare=False):
     if full and v["max"]:
         s += t("marks.score_counts", ok=c["ok"], na=c["na"], bad=c["bad"])
     if v["unchecked"]:
-        s += t("marks.score_unchecked", labels=", ".join(v["unchecked"])) if full else \
-            t("marks.score_unchecked_n", n=len(v["unchecked"]))
+        s += (
+            t("marks.score_unchecked", labels=", ".join(v["unchecked"]))
+            if full
+            else t("marks.score_unchecked_n", n=len(v["unchecked"]))
+        )
     return s
 
 
@@ -250,7 +280,7 @@ def text(v):
         return t("marks.text_not_needed")
     if not v["read"]:
         return t("marks.text_not_read", section=section())
-    return "%s · %s" % (gate_ru(v), score_ru(v))
+    return f"{gate_ru(v)} · {score_ru(v)}"
 
 
 def cell(v):
@@ -258,15 +288,24 @@ def cell(v):
         return t("marks.cell_not_needed")
     if not v["read"]:
         return t("marks.unchecked")
-    return "%s, %s" % (gate_ru(v), score_ru(v, full=False))
+    return f"{gate_ru(v)}, {score_ru(v, full=False)}"
 
 
 def compact(v):
     """The verdict without its items, for a car's row, a slot and a board card (None: nothing to check)."""
     if v is None or not v["listed"]:
         return None
-    return {"read": v["read"], "passed": v["gate"]["passed"], "missing": v["gate"]["missing"], "bad": v["gate"]["bad"],
-            "score": v["score"], "max": v["max"], "counts": v["counts"], "unchecked": v["unchecked"], "cell": v["cell"]}
+    return {
+        "read": v["read"],
+        "passed": v["gate"]["passed"],
+        "missing": v["gate"]["missing"],
+        "bad": v["gate"]["bad"],
+        "score": v["score"],
+        "max": v["max"],
+        "counts": v["counts"],
+        "unchecked": v["unchecked"],
+        "cell": v["cell"],
+    }
 
 
 def md(ref, v, heading=True):
@@ -275,8 +314,11 @@ def md(ref, v, heading=True):
     if not v["listed"]:
         L.append(t("marks.md_empty"))
         return "\n".join(L) + "\n"
-    L.append(t("marks.md_gates_passed") if v["gate"]["passed"] else
-             t("marks.md_gates_failed", parts="; ".join(gate_parts(v))))
+    L.append(
+        t("marks.md_gates_passed")
+        if v["gate"]["passed"]
+        else t("marks.md_gates_failed", parts="; ".join(gate_parts(v)))
+    )
     L.append(t("marks.md_score", score=score_ru(v, bare=True)))
     src = list(v["sources"]) + ([t("marks.md_hand", labels=", ".join(v["hand"]))] if v["hand"] else [])
     L.append(t("marks.md_sources", sources="; ".join(src) if src else t("marks.md_no_marks")))
@@ -284,9 +326,16 @@ def md(ref, v, heading=True):
     L.append(t("marks.md_header"))
     L.append("|---|---|---|---|---|")
     for i in v["items"]:
-        L.append("| %s. %s | %s | %s | %s | %s |" % (
-            i["label"], _cell(i["title"]), t("marks.md_priority_1") if i["priority"] == 1 else t("marks.md_priority_2"),
-            i["mark_ru"], _cell(i["text"] or "—"), _cell(i["by"] or "—")))
+        L.append(
+            "| {}. {} | {} | {} | {} | {} |".format(
+                i["label"],
+                _cell(i["title"]),
+                t("marks.md_priority_1") if i["priority"] == 1 else t("marks.md_priority_2"),
+                i["mark_ru"],
+                _cell(i["text"] or "—"),
+                _cell(i["by"] or "—"),
+            )
+        )
     L.append("")
     L.append(legend())
     return "\n".join(L) + "\n"
@@ -298,28 +347,36 @@ def _cell(x):
 
 def lines(v, title=None):
     """`car show`: the verdict and the principles with a mark or a gate's missing line, one line each."""
-    L = ["%s: %s." % (title or t("marks.title"), v["text"])]
+    L = ["{}: {}.".format(title or t("marks.title"), v["text"])]
     if v["read"]:
         for i in v["items"]:
             if i["mark"] or i["priority"] == 1:
-                L.append("- %s (%s) %s — %s%s%s" % (i["label"], t("marks.kind_gate") if i["priority"] == 1 else
-                                                     t("marks.kind_score"),
-                                                     _clip(i["title"], 50), i["mark_ru"],
-                                                     ": " + _clip(i["text"], 100) if i["text"] else "",
-                                                     " (%s)" % i["by"] if i["by"] else ""))
+                L.append(
+                    "- {} ({}) {} — {}{}{}".format(
+                        i["label"],
+                        t("marks.kind_gate") if i["priority"] == 1 else t("marks.kind_score"),
+                        _clip(i["title"], 50),
+                        i["mark_ru"],
+                        ": " + _clip(i["text"], 100) if i["text"] else "",
+                        " ({})".format(i["by"]) if i["by"] else "",
+                    )
+                )
     return L
 
 
 # --- where the marks live, the reading and the saving ----------------------------------------------------------
 
+
 def plist(state, cfg=None):
     from .principles import Principles
+
     return Principles(state, cfg).check_list()
 
 
 def wanted(cfg):
     """The DoD checks the principles (`gates.dod` has `principles`): `stack post` and `merge add` read the PR."""
     from .gates import dod_items
+
     return "principles" in dod_items(cfg)
 
 
@@ -328,10 +385,11 @@ def holder(state, cfg, ref):
     from . import stages
     from .stack import StackError
     from .tracks import TrackError
+
     try:
         car = stages.Car(state, cfg, ref)
     except (stages.StageError, TrackError, StackError) as e:
-        raise MarksError(str(e))
+        raise MarksError(str(e))  # noqa: B904
     rec = car.car if car.car is not None else car.obj
     if rec is None:
         raise MarksError(t("marks.holder_none", ref=ref))
@@ -346,19 +404,21 @@ def of(rec, pl):
 def pr_body(state, cfg, n):
     """The PR's body (`gh pr view N --json body`), else MarksError."""
     from .merge import MergeError, Rider
+
     try:
         d = Rider(state, cfg).gh_json("pr", "view", str(n), "-R", config_repo(cfg), "--json", "body")
     except MergeError as e:
-        raise MarksError(t("marks.pr_unread", n=n, error=e))
+        raise MarksError(t("marks.pr_unread", n=n, error=e))  # noqa: B904
     return str((d or {}).get("body") or "")
 
 
-class Reading(object):
+class Reading:
     """One command's reading of a car's PR: the marks it has, the PR's section read into them (saved by `save`), and
     the verdict. ref: the car (tr-NNNN:N) or the stack object (st-NNNN), None for a PR with neither (its verdict only);
-    body: the PR's body when the caller has it, else read with gh; fetch=False: no read (the marks as they are)."""
+    body: the PR's body when the caller has it, else read with gh; fetch=False: no read (the marks as they are).
+    """
 
-    def __init__(self, state, cfg, ref, pr=None, body=None, fetch=True, pl=None):
+    def __init__(self, state, cfg, ref, pr=None, body=None, fetch=True, pl=None) -> None:
         self.state, self.cfg, self.ref, self.pr = state, cfg, ref, pr
         self.plist = plist(state, cfg) if pl is None else pl
         self.old = dict(holder(state, cfg, ref)[1].get("marks") or {}) if ref else {}
@@ -377,11 +437,14 @@ class Reading(object):
         self.verdict = evaluate(self.new, self.plist)
         for x in self.carried:  # a car's own section that misses a gate holds the locomotive's PR too
             if x["own"] and x["verdict"]["unmet"]:
-                self.verdict["unmet"] = self.verdict["unmet"] + ["%s: %s" % (x["ref"], u) for u in x["verdict"]["unmet"]]
+                self.verdict["unmet"] = self.verdict["unmet"] + [
+                    "%s: %s" % (x["ref"], u) for u in x["verdict"]["unmet"]
+                ]
 
     def _read(self, body):
         """The PR's section into the marks; a locomotive's PR: each car it pulls from its own part of the body when
-        that has a section of its own, else from the PR's section (the body without those parts)."""
+        that has a section of its own, else from the PR's section (the body without those parts).
+        """
         labels = {p["label"] for p in self.plist}
         body = body.replace("\r\n", "\n")
         lead, cars = coupling(self.state, self.cfg, self.ref)
@@ -401,8 +464,9 @@ class Reading(object):
             p = parse(own[r], labels) if r in own else self.parsed
             old = dict(holder(self.state, self.cfg, r)[1].get("marks") or {})
             new = from_pr(old, p, self.pr, self.at)
-            self.carried.append({"ref": r, "old": old, "new": new, "own": r in own, "parsed": p,
-                                 "verdict": evaluate(new, self.plist)})
+            self.carried.append(
+                {"ref": r, "old": old, "new": new, "own": r in own, "parsed": p, "verdict": evaluate(new, self.plist)}
+            )
 
     @property
     def changed(self):
@@ -410,7 +474,7 @@ class Reading(object):
 
     def lines(self):
         """What the reading says: what the PR's section gave, what it could not read, and the verdict."""
-        who = self.ref or ("PR #%s" % self.pr)
+        who = self.ref or (f"PR #{self.pr}")
         if not self.plist:
             return []
         L = []
@@ -420,8 +484,17 @@ class Reading(object):
             L.append(t("marks.read_no_section", pr=self.pr, section=section(), format=format_line()))
         elif self.parsed is not None:
             ms = [m["mark"] for m in self.parsed["marks"].values()]
-            L.append(t("marks.read_lines", pr=self.pr, section=section(), n=len(ms), ok=ms.count("ok"),
-                       na=ms.count("na"), bad=ms.count("bad")))
+            L.append(
+                t(
+                    "marks.read_lines",
+                    pr=self.pr,
+                    section=section(),
+                    n=len(ms),
+                    ok=ms.count("ok"),
+                    na=ms.count("na"),
+                    bad=ms.count("bad"),
+                )
+            )
             for no, junk in self.parsed["junk"]:
                 L.append(t("marks.read_junk", no=no, line=junk, format=format_line()))
             if self.parsed["repeats"]:
@@ -433,25 +506,47 @@ class Reading(object):
                 L.append(t("marks.read_hand_kept", labels=", ".join(sorted(kept))))
         L.append("%s: %s" % (who, self.verdict["text"]))
         for x in self.carried:
-            L.append(t("marks.read_carried_own" if x["own"] else "marks.read_carried", ref=x["ref"],
-                       text=x["verdict"]["text"]))
+            L.append(
+                t(
+                    "marks.read_carried_own" if x["own"] else "marks.read_carried",
+                    ref=x["ref"],
+                    text=x["verdict"]["text"],
+                )
+            )
         return L
 
     def row(self):
         """The history row's fields for this reading."""
         p = self.parsed or {}
-        return {"pr": self.pr, "found": p.get("found") if self.parsed is not None else None,
-                "junk": p.get("junk") or None, "repeats": p.get("repeats") or None, "unknown": p.get("unknown") or None,
-                "error": self.error, "score": self.verdict["score"], "passed": self.verdict["gate"]["passed"]}
+        return {
+            "pr": self.pr,
+            "found": p.get("found") if self.parsed is not None else None,
+            "junk": p.get("junk") or None,
+            "repeats": p.get("repeats") or None,
+            "unknown": p.get("unknown") or None,
+            "error": self.error,
+            "score": self.verdict["score"],
+            "passed": self.verdict["gate"]["passed"],
+        }
 
     def save(self, by):
         """Write the new marks on the car (or the object), read fresh from the disk; nothing when they did not change
-        (or there is no car or object to hold them). → whether it wrote."""
+        (or there is no car or object to hold them). → whether it wrote.
+        """
         wrote = False
         for x in self.carried:  # the cars a locomotive pulls: their marks from its PR
             if x["new"] != x["old"]:
-                save(self.state, self.cfg, x["ref"], x["new"], by=by, pr=self.pr, own=x["own"] or None,
-                     score=x["verdict"]["score"], passed=x["verdict"]["gate"]["passed"])
+                save(
+                    self.state,
+                    self.cfg,
+                    x["ref"],
+                    x["new"],
+                    by=by,
+                    pr=self.pr,
+                    own=x["own"] or None,
+                    score=x["verdict"]["score"],
+                    passed=x["verdict"]["gate"]["passed"],
+                )
                 wrote = True
         if not self.ref or not self.changed:
             return wrote
