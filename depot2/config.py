@@ -251,6 +251,11 @@ DEFAULTS = {
         # a person, so more tries cost only time. 0 tries: stop at once.
         "net_retries": 15,
         "net_retry_s": 60,
+        # GitHub holding a PR's merge in progress for ever (`gh pr merge` failed transiently, then every try answers
+        # «Merge already in progress»): the runner gives the PR a fresh head (main's sync when main moved, else an
+        # empty commit; the scan, a plain push), CI on it, and merges again — this many times a ride at most, then
+        # it stops (0: stop at once)
+        "merge_nudges": 2,
         # the runner's write waits this long for the state's lock another command holds (a team round: its whole
         # run), with a line in its log, rather than leaving after the 10 s a command waits; past it the runner leaves
         # and `merge run --ensure` goes on from the same step
@@ -644,6 +649,7 @@ def check_merge(m):
         "trial_lead_s",
         "net_retries",
         "net_retry_s",
+        "merge_nudges",
         "ci_net_reruns",
         "lock_wait_s",
     ):

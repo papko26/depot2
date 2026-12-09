@@ -19,7 +19,8 @@ offline can be swapped through a repository variable (merge.cd_fallback, merge.c
 or gh — the network's, or GitHub's own (a 50x, GraphQL's «Something went wrong») — is tried again (merge.net_retries,
 merge.net_retry_s; the merge looks at the PR first; past the last try the stop names the tries and the pause); after
 the merge the PR is looked at for its merge commit, and after a push for its new head, by single calls (MERGED_LOOKS,
-HEAD_LOOKS); a CI run that failed only on the network is rerun (merge.ci_net_patterns).
+HEAD_LOOKS); a CI run that failed only on the network is rerun (merge.ci_net_patterns); a merge GitHub holds in progress
+for ever after such a failure gets the PR a fresh head, CI on it and the merge again (Rider.nudge, merge.merge_nudges).
 A write of the runner waits for the state's lock another command holds up to merge.lock_wait_s (Rider.state_lock).
 A failure stops the queue until `merge resume` or `merge drop`, any error of the runner's inside a ride too (it is
 never left «riding» with no runner); GitHub not starting a job is no failure.
@@ -1531,6 +1532,14 @@ class Rider(TrialsMixin, WorktreesMixin):
                 raise Stop(f"{br} and {self.remote}/{br} have diverged ({head[:7]} / {ob[:7]})")
         main_ref = f"{self.remote}/{self.base}"
         res = self.sync(wt, br, main_ref)
+        if e.get("nudge_due") and not (res["push"] or ahead):  # a merge GitHub holds of this head: a fresh head
+            code, _, err = self.git(
+                wt, "commit", "--allow-empty", "-q", "-m", "Empty commit: a fresh head for the merge GitHub holds"
+            )
+            if code != 0:
+                raise Stop(f"the empty commit on {br} failed: {clip(err, 200)}")
+            res = dict(res, head=self.rev(wt, "HEAD"), note="an empty commit on its head: a fresh head for the merge")
+            ahead = [res["head"]]
         for f in res["resolved"]:
             self.say(eid, f"resolved {f} from the prepared resolution")
         if res["auto"]:  # the journal's line: what the queue resolved by itself, and how (one merge commit)
@@ -1572,6 +1581,8 @@ class Rider(TrialsMixin, WorktreesMixin):
                 ),
                 trial=not regolden,
             )
+            if e.get("nudge_due"):  # the fresh head is on GitHub
+                self.update(eid, "nudged", nudge_due=None)
         else:
             self.update(eid, "head", head=res["head"], pushed=False, say=res["note"])
         if regolden:
@@ -2061,7 +2072,9 @@ class Rider(TrialsMixin, WorktreesMixin):
                 )
             self.gates(e)
             self.alive(eid)
-            code, out, err = self.pr_merge(n, e["head"])
+            code, out, err, stuck = self.pr_merge(n, e["head"])
+            if stuck:
+                return self.nudge(e, clip(err or out, 200))
             if code != 0:
                 raise Stop(
                     self.net_gave_up("the merge of #%d" % n, code, out, err)  # noqa: UP031
@@ -2142,23 +2155,63 @@ class Rider(TrialsMixin, WorktreesMixin):
         """gh pr merge; a transient failure of it (the network's, or GitHub's own: a 50x, GraphQL's «Something went
         wrong») is net_retry's rule with one more step: after the pause the PR is looked at first (merged after all:
         done), then the merge is tried again. The look is one call (no tries of its own): a failed look just tries
-        the merge again, whose --match-head-commit refuses a moved head.
+        the merge again, whose --match-head-commit refuses a moved head. A try again that GitHub answers «Merge
+        already in progress» (mergeauto.STUCK_MERGE_RE) is looked at once more after the pause; not merged, that pair
+        is GitHub holding a merge of the head that never ends: stuck (step_merge's nudge). → (code, out, err, stuck).
         """
         tries, pause = self.net_tries()
+        flaky = False
         for i in range(tries + 1):
             code, out, err = self.gh("pr", "merge", str(n), "-R", self.repo, "--merge", "--match-head-commit", head)
-            if code == 0 or i == tries or not mergeauto.is_net(code, "{}\n{}".format(err or "", out or "")):
-                return code, out, err
+            text = "{}\n{}".format(err or "", out or "")
+            if code != 0 and flaky and mergeauto.STUCK_MERGE_RE.search(text):
+                self.out(f"gh pr merge {n}: {clip(err or out, 160)} after a transient failure: the PR looked at again")
+                self.sleep(pause)
+                if self.merged_look(n):
+                    return 0, "", "", False
+                return code, out, err, True
+            if code == 0 or i == tries or not mergeauto.is_net(code, text):
+                return code, out, err, False
+            flaky = True
             self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=", the PR looked at first")  # noqa: UP031
             self.sleep(pause)
-            looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
-            try:
-                if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
-                    self.out("gh pr merge %d: merged after all (the PR looked at)" % n)  # noqa: UP031
-                    return 0, "", ""
-            except (ValueError, AttributeError):
-                pass
-        return code, out, err
+            if self.merged_look(n):
+                return 0, "", "", False
+        return code, out, err, False
+
+    def merged_look(self, n):
+        """One look at the PR (one call, no tries of its own): merged after all → True, said."""
+        looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
+        try:
+            if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
+                self.out("gh pr merge %d: merged after all (the PR looked at)" % n)  # noqa: UP031
+                return True
+        except (ValueError, AttributeError):
+            pass
+        return False
+
+    def nudge(self, e, why):
+        """GitHub holds a merge of the PR's head that never ends (pr_merge: a transient failure, then «Merge already
+        in progress», the PR not merged): a fresh head clears it. Back to the sync with nudge_due: a sync that pushes
+        (main moved) is that fresh head; else the sync pushes an empty commit on the head (the scan, a plain push).
+        Then CI on it and the merge again — its trial's run stands for the same tree. merge.merge_nudges such heads
+        a ride at most (from its resume), then a stop. → the next step.
+        """
+        n, done, most = e["pr"], int(e.get("nudges") or 0), int(self.m.get("merge_nudges") or 0)
+        if done >= most:
+            raise Stop(
+                f"the merge of #{n} is stuck on GitHub: «{why}» after a transient failure, after {done} fresh "
+                f"head(s) (merge.merge_nudges {most}): look at the PR on GitHub, then `depot2 merge resume {n}`"
+            )
+        self.update(
+            e["id"],
+            "nudge",
+            nudges=done + 1,
+            nudge_due=True,
+            say=f"GitHub holds the merge of #{n} @ {e['head'][:7]} in progress («{why}» after a transient failure): "
+            f"a fresh head, then CI and the merge again ({done + 1} of {most}, merge.merge_nudges)",
+        )
+        return "sync"
 
     def stack_done(self, e, sha):
         """`stack done --car merged` by itself, under the state's lock; a parked car is marked merged."""
@@ -2890,7 +2943,7 @@ def resume(state, cfg, ref=None, reason=None):
         raise MergeError("%s #%d is %s, not stopped" % (e["id"], e["pr"], STATUS_RU[e["status"]]))  # noqa: UP031
     stop = e.get("stop") or {}
     step = "deploy" if e.get("merged") else None
-    e.update(status="waiting", stop=None, step=step, step_since=None)
+    e.update(status="waiting", stop=None, step=step, step_since=None, nudges=None, nudge_due=None)
     log_line(
         e,
         "resumed{} (it stopped at {}: {})".format(

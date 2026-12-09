@@ -953,6 +953,96 @@ class NetworkTest(AutoBase):
         )
         self.assertNotIn("GitHub:", out)
 
+    STUCK = "GraphQL: Merge already in progress (mergePullRequest)"
+    BAD_GATEWAY = "HTTP 502: Bad Gateway (https://api.github.com/graphql)"
+
+    def stuck(self, pairs, *sets):
+        self.sets += list(sets)
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["gh_error"] = {"pr merge": [self.BAD_GATEWAY, self.STUCK] * pairs}
+        self.save_gh()
+
+    def test_a_merge_github_holds_in_progress_gets_a_fresh_head_and_merges(self):
+        self.stuck(1)
+        before = self.bare_head("refs/heads/feat-a")
+        scans = os.path.join(self.tmp, "scan.jsonl")
+        os.environ["FAKE_SCAN_LOG"] = scans
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["nudges"], e.get("nudge_due")), ("merged", 1, None))
+        head = self.bare_head("refs/heads/feat-a")
+        # the fresh head: an empty commit on the one GitHub held, pushed plainly after its scan; that head merged
+        self.assertEqual(self.bare_head(head + "^"), before)
+        self.assertEqual(self.bare_head(head + "^{tree}"), self.bare_head(before + "^{tree}"))
+        self.assertEqual(e["head"], head)
+        self.assertEqual([c[-1] for c in self.gh_calls("pr", "merge")], [before, before, head])
+        self.assertEqual(len(self.branch_pushes()), 1)
+        with open(scans) as f:
+            self.assertEqual(len([ln for ln in f if "--root" not in json.loads(ln)["argv"]]), 1)
+        # its trial's run stands for the same tree: not pushed again
+        self.assertEqual(len([p for p in self.pushed_to("mq/301") if "--delete" not in p["argv"]]), 1)
+        log = self.log(301)
+        self.assertIn(
+            f"GitHub holds the merge of #301 @ {before[:7]} in progress («{self.STUCK}» after a transient failure): "
+            "a fresh head, then CI and the merge again (1 of 2, merge.merge_nudges)",
+            log,
+        )
+        self.assertIn(f"pushed the local head of feat-a: {head[:7]} (an empty commit on its head", log)
+        self.assertIn(f"CI green on feat-a @ {head[:7]}", log)
+        self.assertIn("after a transient failure: the PR looked at again", out)
+
+    def test_main_moved_the_fresh_head_is_its_sync(self):
+        self.stuck(1)
+        self.ci(feat_a=["success", "success", "success"])
+        real = merge.Rider.nudge
+
+        def nudge_after_main_moves(rider, e, why):
+            self.main_commit({"c.txt": "C by hand\n"})
+            return real(rider, e, why)
+
+        merge.Rider.nudge = nudge_after_main_moves
+        try:
+            rc, out, err = self.team("merge", "run")
+        finally:
+            merge.Rider.nudge = real
+        self.assertEqual(rc, 0, out + err)
+        head = self.entry(301)["head"]
+        self.assertEqual(self.show(head, "c.txt"), "C by hand")  # main's sync, no empty commit
+        self.assertNotIn("an empty commit", self.log(301))
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_stuck_past_merge_nudges_stops_and_a_resume_tries_anew(self):
+        self.stuck(2, "merge.merge_nudges=1")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["stop"]["step"], e["nudges"]), ("stopped", "merge", 1))
+        self.assertEqual(
+            e["stop"]["reason"],
+            f"the merge of #301 is stuck on GitHub: «{self.STUCK}» after a transient failure, after 1 fresh head(s) "
+            "(merge.merge_nudges 1): look at the PR on GitHub, then `depot2 merge resume 301`",
+        )
+        self.assertEqual(len(self.branch_pushes()), 1)
+        self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
+        self.assertIsNone(self.entry(301)["nudges"])
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.entry(301)["status"], "merged")
+
+    def test_merge_in_progress_with_no_transient_failure_before_stops_as_before(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["gh_error"] = {"pr merge": [self.STUCK]}
+        self.save_gh()
+        rc, _out, _ = self.team("merge", "run")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.entry(301)["stop"]["reason"], f"the merge of #301 was refused: {self.STUCK}")
+        self.assertEqual(self.branch_pushes(), [])
+
     def test_a_push_refused_for_another_reason_still_stops(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
         self.main_commit({"c.txt": "C\n"})
