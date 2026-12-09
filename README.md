@@ -587,7 +587,11 @@ gets its own work, and a car's `spent_mtok` is the sum of its windows at every r
 `booked_upto` as before and splits them by car: a history row per car (`agent_spent`, with `windows` and the whole
 booking `of_mtok` when the run has several cars), and `booked.by_car` on the run. A run that hands a car back with
 more to get — a car in its queue, the locomotive's tail, or a car the depot gave it after that hand-back, its message
-not sent yet — is **waiting** (`waiting`), not finished: its turns so far are booked, its line stays. A run whose
+not sent yet — is **waiting** (`waiting`), not finished: its turns so far are booked, its line stays. A car of its
+queue that has arrived meanwhile (with its locomotive, or on its own) is no work to get: `agents next` passes it by and
+it leaves the queue. A locomotive whose coupled cars have all arrived is over only when it can pull no more — its
+context over `agents.ctx_max`, or no room to couple by `locomotive.capacity`; else it waits **on a siding**, ready
+for its next car (`agents carry`). A run whose
 turn ended while background work of its own runs — a command or an agent it started in the background, a watch,
 none of them closed by its notice, its stop or the run's hand-back, by its log — **awaits background**
 (`background`), not finished either: alive on its car and its line, a settle leaves it, and it resumes when that work
