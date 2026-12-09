@@ -3917,7 +3917,6 @@ MESSAGES = {
     "web.agent.no_actions": "действий ещё нет",
     "web.agent.last": "последнее: {action}",
     "web.agent.run_id": "id запуска",
-    "web.agent.turns": "ходов {n}",
     "web.agent.started": "начал {at}",
     "web.agent.stack": "стек {slot} {object}",
     "web.agent.forced": "⚑ ворота с --force",

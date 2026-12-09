@@ -637,7 +637,8 @@ locomotive whose coupled cars have all arrived is over only when it can pull no 
 (`agents carry`). A run whose turn ended while background work of its own runs — a command or an agent it started in the
 background, a watch, none of them closed by its notice, its stop, the run's hand-back or (a watch) its expiry, by its
 log — **awaits background** (`background`), not finished either: alive on its car and its line, a settle leaves it, and
-it resumes when that work is done (up to `agents.bg_max_min` after its last line). A record from before the windows had
+it resumes when that work is done (up to `agents.bg_max_min` after its last line). An agent it started is done by its
+hand-back or by a notice that it stopped; one that says it stopped to wait for background work of its own is not. A record from before the windows had
 its car in its hands from its start to its end.
 
 **One run, one record booking it.** `agents attach` takes the run of a record that is over (finished or stopped) on

@@ -3968,7 +3968,6 @@ MESSAGES = {
     "web.agent.no_actions": "no actions yet",
     "web.agent.last": "last: {action}",
     "web.agent.run_id": "run id",
-    "web.agent.turns": "turns {n}",
     "web.agent.started": "started {at}",
     "web.agent.stack": "stack {slot} {object}",
     "web.agent.forced": "⚑ gates with --force",

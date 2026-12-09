@@ -1793,7 +1793,7 @@ function agentFields(a, inCard) {
     [actionText(a.last_action), 10, 1], [tc && tc.train, 10, inCard ? 1 : 0, T("common.train")], [tc && tc.track, 10, inCard ? 1 : 0, T("common.track")],
     [a.by, 5, 0, T("common.who")], [(a.actions || []).map(actionText).join(" · "), 5, 0, T("find.in_actions")]];
 }
-function queueItems(a) {  // agents.queue_text: its windows in order — ✓ handed in, ▶ in its hands — then ○ its queue; the spend booked on a car at its last window
+function queueItems(a) {  // agentstables.queue_text: its windows in order — ✓ handed in, ▶ in its hands — then ○ its queue; the spend booked on a car at its last window
   const ws = a.windows || [], last = new Map(ws.map((w, i) => [w.car, i])), by = a.by_car_text || {};
   return ws.map((w, i) => ({ car: w.car, role: w.role, mark: a.hands && i === ws.length - 1 ? "hands" : "done",
     spent: last.get(w.car) === i ? by[w.car] : undefined })).concat((a.queue || []).map((q) => ({ car: q.car, role: q.role, mark: "waits" })));

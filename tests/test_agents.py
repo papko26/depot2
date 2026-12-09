@@ -644,6 +644,53 @@ class BackgroundTest(AgentsBase):
         self.write(self.use(18, "tu_h1", "SubagentHandback", message="done"))  # its hand-back: its run is over
         self.assertEqual(read_transcript(path)["finished"], True)
 
+    def agent_notice(self, task, waits):
+        """A nested agent's notice, completed: it finished, or (waits) it stopped to wait for work of its own."""
+        note = "This agent stopped with background work of its own still running. It may resume when that completes."
+        said = ("is waiting on its own background work", note) if waits else ("finished", "")
+        text = (
+            "<task-notification>\n<task-id>%s</task-id>\n<status>completed</status>\n"  # noqa: UP031
+            '<summary>Agent "Check the docs" %s</summary>\n<note>%s</note>\n<result>…</result>\n</task-notification>'
+            % (task, *said)
+        )
+        att = {"type": "queued_command", "prompt": text, "origin": {"kind": "task-notification"}}
+        return json.dumps({"type": "attachment", "attachment": att}) + "\n"
+
+    def test_a_nested_agents_notice_that_it_waits_on_its_own_work_closes_nothing(self):
+        launched = {"isAsync": True, "status": "async_launched", "agentId": "nst0001"}
+        path = self.write(
+            self.line(0, "user", "Build it."),
+            # the runner logs the Agent tool's flag as text; its result's record says it runs in the background
+            self.use(1, "tu_a1", "Agent", description="Check the docs", run_in_background="true"),
+            self.result(2, "tu_a1", "Async agent launched successfully. agentId: nst0001", launched),
+            self.use(3, "tu_a2", "Agent", description="Answer now"),  # a nested agent the run waits for: no task
+            self.result(4, "tu_a2", "The answer.", {"status": "completed", "agentId": "nst0002"}),
+            self.line(5, "assistant", [{"type": "text", "text": "Waiting for the check."}]),
+            meta={"finished": True},
+            mode="w",
+        )
+        rd = read_transcript(path)
+        self.assertEqual((rd["finished"], rd["background"], rd["waits_bg"]), (False, 1, True))
+        self.write(self.agent_notice("nst0001", waits=True))  # completed, and it goes on: the run still waits
+        self.assertEqual(read_transcript(path)["background"], 1)
+        self.write(self.agent_notice("nst0001", waits=False))
+        rd = read_transcript(path)
+        self.assertEqual((rd["finished"], rd["background"]), (True, 0))
+        self.write(self.result(2, "tu_a1", "Async agent launched successfully. agentId: nst0001", launched))
+        self.assertEqual(read_transcript(path)["background"], 0)  # its result read again opens nothing
+        self.write(
+            self.use(6, "tu_a3", "Agent", description="Check the docs again"),
+            self.result(7, "tu_a3", "Async agent launched successfully.", dict(launched, agentId="nst0003")),
+            self.agent_notice("nst0003", waits=True),
+        )
+        self.assertEqual(read_transcript(path)["background"], 1)
+        hand_back = {"kind": "peer", "from": "nst0003", "senderTaskId": "nst0003", "handback": True}
+        self.write(self.line(8, "user", "Its report.", origin=dict(hand_back, handback=None)))  # a message, no more
+        self.assertEqual(read_transcript(path)["background"], 1)
+        self.write(self.line(9, "user", "Its report.", origin=hand_back))  # its hand-back: it is done
+        rd = read_transcript(path)
+        self.assertEqual((rd["finished"], rd["background"]), (True, 0))
+
     def test_a_run_that_waits_for_its_background_work_is_live_and_not_settled(self):
         self.write(
             self.line(0, "user", "Build it."),

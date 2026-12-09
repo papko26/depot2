@@ -863,7 +863,7 @@ def _agents_given(ags, ag, say, forced):
 
 
 def cmd_agents(state, cfg, a):
-    from .agents import ROLE_RU, Agents, _pct, hands, parse_usage
+    from .agents import ROLE_LABELS, Agents, _pct, hands, parse_usage
 
     ags = Agents(state, cfg)
     act = a.action
@@ -936,7 +936,7 @@ def cmd_agents(state, cfg, a):
                 id=ag["id"],
                 was=was,
                 car=h["car"],
-                role=ROLE_RU[h["role"]],
+                role=ROLE_LABELS[h["role"]],
                 left=len(ag.get("queue") or []),
             )
         )
@@ -946,7 +946,7 @@ def cmd_agents(state, cfg, a):
     if act == "role":
         ag, was, say = _agents_try(state, ags, ags.role, a.id, a.role, usage=usage, by=a.by, force=a.force, why=a.why)
         h = hands(ag)
-        print(t("cli.agent_role", id=ag["id"], car=h["car"], role=ROLE_RU[h["role"]], was=ROLE_RU[was]))
+        print(t("cli.agent_role", id=ag["id"], car=h["car"], role=ROLE_LABELS[h["role"]], was=ROLE_LABELS[was]))
         shown, why = ags.files_made
         if shown or why:
             ags.lines.append(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
@@ -970,7 +970,13 @@ def cmd_agents(state, cfg, a):
         ag, _, say = _agents_try(state, ags, ags.resume, a.id, usage=usage, by=a.by, force=a.force, why=a.why)
         h = hands(ag)
         print(
-            t("cli.agent_resumed", id=ag["id"], car=h["car"], role=ROLE_RU[h["role"]], left=len(ag.get("queue") or []))
+            t(
+                "cli.agent_resumed",
+                id=ag["id"],
+                car=h["car"],
+                role=ROLE_LABELS[h["role"]],
+                left=len(ag.get("queue") or []),
+            )
         )
         r = ag["resumed"]
         _agents_given(ags, ag, say, r if r.get("forced") else None)
@@ -991,7 +997,7 @@ def cmd_agents(state, cfg, a):
                 to=ag["id"],
                 car=ag["car"],
                 done=len(ags.hand_done),
-                hands="%s (%s)" % (h["car"], ROLE_RU[h["role"]]),  # noqa: UP031
+                hands="%s (%s)" % (h["car"], ROLE_LABELS[h["role"]]),  # noqa: UP031
                 left=len(ag.get("queue") or []),
             )
         )
@@ -1028,7 +1034,7 @@ def cmd_agents(state, cfg, a):
                 "cli.agent_carried",
                 id=ag["id"],
                 ref=entry["car"],
-                role=ROLE_RU[entry["role"]],
+                role=ROLE_LABELS[entry["role"]],
                 n=q.index(entry) + 1,
                 total=len(q),
             )

@@ -554,8 +554,12 @@ class WebTest(WebBase):
         self.assertEqual(tree_hash(self.t.dir), before)
         self.team("agents", "settle")  # the tool books it
         from depot2 import agents as agents_mod
+        from depot2 import agentstables
 
-        with mock.patch.object(agents_mod, "now_iso", lambda: NOW):
+        with (
+            mock.patch.object(agents_mod, "now_iso", lambda: NOW),
+            mock.patch.object(agentstables, "now_iso", lambda: NOW),
+        ):
             for path, argv in (
                 ("/api/agents", ["agents", "--json"]),
                 ("/api/agents?all=1", ["agents", "--all", "--json"]),
@@ -1100,8 +1104,8 @@ class WebLocomotiveTest(WebBase):
             "couplingList(j.locomotive, locoRun(j.car || j.ref, j.locomotive), null)",
         ):
             self.assertIn(part, js)
-        # the agents: the cars of a run (✓ ▶ ○ as agents.queue_text), its context against the ceiling, booked or not yet,
-        # its files and rules; and the old «booked» word that said so of a spend with turns not booked is gone
+        # the agents: the cars of a run (✓ ▶ ○ as agentstables.queue_text), its context against the ceiling, booked or not
+        # yet, its files and rules; and the old «booked» word that said so of a spend with turns not booked is gone
         for part in (
             "function queueItems(a)",
             'a.hands && i === ws.length - 1 ? "hands" : "done"',
