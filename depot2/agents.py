@@ -1,5 +1,5 @@
-"""The executors' runs, as the depot sees them: `agents start|attach|next|carry|uncarry|role|pause|resume|hand|show|
-stop|settle|list`.
+"""The executors' runs, as the depot sees them: `agents start|attach|next|carry|uncarry|role|pause|resume|hand|set|
+show|stop|settle|list`.
 
 The depot starts no run itself. The orchestrator asks it first (`agents start`: the gates — the role and the car's
 stage, the usage window's stop, one live run per car), starts the run with its own executor, and links it to the run's
@@ -29,7 +29,7 @@ branch.
 
 agents.json          {"schema": 1, "next": n, "agents": [...]}: every run, in the order they started
 agents-history.jsonl every change of a run ({"agent": ag-NNNN, "event": start|attach|next|carry|uncarry|role|
-                     pause|resume|hand|finish|stop|book|pass, ...})
+                     pause|resume|hand|set|finish|stop|book|pass, ...})
 """
 
 import collections
@@ -122,6 +122,39 @@ def parse_usage(text):
 
 def _pct(u):
     return ("%.1f" % (u * 100)).rstrip("0").rstrip(".") + " %"
+
+
+RE_NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
+USAGE_TIMEOUT_S = 60
+
+
+def read_usage(cmd):
+    """The usage window read by `agents.usage_cmd`: its first number, as --usage reads it (parse_usage). → (the share,
+    None) or (None, why not).
+    """
+    import subprocess
+
+    def line(text, n=160):
+        return " ".join(str(text or "").split())[:n]
+
+    argv = [os.path.expanduser(str(x)) for x in cmd]
+    try:
+        p = subprocess.run(
+            argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=USAGE_TIMEOUT_S, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return None, t("agents.usage_cmd_timeout", s=USAGE_TIMEOUT_S)
+    except OSError as e:
+        return None, t("agents.usage_cmd_failed", why=line(e))
+    if p.returncode != 0:
+        return None, t("agents.usage_cmd_failed", why=line(p.stderr or p.stdout) or f"exit {p.returncode}")
+    m = RE_NUMBER.search(p.stdout or "")
+    if not m:
+        return None, t("agents.usage_cmd_no_number", out=line(p.stdout, 80) or "—")
+    try:
+        return parse_usage(m.group(0).replace(" ", "")), None
+    except AgentError as e:
+        return None, t("agents.usage_cmd_failed", why=str(e))
 
 
 # --- the cars in a run's hands: its windows -------------------------------------------------------------------------
@@ -233,6 +266,8 @@ class Agents:
         self.worktree_made: list[str] = []  # start, role: what was done for the car's worktree (make_worktree)
         self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
         self.hand_done: list = []  # hand: the cars handed in that go over with the rest (hand_text)
+        self.usage_read = False  # the window was read by agents.usage_cmd (usage_now): its history row says so
+        self.usage_why = None  # why agents.usage_cmd gave no reading
 
     @property
     def tracks(self):
@@ -256,6 +291,8 @@ class Agents:
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "agent": ag["id"], "car": ag["car"]}
         rec.update({k: v for k, v in fields.items() if v is not None})
+        if self.usage_read and rec.get("usage") is not None:  # the reading is agents.usage_cmd's, not typed
+            rec["usage_read"] = True
         self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
@@ -935,9 +972,26 @@ class Agents:
         unmet["agent"] = self.agent_unmet(ref, me)
         return unmet, to_slot
 
+    def usage_now(self, usage):
+        """The usage window for a gate: --usage when given (it beats the reading), else agents.usage_cmd's reading
+        (said in `lines`; when it gives none, `usage_why` says why), else None.
+        """
+        if usage is not None:
+            return usage
+        cmd = self.cfg["agents"].get("usage_cmd")
+        if not cmd:
+            return None
+        got, self.usage_why = read_usage(cmd)
+        if got is not None:
+            self.usage_read = True
+            self.lines.append(t("agents.usage_read", usage=_pct(got)))
+        return got
+
     def window_unmet(self, usage):
         """The usage window's gate: a reading under usage.stop_at."""
         stop = float(self.cfg["usage"]["stop_at"])
+        if usage is None and self.usage_why:
+            return [t("agents.no_usage_read", why=self.usage_why, stop=_pct(stop))]
         if usage is None:
             return [t("agents.no_usage", stop=_pct(stop))]
         if usage >= stop:
@@ -1066,6 +1120,7 @@ class Agents:
             raise AgentError("a role is one of {}".format(", ".join(ROLES)))
         self.settle(by="agents start")  # an agent that finished meanwhile no longer holds the car
         trk, c, ref = self.car_of(ref)
+        usage = self.usage_now(usage)
         unmet, to_slot = self.start_unmet(trk, c, ref, role, usage)
         cmd = f"depot2 agents start {ref} --role {role}"
         passed = gates.check(unmet, force, why, ref, t("agents.target", role=ROLE_RU[role]), cmd, error=AgentError)
@@ -1504,6 +1559,7 @@ class Agents:
                 "ends by its hand-back" % (aid, why, ag["car"], where, aid)
             )
         trk, c, ref = self.car_of(give["car"])
+        usage = self.usage_now(usage)
         unmet = self.give_unmet(ag, trk, c, ref, give["role"], usage, new, handed=True)
         passed = gates.check(
             unmet,
@@ -1552,6 +1608,7 @@ class Agents:
             raise AgentError("%s has %s as %s already" % (aid, w0["car"], ROLE_RU[role]))  # noqa: UP031
         trk, c, ref = self.car_of(w0["car"])
         lead = w0["car"] == ag["car"]
+        usage = self.usage_now(usage)
         if lead:
             unmet, to_slot = self.start_unmet(trk, c, ref, role, usage, me=ag)
             unmet["context"] = self.ctx_unmet(ag)
@@ -1594,6 +1651,19 @@ class Agents:
         )
         return ag, w0["role"], self.say(ag, w0["car"], c, role, "role")
 
+    def set_usage(self, aid, usage, why, by=None):
+        """`agents set ag-N --usage X --why`: the window at the run's start corrected on its record (a reading typed
+        wrong); its history row keeps the one before. Returns (the run, the window before).
+        """
+        if not (why or "").strip():
+            raise AgentError("agents set needs a reason: --why «…»")
+        self.settle(by="agents set")
+        ag = self.get(aid)
+        was = ag.get("usage")
+        ag["usage"] = usage
+        self._save("set", ag, usage=usage, was=was, why=why.strip(), by=(by or t("agents.by_orchestrator")).strip())
+        return ag, was
+
     # --- a pause; the rest of a locomotive handed to another run --------------------------------------------------
 
     def pause(self, aid, why, by=None):
@@ -1630,6 +1700,7 @@ class Agents:
             raise AgentError("%s is not paused (depot2 agents pause %s --why «…»)" % (aid, aid))  # noqa: UP031
         h = hands(ag)
         trk, c, ref = self.car_of(h["car"])
+        usage = self.usage_now(usage)
         unmet = self.give_unmet(ag, trk, c, ref, h["role"], usage, h["car"] != ag["car"])
         passed = gates.check(
             unmet,
@@ -1700,6 +1771,7 @@ class Agents:
             )
         trk, c, ref = self.car_of(give["car"])
         other = self._taker(ag, to) if to else None
+        usage = self.usage_now(usage)
         unmet = {
             "role": [],
             "DoR": [],

@@ -483,6 +483,7 @@ The config is read in layers, each deep-merged over the one before:
 | `agents.projects` | null | where the executor keeps its runs' logs |
 | `agents.bg_max_min` | 240 | how long a run whose turn ended while background work of its own runs (**awaits background**, `background`: alive, never settled) is waited for since its last line; after it the run is over all the same (that work never reported); null: no bound |
 | `agents.worktree` | null (off) | `agents start` of a build or a mergefix makes the car's worktree, linked to the main clone's dependency folders ([The car's worktree](#the-cars-files)) |
+| `agents.usage_cmd` | null (`--usage` only) | a command that prints the usage window's share as its first number (`0.62`, `62`, `62 %`): `agents start`, `next`, `role`, `resume` and `hand` without `--usage` read the window by it; `--usage` beats it |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
 | `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |
@@ -547,7 +548,10 @@ functions (`depot2/executors/__init__.py` has the interface):
 
 The runs themselves are started by whoever orchestrates the work: `depot2 agents start <car> --role build --usage N`
 asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a line, the run's
-folder and the builders' rules to hand to it;
+folder and the builders' rules to hand to it. Without `--usage` the window is read by the config's `agents.usage_cmd`
+(a command that prints its share first; null, the default: `--usage` is needed): the answer says so, and the
+history row has `usage_read`; `--usage` beats the reading. `depot2 agents set ag-N --usage X --why «…»` corrects the
+window a record started with (a reading typed wrong); its history row (`set`) keeps the one before (`was`).
 `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
 on the car by its turns. A reading (`agents`, `agents show`, their `--json`, the web view) reads the logs of the runs it
 shows (the live ones and those over, not settled; `--all`: every one) without the state's lock and writes nothing: a
@@ -1040,6 +1044,7 @@ depot2 agents role                 # the same agent, the same car (the one in it
 depot2 agents pause                # the agent gets nothing until agents resume, its line kept: it brings the car in …
 depot2 agents resume               # a paused agent gets the car in its hands again, through the gates of agents next …
 depot2 agents hand                 # the rest of its locomotive, whole, to another agent: a new record on the same …
+depot2 agents set                  # correct a run's record: its usage window at the start (--usage), with why; its …
 depot2 web                         # depot2's web view, eight tabs: tracks, trains, board, merge queue, lines, …
 depot2 principles                  # the design principles (principles.json): PRINCIPLES.md is rendered from them, …
 depot2 principles add              # a new principle: the next number (never reused)

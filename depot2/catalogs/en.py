@@ -390,6 +390,14 @@ MESSAGES = {
     ),
     "agents.role_stages": "role «{role}»: the car is on the stage «{stage}», and the role takes the stages: {stages}",
     "agents.no_usage": "no usage window reading: --usage X (a share or %), stop {stop} (usage.stop_at)",
+    "agents.no_usage_read": (
+        "no usage window reading: agents.usage_cmd gave none ({why}); --usage X (a share or %), stop {stop} "
+        "(usage.stop_at)"
+    ),
+    "agents.usage_read": "the usage window {usage} (read by agents.usage_cmd; --usage beats it)",
+    "agents.usage_cmd_timeout": "no answer in {s} s",
+    "agents.usage_cmd_failed": "it failed: {why}",
+    "agents.usage_cmd_no_number": "no number in its answer «{out}»",
     "agents.over_stop": "window {usage} ≥ stop {stop} (usage.stop_at)",
     "agents.busy": "{id} ({role}) is on the car already: {words}; to end it — depot2 agents stop {id} --why «…»",
     "agents.target": "agent: {role}",
@@ -696,6 +704,11 @@ MESSAGES = {
         "build — through that role's gates; prints the message for the run"
     ),
     "cli.help.agents_give_by": "who gives it (default: orchestrator)",
+    "cli.help.agents_set": (
+        "correct a run's record: its usage window at the start (--usage), with why; its history keeps the one before"
+    ),
+    "cli.help.agents_set_why": "why the record is corrected (into its history)",
+    "cli.agent_set_usage": "{id}: the window at its start {usage} (was {was}; its history keeps it)",
     "cli.help.agents_pause": (
         "the agent gets nothing until agents resume, its line kept: it brings the car in its "
         "hands to a commit, pushes and hands back; prints the message for the run when it works"

@@ -379,6 +379,14 @@ MESSAGES = {
     ),
     "agents.role_stages": "роль «{role}»: вагон на этапе «{stage}», а роль берёт этапы: {stages}",
     "agents.no_usage": "нет показания окна расхода: --usage X (доля или %), стоп {stop} (usage.stop_at)",
+    "agents.no_usage_read": (
+        "нет показания окна расхода: agents.usage_cmd его не дал ({why}); --usage X (доля или %), стоп {stop} "
+        "(usage.stop_at)"
+    ),
+    "agents.usage_read": "окно расхода {usage} (прочитано agents.usage_cmd; --usage бьёт его)",
+    "agents.usage_cmd_timeout": "нет ответа за {s} с",
+    "agents.usage_cmd_failed": "команда не прошла: {why}",
+    "agents.usage_cmd_no_number": "в её ответе «{out}» нет числа",
     "agents.over_stop": "окно {usage} ≥ стоп {stop} (usage.stop_at)",
     "agents.busy": "{id} ({role}) уже на вагоне: {words}; закончить — depot2 agents stop {id} --why «…»",
     "agents.target": "агент: {role}",
@@ -679,6 +687,11 @@ MESSAGES = {
         "сборка — through that role's gates; prints the message for the run"
     ),
     "cli.help.agents_give_by": "who gives it (default: оркестратор)",
+    "cli.help.agents_set": (
+        "correct a run's record: its usage window at the start (--usage), with why; its history keeps the one before"
+    ),
+    "cli.help.agents_set_why": "why the record is corrected (into its history)",
+    "cli.agent_set_usage": "{id}: окно при старте {usage} (было {was}; история хранит прежнее)",
     "cli.help.agents_pause": (
         "the agent gets nothing until agents resume, its line kept: it brings the car in its "
         "hands to a commit, pushes and hands back; prints the message for the run when it works"
