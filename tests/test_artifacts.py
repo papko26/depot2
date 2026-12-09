@@ -100,7 +100,7 @@ class ArtifactsTest(Base):
             ("artifacts", "Файлы вагонов", "выключено (artifacts.dir не задан)", [], "artifacts"),
         )
         gone = os.path.join(self.art, "not-yet")
-        self.assertIn("папки %s ещё нет: её создаст первый `agents start`" % gone, self.ok(where=gone))
+        self.assertIn("папки %s ещё нет: её создаст первый `agents start`" % gone, self.ok(where=gone))  # noqa: UP031
         self.assertEqual(json.loads(self.ok("--json", where=gone))["exists"], False)
         rc, out, _ = self.team("--set", "artifacts.dir=" + gone, "queues", "--json")
         self.assertEqual(json.loads(out)[-1]["open"], "папки ещё нет (её создаст agents start)")
@@ -196,7 +196,7 @@ class ArtifactsTest(Base):
         names = [f["folder"] for f in j["folders"]]
         self.assertNotIn("link-out", names)
         self.assertNotIn(".hidden", names)
-        spike = [f for f in j["folders"] if f["folder"] == "spike-x"][0]
+        spike = next(f for f in j["folders"] if f["folder"] == "spike-x")
         self.assertEqual((spike["files"], spike["bytes"]), (1, 7))
         listed = json.loads(self.ok("--car", "spike-x", "--json"))
         self.assertEqual([e["name"] for e in listed["folders"][0]["entries"]], ["idea.txt"])
@@ -274,12 +274,12 @@ class RunFolderTest(AgentsBase):
     def test_the_start_makes_the_folder_once_and_leaves_it_as_it_is(self):
         out = self.started("tr-0001:1", "build")
         self.assertEqual(out.splitlines()[0], "ag-0001")
-        self.assertEqual(out.splitlines()[-1], "файлы прогона: %s/tr-0001-1/" % self.art)
+        self.assertEqual(out.splitlines()[-1], "файлы прогона: %s/tr-0001-1/" % self.art)  # noqa: UP031
         folder = os.path.join(self.art, "tr-0001-1")
         self.assertTrue(os.path.isdir(folder))
         self.assertEqual((mode(self.art), mode(folder)), (0o700, 0o700))
         self.assertEqual(self.agents().get("ag-0001")["files"], "tr-0001-1")
-        start = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "start"][0]
+        start = next(h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "start")
         self.assertEqual(start["files"], "tr-0001-1")
         self.assertIn("- файлы прогона: tr-0001-1 (в artifacts.dir)", self.team("agents", "show", "ag-0001")[1])
         self.assertEqual(json.loads(self.team("agents", "--json")[1])["agents"][0]["files"], "tr-0001-1")
@@ -300,15 +300,15 @@ class RunFolderTest(AgentsBase):
         ):
             self.assertEqual(self.team(*argv)[0], 0, argv)
         self.assertEqual(tree(self.top), before)  # a stop, the settling and the listings leave it as it was
-        self.assertIn("файлы прогона: %s/tr-0001-1/" % self.art, self.started("tr-0001:1", "build"))
+        self.assertIn("файлы прогона: %s/tr-0001-1/" % self.art, self.started("tr-0001:1", "build"))  # noqa: UP031
         self.assertEqual(tree(self.top), before)  # the second start: the same folder, its mode, dates and files
         self.assertEqual(self.agents().get("ag-0002")["files"], "tr-0001-1")
 
     def test_a_sketch_a_plan_and_a_branch_name_their_folders(self):
-        self.assertIn("файлы прогона: %s/sketch-tr-0001-2/" % self.art, self.started("tr-0001:2", "sketch"))
+        self.assertIn("файлы прогона: %s/sketch-tr-0001-2/" % self.art, self.started("tr-0001:2", "sketch"))  # noqa: UP031
         rc, _, err = self.team("tracks", "car", "set", "tr-0001:3", "--branch", "feature/cover-cache")
         self.assertEqual(rc, 0, err)
-        self.assertIn("файлы прогона: %s/plan-feature-cover-cache/" % self.art, self.started("tr-0001:3", "plan"))
+        self.assertIn("файлы прогона: %s/plan-feature-cover-cache/" % self.art, self.started("tr-0001:3", "plan"))  # noqa: UP031
         self.assertEqual(sorted(os.listdir(self.art)), ["plan-feature-cover-cache", "sketch-tr-0001-2"])
         j = json.loads(self.team("artifacts", "--json")[1])
         self.assertEqual(
@@ -330,13 +330,13 @@ class RunFolderTest(AgentsBase):
             f.write("a file\n")
         before = tree(self.top)
         out = self.started("tr-0001:1", "build")
-        self.assertIn("⚠ папка прогона %s/tr-0001-1/ не создана:" % self.art, out)
+        self.assertIn("⚠ папка прогона %s/tr-0001-1/ не создана:" % self.art, out)  # noqa: UP031
         self.assertIn("(старт всё равно записан)", out)
         self.assertNotIn("files", self.agents().get("ag-0001"))
         self.assertEqual(tree(self.top), before)
         os.remove(os.path.join(self.art, "tr-0001-1"))
         os.symlink(self.top, os.path.join(self.art, "tr-0001-2"))  # a link is no folder of a run either
-        self.assertIn("⚠ папка прогона %s/tr-0001-2/ не создана:" % self.art, self.started("tr-0001:2", "build"))
+        self.assertIn("⚠ папка прогона %s/tr-0001-2/ не создана:" % self.art, self.started("tr-0001:2", "build"))  # noqa: UP031
 
     def test_off_makes_nothing(self):
         with mock.patch.object(artifacts, "_make", side_effect=AssertionError("made a folder")):

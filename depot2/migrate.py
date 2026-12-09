@@ -476,11 +476,11 @@ def run(state, cfg, dry_run=False, names=None):
         db_name = os.path.basename(state.database_path)
         for name in os.listdir(state.root):  # the files beside the state the steps read too (the archives of before)
             p = os.path.join(state.root, name)
-            if os.path.isfile(p) and not name.startswith((db_name, ".sqlite-import-", ".lock")):
-                if not os.path.exists(os.path.join(work, name)):
-                    shutil.copy2(p, os.path.join(work, name))
+            skip = name.startswith((db_name, ".sqlite-import-", ".lock")) or os.path.exists(os.path.join(work, name))
+            if os.path.isfile(p) and not skip:
+                shutil.copy2(p, os.path.join(work, name))
         fs = FileState(work)
-        L, n = steps(fs, cfg, dry_run, names)
+        L, _n = steps(fs, cfg, dry_run, names)
         items = _items(legacy(fs))
         db = os.path.relpath(state.database_path, state.root)
         if files:
@@ -523,7 +523,7 @@ class _DatabaseOnly:
 
     is_sqlite = True
 
-    def __init__(self, state):
+    def __init__(self, state) -> None:
         self._state = state
         self.repository = state.repository
 
@@ -862,7 +862,7 @@ def entry_text(name, e):
         out = (
             one(e.get("title"))
             + (t("queues.wishes.take_words", words=words) if words else "")
-            + ("; %s" % text if text else "")
+            + ("; %s" % text if text else "")  # noqa: UP031
         )
     elif name == "think":
         qs = [one(q) for q in e.get("questions") or [] if one(q)]
@@ -870,21 +870,21 @@ def entry_text(name, e):
         out = (
             one(e.get("topic"))
             + (
-                t("queues.think.take_questions", list="; ".join("%d) %s" % (i, q) for i, q in enumerate(qs, 1)))
+                t("queues.think.take_questions", list="; ".join("%d) %s" % (i, q) for i, q in enumerate(qs, 1)))  # noqa: UP031
                 if qs
                 else ""
             )
-            + ("; %s" % text if text else "")
+            + ("; %s" % text if text else "")  # noqa: UP031
         )
         bits = [
             t("migrate.bit_by", v=one(e["by"])) if e.get("by") else None,
             t("migrate.bit_related", v=", ".join(e["related"])) if e.get("related") else None,
             t("migrate.bit_round", v=e["round"]) if e.get("status") == "in_round" and e.get("round") else None,
         ]
-        out += "".join(" (%s)" % b for b in bits if b)
+        out += "".join(" (%s)" % b for b in bits if b)  # noqa: UP031
     else:
         title, text = one(e.get("title")), one(e.get("text"))
-        out = "%s: %s" % (title, text) if title and text and not text.startswith(title) else (text or title)
+        out = "%s: %s" % (title, text) if title and text and not text.startswith(title) else (text or title)  # noqa: UP031
         bits = [
             x
             for x in (
@@ -897,7 +897,7 @@ def entry_text(name, e):
             )
             if x
         ]
-        out += " (%s)" % "; ".join(bits) if bits else ""
+        out += " (%s)" % "; ".join(bits) if bits else ""  # noqa: UP031
     if e.get("links"):
         out += " " + t("migrate.bit_links", v=", ".join(str(x) for x in e["links"]))
     return out
@@ -910,15 +910,18 @@ def entry_car(tr, trk, name, e, n, by):
     from .queues import SOURCE_KIND, SOURCE_RU, _clip
 
     head = e.get("title") or e.get("topic") or e.get("text") or e["id"]
-    note = "%s: %s" % (
-        now_iso()[:10],
-        t(
-            "queues.take_note",
-            id=e["id"],
-            kind=SOURCE_RU[SOURCE_KIND[e["id"][:2]]],
-            date=e.get("date") or (e.get("added") or "")[:10],
-            text=entry_text(name, e),
-        ),
+    note = (
+        "%s: %s"  # noqa: UP031
+        % (
+            now_iso()[:10],
+            t(
+                "queues.take_note",
+                id=e["id"],
+                kind=SOURCE_RU[SOURCE_KIND[e["id"][:2]]],
+                date=e.get("date") or (e.get("added") or "")[:10],
+                text=entry_text(name, e),
+            ),
+        )
     )
     c = tr._new_car(trk, _clip(head, 100), n=n, by=by, src=e["id"], priority=pri.of(e), note=note)
     c["notes"] += [x for x in e.get("notes") or [] if isinstance(x, str) and x.strip()]
@@ -958,9 +961,9 @@ def queue_plan(state, cfg):
             for c in trk["cars"]:
                 for src in c.get("from") or ():
                     if src in ids:
-                        found.setdefault(src, "%s:%s" % (trk["id"], c["n"]))
+                        found.setdefault(src, "%s:%s" % (trk["id"], c["n"]))  # noqa: UP031
         rows = queue_order(name, [e for e in opened if e["id"] not in found])
-        taken = set(c["n"] for c in trk["cars"]) | set(p["n"] for p in trk.get("moved_out") or ()) if trk else set()
+        taken = {c["n"] for c in trk["cars"]} | {p["n"] for p in trk.get("moved_out") or ()} if trk else set()
         own = {}
         for e in rows:  # an entry keeps its number as the car's name where the track has it free
             n = str(int(e["id"].split("-", 1)[1]))
@@ -1014,7 +1017,7 @@ def step_queues(state, cfg, dry_run=False, planned=False):
         if new and not dry_run:
             trk = tr._new_track(p["track_name"])
             trk["notes"].append(
-                "%s: %s" % (now_iso()[:10], t("migrate.queue_track_note", queue=QUEUE_WORDS[name], prefix=p["prefix"]))
+                "%s: %s" % (now_iso()[:10], t("migrate.queue_track_note", queue=QUEUE_WORDS[name], prefix=p["prefix"]))  # noqa: UP031
             )
             tr._place(trk, None)
             added.append(trk)
@@ -1022,12 +1025,12 @@ def step_queues(state, cfg, dry_run=False, planned=False):
         moved = dict(p["found"])
         for e, n in p["cars"]:
             if trk is None:  # a dry run's new track
-                moved[e["id"]] = "%s:%s" % (t("migrate.new_track"), n)
+                moved[e["id"]] = "%s:%s" % (t("migrate.new_track"), n)  # noqa: UP031
                 continue
             c = entry_car(tr, trk, name, e, n, by)
             if not dry_run:
                 tr._place_car(trk, c, None)
-            moved[e["id"]] = "%s:%s" % (trk["id"], n)
+            moved[e["id"]] = "%s:%s" % (trk["id"], n)  # noqa: UP031
         moved_all[name] = moved
         where = (
             t("migrate.queue_new_track", name=p["track_name"])
@@ -1056,7 +1059,7 @@ def step_queues(state, cfg, dry_run=False, planned=False):
                 "  "
                 + t(
                     "migrate.queue_first",
-                    list=", ".join("%s → %s" % (e["id"], moved[e["id"]]) for e, _ in p["cars"][:3]),
+                    list=", ".join("%s → %s" % (e["id"], moved[e["id"]]) for e, _ in p["cars"][:3]),  # noqa: UP031
                 )
             )
     if planned:
@@ -1138,7 +1141,7 @@ def step_spend(state, cfg, dry_run=False, planned=False):
         return [], False
     L = [t("migrate.spend_head")]
     if planned:
-        return L + [t("migrate.spend_planned")], False
+        return [*L, t("migrate.spend_planned")], False
     from .agents import Agents
     from .effort import fmt
 

@@ -139,7 +139,7 @@ OLD_QUEUES = (
     ("think", "th", "to-think", ("waiting", "in_round", "decided", "dropped", "taken"), ("waiting", "in_round")),
     ("todo", "td", "todo", ("open", "in_pr", "done", "wont", "taken"), ("open", "in_pr")),
 )
-OLD_STATUS = {q[0]: i18n.Labels("queues.%s.status" % q[0], q[3]) for q in OLD_QUEUES}
+OLD_STATUS = {q[0]: i18n.Labels("queues.%s.status" % q[0], q[3]) for q in OLD_QUEUES}  # noqa: UP031
 ARCHIVE = "%s-v5.json"
 ARCHIVE_HISTORY = "%s-history-v5.jsonl"
 
@@ -147,7 +147,7 @@ ARCHIVE_HISTORY = "%s-history-v5.jsonl"
 def old_queue(ref):
     """The queue of before an id names (wl-/th-/td-NNNN), or None."""
     for q in OLD_QUEUES:
-        if re.match(r"^%s-\d{4}$" % q[1], ref or ""):
+        if re.match(r"^%s-\d{4}$" % q[1], ref or ""):  # noqa: UP031
             return q[0]
     return None
 
@@ -333,10 +333,10 @@ def overview_rows(state, cfg, now=None):
     )
     ready = ["{}:{}".format(tn["id"], c["n"]) for tn, c, b in nx["parked"] if not b]
     head += [t("queues.ov.to_merge", list=", ".join(ready))] if ready else []
-    head += ["%s (%s)" % (tn["name"], STATE_RU[tn["state"]]) for tn in live[:3]]
-    states = ", ".join("%s %d" % (STATE_RU[k], by[k]) for k in ("design", "impl", "merge") if k in by)
+    head += ["%s (%s)" % (tn["name"], STATE_RU[tn["state"]]) for tn in live[:3]]  # noqa: UP031
+    states = ", ".join("%s %d" % (STATE_RU[k], by[k]) for k in ("design", "impl", "merge") if k in by)  # noqa: UP031
     rows.append(
-        (t("queues.ov.trains"), "%d (%s)" % (len(live), states) if live else "0", head, "trains", None, len(live))
+        (t("queues.ov.trains"), "%d (%s)" % (len(live), states) if live else "0", head, "trains", None, len(live))  # noqa: UP031
     )
     open_tracks = [tk_ for tk_ in tk.tracks() if not (tk.done(tk_) or tk.closed(tk_))]
     rows.append(
@@ -344,7 +344,7 @@ def overview_rows(state, cfg, now=None):
             t("queues.ov.tracks"),
             t("queues.ov.tracks_count", n=len(open_tracks), total=len(tk.tracks())),
             [
-                "%s %s (%d)"
+                "%s %s (%d)"  # noqa: UP031
                 % (
                     tk_["id"],
                     _clip(tk_["title"], 40),
@@ -362,7 +362,7 @@ def overview_rows(state, cfg, now=None):
         (
             t("queues.ov.agents"),
             t("queues.ov.agents_count", n=len(ags)),
-            ["%s %s" % (a["id"], a["car"]) for a in ags[:3]],
+            ["%s %s" % (a["id"], a["car"]) for a in ags[:3]],  # noqa: UP031
             "agents",
             None,
             len(ags),
@@ -387,7 +387,7 @@ def overview_rows(state, cfg, now=None):
         (
             t("queues.ov.decisions"),
             t("queues.ov.decisions_count", n=n_decs),
-            ["%s %s" % (d["id"], _clip(d.get("text"), 50)) for d in decs],
+            ["%s %s" % (d["id"], _clip(d.get("text"), 50)) for d in decs],  # noqa: UP031
             "decisions",
             None,
             n_decs,

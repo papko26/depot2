@@ -340,7 +340,7 @@ class TranscriptTest(AgentsBase):
         ag = self.agents().get("ag-0001")
         self.assertEqual((ag["agent_id"], ag["transcript"]), (LIVE, self.path(LIVE)))
         rc, _, err = self.team("agents", "attach", "ag-0002", LIVE)  # a live record's run is its own
-        self.assertIn("%s is ag-0001's, and ag-0001 is live: stop it first" % LIVE, err)
+        self.assertIn("%s is ag-0001's, and ag-0001 is live: stop it first" % LIVE, err)  # noqa: UP031
         rc, _, err = self.team("agents", "attach", "ag-0001", DONE)
         self.assertIn(f"ag-0001 is attached to {LIVE} already", err)
         rc, _, err = self.team("agents", "attach", "ag-0001", LIVE)  # the same link again: nothing changes
@@ -455,7 +455,7 @@ class SpendTest(AgentsBase):
         self.team("agents", "attach", "ag-0001", DONE)  # finished and booked
         self.start("tr-0001:2", "sketch")
         self.team("agents", "attach", "ag-0002", LIVE)
-        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:
+        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:  # noqa: UP031
             json.dump({"finished": True}, f)  # over, not settled
         before, audit = files(), audit_messages(self.t.state)
         status = self.t.state.git("status", "--porcelain").stdout
@@ -510,7 +510,7 @@ class SpendTest(AgentsBase):
             del read[:]
             self.assertIn("| ag-0001 | tr-0001:1 |", self.team("agents", "--all")[1])
             self.assertIn(self.path(DONE), read)  # --all shows it, so it reads it
-        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:
+        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % LIVE), "w") as f:  # noqa: UP031
             json.dump({"finished": True}, f)
         with self.t.state.lock():  # something to book: a reading still waits for nothing and books nothing
             rc, out, err = self.team("agents")
@@ -600,7 +600,7 @@ class JsonTest(AgentsBase):
         )
         self.assertEqual(o["agent"]["last_action"]["arg"], "/work/app/main.py")
         rc, out, err = self.team("stack", "--md")
-        row = [x for x in out.splitlines() if x.startswith("| П1 | путь | st-0001 ")][0]
+        row = next(x for x in out.splitlines() if x.startswith("| П1 | путь | st-0001 "))
         self.assertRegex(
             row,
             r"\| агент ag-0001 \(сборка\): молчит [^|]*; последнее — Edit: /work/app/main\.py "
@@ -611,5 +611,5 @@ class JsonTest(AgentsBase):
         o = json.loads(self.team("stack", "--json")[1])["in_slots"][0]
         self.assertIsNone(o["agent"])
         self.assertIsNone(read_json(self.t.state.path("stack.json"))["objects"][0].get("agent"))  # never stored
-        row = [x for x in self.team("stack", "--md")[1].splitlines() if x.startswith("| П1 | путь | st-0001 ")][0]
+        row = next(x for x in self.team("stack", "--md")[1].splitlines() if x.startswith("| П1 | путь | st-0001 "))
         self.assertNotIn("ag-0001", row)  # no live agent: the status as stored

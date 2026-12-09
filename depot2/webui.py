@@ -222,7 +222,7 @@ def artifacts_folder(state, cfg, name):
     try:
         return artifacts.files(state, cfg, name, folder_only=True)
     except artifacts.ArtifactsError as e:
-        raise NotFound(str(e))
+        raise NotFound(str(e)) from e
 
 
 def queue(state, cfg, name, q):
@@ -564,10 +564,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
 
     def send_page(self, q=None):
-        try:
+        # a config that does not load: the page still comes (in the language of the start), its API says why
+        with contextlib.suppress(Exception):
             self.server.cfg()  # the run's language as the config says it now
-        except Exception:  # noqa: BLE001, S110
-            pass  # a config that does not load: the page still comes (in the language of the start), its API says why
         with open(PAGE, encoding="utf-8") as f:
             html = page_html(f.read(), lang_of(q or {}))
         body = html.encode("utf-8")

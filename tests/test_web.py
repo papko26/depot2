@@ -134,8 +134,8 @@ class WebTest(WebBase):
         self.assertIn('data-tab="principles"', html)
         self.assertIn('id="view-principles"', html)
         for tab in ("tracks", "trains", "board", "merge", "agents", "principles", "queues", "rules"):
-            self.assertIn('data-tab="%s"' % tab, html)
-            self.assertIn('id="view-%s"' % tab, html)
+            self.assertIn('data-tab="%s"' % tab, html)  # noqa: UP031
+            self.assertIn('id="view-%s"' % tab, html)  # noqa: UP031
         self.assertIn(
             'data-tab="board" aria-selected="false" data-t="tab.board">Board</button>\n    <button type="button" role="tab" '
             'data-tab="merge" aria-selected="false" data-t="tab.merge">Merge queue</button>\n    <button type="button" '
@@ -512,7 +512,7 @@ class WebTest(WebBase):
         msgs = page_messages(html)
         self.assertEqual((msgs["tracks.closed_group"], msgs["track.closed"]), ("Закрытые треки ({n})", "закрыт"))
         self.assertEqual(self.team("tracks", "car", "set", "tr-0002:0", "--status", "dropped")[0], 0)
-        rc, out, err = self.team("tracks", "close", "tr-0002", "--why", "тест")
+        rc, _out, err = self.team("tracks", "close", "tr-0002", "--why", "тест")
         self.assertEqual(rc, 0, err)
         _, tj = self.web.json("/api/tracks")
         self.assertEqual(
@@ -598,7 +598,7 @@ class WebTest(WebBase):
         at_schema(self.t.state, 5)
         self.assertEqual(self.web.json("/api/tracks")[0], 503)  # the view waits for the migration, writes nothing
         self.assertEqual(self.team("tracks")[0], 1)  # so does a reading
-        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
+        rc, _out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("схема 5 → 6", err)
         _, car = self.web.json("/api/car/tr-0003%3A1")
@@ -873,7 +873,7 @@ class WebTest(WebBase):
             "/api/agents",
             "/api/agents?all=1",
             "/api/queues",
-        ] + ["/api/queue/%s%s" % (n, a) for n, _, _ in webui.QUEUES for a in ("", "?all=1")]
+        ] + ["/api/queue/%s%s" % (n, a) for n, _, _ in webui.QUEUES for a in ("", "?all=1")]  # noqa: UP031
         with mock.patch.object(subprocess, "Popen", no_popen), mock.patch.object(os, "system", no_popen):
             for p in paths:
                 self.assertEqual(self.web.get(p)[0], 200, p)
@@ -889,7 +889,7 @@ class WebTest(WebBase):
         web = Served(self.t.state, self.sets + sets, read_dirs=self.dirs, doc_base=self.scratch, docs_base=self.scratch)
         self.addCleanup(web.close)
         cli = []
-        for x in sets + ["web.docs.dirs=" + json.dumps(list(self.dirs))]:
+        for x in [*sets, "web.docs.dirs=" + json.dumps(list(self.dirs))]:
             cli += ["--set", x]
         return web, cli
 
@@ -954,7 +954,7 @@ class WebTest(WebBase):
         before, docs = tree_hash(self.t.dir), tree_hash(self.scratch)
 
         def no_popen(*a, **kw):
-            raise AssertionError("a handler ran a command: %r" % (a,))
+            raise AssertionError("a handler ran a command: %r" % (a,))  # noqa: UP031
 
         with mock.patch.object(subprocess, "Popen", no_popen), mock.patch.object(os, "system", no_popen):
             for p in ("/", "/api/queues", "/api/artifacts", "/api/rules", "/api/meta", "/api/agents?all=1"):
@@ -1038,7 +1038,7 @@ class WebLocomotiveTest(WebBase):
 
     def setUp(self):
         super().setUp()
-        rc, out, err = self.team("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "проба")
+        rc, _out, err = self.team("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "проба")
         self.assertEqual(rc, 0, err)
         self.html = self.web.get("/")[2].decode("utf-8")
 
@@ -1211,7 +1211,7 @@ class WebFrameTest(WebBase):
         self.js = self.html[self.html.index("<script>") + len("<script>") : self.html.index("</script>\n</body>")]
 
     def test_the_tab_is_called_lines_and_the_slots_are_lines(self):
-        en = webui.page_html(open(webui.PAGE, encoding="utf-8").read(), "en")
+        en = webui.page_html(open(webui.PAGE, encoding="utf-8").read(), "en")  # noqa: SIM115
         self.assertEqual(
             (self.msgs["tab.agents"], self.msgs["aria.agents"], self.msgs["slot.title_h"]), ("Пути", "пути", "Пути")
         )
@@ -1226,7 +1226,7 @@ class WebFrameTest(WebBase):
         )
         # the build column's limit is the slots' (stack.slots): the depot names it «пути» too, its key stays as it is
         _, b = self.web.json("/api/board")
-        lim = [c["limit"] for c in b["columns"] if c["stage"] == "build"][0]
+        lim = next(c["limit"] for c in b["columns"] if c["stage"] == "build")
         self.assertEqual((lim["key"], lim["what"]), ("stack.slots", "пути"))
         # the line of stations: the stage queued is «в очереди» (not «на путях»: the lines are the slots now)
         _, m = self.web.json("/api/meta")
@@ -1306,7 +1306,7 @@ class WebFrameTest(WebBase):
         self.assertEqual(
             len({v for k, v in shapes if k != "bogie"}), 9
         )  # the bogie: a ring, the build's circle hollowed
-        self.assertIn("--dot: radial-gradient(", [x for x in self.css.split("\n") if x.startswith(".s-bogie")][0])
+        self.assertIn("--dot: radial-gradient(", next(x for x in self.css.split("\n") if x.startswith(".s-bogie")))
         self.assertNotIn("stage-badge", self.html)
 
     def test_help_is_behind_the_i(self):
@@ -1389,13 +1389,13 @@ class WebFrameTest(WebBase):
 class WebConsistTest(WebBase):
     """The trains and the board in the direction «Lines»: a train at work is drawn as its consists on a rail —
     a locomotive's dark card at the head of the cars it pulls, coupled; a car at work alone on the rail; the cars that
-    wait as tokens — by one component a line's row reuses; the board is a scheme, the trains × the stages. Every number
+    wait as tokens — by one component a line's row reuses; the board is a scheme, the trains by the stages. Every number
     and word on them is the depot's (a train's `lines` and `counts`, the runs' texts); the markup has no style.
     """
 
     def setUp(self):
         super().setUp()
-        rc, out, err = self.team("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "проба")
+        rc, _out, err = self.team("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "проба")
         self.assertEqual(rc, 0, err)
         self.html = self.web.get("/")[2].decode("utf-8")
         self.msgs = page_messages(self.html)
@@ -1406,7 +1406,9 @@ class WebConsistTest(WebBase):
         return self.js[self.js.index(start) : self.js.index(end)]
 
     def test_a_train_gives_the_lines_it_holds_and_its_counts(self):
-        train = lambda: [t for t in self.web.json("/api/trains")[1]["trains"] if t["name"] == "search"][0]
+        def train():
+            return next(t for t in self.web.json("/api/trains")[1]["trains"] if t["name"] == "search")
+
         t = train()
         self.assertEqual(
             (t["lines"], t["counts"]), ({"busy": [], "text": "пути 0/1"}, {"live": 2, "arrived": 0, "scrapped": 0})
@@ -1418,7 +1420,7 @@ class WebConsistTest(WebBase):
             ("trains", "state", "search", "impl", "--force", "--why", "проба"),
             ("tracks", "car", "stack", "tr-0001:0", "--start", "--force", "--why", "проба"),
         ):
-            rc, out, err = self.team(*argv)
+            rc, _out, err = self.team(*argv)
             self.assertEqual(rc, 0, err)
         self.assertEqual(
             train()["lines"], {"busy": ["tr-0001:0"], "text": "пути 1/1"}
@@ -1553,7 +1555,7 @@ class WebConsistTest(WebBase):
             self.assertIn(part, self.css)
         self.assertEqual(
             (self.msgs["board.scheme"], self.msgs["board.bogie_show"]),
-            ("Схема: поезда × этапы", "тележки {n} свёрнуты · показать"),
+            ("Схема: поезда × этапы", "тележки {n} свёрнуты · показать"),  # noqa: RUF001
         )
         _, b = self.web.json(
             "/api/board"
@@ -1666,7 +1668,7 @@ class WebLinesTest(WebBase):
             self.assertIn(sel, self.js[self.js.index("const CARDS = ") :][:400])
         for part in (".trk {", ".trk.free {", ".side {", ".ringw b {", ".who {", ".solo {"):
             self.assertIn(part, self.css)
-        en = page_messages(webui.page_html(open(webui.PAGE, encoding="utf-8").read(), "en"))
+        en = page_messages(webui.page_html(open(webui.PAGE, encoding="utf-8").read(), "en"))  # noqa: SIM115
         self.assertEqual(
             (self.msgs["lines.k"], self.msgs["lines.free_k"], self.msgs["agents.out"]),
             ("путь", "пути", "Запасные пути — живые вне путей"),
@@ -1771,7 +1773,7 @@ class WebLangTest(WebBase):
 
         for lang in i18n.LANGS:
             html = self.web.get("/?lang=" + lang)[2].decode("utf-8")
-            self.assertIn('<html lang="%s">' % lang, html)
+            self.assertIn('<html lang="%s">' % lang, html)  # noqa: UP031
             self.assertEqual(page_messages(html), i18n.web_messages(lang))
             code, m = self.web.json("/api/meta?lang=" + lang)
             self.assertEqual(code, 200, m)

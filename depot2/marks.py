@@ -145,7 +145,7 @@ def car_part(body, ref):
     """The part of a PR body under the first heading that names the car `ref` (a whole ref: tr-0001:3, not
     tr-0001:31), to the next heading of its level or higher; None when no heading names it.
     """
-    rx_ = re.compile(r"(?<![\w:-])%s(?![\w-])" % re.escape(ref))
+    rx_ = re.compile(r"(?<![\w:-])%s(?![\w-])" % re.escape(ref))  # noqa: UP031
     out, level, fence = None, 0, False
     for line in (body or "").replace("\r\n", "\n").split("\n"):
         if RE_FENCE.match(line):
@@ -178,7 +178,7 @@ def coupling(state, cfg, ref):
     if c.get("in"):
         lt, lc = car.tracks.lead_of(c)
         if lc is not None:
-            return "%s:%s" % (lt["id"], lc["n"]), list(lc.get("carries") or [])
+            return "%s:%s" % (lt["id"], lc["n"]), list(lc.get("carries") or [])  # noqa: UP031
     return None, []
 
 
@@ -425,7 +425,7 @@ class Reading:
         self.plist = plist(state, cfg) if pl is None else pl
         self.old = dict(holder(state, cfg, ref)[1].get("marks") or {}) if ref else {}
         self.parsed, self.error = None, None
-        self.carried = []  # a locomotive's: [{ref, old, new, own, verdict}] for every car it pulls (locomotive.py)
+        self.carried: list = []  # a locomotive's: [{ref, old, new, own, verdict}] for every car it pulls (locomotive.py)
         self.at = now_iso()
         if fetch and self.plist and pr:
             if body is None:
@@ -440,7 +440,8 @@ class Reading:
         for x in self.carried:  # a car's own section that misses a gate holds the locomotive's PR too
             if x["own"] and x["verdict"]["unmet"]:
                 self.verdict["unmet"] = self.verdict["unmet"] + [
-                    "%s: %s" % (x["ref"], u) for u in x["verdict"]["unmet"]
+                    "%s: %s" % (x["ref"], u)  # noqa: UP031
+                    for u in x["verdict"]["unmet"]
                 ]
 
     def _read(self, body):
@@ -459,7 +460,7 @@ class Reading:
         for part in own.values():
             rest = rest.replace(part, "", 1)
         me = holder(self.state, self.cfg, self.ref)[0].car_ref if lead else None
-        self.parsed = parse(own[me] if me in own else rest, labels)
+        self.parsed = parse(own.get(me, rest), labels)
         if lead is None or me != lead:
             return
         for r in cars:
@@ -506,7 +507,7 @@ class Reading:
             kept = [k for k in self.new if is_hand(self.new[k].get("by")) and k in self.parsed["marks"]]
             if kept:
                 L.append(t("marks.read_hand_kept", labels=", ".join(sorted(kept))))
-        L.append("%s: %s" % (who, self.verdict["text"]))
+        L.append("%s: %s" % (who, self.verdict["text"]))  # noqa: UP031
         for x in self.carried:
             L.append(
                 t(

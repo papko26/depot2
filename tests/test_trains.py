@@ -643,14 +643,15 @@ class MigrateTest(TracksBase):
             [("migrate", 2), ("migrate", 3), ("migrate", 4), ("migrate", 5), ("migrate", 6)],
         )
         self.assertEqual(hist[-5]["planning"]["tr-0004"]["status"], "paused")
-        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_TRAINS), "rb").read(), before["trains.json"])
-        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_HISTORY), "rb").read(), before["trains-history.jsonl"])
+        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_TRAINS), "rb").read(), before["trains.json"])  # noqa: SIM115
+        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_HISTORY), "rb").read(), before["trains-history.jsonl"])  # noqa: SIM115
         self.assertEqual([h["train"] for h in Trains(self.t.state, self.t.cfg).history()], ["akkaunty", "chitatelskiy"])
         # a second run changes nothing
         snap = files_of(self.t.dir)
         lines, n = migrate.run(self.t.state, self.t.cfg)
         self.assertEqual(
-            (n, lines), (0, ["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA])
+            (n, lines),
+            (0, ["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA]),  # noqa: UP031
         )
         self.assertEqual(files_of(self.t.dir), snap)
 

@@ -512,9 +512,9 @@ class ViewsTest(DepotBase):
             [("5", "ok"), ("26", "na"), ("11", "ok"), ("4", "bad"), ("5a", None)],
         )
         self.assertIn("Оценка по принципам", show)
-        self.assertIn("- П1 st-0001 (tr-0001:0): %s" % cell, self.ok("stack", "--md"))
-        self.assertIn("- 0: %s" % cell, self.ok("track", "tr-0001"))
-        self.assertIn("- tr-0001:0: %s" % cell, self.ok("train", "search"))
+        self.assertIn("- П1 st-0001 (tr-0001:0): %s" % cell, self.ok("stack", "--md"))  # noqa: UP031
+        self.assertIn("- 0: %s" % cell, self.ok("track", "tr-0001"))  # noqa: UP031
+        self.assertIn("- tr-0001:0: %s" % cell, self.ok("train", "search"))  # noqa: UP031
         tk = json.loads(self.ok("tracks", "--json"))
         self.assertEqual(tk["tracks"][0]["cars"][0]["principles"]["cell"], cell)
         self.assertEqual(json.loads(self.ok("train", "search", "--json"))["cars"][0]["principles"]["score"], 0)
@@ -581,7 +581,7 @@ class MigrateMarksTest(GateBase):
         self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
         self.assertIn(f"сданные слова «legacy check» сняты с объектов стека: {oid} (ok)", lines)
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, before)  # a dry run writes nothing
-        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
+        rc, _out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 2 → 3", err)
         self.assertEqual(migrate.version(self.t.state), SCHEMA)
@@ -595,7 +595,7 @@ class MigrateMarksTest(GateBase):
         snap = {f: slurp(self.t.state.path(f)) for f in before}
         self.assertEqual(
             migrate.run(self.t.state, self.t.cfg),
-            (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % SCHEMA], 0),
+            (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % SCHEMA], 0),  # noqa: UP031
         )
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, snap)
         self.assertIn(

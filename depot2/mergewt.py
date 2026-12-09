@@ -162,7 +162,7 @@ class WorktreesMixin:
         why = self.wt_dirty(path)
         if why:
             return why
-        main = "%s/%s" % (self.remote, self.base)
+        main = "%s/%s" % (self.remote, self.base)  # noqa: UP031
         head = self.rev(path, "HEAD")
         if not head:
             return t("mergewt.no_head")
@@ -198,7 +198,7 @@ class WorktreesMixin:
         if code != 0:
             return t("mergewt.sub_failed", error=clip(err or out, 120))
         here = [ln.rsplit(" ", 1) for ln in out.splitlines() if ln.strip()]
-        here = ["%s (%s)" % (p, n) for p, n in here if n != "0"]
+        here = ["%s (%s)" % (p, n) for p, n in here if n != "0"]  # noqa: UP031
         return t("mergewt.sub_only_here", subs=clip(", ".join(here), 120)) if here else None
 
     def wt_remove(self, path):
@@ -215,14 +215,14 @@ class WorktreesMixin:
         if code != 0 and SUBMODULE_REFUSAL in (err or out or ""):
             why = self.wt_force_why_not(path)
             if why:
-                err = "%s (%s)" % ((err or out or "").strip(), t("mergewt.not_forced", why=why))
+                err = "%s (%s)" % ((err or out or "").strip(), t("mergewt.not_forced", why=why))  # noqa: UP031
             else:
                 code, out, err = self.git(self.clone, "worktree", "remove", "--force", path)
                 forced = code == 0
         if code != 0:
             if target is not None and os.path.isdir(path) and not os.path.lexists(link):
                 os.symlink(target, link)
-            return {"removed": False, "reason": "git worktree remove: %s" % clip(err or out, 240)}
+            return {"removed": False, "reason": "git worktree remove: %s" % clip(err or out, 240)}  # noqa: UP031
         return dict({"removed": True, "freed": size}, **({"forced": "submodules"} if forced else {}))
 
     # --- after the merge (step_merge) ---

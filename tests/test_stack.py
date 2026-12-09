@@ -157,7 +157,7 @@ class StackTest(Base):
         self.assertEqual(self.team("stack", "add", "--title", "Импорт 3")[0], 0)
         rc, out, _ = self.team("stack", "set", "st-0001", "--note", "ждёт CI")
         self.assertEqual(rc, 0)
-        self.assertIn("st-0001: заметка 1 — %s: ждёт CI" % day, out)
+        self.assertIn("st-0001: заметка 1 — %s: ждёт CI" % day, out)  # noqa: UP031
         rc, out, _ = self.team("stack", "set", "st-0001", "--note", "CI зелёный", "--status", "PR открыт")
         self.assertEqual(rc, 0)
         self.assertIn(f"st-0001: заметка 2 — {day}: CI зелёный", out)

@@ -2559,7 +2559,7 @@ MESSAGES = {
     "web.board.docs_needed": "нужна документация",
     "web.board.on_stage": "на этапе {age}",
     "web.board.forced_title": "последний переход — с --force",
-    "web.board.scheme": "Схема: поезда × этапы",
+    "web.board.scheme": "Схема: поезда × этапы",  # noqa: RUF001
     "web.board.train_h": "поезд",
     "web.board.bogie_show": "тележки {n} свёрнуты · показать",
     "web.board.bogie_hide": "свернуть тележки",

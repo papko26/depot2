@@ -785,7 +785,7 @@ class BusyLockTest(MergeBase):
         self.assertEqual(len(holders), 1)
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            "the state's lock (%s) is held by another depot2: the runner waits for it, up to 1800 s "
+            "the state's lock (%s) is held by another depot2: the runner waits for it, up to 1800 s "  # noqa: UP031
             "(merge.lock_wait_s)" % self.t.state.path(".lock"),
             out,
         )
@@ -806,7 +806,8 @@ class BusyLockTest(MergeBase):
             rc, out, err = self.team("merge", "run")
             self.assertEqual(rc, 1, out + err)
             self.assertIn(
-                "another depot2 has held %s for over 1 s, nothing was written" % self.t.state.path(".lock"), err
+                "another depot2 has held %s for over 1 s, nothing was written" % self.t.state.path(".lock"),  # noqa: UP031
+                err,
             )
             self.assertRegex(
                 out,
@@ -1210,7 +1211,7 @@ class AheadTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("is 1 commit(s) ahead of origin/feat-a", out)
-        self.assertIn("pushed the local head of feat-a: %s" % local[:7], out)
+        self.assertIn("pushed the local head of feat-a: %s" % local[:7], out)  # noqa: UP031
         self.assertEqual(len(self.branch_pushes()), 1)
         self.assertEqual(self.bare_head("refs/heads/feat-a"), local)
         ci = [c for c in self.gh_calls("run", "list") if "feat-a" in c]
@@ -1515,7 +1516,7 @@ class WorktreeTest(MergeBase):
             "  - feat-c: открыт PR #303",
             f"  - feat-d: HEAD {head_d[:7]} не в origin/main (коммитов сверх: 1)",
             "  - feat-e: ветка не слита (PR нет)",
-            "  - feat-f: на пути: %s" % o["id"],
+            "  - feat-f: на пути: %s" % o["id"],  # noqa: UP031
             "  - feat-g: заперта (git worktree lock: on a stick)",
             "  - look: отсоединённая HEAD, не ветка",
             f"  - other-repo: не рабочая копия {self.clone}",
@@ -1554,7 +1555,7 @@ class SubmoduleWorktreeTest(MergeBase):
         self.g(self.seed, "push", "-q", "origin", "main")
 
     def with_sub(self, n, branch):
-        self.pr(n, branch, {"%s.txt" % branch: "x\n"}, stack=False)
+        self.pr(n, branch, {"%s.txt" % branch: "x\n"}, stack=False)  # noqa: UP031
         self.g(self.wt_of(branch), "-c", "protocol.file.allow=always", "submodule", "update", "--init", "-q")
         return os.path.join(self.wt_of(branch), "sub")
 
@@ -1562,9 +1563,9 @@ class SubmoduleWorktreeTest(MergeBase):
         self.with_sub(301, "feat-a")
         refused = subprocess.run(
             [self.git_bin, "-C", self.clone, "worktree", "remove", self.wt_of("feat-a")],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
+            check=False,
         )
         self.assertIn("containing submodules", refused.stderr)  # what git says without --force
         self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
@@ -1574,7 +1575,7 @@ class SubmoduleWorktreeTest(MergeBase):
         self.assertNotIn(self.wt_of("feat-a"), self.g(self.clone, "worktree", "list"))
         w = self.entry(301)["wt"]
         self.assertEqual((w["removed"], w["forced"]), (True, "submodules"))
-        self.assertIn("рабочая копия %s удалена: освобождено " % self.wt_of("feat-a"), out)
+        self.assertIn("рабочая копия %s удалена: освобождено " % self.wt_of("feat-a"), out)  # noqa: UP031
         self.assertIn("(ветка feat-a осталась); с --force: git отказал только из-за сабмодулей", out)
 
     def test_prune_forces_only_where_nothing_in_the_submodules_can_be_lost(self):
@@ -1658,16 +1659,16 @@ class LaggingSubmoduleTest(MergeBase):
         rc, out, err = self.team("merge", "run", "--dry-run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            "  сабмодуль sub отстал от индекса (%s, в индексе %s): прогон приведёт его к индексу (git "
+            "  сабмодуль sub отстал от индекса (%s, в индексе %s): прогон приведёт его к индексу (git "  # noqa: UP031
             "submodule update -- sub) — это не правка" % (self.old[:7], new[:7]),
             out,
         )
-        self.assertIn("worktree: %s, on feat-a, clean," % self.wt_a, out)
+        self.assertIn("worktree: %s, on feat-a, clean," % self.wt_a, out)  # noqa: UP031
         self.assertEqual(self.g(os.path.join(self.wt_a, "sub"), "rev-parse", "HEAD"), self.old)  # the dry run: as is
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            "сабмодуль sub отстал от индекса (%s, в индексе %s): приведён к нему, git -C %s submodule update "
+            "сабмодуль sub отстал от индекса (%s, в индексе %s): приведён к нему, git -C %s submodule update "  # noqa: UP031
             "-- sub" % (self.old[:7], new[:7], self.wt_a),
             out,
         )
@@ -1681,7 +1682,7 @@ class LaggingSubmoduleTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
         self.assertIn(
-            "the worktree of feat-a is dirty: M sub — правки внутри сабмодуля sub: git -C %s/sub status" % self.wt_a,
+            "the worktree of feat-a is dirty: M sub — правки внутри сабмодуля sub: git -C %s/sub status" % self.wt_a,  # noqa: UP031
             out,
         )
         e = self.entry(301)
@@ -1699,7 +1700,7 @@ class LaggingSubmoduleTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
         self.assertIn(
-            "— сабмодуль sub на %s, не позади %s из индекса: свои коммиты — git -C %s/sub log %s..%s"
+            "— сабмодуль sub на %s, не позади %s из индекса: свои коммиты — git -C %s/sub log %s..%s"  # noqa: UP031
             % (own[:7], self.old[:7], self.wt_a, self.old[:7], own[:7]),
             out,
         )

@@ -432,7 +432,7 @@ class Stack:
         if o["where"] == "post":
             return self._unpost(o, branch, reason, by)
         if o["where"] != "queue":
-            raise StackError("%s is on a line already" % oid)
+            raise StackError("%s is on a line already" % oid)  # noqa: UP031
         if o.get("lock"):
             raise StackError(
                 "{} is locked ({}, {}: {}): a locked object does not start".format(
@@ -474,7 +474,7 @@ class Stack:
             if waiting:
                 raise StackError("{} depends on {}, not done yet".format(o["id"], ", ".join(waiting)))
             if len(self.in_slots()) >= self.slots_n:
-                raise StackError("no free line (%d/%d)" % (len(self.in_slots()), self.slots_n))
+                raise StackError("no free line (%d/%d)" % (len(self.in_slots()), self.slots_n))  # noqa: UP031
             return None
         from .tracks import Tracks
 
@@ -502,7 +502,7 @@ class Stack:
         free = len(self.in_slots()) < self.slots_n
         if not free and len(self.queue()) >= self.queue_max:
             raise StackError(
-                "no free line (%d/%d) and the queue is full (%d): %s stays in the post-stack"
+                "no free line (%d/%d) and the queue is full (%d): %s stays in the post-stack"  # noqa: UP031
                 % (len(self.in_slots()), self.slots_n, self.queue_max, oid)
             )
         o.pop("posted", None)
@@ -575,7 +575,7 @@ class Stack:
     def move(self, oid, at):
         o = self.get(oid)
         if o["where"] != "queue":
-            raise StackError("%s is on a line: only the queue has an order" % oid)
+            raise StackError("%s is on a line: only the queue has an order" % oid)  # noqa: UP031
         q = [x for x in self.queue() if x["id"] != oid]
         pos = max(0, min(len(q), int(at) - 1))
         self.data["objects"] = [x for x in self.data["objects"] if x["where"] != "queue"] + q[:pos] + [o] + q[pos:]
@@ -603,7 +603,7 @@ class Stack:
         """
         o = self.get(oid)
         if o["where"] != "slot":
-            raise StackError("%s is not on a line: only an object on a line is parked" % oid)
+            raise StackError("%s is not on a line: only an object on a line is parked" % oid)  # noqa: UP031
         if not (reason or "").strip():
             raise StackError("park needs --reason")
         if leave:

@@ -2594,7 +2594,7 @@ MESSAGES = {
     "web.board.docs_needed": "docs needed",
     "web.board.on_stage": "on the stage {age}",
     "web.board.forced_title": "the last move was with --force",
-    "web.board.scheme": "Scheme: trains × stages",
+    "web.board.scheme": "Scheme: trains × stages",  # noqa: RUF001
     "web.board.train_h": "train",
     "web.board.bogie_show": "bogies {n} folded · show",
     "web.board.bogie_hide": "fold the bogies",

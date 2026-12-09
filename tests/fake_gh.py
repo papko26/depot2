@@ -416,7 +416,7 @@ def main():
     nf = d.get("net_fail", {})
     key = " ".join(argv[:2])
     errs, late = d.get("gh_error", {}).get(key), d.get("gh_error_late", {}).get(key)
-    fields = "%s --json %s" % (key, opt(argv, "--json")) if "--json" in argv else None
+    fields = "%s --json %s" % (key, opt(argv, "--json")) if "--json" in argv else None  # noqa: UP031
     if fields and nf.get(fields):  # "pr view --json headRefOid": only the calls that ask for these fields
         key = fields
     if nf.get(key):
@@ -443,7 +443,7 @@ def main():
     elif argv[:1] == ["api"]:
         rc = api(d, argv)
     else:
-        rc = fail("fake gh: unknown command %s" % argv)
+        rc = fail("fake gh: unknown command %s" % argv)  # noqa: UP031
     if rc == 0 and late:
         rc = fail(late.pop(0))
     with open(path + ".tmp", "w") as f:

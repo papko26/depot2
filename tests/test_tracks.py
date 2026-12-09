@@ -367,9 +367,12 @@ class ClearPrTest(TracksBase):
         from depot2 import cli as team
 
         err = io.StringIO()
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            with self.assertRaises(SystemExit) as cm:
-                team.main(["--state", self.t.dir] + list(argv))
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as cm,
+        ):
+            team.main(["--state", self.t.dir, *list(argv)])
         return cm.exception.code, err.getvalue()
 
     def rows(self, name, event):
@@ -807,7 +810,7 @@ class ArchiveCloseTest(TracksBase):
         self.assertIn("tr-0001:0 не переносится: он прибыл (слит): его PR в main под этим номером; новая работа", err)
         # the archive set: any other track and another name on its own are refused, and say where it may go
         for argv in (("--to", "tr-0002"), ("--n", "a0")):
-            rc, out, err = self.team(*(self.ARCH + ("tracks", "car", "move", "tr-0001:0") + argv))
+            rc, out, err = self.team(*((*self.ARCH, "tracks", "car", "move", "tr-0001:0", *argv)))
             self.assertEqual(rc, 1, argv)
             self.assertIn(
                 "tr-0001:0 не переносится: он прибыл (слит): его PR в main под этим номером; переносится "
@@ -816,7 +819,7 @@ class ArchiveCloseTest(TracksBase):
             )
         before = dict(self.tracks().car("tr-0001:0")[1])
         rc, out, err = self.team(
-            *(self.ARCH + ("tracks", "car", "move", "tr-0001:0", "--to", "tr-0003", "--why", "некуда деть"))
+            *((*self.ARCH, "tracks", "car", "move", "tr-0001:0", "--to", "tr-0003", "--why", "некуда деть"))
         )
         self.assertEqual(rc, 0, err)
         self.assertIn(
@@ -855,9 +858,9 @@ class ArchiveCloseTest(TracksBase):
         h = [(x["track"], x["car"]) for x in tr.history() if x["event"] == "car_moved"]
         self.assertEqual(h, [("tr-0001", "0"), ("tr-0003", "0001-0")])
         # out of the archive it moves nowhere; another name in the archive is a move into the archive
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "car", "move", "tr-0003:0001-0", "--to", "tr-0002")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "car", "move", "tr-0003:0001-0", "--to", "tr-0002")))
         self.assertIn("tr-0003:0001-0 не переносится: он прибыл (слит)", err)
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "car", "move", "tr-0001:0", "--n", "k1")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "car", "move", "tr-0001:0", "--n", "k1")))
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.tracks().canon("tr-0001:0"), "tr-0003:k1")
         # a rolling car moves nowhere, the archive too
@@ -865,7 +868,7 @@ class ArchiveCloseTest(TracksBase):
         t, c = tr.car("tr-0001:1")
         c["stage"] = "rolling"
         tr._save("test", t["id"])
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "car", "move", "tr-0001:1", "--to", "tr-0003")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "car", "move", "tr-0001:1", "--to", "tr-0003")))
         self.assertIn("tr-0001:1 не переносится: он в пути", err)
         # its name taken in the archive: the next free number
         tr = self.tracks()
@@ -873,8 +876,8 @@ class ArchiveCloseTest(TracksBase):
         tr.car_set("tr-0001:2", status="merged")
         tr.car_stage("tr-0001:2", "arrived", "тест")
         self.t.cfg["tracks"]["archive"] = "tr-0003"
-        nt, nc, lines = self.tracks().car_relocate("tr-0001:2", to="tr-0003")
-        self.assertEqual("%s:%s" % (nt["id"], nc["n"]), "tr-0003:3")  # next_n: three names there, none a number
+        nt, nc, _lines = self.tracks().car_relocate("tr-0001:2", to="tr-0003")
+        self.assertEqual("%s:%s" % (nt["id"], nc["n"]), "tr-0003:3")  # next_n: three names there, none a number  # noqa: UP031
 
     def test_a_track_closes_only_with_no_open_car(self):
         rc, out, err = self.team("tracks", "close", "tr-0001")
@@ -953,7 +956,7 @@ class ArchiveCloseTest(TracksBase):
         self.assertIn("tracks.archive называет tr-0009, а такого трека нет", err)
         rc, out, err = self.team("--set", "tracks.archive=archive", "tracks")
         self.assertIn("tracks.archive must be a track's id, tr-NNNN, or null (off)", err)
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "close", "tr-0003")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "close", "tr-0003")))
         self.assertIn("tr-0003 — трек-архив (tracks.archive): он не закрывается", err)
         # one car that does not move: nothing moves, the track stays open
         from helpers import write_state as write_json
@@ -964,7 +967,7 @@ class ArchiveCloseTest(TracksBase):
             self.t.state.path(FILE),
             {"next": 2, "entries": [{"id": "mq-0001", "pr": 302, "car": "tr-0001:2", "st": None, "status": "stopped"}]},
         )
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "close", "tr-0001", "--archive")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "close", "tr-0001", "--archive")))
         self.assertEqual(rc, 1)
         self.assertIn(
             "tr-0001 не закрывается: эти вагоны не переносятся в архив — tr-0001:2: его PR #302 в "
@@ -978,7 +981,7 @@ class ArchiveCloseTest(TracksBase):
         self.assertNotIn("closed", tr.get("tr-0001"))
         write_json(self.t.state.path(FILE), {"next": 2, "entries": []})
         spent = self.tracks().effort(self.tracks().get("tr-0001"))[1]
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "close", "tr-0001", "--archive", "--why", "тема ушла")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "close", "tr-0001", "--archive", "--why", "тема ушла")))
         self.assertEqual(rc, 0, err)
         self.assertIn(
             "tr-0001: в архив tr-0003 перенесено вагонов: 3, каждый со всей историей; старые номера находят их", out
@@ -1010,6 +1013,6 @@ class ArchiveCloseTest(TracksBase):
         self.assertEqual(self.team("tracks", "close", "tr-0003")[0], 0)
         tr = self.tracks()
         tr.car_set("tr-0002:0", status="dropped")
-        rc, out, err = self.team(*(self.ARCH + ("tracks", "close", "tr-0002", "--archive")))
+        rc, out, err = self.team(*((*self.ARCH, "tracks", "close", "tr-0002", "--archive")))
         self.assertIn("трек-архив tr-0003 (закрыт ", err)
         self.assertNotIn("closed", self.tracks().get("tr-0002"))

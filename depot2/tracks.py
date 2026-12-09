@@ -120,10 +120,10 @@ class Tracks:
         self._trains = trains
         self._links = None  # {st: (track, car)} from the history; `_save` drops it
         self._plist = None  # the third check (marks.py), read once
-        self._pending = []  # the pulled cars' history rows `follow` made, written after their locomotive's (`_save`)
-        self._closed = []  # the pulled cars `follow` merged: their trains may arrive (`_save`)
-        self._started = []  # the pulled cars `follow` set running: their trains see them started (`_save`)
-        self.follow_lines = []  # what `follow` and `uncouple` say, for the command to print (`pop_follow_lines`)
+        self._pending: list = []  # the pulled cars' history rows `follow` made, written after their locomotive's (`_save`)
+        self._closed: list = []  # the pulled cars `follow` merged: their trains may arrive (`_save`)
+        self._started: list = []  # the pulled cars `follow` set running: their trains see them started (`_save`)
+        self.follow_lines: list = []  # what `follow` and `uncouple` say, for the command to print (`pop_follow_lines`)
         self._coupling = None
 
     # --- reading ---------------------------------------------------------------------------------
@@ -319,7 +319,7 @@ class Tracks:
         """A car's name in the archive `at` by default: its track's number and its name (tr-0007:5 → 0007-5), or the
         next free number when another car holds that.
         """
-        n = "%s-%s" % (t["id"][len("tr-") :], c["n"])
+        n = "%s-%s" % (t["id"][len("tr-") :], c["n"])  # noqa: UP031
         p = self.pointer(at, n)
         if self.taken(at, n) and not (p is not None and self._leads_to(p, c)):
             return self.next_n(at)
@@ -656,7 +656,8 @@ class Tracks:
                     "tracks.close_live",
                     track=tid,
                     cars="; ".join(
-                        "%s:%s «%s» (%s)" % (tid, c["n"], clip(c["title"]), CAR_RU[c["status"]]) for c in live
+                        "%s:%s «%s» (%s)" % (tid, c["n"], clip(c["title"]), CAR_RU[c["status"]])  # noqa: UP031
+                        for c in live
                     ),
                 )
             )
@@ -666,13 +667,13 @@ class Tracks:
             if self.closed(at):
                 raise TrackError(i18n.t("tracks.no_archive_closed", archive=at["id"], state=self.closed_text(at)))
             stuck = [(c, self.move_blocker(t, c, to=at)) for c in t["cars"]]
-            stuck = ["%s:%s: %s" % (tid, c["n"], b) for c, b in stuck if b]
+            stuck = ["%s:%s: %s" % (tid, c["n"], b) for c, b in stuck if b]  # noqa: UP031
             if stuck:
                 raise TrackError(i18n.t("tracks.close_stuck", track=tid, cars="; ".join(stuck)))
             reason = i18n.t("tracks.archive_why", track=tid) + (": " + why if why else "")
             for c in list(t["cars"]):
-                nt, nc, out = self.car_relocate("%s:%s" % (tid, c["n"]), to=at["id"], why=reason, by=by)
-                moved.append("%s:%s" % (nt["id"], nc["n"]))
+                nt, nc, out = self.car_relocate("%s:%s" % (tid, c["n"]), to=at["id"], why=reason, by=by)  # noqa: UP031
+                moved.append("%s:%s" % (nt["id"], nc["n"]))  # noqa: UP031
                 lines += out
         t["closed"] = {k: v for k, v in (("at", now_iso()), ("by", by), ("why", why)) if v}
         self._save("close", tid, why=why, by=by, archived=moved or None)
@@ -923,7 +924,7 @@ class Tracks:
         if force and branch is None:
             raise TrackError(i18n.t("tracks.force_with_branch"))
         if clear_pr and not self.pr_now(c):
-            raise TrackError(i18n.t("tracks.no_pr_to_clear", ref="%s:%s" % (t["id"], c["n"])))
+            raise TrackError(i18n.t("tracks.no_pr_to_clear", ref="%s:%s" % (t["id"], c["n"])))  # noqa: UP031
         forced = self.coupling.branch_gate(t, c, branch, force, why) if branch is not None else None
         changed = {}
         self.stage_lines = []
@@ -958,7 +959,7 @@ class Tracks:
                 self.stage_lines.append(
                     i18n.t(
                         "loco.branch_forced",
-                        ref="%s:%s" % (t["id"], c["n"]),
+                        ref="%s:%s" % (t["id"], c["n"]),  # noqa: UP031
                         branch=branch,
                         lead=c["in"],
                         why=why.strip(),
@@ -1052,7 +1053,7 @@ class Tracks:
         self.stage_lines.append(
             i18n.t(
                 "tracks.pr_cleared_obj" if obj else "tracks.pr_cleared",
-                ref="%s:%s" % (t["id"], c["n"]),
+                ref="%s:%s" % (t["id"], c["n"]),  # noqa: UP031
                 pr=was,
                 oid=obj,
             )
@@ -1079,7 +1080,7 @@ class Tracks:
                 i18n.t(
                     "tracks.model_needs_why",
                     what=", ".join(
-                        "%s %s (%s %s)"
+                        "%s %s (%s %s)"  # noqa: UP031
                         % (
                             k,
                             (model if k == "model" else effort).strip(),
@@ -1099,7 +1100,7 @@ class Tracks:
             c.pop("model_why", None)
 
     def hand_checks(self, t, c, status=None, st=None):
-        ref = "%s:%s" % (t["id"], c["n"])
+        ref = "%s:%s" % (t["id"], c["n"])  # noqa: UP031
         if ((status is not None and status != c["status"]) or st is not None) and c.get("in"):
             raise TrackError(i18n.t("tracks.rides_status", ref=ref, lead=c["in"]))
         live = c.get("st") if c.get("st") and self.stack._dep_open(c["st"]) else None
@@ -1543,7 +1544,7 @@ class Tracks:
         when the object leaves): a branch of its own other than it gives way, said; a locomotive's cars ride it
         (locomotive.py `rebranch`). In memory — the caller saves. → the lines.
         """
-        ref = "%s:%s" % (t["id"], c["n"])
+        ref = "%s:%s" % (t["id"], c["n"])  # noqa: UP031
         out = []
         if c.get("branch") and c["branch"] != branch:
             out.append(i18n.t("tracks.on_branch", ref=ref, branch=branch, oid=oid, was=c["branch"]))
@@ -1585,7 +1586,7 @@ class Tracks:
     def names_car(self, r, t):
         """The car an `after` ref names, as its ref now (a bare name: a car of the track t), or None."""
         r = str(r).strip()
-        ref = r if RE_CAR.match(r) else ("%s:%s" % (t["id"], r) if self._bare(r) else None)
+        ref = r if RE_CAR.match(r) else ("%s:%s" % (t["id"], r) if self._bare(r) else None)  # noqa: UP031
         if ref is None:
             return None
         try:
@@ -1603,14 +1604,14 @@ class Tracks:
         if lc is None:
             return set()
         q = lc.get("carries") or []
-        ref = "%s:%s" % (t["id"], c["n"])
-        return {"%s:%s" % (lt["id"], lc["n"])} | set(q[: q.index(ref)] if ref in q else q)
+        ref = "%s:%s" % (t["id"], c["n"])  # noqa: UP031
+        return {"%s:%s" % (lt["id"], lc["n"])} | set(q[: q.index(ref)] if ref in q else q)  # noqa: UP031
 
     def coupling_blockers(self, t, c):
         """What holds the merge of a locomotive's PR: its own `after` and every pulled car's (a lock aside)."""
         out = self.car_blockers(t, c, lock=False)
         for xt, x in self.coupled(c):
-            out += ["%s:%s: %s" % (xt["id"], x["n"], b) for b in self.car_blockers(xt, x, lock=False)]
+            out += ["%s:%s: %s" % (xt["id"], x["n"], b) for b in self.car_blockers(xt, x, lock=False)]  # noqa: UP031
         return out
 
     def _lead_saved(self, tid, n):
@@ -1629,10 +1630,10 @@ class Tracks:
         stage; in a planning stage, and when it is sent back, each its own open status and planning stage; a scrapped
         locomotive leaves them on their tracks, uncoupled (`uncouple`).
         """
-        lead = "%s:%s" % (t["id"], c["n"])
+        lead = "%s:%s" % (t["id"], c["n"])  # noqa: UP031
         s, status = self.stage_of(c), c["status"]
         for xt, x in self.coupled(c):
-            xref = "%s:%s" % (xt["id"], x["n"])
+            xref = "%s:%s" % (xt["id"], x["n"])  # noqa: UP031
             if status == "dropped":
                 why = i18n.t("tracks.lead_scrapped_why", lead=lead)
                 row = self.uncouple(c, xt, x, by, why)
@@ -1640,14 +1641,14 @@ class Tracks:
                     (
                         "car_uncarried",
                         xt["id"],
-                        dict(
-                            car=x["n"],
-                            lead=lead,
-                            why=why,
-                            by=by,
-                            status=x["status"],
-                            stage=car_views.transition_text(row),
-                        ),
+                        {
+                            "car": x["n"],
+                            "lead": lead,
+                            "why": why,
+                            "by": by,
+                            "status": x["status"],
+                            "stage": car_views.transition_text(row),
+                        },
                     )
                 )
                 self.follow_lines.append(
@@ -1680,13 +1681,13 @@ class Tracks:
                 (
                     "car_follow",
                     xt["id"],
-                    dict(
-                        car=x["n"],
-                        lead=lead,
-                        by=by,
-                        status=x["status"] if x["status"] != was else None,
-                        stage=car_views.transition_text(row),
-                    ),
+                    {
+                        "car": x["n"],
+                        "lead": lead,
+                        "by": by,
+                        "status": x["status"] if x["status"] != was else None,
+                        "stage": car_views.transition_text(row),
+                    },
                 )
             )
             self.follow_lines.append(
@@ -1707,7 +1708,7 @@ class Tracks:
         """A pulled car leaves its locomotive c, in memory (the caller saves): back on its track with its own open
         status and planning stage, as before it followed; its spend and its stage rows stay. Returns its stage row.
         """
-        xref = "%s:%s" % (xt["id"], x["n"])
+        xref = "%s:%s" % (xt["id"], x["n"])  # noqa: UP031
         c["carries"] = [r for r in c.get("carries") or [] if r != xref]
         if not c["carries"]:
             c.pop("carries")
@@ -1868,8 +1869,8 @@ class Tracks:
             notes = car_notes(c)
             what = (
                 self.what_cell(t, c)
-                + ((" (%s)" % notes[-1]) if notes else "")
-                + ((" (+%d)" % (len(notes) - 1)) if len(notes) > 1 else "")
+                + ((" (%s)" % notes[-1]) if notes else "")  # noqa: UP031
+                + ((" (+%d)" % (len(notes) - 1)) if len(notes) > 1 else "")  # noqa: UP031
             )
             older += ["{}: {}".format(c["n"], x) for x in notes[:-1]]
             tn = self.train_of("{}:{}".format(t["id"], c["n"]))
@@ -1984,7 +1985,7 @@ class Tracks:
         from .marks import compact
 
         est = self.car_est(c)
-        tn = self.train_of("%s:%s" % (t["id"], c["n"]))
+        tn = self.train_of("%s:%s" % (t["id"], c["n"]))  # noqa: UP031
         loco = self.coupling.view(t, c)
         return dict(
             c,

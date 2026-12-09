@@ -532,7 +532,7 @@ def check(cfg):
         raise ValueError("agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off")
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
-            raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)
+            raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)  # noqa: UP031
     check_locomotive(cfg)
     tk = cfg.get("tracks")
     if not isinstance(tk, dict) or (
@@ -577,11 +577,11 @@ def check_locomotive(cfg):
     """The locomotive's settings (locomotive.py): names where names go, whole numbers in the capacity."""
     lo = cfg.get("locomotive")
     if not isinstance(lo, dict):
-        raise ValueError("locomotive must be an object: {model, effort, capacity, sizes, solo}")
+        raise ValueError("locomotive must be an object: {model, effort, capacity, sizes, solo}")  # noqa: TRY004
     for key in ("model", "effort"):
         v = lo.get(key)
         if v is not None and not (isinstance(v, str) and v.strip()):
-            raise ValueError("locomotive.%s is a name (a string) or null: none named" % key)
+            raise ValueError("locomotive.%s is a name (a string) or null: none named" % key)  # noqa: UP031
     cap = lo.get("capacity")
     if cap is not None and not (
         isinstance(cap, dict)
@@ -594,7 +594,7 @@ def check_locomotive(cfg):
     sizes = lo.get("sizes")
     if not isinstance(sizes, list) or not all(s in cfg["usage"]["sizes"] for s in sizes):
         raise ValueError(
-            "locomotive.sizes is a list of the sizes a pulled car may have, of usage.sizes (%s)"
+            "locomotive.sizes is a list of the sizes a pulled car may have, of usage.sizes (%s)"  # noqa: UP031
             % ", ".join(sorted(cfg["usage"]["sizes"]))
         )
     solo = lo.get("solo")

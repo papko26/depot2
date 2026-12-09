@@ -43,7 +43,7 @@ class SpendBase(AgentsBase):
         meta = {"agentType": "general-purpose", "description": "invented"}
         if finished:
             meta["finished"] = True
-        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % aid), "w") as f:
+        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % aid), "w") as f:  # noqa: UP031
             json.dump(meta, f)
 
     def fresh(self, line, ts):
@@ -68,7 +68,7 @@ class SpendBase(AgentsBase):
         self.start(ref, role)
         rc, out, err = self.team("agents", "attach", "ag-0001", RESUMED)
         self.assertEqual(rc, 0, err)
-        self.assertIn("ag-0001 закончил: на вагон %s записано" % ref, out)
+        self.assertIn("ag-0001 закончил: на вагон %s записано" % ref, out)  # noqa: UP031
 
 
 class ReaderTest(SpendBase):
@@ -161,13 +161,13 @@ class IncrementTest(SpendBase):
         self.write(RESUMED, self.lines[:7], finished=False)
         self.start("tr-0001:2", "sketch")
         self.team("agents", "attach", "ag-0001", RESUMED)
-        rc, out, err = self.team("agents", "stop", "ag-0001", "--why", "эскиз готов")
+        _rc, out, _err = self.team("agents", "stop", "ag-0001", "--why", "эскиз готов")
         self.assertIn("ag-0001 остановлен: на вагон tr-0001:2 записано", out)
         # the same run goes on (the orchestrator gave it the build) and never says it finished: silent, it rests
         self.write(RESUMED, [self.fresh(x, now_ts(30)) for x in self.lines[7:9]], finished=False, mode="ab")
-        rc, out, err = self.team("--set", "agents.silent_min=60", "agents", "settle")
+        _rc, out, _err = self.team("--set", "agents.silent_min=60", "agents", "settle")
         self.assertNotIn("дописано", out)  # 30 min: still working
-        rc, out, err = self.team("agents", "settle")
+        _rc, out, _err = self.team("agents", "settle")
         self.assertIn("ag-0001: после сдачи ещё ходов 1 — на вагон tr-0001:2 дописано", out)
         self.assertEqual(self.car("tr-0001:2")["spent_mtok"], 0.0963)
         self.assertEqual(self.agents().get("ag-0001")["state"], "stopped")  # its record stays as it was
@@ -205,17 +205,17 @@ class IncrementTest(SpendBase):
 class mock_read:
     """agents.read_transcript counted: the paths it opened go into `read`."""
 
-    def __init__(self, mod, read, real):
+    def __init__(self, mod, read, real) -> None:
         from unittest import mock
 
         self.p = mock.patch.object(
             mod, "read_transcript", lambda path, *rest: (read.append(path), real(path, *rest))[1]
         )
 
-    def __enter__(self):
+    def __enter__(self):  # noqa: ANN204
         return self.p.__enter__()
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc):  # noqa: ANN204
         return self.p.__exit__(*exc)
 
 

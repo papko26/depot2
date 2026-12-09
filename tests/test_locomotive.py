@@ -24,8 +24,8 @@ LOCO_BRIEF = (
 
 
 class LocoBase(QueueBase):
-    """The agents' depot (test_agents.AgentsBase: tr-0001 with its cars 0–3) and a track of work, tr-0002: the
-    locomotive 1 (its brief names the cars 2–5), the cars 2–5 (size S) and 6 (size M); tr-0003:1 (S), elsewhere.
+    """The agents' depot (test_agents.AgentsBase: tr-0001 with its cars 0-3) and a track of work, tr-0002: the
+    locomotive 1 (its brief names the cars 2-5), the cars 2-5 (size S) and 6 (size M); tr-0003:1 (S), elsewhere.
     """
 
     def setUp(self):
@@ -37,7 +37,7 @@ class LocoBase(QueueBase):
         tr.add("Работа")
         tr.car_add("tr-0002", "локомотив", n="1", brief=self.loco_brief, size="S")
         for n, size in (("2", "S"), ("3", "S"), ("4", "S"), ("5", "S"), ("6", "M"), ("7", "S")):
-            tr.car_add("tr-0002", "вагон %s" % n, n=n, size=size, brief=self.brief)
+            tr.car_add("tr-0002", "вагон %s" % n, n=n, size=size, brief=self.brief)  # noqa: UP031
         tr.add("Другое")
         tr.car_add("tr-0003", "в другом месте", n="1", size="S")
 
@@ -169,12 +169,12 @@ class CarryTest(LocoBase):
         a2 = out.splitlines()[0]
         self.assertEqual([e["car"] for e in self.agents().get(a2)["queue"]], ["tr-0002:4"])
         self.assertIn(
-            "tr-0002:2 не поставлен в очередь: сдан прогоном %s (2015-11-20 10:10); дать его снова — depot2 "
+            "tr-0002:2 не поставлен в очередь: сдан прогоном %s (2015-11-20 10:10); дать его снова — depot2 "  # noqa: UP031
             "agents carry %s tr-0002:2" % (aid, a2),
             out,
         )
-        self.assertIn("tr-0002:3 не поставлен в очередь: сдан прогоном %s (2015-11-20 10:12)" % aid, out)
-        self.assertIn("%s: вагоны, которые тянет его локомотив, — его очередь (1): tr-0002:4" % a2, out)
+        self.assertIn("tr-0002:3 не поставлен в очередь: сдан прогоном %s (2015-11-20 10:12)" % aid, out)  # noqa: UP031
+        self.assertIn("%s: вагоны, которые тянет его локомотив, — его очередь (1): tr-0002:4" % a2, out)  # noqa: UP031
         # stopped while it works on car 4: not delivered, the next run gets it again; given again, it waits again
         self.turns([(14, 0)], finished=False, run=RUN2)
         self.ok("agents", "attach", a2, RUN2)
@@ -203,10 +203,13 @@ class CarryTest(LocoBase):
         self.turns([(11, 0)], finished=False)  # it works on car 3, and is stopped
         self.clock.m = 12
         self.ok("agents", "stop", aid, "--why", "ушёл не туда")
-        marks = lambda: [
-            (x["ref"], x["sign"])
-            for x in json.loads(self.ok("car", "show", "tr-0002:1", "--json"))["locomotive"]["cars"]
-        ]
+
+        def marks():
+            return [
+                (x["ref"], x["sign"])
+                for x in json.loads(self.ok("car", "show", "tr-0002:1", "--json"))["locomotive"]["cars"]
+            ]
+
         self.assertEqual(marks(), [("tr-0002:2", "✓"), ("tr-0002:3", "○")])  # car 3: no tick, it waits
         self.assertIn("- ✓ tr-0002:2 «вагон 2»\n- ○ tr-0002:3 «вагон 3»", self.ok("car", "show", "tr-0002:1"))
         show = self.ok("agents", "show", aid)
@@ -387,22 +390,22 @@ class BranchTest(LocoBase):
 class ModelTest(LocoBase):
     def test_the_model_by_default_another_with_a_reason_and_the_start_prints_it(self):
         sets = ("--set", "locomotive.model=m-big", "--set", "locomotive.effort=high")
-        self.ok(*sets + ("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3"))
+        self.ok(*(*sets, "tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3"))
         self.assertEqual((self.car("tr-0002:1")["model"], self.car("tr-0002:1")["effort"]), ("m-big", "high"))
-        err = self.refused(*sets + ("tracks", "car", "set", "tr-0002:1", "--model", "m-small"))
+        err = self.refused(*(*sets, "tracks", "car", "set", "tr-0002:1", "--model", "m-small"))
         self.assertIn("не по умолчанию — только с причиной: model m-small (по умолчанию m-big) — --why «…»", err)
-        err = self.refused(*sets + ("tracks", "car", "set", "tr-0002:1", "--why", "дешевле"))
+        err = self.refused(*(*sets, "tracks", "car", "set", "tr-0002:1", "--why", "дешевле"))
         self.assertIn("--why — вместе с --model или --effort", err)
-        self.ok(*sets + ("tracks", "car", "set", "tr-0002:1", "--model", "m-small", "--why", "мелочь, дешевле"))
+        self.ok(*(*sets, "tracks", "car", "set", "tr-0002:1", "--model", "m-small", "--why", "мелочь, дешевле"))
         c = self.car("tr-0002:1")
         self.assertEqual((c["model"], c["model_why"]), ("m-small", "мелочь, дешевле"))
-        show = self.ok(*sets + ("car", "show", "tr-0002:1"))
+        show = self.ok(*(*sets, "car", "show", "tr-0002:1"))
         self.assertIn(
             "Локомотив tr-0002:1: модель m-small, усилие high (причина: мелочь, дешевле); тянет 2/4:\n"
             "- ○ tr-0002:2 «вагон 2»\n- ○ tr-0002:3 «вагон 3»",
             show,
         )
-        out = self.ok(*sets + ("agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5"))
+        out = self.ok(*(*sets, "agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5"))
         self.assertIn("tr-0002:1: модель m-small, усилие high (чем его лучше исполнять)", out)
         self.assertIn("ag-0001: вагоны, которые тянет его локомотив, — его очередь (2): tr-0002:2, tr-0002:3", out)
         ag = self.agents().get("ag-0001")
@@ -413,7 +416,7 @@ class ModelTest(LocoBase):
         h = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "start"][-1]
         self.assertEqual((h["model"], h["effort"], h["queue"]), ("m-small", "high", ["tr-0002:2", "tr-0002:3"]))
         # back to the default: no reason needed, the old one goes
-        self.ok(*sets + ("tracks", "car", "set", "tr-0002:1", "--model", "m-big"))
+        self.ok(*(*sets, "tracks", "car", "set", "tr-0002:1", "--model", "m-big"))
         self.assertNotIn("model_why", self.car("tr-0002:1"))
         # a car of its own: the config's default printed, nothing named — nothing printed
         out = self.ok("agents", "start", "tr-0001:2", "--role", "build", "--usage", "0.5")
@@ -481,7 +484,7 @@ class TrainTest(LocoBase):
         )
         self.assertIn("Локомотивы:", self.ok("--set", "stack.slots=4", "trains"))
         js = json.loads(self.ok("--set", "stack.slots=4", "trains", "--json"))
-        north = [x for x in js["trains"] if x["name"] == "north"][0]
+        north = next(x for x in js["trains"] if x["name"] == "north")
         self.assertEqual(
             [(c["ref"], (c["locomotive"] or {}).get("pulls"), c["rides"]) for c in north["cars"]][:3],
             [("tr-0002:1", 2, None), ("tr-0002:2", None, "tr-0002:1"), ("tr-0002:3", None, "tr-0002:1")],
@@ -612,7 +615,7 @@ class RunnerTest(MergeBase):
 
     def ok(self, *argv):
         rc, out, err = self.team(*argv)
-        self.assertEqual(rc, 0, "%s: %s" % (" ".join(argv), err))
+        self.assertEqual(rc, 0, "%s: %s" % (" ".join(argv), err))  # noqa: UP031
         return out
 
     def car(self, n):

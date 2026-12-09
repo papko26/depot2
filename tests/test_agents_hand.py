@@ -23,12 +23,12 @@ class PauseTest(QueueBase):
         self.turns([(0, 30)], finished=False)
         self.ok("agents", "attach", aid, RUN)
         self.clock.m = 2
-        out = self.ok(*(WORKS + ("agents", "pause", aid, "--why", "окно к концу")))
+        out = self.ok(*((*WORKS, "agents", "pause", aid, "--why", "окно к концу")))
         self.assertIn(
             "ag-0001: пауза (окно к концу), путь за ним; работу снова даёт depot2 agents resume ag-0001 --usage N", out
         )
         self.assertIn(
-            "сообщение запуску %s (SendMessage):\nПауза (окно к концу): доведи tr-0001:1 «эскиз» до "
+            "сообщение запуску %s (SendMessage):\nПауза (окно к концу): доведи tr-0001:1 «эскиз» до "  # noqa: UP031
             "коммита, запушь и сдай короткий отчёт — что сделано и что осталось. Нового не начинай; "
             "продолжишь по следующему сообщению." % RUN,
             out,
@@ -67,7 +67,7 @@ class PauseTest(QueueBase):
         out = self.ok("agents", "resume", aid, "--usage", "0.5")
         self.assertIn("ag-0001: снова в работе — в руках tr-0001:1 (сборка); в очереди 2", out)
         self.assertIn(
-            "сообщение запуску %s (SendMessage):\nПауза окончена: продолжай tr-0001:1 «эскиз» (сборка). "
+            "сообщение запуску %s (SendMessage):\nПауза окончена: продолжай tr-0001:1 «эскиз» (сборка). "  # noqa: UP031
             "Бриф: %s. Когда готов — сдай короткий отчёт по нему." % (RUN, self.brief),
             out,
         )
@@ -105,7 +105,7 @@ class PauseTest(QueueBase):
         self.ok("agents", "attach", aid, RUN)
         self.ok("agents", "pause", aid, "--why", "окно")
         self.turns([(1, 0)], finished=True)
-        meta = os.path.join(self.projects, SUB, "agent-%s.meta.json" % RUN)
+        meta = os.path.join(self.projects, SUB, "agent-%s.meta.json" % RUN)  # noqa: UP031
         with open(meta) as f:
             m = json.load(f)
         m["stoppedByUser"] = True
@@ -129,7 +129,7 @@ class HandTest(QueueBase):
         self.turns([(6, 0), (7, 0)], finished=False)
         # it still works on the branch: not handed while it does (pause it first)
         self.clock.m = 8
-        err = self.refused(*(WORKS + ("agents", "hand", aid, "--usage", "0.5", "--why", "потолок контекста")))
+        err = self.refused(*((*WORKS, "agents", "hand", aid, "--usage", "0.5", "--why", "потолок контекста")))
         self.assertIn("агент на вагоне — ag-0001 ещё работает (последняя строка ", err)
         self.assertIn("поставь на паузу и дождись сдачи — depot2 agents pause ag-0001 --why «…»", err)
         self.assertIn("окно расхода", self.refused("agents", "hand", aid, "--why", "потолок контекста"))
@@ -152,17 +152,25 @@ class HandTest(QueueBase):
         self.assertEqual(
             text.splitlines(),
             [
-                "Ты принимаешь локомотив tr-0001:1 «эскиз» у ag-0001 (потолок контекста): та же ветка, тот же PR, та же "
-                "папка прогона.",
-                "Бриф: %s." % self.brief,
+                (
+                    "Ты принимаешь локомотив tr-0001:1 «эскиз» у ag-0001 (потолок контекста): та же ветка, тот же PR, та же "
+                    "папка прогона."
+                ),
+                "Бриф: %s." % self.brief,  # noqa: UP031
                 "Ветка: —.",
                 "Сданных вагонов пока нет.",
-                "В руках: tr-0001:2 «второй эскиз» (сборка). Над ним работал ag-0001, его работа — на ветке: доведи вагон; "
-                "если он готов и запушен — сразу сдай короткий отчёт по нему.",
-                "Дальше, по одному, как их отдаёт оркестратор: tr-0001:3 «без брифа» (сборка), снова локомотив tr-0001:1, "
-                "его хвост.",
-                "После каждого вагона: коммиты (его номер в заголовке каждого), пуш, короткий отчёт; потом жди следующего "
-                "сообщения. Сам вагон не начинай.",
+                (
+                    "В руках: tr-0001:2 «второй эскиз» (сборка). Над ним работал ag-0001, его работа — на ветке: доведи вагон; "
+                    "если он готов и запушен — сразу сдай короткий отчёт по нему."
+                ),
+                (
+                    "Дальше, по одному, как их отдаёт оркестратор: tr-0001:3 «без брифа» (сборка), снова локомотив tr-0001:1, "
+                    "его хвост."
+                ),
+                (
+                    "После каждого вагона: коммиты (его номер в заголовке каждого), пуш, короткий отчёт; потом жди следующего "
+                    "сообщения. Сам вагон не начинай."
+                ),
             ],
         )
         # the old record: stopped, its turns booked, each on the car in its hands then (nothing lost)
@@ -266,7 +274,7 @@ class HandTest(QueueBase):
             "очереди 0; ag-0001 остановлен",
             out,
         )
-        self.assertIn("сообщение запуску %s (SendMessage):\nТы принимаешь локомотив tr-0001:1" % RUN2, out)
+        self.assertIn("сообщение запуску %s (SendMessage):\nТы принимаешь локомотив tr-0001:1" % RUN2, out)  # noqa: UP031
         self.assertIn(
             "\nВ руках: tr-0001:2 «второй эскиз» (сборка), новый вагон. Когда готов — сдай короткий отчёт по "
             "нему.\nДальше, по одному, как их отдаёт оркестратор: снова локомотив tr-0001:1, его хвост.\n",
@@ -291,4 +299,4 @@ class HandTest(QueueBase):
         # --next with nothing after the car in its hands
         a4 = self.start("tr-0001:3", "sketch")
         err = self.refused("agents", "hand", a4, "--next", "--usage", "0.5", "--why", "x")
-        self.assertIn("nothing to hand with --next: the queue of %s is empty and its locomotive tr-0001:3" % a4, err)
+        self.assertIn("nothing to hand with --next: the queue of %s is empty and its locomotive tr-0001:3" % a4, err)  # noqa: UP031

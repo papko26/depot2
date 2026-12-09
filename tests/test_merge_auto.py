@@ -288,11 +288,11 @@ class TrialTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         built = [h for h in self.q().history() if h["event"] == "trial" and h["entry"] == "mq-0002"]
         self.assertEqual([h["status"] for h in built], ["golden", "pushed"])  # while #301 rode; its own at its turn
-        self.assertIn("not pushed: %s takes main's side and is re-recorded at its turn" % g, self.log(302))
+        self.assertIn("not pushed: %s takes main's side and is re-recorded at its turn" % g, self.log(302))  # noqa: UP031
         e = self.entry(302)  # its own trial: the head with the golden re-recorded, the one that merged
         self.assertEqual(
             [p["argv"][-1] for p in self.pushed_to("mq/302") if "--delete" not in p["argv"]],
-            ["%s:refs/heads/mq/302" % e["head"]],
+            ["%s:refs/heads/mq/302" % e["head"]],  # noqa: UP031
         )
         self.assertEqual(self.show("main", g), "golden of s-a s0 s1")
         self.assertEqual(len(self.gens("golden")), 1)
@@ -370,12 +370,12 @@ class TrialRaceTest(AutoBase):
         self.assertEqual((e["status"], t["riding"]), ("merged", True))
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^{tree}"), t["tree"])
         self.assertNotEqual(e["head"], feat_b0)  # the sync made a merge commit and pushed it, after the wait
-        what = "the full run of #302's tree %s on its trial mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])
+        what = "the full run of #302's tree %s on its trial mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])  # noqa: UP031
         wait, green, pushed, reuse = self.lines(
             302,
-            what + " still goes: the push of feat-b (%s, the same tree) waits for it" % e["head"][:7],
+            what + " still goes: the push of feat-b (%s, the same tree) waits for it" % e["head"][:7],  # noqa: UP031
             what + ": green, feat-b is pushed now",
-            "into feat-b: %s, CI anew" % e["head"][:7],
+            "into feat-b: %s, CI anew" % e["head"][:7],  # noqa: UP031
             "its run is the full run of that tree, nothing pushed again",
         )
         self.assertLess(wait, green)
@@ -403,7 +403,7 @@ class TrialRaceTest(AutoBase):
         self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "sync"))
         self.assertRegex(
             e["stop"]["reason"],
-            r"^the full run of #302's tree [0-9a-f]{7} on its trial mq/302 @ %s: failure" % e["trial"]["sha"][:7],
+            r"^the full run of #302's tree [0-9a-f]{7} on its trial mq/302 @ %s: failure" % e["trial"]["sha"][:7],  # noqa: UP031
         )
         self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)  # the sync's push never went
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
@@ -450,15 +450,15 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-a^{tree}"), t["tree"])
         pushes = self.trial_pushes("mq/301")
         self.assertEqual(len(pushes), 1)
-        self.assertIn("%s:refs/heads/mq/301" % e["head"], pushes[0]["argv"])
+        self.assertIn("%s:refs/heads/mq/301" % e["head"], pushes[0]["argv"])  # noqa: UP031
         with open(scans) as f:  # the PR's own push is scanned; its trial carries nothing GitHub lacks: no scan
             self.assertEqual([("--root" in json.loads(ln)["argv"]) for ln in f], [False])
         self.assertEqual(self.asked("mq/301"), [e["head"]])
         calls = self.gh_calls()
         full = [i for i, c in enumerate(calls) if c[:2] == ["run", "list"] and "mq/301" in c]
-        self.assertLess(full[-1], calls.index([c for c in calls if c[:2] == ["pr", "merge"]][0]))
+        self.assertLess(full[-1], calls.index(next(c for c in calls if c[:2] == ["pr", "merge"])))
         self.assertIn(
-            "the full run of #301's tree %s on its trial mq/301 @ %s: green" % (t["tree"][:7], t["sha"][:7]),
+            "the full run of #301's tree %s on its trial mq/301 @ %s: green" % (t["tree"][:7], t["sha"][:7]),  # noqa: UP031
             self.log(301),
         )
         self.assertEqual(self.trial_refs(), [])  # its trial's branch goes with its merge
@@ -473,10 +473,10 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "ci"))
-        self.assertIn("CI green on feat-a @ %s" % e["head"][:7], self.log(301))
+        self.assertIn("CI green on feat-a @ %s" % e["head"][:7], self.log(301))  # noqa: UP031
         self.assertRegex(
             e["stop"]["reason"],
-            r"^the full run of #301's tree [0-9a-f]{7} on its trial mq/301 @ %s: "
+            r"^the full run of #301's tree [0-9a-f]{7} on its trial mq/301 @ %s: "  # noqa: UP031
             r"failure: Test and build failure$" % e["head"][:7],
         )
         self.assertEqual(self.gh_calls("pr", "merge"), [])
@@ -528,7 +528,8 @@ class RidingTrialTest(AutoBase):
         e = self.entry(302)
         self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "ci"))
         self.assertIn(
-            "on its trial mq/302 @ %s: failure: Test and build failure" % e["trial"]["sha"][:7], e["stop"]["reason"]
+            "on its trial mq/302 @ %s: failure: Test and build failure" % e["trial"]["sha"][:7],  # noqa: UP031
+            e["stop"]["reason"],
         )
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
 
@@ -546,7 +547,7 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         e = self.entry(302)
         self.assertIn(
-            "is not the trial mq/302's (%s): CI anew: the CI step pushes its head as its trial" % old["tree"][:7],
+            "is not the trial mq/302's (%s): CI anew: the CI step pushes its head as its trial" % old["tree"][:7],  # noqa: UP031
             self.log(302),
         )
         self.assertEqual((e["status"], e["trial"]["sha"]), ("merged", e["head"]))
@@ -578,7 +579,7 @@ class RidingTrialTest(AutoBase):
         e = self.entry(301)
         self.assertEqual(
             e["stop"]["reason"],
-            "no trial of #301: origin/feat-a is %s on GitHub (the branch moved), not "
+            "no trial of #301: origin/feat-a is %s on GitHub (the branch moved), not "  # noqa: UP031
             "the head %s its CI tested" % (moved[0][:7], e["head"][:7]),
         )
         self.assertEqual(self.pushed_to("mq/301"), [])
@@ -740,7 +741,7 @@ class NetworkTest(AutoBase):
         self.save_gh()
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("#301: look 1 of 12 at the merged PR failed (%s" % self.NET, out)
+        self.assertIn("#301: look 1 of 12 at the merged PR failed (%s" % self.NET, out)  # noqa: UP031
         self.assertIn("): again in 0 s", out)
         self.assertIn("#301: look 2 of 12 at the merged PR failed (", out)
         self.assertNotIn("look 3 of 12", out)
@@ -759,12 +760,12 @@ class NetworkTest(AutoBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
         self.assertEqual(len(self.looks()), 12)  # twelve calls, not twelve times merge.net_retries + 1
-        self.assertIn("#301: look 12 of 12 at the merged PR failed (%s)\n" % self.NET, out)  # the last: no «again»
+        self.assertIn("#301: look 12 of 12 at the merged PR failed (%s)\n" % self.NET, out)  # the last: no «again»  # noqa: UP031
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
         self.assertEqual(
             e["stop"]["reason"],
-            "#301 is merged, but GitHub did not show its merge commit: 12 looks, 0 s "
+            "#301 is merged, but GitHub did not show its merge commit: 12 looks, 0 s "  # noqa: UP031
             "apart, one call each; the last failed (%s)" % self.NET,
         )
         sha = self.load_gh()["prs"]["301"]["mergeCommit"]["oid"]
@@ -800,15 +801,15 @@ class NetworkTest(AutoBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
         self.assertEqual(len(self.head_looks()), 6)  # six calls, not six times merge.net_retries + 1
-        self.assertIn("#301: look 1 of 6 at the PR's head failed (%s): again in 0 s" % self.NET, out)
-        self.assertIn("#301: look 6 of 6 at the PR's head failed (%s)\n" % self.NET, out)
+        self.assertIn("#301: look 1 of 6 at the PR's head failed (%s): again in 0 s" % self.NET, out)  # noqa: UP031
+        self.assertIn("#301: look 6 of 6 at the PR's head failed (%s)\n" % self.NET, out)  # noqa: UP031
         head = self.g(self.bare, "rev-parse", "refs/heads/feat-a").strip()
         old = self.g(self.bare, "rev-parse", "refs/heads/feat-a^").strip()
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
         self.assertEqual(
             e["stop"]["reason"],
-            "PR #301's head on GitHub is %s, origin/feat-a is %s (6 looks, 0 s apart, "
+            "PR #301's head on GitHub is %s, origin/feat-a is %s (6 looks, 0 s apart, "  # noqa: UP031
             "one call each; the last failed: %s)" % (old[:7], head[:7], self.NET),
         )
         self.assertEqual(self.team("merge", "resume", "301", "--reason", "GitHub is back")[0], 0)
@@ -831,7 +832,7 @@ class NetworkTest(AutoBase):
         self.assertEqual(e["status"], "stopped")
         self.assertEqual(
             e["stop"]["reason"],
-            "the runner's error at the step %s: MergeError: gh pr view failed 3 times, "
+            "the runner's error at the step %s: MergeError: gh pr view failed 3 times, "  # noqa: UP031
             "60 s apart (network, transient): %s" % (e["stop"]["step"], self.NET[len("exit 1: ") :]),
         )
 

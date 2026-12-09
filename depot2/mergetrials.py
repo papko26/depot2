@@ -281,12 +281,12 @@ class TrialsMixin:
         remote = self.remote_head(repo, br)
         if remote != head:  # a trial is pushed only from a head GitHub has
             raise Stop(
-                "no trial of #%d: %s/%s is %s, not the head %s its CI tested"
+                "no trial of #%d: %s/%s is %s, not the head %s its CI tested"  # noqa: UP031
                 % (
                     n,
                     self.remote,
                     br,
-                    "%s on GitHub (the branch moved)" % remote[:7] if remote else "not on GitHub",
+                    "%s on GitHub (the branch moved)" % remote[:7] if remote else "not on GitHub",  # noqa: UP031
                     head[:7],
                 )
             )
@@ -295,7 +295,7 @@ class TrialsMixin:
             self.git(repo, "fetch", "-q", self.remote, timeout=300)
             tree = self.tree(repo, head)
         if not tree:
-            raise Stop("no trial of #%d: its head %s is not in %s" % (n, head[:7], repo))
+            raise Stop("no trial of #%d: its head %s is not in %s" % (n, head[:7], repo))  # noqa: UP031
         t = e.get("trial") or {}
         if t.get("status") == "pushed" and t.get("tree") == tree and t.get("sha"):
             if not t.get("riding"):
@@ -304,17 +304,17 @@ class TrialsMixin:
                     dict(t, riding=True),
                     riding=True,
                     line=(
-                        "trial %s (%s, built while the one ahead rode) has the tree of #%d's head %s (%s): its run is the "
+                        "trial %s (%s, built while the one ahead rode) has the tree of #%d's head %s (%s): its run is the "  # noqa: UP031
                         "full run of that tree, nothing pushed again" % (name, t["sha"][:7], n, head[:7], tree[:7])
                     ),
                 )
             return t
-        main_ref = "%s/%s" % (self.remote, self.base)
+        main_ref = "%s/%s" % (self.remote, self.base)  # noqa: UP031
         main = self.rev(repo, main_ref)
         ok, why = self.push_trial(repo, name, head)
         if not ok:
             raise Stop(
-                "the trial %s of #%d's head %s is not pushed (%s): no merge without the full run of its tree"
+                "the trial %s of #%d's head %s is not pushed (%s): no merge without the full run of its tree"  # noqa: UP031
                 % (name, n, head[:7], why)
             )
         rec = {
@@ -341,7 +341,7 @@ class TrialsMixin:
         with self.edit() as q:
             e = q.get(e2["id"])
             if riding and e["status"] == "dropped":
-                raise Dropped()
+                raise Dropped
             if not riding and e["status"] != "waiting":
                 return None
             e["trial"] = rec
@@ -434,14 +434,14 @@ class TrialsMixin:
         newest = max(runs, key=lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0))) if runs else None
         if not newest or newest.get("status") == "completed":
             return None
-        what = "the full run of #%d's tree %s on its trial %s @ %s" % (e["pr"], tree[:7], t["branch"], t["sha"][:7])
+        what = "the full run of #%d's tree %s on its trial %s @ %s" % (e["pr"], tree[:7], t["branch"], t["sha"][:7])  # noqa: UP031
         self.say(
             e["id"],
-            "%s still goes: the push of %s (%s, the same tree) waits for it, one run of a tree at a time"
+            "%s still goes: the push of %s (%s, the same tree) waits for it, one run of a tree at a time"  # noqa: UP031
             % (what, e["branch"], head[:7]),
         )
         runs = self.wait_runs(e["id"], t["branch"], t["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
-        self.say(e["id"], "%s: green, %s is pushed now" % (what, e["branch"]))
+        self.say(e["id"], "%s: green, %s is pushed now" % (what, e["branch"]))  # noqa: UP031
         return runs
 
     def trial_tree_line(self, e, wt, head):
@@ -455,21 +455,27 @@ class TrialsMixin:
         anew = "" if self.depth() <= 0 else ": the CI step pushes its head as its trial"
         if tree == t["tree"] and t.get("status") == "pushed":
             return (
-                "the tree of %s (%s) is the trial %s's (%s): its run there is the full run of it, waited for at "
+                "the tree of %s (%s) is the trial %s's (%s): its run there is the full run of it, waited for at "  # noqa: UP031
                 "the CI step" % (head[:7], tree[:7], t["branch"], (t.get("sha") or "?")[:7])
             )
         if tree == t["tree"]:  # "same": nothing was pushed, so no run of the trial's own
-            return "the tree of %s (%s) is its trial's, which was its head (nothing pushed)%s" % (
+            return (
+                "the tree of %s (%s) is its trial's, which was its head (nothing pushed)%s"  # noqa: UP031
+                % (
+                    head[:7],
+                    tree[:7],
+                    anew,
+                )
+            )
+        return (
+            "the tree of %s (%s) is not the trial %s's (%s): CI anew%s"  # noqa: UP031
+            % (
                 head[:7],
-                tree[:7],
+                (tree or "?")[:7],
+                t["branch"],
+                t["tree"][:7],
                 anew,
             )
-        return "the tree of %s (%s) is not the trial %s's (%s): CI anew%s" % (
-            head[:7],
-            (tree or "?")[:7],
-            t["branch"],
-            t["tree"][:7],
-            anew,
         )
 
 
@@ -488,11 +494,11 @@ def trial_line(n, rec):
     from .merge import clip
 
     st, name = rec.get("status"), rec.get("branch")
-    head = "trial %s (#%d on %s)" % (name, n, rec.get("on"))
-    auto = "; the queue resolved: %s" % "; ".join(rec["auto"]) if rec.get("auto") else ""
+    head = "trial %s (#%d on %s)" % (name, n, rec.get("on"))  # noqa: UP031
+    auto = "; the queue resolved: %s" % "; ".join(rec["auto"]) if rec.get("auto") else ""  # noqa: UP031
     if st == "pushed" and rec.get("riding"):
         return (
-            "trial %s (#%d riding, its head on %s): %s pushed as it is (GitHub has it: no scan of its own), tree "
+            "trial %s (#%d riding, its head on %s): %s pushed as it is (GitHub has it: no scan of its own), tree "  # noqa: UP031
             "%s: the full run of its tree on %s, waited for before the merge"
             % (name, n, rec.get("on"), (rec.get("sha") or "?")[:7], (rec.get("tree") or "?")[:7], name)
         )

@@ -524,12 +524,12 @@ def cmd_stack(state, cfg, a):
         _forced_line(a.id, stk.last_forced, a.why)
         if was == "post" and o["where"] == "queue":
             print(
-                "%s ← the post-stack, back for work: no free line (%d/%d), the head of the queue"
+                "%s ← the post-stack, back for work: no free line (%d/%d), the head of the queue"  # noqa: UP031
                 % (o["id"], len(stk.in_slots()), stk.slots_n)
             )
         else:
             print(
-                "%s → line (%d/%d)%s"
+                "%s → line (%d/%d)%s"  # noqa: UP031
                 % (
                     o["id"],
                     len(stk.in_slots()),
@@ -555,7 +555,7 @@ def cmd_stack(state, cfg, a):
             gate = tr.car_blockers(trk, c, lock=False)
             if gate:
                 raise ValueError(
-                    "%s is the object of %s:%s, which waits for %s: its PR is blocked, not ready to merge; "
+                    "%s is the object of %s:%s, which waits for %s: its PR is blocked, not ready to merge; "  # noqa: UP031
                     "stack park %s frees the line and keeps the PR on its track"
                     % (a.id, trk["id"], c["n"], ", ".join(gate), a.id)
                 )
@@ -578,7 +578,7 @@ def cmd_stack(state, cfg, a):
                 len(stk.posted()),
                 stk.post_max,
                 o["pr"],
-                "the line is free (%d/%d)" % (len(stk.in_slots()), stk.slots_n)
+                "the line is free (%d/%d)" % (len(stk.in_slots()), stk.slots_n)  # noqa: UP031
                 if was == "slot"
                 else "it left the queue",
             )
@@ -657,12 +657,12 @@ def cmd_stack(state, cfg, a):
                     "stack done {} --car back".format(a.id, trk["id"], c["n"], a.id, a.id)
                 )
             stk.park(a.id, a.reason, leave=True)
-            print("%s parked: it left the stack, the line is free (%d/%d)" % (a.id, len(stk.in_slots()), stk.slots_n))
+            print("%s parked: it left the stack, the line is free (%d/%d)" % (a.id, len(stk.in_slots()), stk.slots_n))  # noqa: UP031
             link = tr.on_stack("park", a.id, reason=a.reason, pr=pr)
         else:
             stk.park(a.id, a.reason)
             print(
-                "%s parked: line → the head of the queue, its branch, PR and status kept (%d/%d); "
+                "%s parked: line → the head of the queue, its branch, PR and status kept (%d/%d); "  # noqa: UP031
                 "a freed line never takes it by itself: depot2 stack start %s"
                 % (a.id, len(stk.in_slots()), stk.slots_n, a.id)
             )
@@ -861,7 +861,7 @@ def _agents_try(state, ags, fn, *args, **kw):
     except ValueError:
         for line in ags.lines:
             print(line)
-        state.commit("team: agents: %s" % "; ".join(ags.lines)[:200])
+        state.commit("team: agents: %s" % "; ".join(ags.lines)[:200])  # noqa: UP031
         raise
 
 
@@ -914,7 +914,7 @@ def cmd_agents(state, cfg, a):
             print(t("cli.agent_rules", paths=", ".join(rules_shown)))
         for path, why in rules_not:
             print("⚠ " + t("cli.agent_rule_not", path=path, why=why))
-        state.commit("team: agents start %s %s %s" % (ag["id"], ag["car"], ag["role"]))
+        state.commit("team: agents start %s %s %s" % (ag["id"], ag["car"], ag["role"]))  # noqa: UP031
         return 0
     if act == "attach":
         ag = ags.attach(a.id, a.agent_id, transcript=a.transcript)
@@ -955,7 +955,7 @@ def cmd_agents(state, cfg, a):
             )
         )
         _agents_given(ags, ag, say, h if h.get("forced") else None)
-        state.commit("team: agents next %s %s" % (ag["id"], h["car"]))
+        state.commit("team: agents next %s %s" % (ag["id"], h["car"]))  # noqa: UP031
         return 0
     if act == "role":
         ag, was, say = _agents_try(state, ags, ags.role, a.id, a.role, usage=usage, by=a.by, force=a.force, why=a.why)
@@ -965,7 +965,7 @@ def cmd_agents(state, cfg, a):
         if shown or why:
             ags.lines.append(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
         _agents_given(ags, ag, say, h if h.get("forced") else None)
-        state.commit("team: agents role %s %s %s" % (ag["id"], h["car"], h["role"]))
+        state.commit("team: agents role %s %s %s" % (ag["id"], h["car"], h["role"]))  # noqa: UP031
         return 0
     if act == "pause":
         ag, works, say = _agents_try(state, ags, ags.pause, a.id, a.why, by=a.by)
@@ -977,7 +977,7 @@ def cmd_agents(state, cfg, a):
             print(say)
         else:
             print(t("cli.agent_paused_rests"))
-        state.commit("team: agents pause %s" % ag["id"])
+        state.commit("team: agents pause %s" % ag["id"])  # noqa: UP031
         return 0
     if act == "resume":
         ag, _, say = _agents_try(state, ags, ags.resume, a.id, usage=usage, by=a.by, force=a.force, why=a.why)
@@ -987,7 +987,7 @@ def cmd_agents(state, cfg, a):
         )
         r = ag["resumed"]
         _agents_given(ags, ag, say, r if r.get("forced") else None)
-        state.commit("team: agents resume %s %s" % (ag["id"], h["car"]))
+        state.commit("team: agents resume %s %s" % (ag["id"], h["car"]))  # noqa: UP031
         return 0
     if act == "hand":
         old, ag, text = _agents_try(
@@ -1004,7 +1004,7 @@ def cmd_agents(state, cfg, a):
                 to=ag["id"],
                 car=ag["car"],
                 done=len(ags.hand_done),
-                hands="%s (%s)" % (h["car"], ROLE_RU[h["role"]]),
+                hands="%s (%s)" % (h["car"], ROLE_RU[h["role"]]),  # noqa: UP031
                 left=len(ag.get("queue") or []),
             )
         )
@@ -1027,7 +1027,7 @@ def cmd_agents(state, cfg, a):
         else:
             print(t("cli.agent_hand_fresh", id=ag["id"]))
         print(text)
-        state.commit("team: agents hand %s %s" % (old["id"], ag["id"]))
+        state.commit("team: agents hand %s %s" % (old["id"], ag["id"]))  # noqa: UP031
         return 0
     if act == "carry":
         ag, entry, left = _agents_try(
@@ -1052,14 +1052,14 @@ def cmd_agents(state, cfg, a):
             from .gates import gates_text
 
             print(t("cli.forced", id=ag["id"], why=entry["why"], gates=gates_text(entry["gates"])))
-        state.commit("team: agents carry %s %s" % (ag["id"], entry["car"]))
+        state.commit("team: agents carry %s %s" % (ag["id"], entry["car"]))  # noqa: UP031
         return 0
     if act == "uncarry":
         ag = _agents_try(state, ags, ags.uncarry, a.id, a.ref, a.why, by=a.by)
         for line in ags.lines:
             print(line)
         print(t("cli.agent_uncarried", id=ag["id"], ref=a.ref, why=a.why.strip(), left=len(ag.get("queue") or [])))
-        state.commit("team: agents uncarry %s %s" % (ag["id"], a.ref))
+        state.commit("team: agents uncarry %s %s" % (ag["id"], a.ref))  # noqa: UP031
         return 0
     if act == "settle":  # under the state's lock (main): the runs that are over, booked on their cars
         ags.settle(by="agents settle")
@@ -1345,7 +1345,7 @@ def cmd_tstack(state, cfg, a):
         print("%s added to the team queue (%d/%d), %s" % (o["id"], len(ts.queue()), ts.queue_max, pri.cell(o)))  # noqa: UP031
     elif act == "start":
         o = ts.start(a.id)
-        print("%s → team line (%d/%d)" % (o["id"], len(ts.in_slots()), ts.slots_n))
+        print("%s → team line (%d/%d)" % (o["id"], len(ts.in_slots()), ts.slots_n))  # noqa: UP031
         cmd = ts.command(o)
         if cmd:
             print(f"run: {cmd}   (then without --dry-run)")
@@ -1540,7 +1540,7 @@ def _cmd_car(state, cfg, tr, a):
             stage=_planning(a),
             priority=a.priority,
             area=a.area,
-            note="%s: %s" % (today(), a.note.strip()) if (a.note or "").strip() else None,
+            note="%s: %s" % (today(), a.note.strip()) if (a.note or "").strip() else None,  # noqa: UP031
         )
         print("{}:{} added, {}".format(t["id"], c["n"], pri.cell(c)))
     elif act == "set":
@@ -1610,12 +1610,12 @@ def _cmd_car(state, cfg, tr, a):
             return 0
         t, c = tr.car(a.ref)
         print()
-        for line in tr.coupling.lines(t, c) or [i18n.t("loco.show_none", ref="%s:%s" % (t["id"], c["n"]))]:
+        for line in tr.coupling.lines(t, c) or [i18n.t("loco.show_none", ref="%s:%s" % (t["id"], c["n"]))]:  # noqa: UP031
             print(line)
         print()
         print(tr.car_md(t["id"]), end="")
         state.commit(
-            "team: tracks car %s %s:%s %s" % (act, t["id"], c["n"], " ".join(a.cars) if act == "carry" else a.car)
+            "team: tracks car %s %s:%s %s" % (act, t["id"], c["n"], " ".join(a.cars) if act == "carry" else a.car)  # noqa: UP031
         )
         return 0
     print()
@@ -2042,7 +2042,7 @@ def cmd_queues(state, cfg, a):
         for line in lines:
             print("- " + line)
         if not a.dry_run and changed:
-            state.commit("team: queues migrate (stack autostart, stages; %d)" % changed)
+            state.commit("team: queues migrate (stack autostart, stages; %d)" % changed)  # noqa: UP031
         return 0
     if a.json:
         print(json.dumps(overview_json(state, cfg), ensure_ascii=False, indent=1))
@@ -2124,7 +2124,7 @@ def _pr_or_none(text):
     try:
         return int(text)
     except ValueError:
-        raise argparse.ArgumentTypeError(t("cli.pr_or_none", value=text))
+        raise argparse.ArgumentTypeError(t("cli.pr_or_none", value=text)) from None
 
 
 def _force_args(q, what):
@@ -2187,6 +2187,7 @@ def _migrate_first(state, cfg, a):
         if n:
             state.commit("team: migrate the depot to schema %d" % migrate.SCHEMA)  # noqa: UP031
     print("\n".join(lines), file=sys.stderr)
+    return None
 
 
 ID_OF = {

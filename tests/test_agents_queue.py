@@ -29,10 +29,10 @@ def at(m, s=0):
 class Clock:
     """The depot's now (agents.now_iso): minutes after T0."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.m = 0
 
-    def __call__(self):
+    def __call__(self) -> str:
         return at(self.m).strftime("%Y-%m-%dT%H:%M:%S+00:00")
 
 
@@ -52,11 +52,11 @@ class QueueBase(AgentsBase):
                 self.n += 1
                 e = {
                     "agentId": run,
-                    "uuid": "t%03d" % self.n,
+                    "uuid": "t%03d" % self.n,  # noqa: UP031
                     "timestamp": at(m, s).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
                     "type": "assistant",
                     "message": {
-                        "id": "msg_t%03d" % self.n,
+                        "id": "msg_t%03d" % self.n,  # noqa: UP031
                         "type": "message",
                         "role": "assistant",
                         "model": "test-model",
@@ -73,7 +73,7 @@ class QueueBase(AgentsBase):
         meta = {"agentType": "general-purpose", "description": "invented"}
         if finished:
             meta["finished"] = True
-        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % run), "w") as f:
+        with open(os.path.join(self.projects, SUB, "agent-%s.meta.json" % run), "w") as f:  # noqa: UP031
             json.dump(meta, f)
 
     def ok(self, *argv):
@@ -88,7 +88,10 @@ class QueueBase(AgentsBase):
 
     def part(self, i, j, run=RUN):
         per = read_transcript(self.path(run))["per_turn"]
-        upto = lambda n: round(sum(x["mtok"] for x in per[:n]), 4)
+
+        def upto(n):
+            return round(sum(x["mtok"] for x in per[:n]), 4)
+
         return round(upto(j) - upto(i), 4)
 
     def spent_rows(self):
@@ -117,7 +120,7 @@ class QueueTest(QueueBase):
         self.assertIn("ag-0001: tr-0001:1 сдан; в руках tr-0001:2 (сборка); в очереди 0", out)
         self.assertIn("ag-0001: на вагон tr-0001:1 записано", out)
         self.assertIn(
-            "сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "
+            "сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "  # noqa: UP031
             "%s. Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
             % (RUN, self.brief),
             out,
@@ -180,7 +183,8 @@ class QueueTest(QueueBase):
             a["by_car_text"], {r: effort.fmt(m, self.t.cfg) for r, m in a["by_car"].items()}
         )  # its texts beside
         self.assertIn(
-            "✓ tr-0001:2 (сборка, %s)" % a["by_car_text"]["tr-0001:2"], out
+            "✓ tr-0001:2 (сборка, %s)" % a["by_car_text"]["tr-0001:2"],  # noqa: UP031
+            out,
         )  # the line writes the view's text
 
     def test_next_has_the_gates_of_a_start_and_the_context_ceiling(self):
@@ -195,10 +199,10 @@ class QueueTest(QueueBase):
         self.assertIn("окно расхода — нет показания окна расхода", err)
         err = self.refused("agents", "next", aid, "--usage", "95")
         self.assertIn("окно 95 % ≥ стоп 90 %", err)
-        err = self.refused(*(dor + ["agents", "next", aid, "--usage", "0.5"]))
+        err = self.refused(*([*dor, "agents", "next", aid, "--usage", "0.5"]))
         self.assertIn("DoR (вход в сборку) — нет брифа", err)
         self.assertNotIn("потолок контекста", err)  # off by default
-        err = self.refused(*(dor + ["--set", "agents.ctx_max=350000", "agents", "next", aid, "--usage", "0.5"]))
+        err = self.refused(*([*dor, "--set", "agents.ctx_max=350000", "agents", "next", aid, "--usage", "0.5"]))
         self.assertIn(
             "потолок контекста — контекст 361 тыс. > потолок 350 тыс. (agents.ctx_max): остаток ag-0001 — "
             "свежему агенту: depot2 agents hand ag-0001 --next --usage N --why «…»",
@@ -209,8 +213,8 @@ class QueueTest(QueueBase):
         self.assertEqual((len(ag["queue"]), len(ag["windows"])), (1, 1))  # nothing moved by a refusal
         out = self.ok(
             *(
-                dor
-                + [
+                [
+                    *dor,
                     "--set",
                     "agents.ctx_max=350000",
                     "agents",
@@ -233,7 +237,7 @@ class QueueTest(QueueBase):
         self.assertIn("в руках tr-0001:1 (сборка)", out)
         err = self.refused("agents", "next", aid, "--usage", "0.5")
         self.assertIn("nothing to give ag-0001: its queue is empty and its locomotive tr-0001:1 is in its hands", err)
-        rc, _, err = self.team("--set", "agents.ctx_max=0", "config")
+        _rc, _, err = self.team("--set", "agents.ctx_max=0", "config")
         self.assertIn("agents.ctx_max is the context ceiling", err)
 
     def test_carry_and_uncarry_one_live_run_per_car_and_one_branch(self):
@@ -304,7 +308,7 @@ class QueueTest(QueueBase):
         # a PR of its own: a soft refusal with the ready command; forced, it takes the run's (none yet)
         err = self.refused("agents", "carry", aid, "tr-0001:3")
         self.assertIn("одна ветка у агента — tr-0001:3: PR #9 — не его локомотива (tr-0001:1)", err)
-        self.assertIn("depot2 agents carry %s tr-0001:3 --force --why «…»" % aid, err)
+        self.assertIn("depot2 agents carry %s tr-0001:3 --force --why «…»" % aid, err)  # noqa: UP031
         self.assertEqual(len(self.agents().get(aid)["queue"]), 1)
         out = self.ok("agents", "carry", aid, "tr-0001:3", "--force", "--why", "старый PR закрыт")
         self.assertIn("tr-0001:3: его свой PR #9 остался в его истории; его PR — PR tr-0001:1", out)
@@ -332,7 +336,7 @@ class RoleTest(QueueBase):
         self.assertIn("tr-0001:1 → st-0001 in the stack queue", out)  # the build's slot, as a start of it gives
         self.assertIn("ag-0001: tr-0001:1 — теперь сборка (было: эскиз)", out)
         self.assertIn(
-            "tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт." % self.brief,
+            "tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт." % self.brief,  # noqa: UP031
             out,
         )
         ag = self.agents().get(aid)
@@ -365,7 +369,7 @@ class TakeTest(QueueBase):
             "ag-0001 остановлен: на вагон tr-0001:1 записано", self.ok("agents", "stop", a1, "--why", "эскиз")
         )
         a2 = self.start("tr-0001:2", "sketch")
-        self.assertIn("%s is ag-0001's, on another car (tr-0001:1)" % RUN, self.refused("agents", "attach", a2, RUN))
+        self.assertIn("%s is ag-0001's, on another car (tr-0001:1)" % RUN, self.refused("agents", "attach", a2, RUN))  # noqa: UP031
         self.clock.m = 4
         a3 = self.start("tr-0001:1", "build")
         out = self.ok("agents", "attach", a3, RUN)

@@ -547,7 +547,7 @@ NET_GIT = ("fetch", "push", "ls-remote")
 # GitHub may lag: the PR is looked at until it shows the head just pushed (HEAD_LOOKS looks at most) and, after `gh pr
 # merge` went through, its merge commit (MERGED_LOOKS). The looks are LOOK_S seconds apart at most (merge.poll_s when
 # it is shorter), and each is one call with no tries of its own (Rider.look_until): a GitHub that fails then stops
-# the ride in a minute or less, never after looks × merge.net_retries tries; `merge resume` goes on from there.
+# the ride in a minute or less, never after looks × merge.net_retries tries; `merge resume` goes on from there.  # noqa: RUF003
 HEAD_LOOKS = 6
 MERGED_LOOKS = 12
 LOOK_S = 5.0
@@ -572,9 +572,9 @@ class Rider(TrialsMixin, WorktreesMixin):
 
     def net_again(self, what, code, out, err, i, tries, pause, looked=""):
         """The line that says a transient failure is tried again: who failed it (the network or GitHub), the text."""
-        text = "%s\n%s" % (err or "", out or "")
+        text = "%s\n%s" % (err or "", out or "")  # noqa: UP031
         self.out(
-            "%s: %s failed (%s): again in %d s%s (%d of %d)"
+            "%s: %s failed (%s): again in %d s%s (%d of %d)"  # noqa: UP031
             % (
                 mergeauto.net_who(text) if code is not None else "network",
                 what,
@@ -591,10 +591,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         network or GitHub), the text. None when the failure is not transient, or merge.net_retries is 0.
         """
         tries, pause = self.net_tries()
-        text = "%s\n%s" % (err or "", out or "")
+        text = "%s\n%s" % (err or "", out or "")  # noqa: UP031
         if not tries or not mergeauto.is_net(code, text):
             return None
-        return "%s failed %d times, %d s apart (%s, transient): %s" % (
+        return "%s failed %d times, %d s apart (%s, transient): %s" % (  # noqa: UP031
             what,
             tries + 1,
             pause,
@@ -708,10 +708,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         return self.net_retry("gh {}".format(" ".join(args[:2])), run)
 
     def gh_json(self, *args):
-        what = "gh %s" % " ".join(args[:2])
+        what = "gh %s" % " ".join(args[:2])  # noqa: UP031
         code, out, err = self.gh(*args)
         if code != 0:
-            raise MergeError(self.net_gave_up(what, code, out, err) or "%s: exit %s: %s" % (what, code, clip(err, 200)))
+            raise MergeError(self.net_gave_up(what, code, out, err) or "%s: exit %s: %s" % (what, code, clip(err, 200)))  # noqa: UP031
         try:
             return json.loads(out or "null")
         except ValueError:
@@ -785,7 +785,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         def waiting(path):
             busy.append(path)
             self.out(
-                "the state's lock (%s) is held by another depot2: the runner waits for it, up to %d s "
+                "the state's lock (%s) is held by another depot2: the runner waits for it, up to %d s "  # noqa: UP031
                 "(merge.lock_wait_s)" % (path, limit)
             )
 
@@ -794,12 +794,12 @@ class Rider(TrialsMixin, WorktreesMixin):
             with self.state.lock(wait_s=limit, on_busy=waiting):
                 got = True
                 if busy:
-                    self.out("the state's lock is free after %d s: the runner goes on" % (time.monotonic() - t0))
+                    self.out("the state's lock is free after %d s: the runner goes on" % (time.monotonic() - t0))  # noqa: UP031
                 yield
         except LockBusy:
             if busy and not got:
                 self.out(
-                    "the state's lock is still held after %d s: the runner leaves; `depot2 merge run --ensure` "
+                    "the state's lock is still held after %d s: the runner leaves; `depot2 merge run --ensure` "  # noqa: UP031
                     "goes on from the same step" % (time.monotonic() - t0)
                 )
             raise
@@ -979,11 +979,11 @@ class Rider(TrialsMixin, WorktreesMixin):
         except Exception as ex:  # noqa: BLE001 (gh's error, a bug: stopped with its reason, never «riding» unattended)
             self.stop(
                 eid,
-                "the runner's error at the step %s: %s: %s"
+                "the runner's error at the step %s: %s: %s"  # noqa: UP031
                 % (self.entry(eid).get("step") or "?", type(ex).__name__, clip(ex, 240)),
             )
             return "stopped"
-        e = self.update(eid, "merged", status="merged", step=None, say="== done: #%d" % e["pr"])
+        e = self.update(eid, "merged", status="merged", step=None, say="== done: #%d" % e["pr"])  # noqa: UP031
         for line in self.arrive(e):
             self.say(eid, line)
         try:  # its own trial's branch, and any the queue left behind
@@ -1101,9 +1101,9 @@ class Rider(TrialsMixin, WorktreesMixin):
             % (e["pr"], e["pr"])
         )
         try:  # the trials stood on it: thrown away (mergetrials.py); its own stays for its resume
-            self.discard_trials("#%d stopped" % e["pr"], keep=eid)
+            self.discard_trials("#%d stopped" % e["pr"], keep=eid)  # noqa: UP031
         except Exception as ex:  # noqa: BLE001 (the stop is recorded already)
-            self.out("trials: not thrown away: %s: %s" % (type(ex).__name__, clip(ex, 160)))
+            self.out("trials: not thrown away: %s: %s" % (type(ex).__name__, clip(ex, 160)))  # noqa: UP031
 
     # --- the gates: a lock, a car's `after` ---
     def gates(self, e):
@@ -1482,11 +1482,11 @@ class Rider(TrialsMixin, WorktreesMixin):
             raise Stop(f"no worktree {wt} (git -C {self.clone} worktree add {wt} {br})")
         cur = self.git(wt, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
         if cur != br:
-            raise Stop("the worktree %s is on %s, not %s" % (wt, cur or "a detached HEAD", br))
+            raise Stop("the worktree %s is on %s, not %s" % (wt, cur or "a detached HEAD", br))  # noqa: UP031
         dirty, causes = self.dirty(wt, eid)
         if dirty:
             raise Stop(
-                "the worktree of %s is dirty: %s%s"
+                "the worktree of %s is dirty: %s%s"  # noqa: UP031
                 % (br, clip("; ".join(dirty), 160), "".join(" — " + c for c in causes))
             )
         code, _, err = self.git(wt, "fetch", "-q", self.remote, timeout=300)
@@ -1494,19 +1494,19 @@ class Rider(TrialsMixin, WorktreesMixin):
             raise Stop(f"git fetch in {wt} failed: {clip(err, 160)}")
         head, ob = self.rev(wt, "HEAD"), self.rev(wt, f"{self.remote}/{br}")
         if not ob:
-            raise Stop("no %s/%s" % (self.remote, br))
+            raise Stop("no %s/%s" % (self.remote, br))  # noqa: UP031
         if pr.get("headRefOid"):
             shown, why = self.pr_head(e["pr"], ob, pr)
             if shown != ob:
                 raise Stop(
-                    "PR #%d's head on GitHub is %s, %s/%s is %s%s"
+                    "PR #%d's head on GitHub is %s, %s/%s is %s%s"  # noqa: UP031
                     % (
                         e["pr"],
                         (shown or "?")[:7],
                         self.remote,
                         br,
                         ob[:7],
-                        " (%d looks, %d s apart, one call each; the last failed: %s)" % (HEAD_LOOKS, self.look_s(), why)
+                        " (%d looks, %d s apart, one call each; the last failed: %s)" % (HEAD_LOOKS, self.look_s(), why)  # noqa: UP031
                         if why
                         else "",
                     )
@@ -2013,19 +2013,22 @@ class Rider(TrialsMixin, WorktreesMixin):
         self.wait_runs(
             e["id"], e["branch"], head, float(self.m["ci_timeout_min"]), "CI of {} @ {}".format(e["branch"], head[:7])
         )
-        self.say(e["id"], "CI green on %s @ %s" % (e["branch"], head[:7]))
+        self.say(e["id"], "CI green on %s @ %s" % (e["branch"], head[:7]))  # noqa: UP031
         # its trial after its own CI, never beside it: a CI that marks a tree its full run tested then has the trial's
         # run reuse that, rather than two full runs of one tree at once
         trial = self.own_trial(e)
         if trial:  # one rule: it merges only when the full run of its tree is green (a red one stops the queue)
-            what = "the full run of #%d's tree %s on its trial %s @ %s" % (
-                e["pr"],
-                (trial.get("tree") or "?")[:7],
-                trial["branch"],
-                trial["sha"][:7],
+            what = (
+                "the full run of #%d's tree %s on its trial %s @ %s"  # noqa: UP031
+                % (
+                    e["pr"],
+                    (trial.get("tree") or "?")[:7],
+                    trial["branch"],
+                    trial["sha"][:7],
+                )
             )
             self.wait_runs(e["id"], trial["branch"], trial["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
-            self.say(e["id"], "%s: green" % what)
+            self.say(e["id"], "%s: green" % what)  # noqa: UP031
         return "merge"
 
     # --- step 3: the merge, then the stack ---
@@ -2050,13 +2053,13 @@ class Rider(TrialsMixin, WorktreesMixin):
             code, out, err = self.pr_merge(n, e["head"])
             if code != 0:
                 raise Stop(
-                    self.net_gave_up("the merge of #%d" % n, code, out, err)
-                    or "the merge of #%d was refused: %s" % (n, clip(err or out, 200))
+                    self.net_gave_up("the merge of #%d" % n, code, out, err)  # noqa: UP031
+                    or "the merge of #%d was refused: %s" % (n, clip(err or out, 200))  # noqa: UP031
                 )
             pr, why = self.look_merged(n, pr)
             if why:
                 raise Stop(
-                    "#%d is merged, but GitHub did not show its merge commit: %d looks, %d s apart, one call "
+                    "#%d is merged, but GitHub did not show its merge commit: %d looks, %d s apart, one call "  # noqa: UP031
                     "each; the last failed (%s)" % (n, MERGED_LOOKS, self.look_s(), why)
                 )
         sha = (pr.get("mergeCommit") or {}).get("oid")
@@ -2100,13 +2103,13 @@ class Rider(TrialsMixin, WorktreesMixin):
             why = (
                 "no answer in time"
                 if code is None
-                else "exit %s: %s" % (code, clip(err or out, 140))
+                else "exit %s: %s" % (code, clip(err or out, 140))  # noqa: UP031
                 if code
-                else "not JSON: %s" % clip(out, 120)
+                else "not JSON: %s" % clip(out, 120)  # noqa: UP031
             )
             self.out(
-                "#%d: look %d of %d at %s failed (%s)%s"
-                % (n, i + 1, looks, what, why, ": again in %d s" % pause if i + 1 < looks else "")
+                "#%d: look %d of %d at %s failed (%s)%s"  # noqa: UP031
+                % (n, i + 1, looks, what, why, ": again in %d s" % pause if i + 1 < looks else "")  # noqa: UP031
             )
         return seen, why
 
@@ -2135,12 +2138,12 @@ class Rider(TrialsMixin, WorktreesMixin):
             code, out, err = self.gh("pr", "merge", str(n), "-R", self.repo, "--merge", "--match-head-commit", head)
             if code == 0 or i == tries or not mergeauto.is_net(code, "{}\n{}".format(err or "", out or "")):
                 return code, out, err
-            self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=", the PR looked at first")
+            self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=", the PR looked at first")  # noqa: UP031
             self.sleep(pause)
             looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
             try:
                 if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
-                    self.out("gh pr merge %d: merged after all (the PR looked at)" % n)
+                    self.out("gh pr merge %d: merged after all (the PR looked at)" % n)  # noqa: UP031
                     return 0, "", ""
             except (ValueError, AttributeError):
                 pass
@@ -2256,7 +2259,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         if cur != self.base or dirty:
             self.say(
                 eid,
-                "the main clone %s is %s: not fast-forwarded%s"
+                "the main clone %s is %s: not fast-forwarded%s"  # noqa: UP031
                 % (c, "dirty" if dirty else "on " + (cur or "?"), "".join(" — " + x for x in causes)),
             )
             return
@@ -2328,7 +2331,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             label, ahead, bases = main_ref, [], [("main", sim_main)]
             if self.depth() > 0:
                 L.append(
-                    "trials: the %d PR(s) after the one riding are tried on top of it on %s<PR> while it rides "
+                    "trials: the %d PR(s) after the one riding are tried on top of it on %s<PR> while it rides "  # noqa: UP031
                     "(merge.presync_depth); a stop of it throws them away; the one riding has its own: a PR merges "
                     "only when the full run of its tree is green" % (self.depth(), self.m.get("trial_prefix"))
                 )
@@ -2418,7 +2421,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             said = []
             dirty, causes = self.dirty(wt, said=said)
             L += ["  " + x for x in said + causes]
-            local, ob = self.rev(wt, "HEAD"), self.rev(wt, "%s/%s" % (self.remote, br))
+            local, ob = self.rev(wt, "HEAD"), self.rev(wt, "%s/%s" % (self.remote, br))  # noqa: UP031
             if local == ob:
                 rel = f"= {self.remote}/{br}"
             elif local and ob and self.is_ancestor(wt, local, ob):
@@ -2525,17 +2528,17 @@ class Rider(TrialsMixin, WorktreesMixin):
         name = self.trial_branch(e["pr"])
         now = trial_brief(e["pr"], e["trial"]) if e.get("trial") else "none yet"
         turn = (
-            "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is "
+            "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is "  # noqa: UP031
             "the same; else its head on %s anew)" % name
         )
         if not prev:
             return [
-                "  trial: %s = its head after the sync, pushed as it is at its CI step (GitHub has it: no scan of "
+                "  trial: %s = its head after the sync, pushed as it is at its CI step (GitHub has it: no scan of "  # noqa: UP031
                 "its own); it merges only when the full run of its tree there is green, with its own CI; now: %s"
                 % (name, now)
             ]
         return [
-            "  trial: %s = #%d + (%s), built while %s rides (the merge as above, the private scan of what it "
+            "  trial: %s = #%d + (%s), built while %s rides (the merge as above, the private scan of what it "  # noqa: UP031
             "carries, git push %s %s; CI on it); %s; now: %s"
             % (name, e["pr"], label, prev, self.remote, name, turn, now)
         ]
@@ -2817,7 +2820,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         lines.append("{} → {}{}".format(o["id"], status, f" — car {car}" if car else ""))
         if o["where"] == "slot":
             lines.append(
-                "note: %s is on a line: its agent must be done with %s before the ride (a dirty worktree "
+                "note: %s is on a line: its agent must be done with %s before the ride (a dirty worktree "  # noqa: UP031
                 "stops it)" % (o["id"], wt)
             )
     elif car:
@@ -3113,7 +3116,7 @@ def state_cell(e, now=None):
         elif e.get("head"):
             out += i18n.t("merge.cell_head", sha=e["head"][:7])
             if (e.get("trial") or {}).get("riding"):
-                out += " · %s" % trial_cell(e["trial"])
+                out += " · %s" % trial_cell(e["trial"])  # noqa: UP031
         return out
     if s == "github":
         g = e.get("github") or {}

@@ -48,7 +48,7 @@ class RulesTest(Base):
             "--set",
             "web.docs.dirs=" + json.dumps([self.docs] if dirs is None else dirs),
         ]
-        return self.team(*(sets + ["rules"] + list(argv)))
+        return self.team(*([*sets, "rules", *list(argv)]))
 
     def got(self, files, **kw):
         rc, out, err = self.rules(files, "--json", **kw)
@@ -70,12 +70,12 @@ class RulesTest(Base):
             (f["path"], f["title"], f["shown"], f["why"], f["cut"]), (p, "Rules for builders", True, None, False)
         )
         self.assertIn("<script>alert(1)</script>", f["text"])  # as text: the page escapes it
-        self.assertEqual((f["bytes"], f["size"]), (os.path.getsize(p), "%d Б" % os.path.getsize(p)))
+        self.assertEqual((f["bytes"], f["size"]), (os.path.getsize(p), "%d Б" % os.path.getsize(p)))  # noqa: UP031
         self.assertEqual(f["mtime"], artifacts.iso(os.path.getmtime(p)))
         self.assertEqual(j["files"][1]["title"], "plain.md")  # no heading: the file's name
-        rc, out, _ = self.rules([p, plain])
+        _rc, out, _ = self.rules([p, plain])
         self.assertIn("Файлов 2 (rules.files), показано 2.", out)
-        self.assertIn("| Rules for builders | `%s` | %d Б |" % (p, os.path.getsize(p)), out)
+        self.assertIn("| Rules for builders | `%s` | %d Б |" % (p, os.path.getsize(p)), out)  # noqa: UP031
         self.assertEqual(self.rules([p, plain], "--md")[1], out)
         home = os.path.expanduser("~")
         if p.startswith(home + "/"):  # a path from ~ is read as the home's
@@ -105,8 +105,8 @@ class RulesTest(Base):
         self.assertEqual((j["n"], j["shown"]), (6, 1))
         for f in j["files"][:5]:
             self.assertEqual((f["text"], f["bytes"], f["mtime"]), (None, None, None))
-        rc, out, _ = self.rules(files)
-        self.assertIn("| — | `%s` | ⚠ вне web.docs.dirs | — |" % files[0], out)
+        _rc, out, _ = self.rules(files)
+        self.assertIn("| — | `%s` | ⚠ вне web.docs.dirs | — |" % files[0], out)  # noqa: UP031
         for text in (json.dumps(j), out):
             self.assertNotIn("private", text)
         j = self.got([os.path.join(self.docs, "builders.md")], dirs=[])
@@ -154,36 +154,37 @@ class StartRulesTest(AgentsBase):
         if art:
             sets += ["--set", "artifacts.dir=" + self.art]
         with mock.patch.object(webui, "read_md", side_effect=AssertionError("read a rule")):
-            rc, out, err = self.team(*(sets + ["agents", "start", ref, "--role", "build", "--usage", "0.5"]))
+            rc, out, err = self.team(*([*sets, "agents", "start", ref, "--role", "build", "--usage", "0.5"]))
         self.assertEqual(rc, 0, err)
         return out.splitlines()
 
     def history(self, aid):
-        return [
+        return next(
             h
             for h in read_jsonl(self.t.state.path("agents-history.jsonl"))
             if h["event"] == "start" and h["agent"] == aid
-        ][0]
+        )
 
     def test_the_line_under_the_runs_folder_the_record_and_the_others_with_why(self):
         notes, gone = os.path.join(self.docs, "notes.txt"), os.path.join(self.docs, "gone.md")
         secret = os.path.join(self.other, "secret.md")
         out = self.started([self.builders, notes, self.review, gone, secret])
-        files = out.index("файлы прогона: %s/tr-0001-1/" % self.art)
+        files = out.index("файлы прогона: %s/tr-0001-1/" % self.art)  # noqa: UP031
         self.assertEqual(
             out[files + 1 :],
             [
-                "правила: %s, %s" % (self.builders, self.review),
-                "⚠ правило %s не передано прогону: не файл .md" % notes,
-                "⚠ правило %s не передано прогону: нет файла" % gone,
-                "⚠ правило %s не передано прогону: вне web.docs.dirs" % secret,
+                "правила: %s, %s" % (self.builders, self.review),  # noqa: UP031
+                "⚠ правило %s не передано прогону: не файл .md" % notes,  # noqa: UP031
+                "⚠ правило %s не передано прогону: нет файла" % gone,  # noqa: UP031
+                "⚠ правило %s не передано прогону: вне web.docs.dirs" % secret,  # noqa: UP031
             ],
         )
         self.assertNotIn("private", "\n".join(out))
         self.assertEqual(self.agents().get("ag-0001")["rules"], [self.builders, self.review])
         self.assertEqual(self.history("ag-0001")["rules"], [self.builders, self.review])
         self.assertIn(
-            "- правила: %s, %s (rules.files)" % (self.builders, self.review), self.team("agents", "show", "ag-0001")[1]
+            "- правила: %s, %s (rules.files)" % (self.builders, self.review),  # noqa: UP031
+            self.team("agents", "show", "ag-0001")[1],
         )
         self.assertEqual(
             json.loads(self.team("agents", "--json")[1])["agents"][0]["rules"], [self.builders, self.review]
@@ -193,13 +194,13 @@ class StartRulesTest(AgentsBase):
         tilde = "~/docs/builders.md"
         with mock.patch.dict(os.environ, {"HOME": self.top}):  # a path from ~ is read as the home's
             out = self.started([tilde], dirs=["~/docs"], art=False)
-        self.assertEqual(out[-1], "правила: %s" % tilde)  # under the start's own line when artifacts.dir is off
+        self.assertEqual(out[-1], "правила: %s" % tilde)  # under the start's own line when artifacts.dir is off  # noqa: UP031
         self.assertNotIn("файлы прогона", "\n".join(out))
         self.assertEqual(self.agents().get("ag-0001")["rules"], [tilde])
 
     def test_none_prints_nothing_and_records_nothing(self):
         out = self.started([])
-        self.assertEqual(out[-1], "файлы прогона: %s/tr-0001-1/" % self.art)
+        self.assertEqual(out[-1], "файлы прогона: %s/tr-0001-1/" % self.art)  # noqa: UP031
         self.assertNotIn("правил", "\n".join(out))
         self.assertNotIn("rules", self.agents().get("ag-0001"))
         self.assertNotIn("rules", self.history("ag-0001"))
@@ -209,7 +210,7 @@ class StartRulesTest(AgentsBase):
         out = self.started([self.builders], ref="tr-0001:2", dirs=[])
         self.assertEqual(
             out[-1],
-            "⚠ правило %s не передано прогону: web.docs.dirs пуст: ни один файл не показывается" % self.builders,
+            "⚠ правило %s не передано прогону: web.docs.dirs пуст: ни один файл не показывается" % self.builders,  # noqa: UP031
         )
         self.assertNotIn("правила:", "\n".join(out))
         self.assertNotIn("rules", self.agents().get("ag-0001"))
@@ -220,8 +221,8 @@ class StartRulesTest(AgentsBase):
         self.assertEqual(
             out[-3:],
             [
-                "the run's files: %s/tr-0001-1/" % self.art,
-                "rules: %s" % self.builders,
-                "⚠ rule %s not handed to the run: no file" % os.path.join(self.docs, "gone.md"),
+                "the run's files: %s/tr-0001-1/" % self.art,  # noqa: UP031
+                "rules: %s" % self.builders,  # noqa: UP031
+                "⚠ rule %s not handed to the run: no file" % os.path.join(self.docs, "gone.md"),  # noqa: UP031
             ],
         )

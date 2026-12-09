@@ -163,8 +163,7 @@ def _parsers(p):
             for sp in a.choices.values():
                 if id(sp) not in seen:
                     seen.add(id(sp))
-                    for q in _parsers(sp):
-                        yield q
+                    yield from _parsers(sp)
 
 
 class LinesWordsTest(unittest.TestCase):

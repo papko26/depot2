@@ -90,7 +90,7 @@ def parse_slots(text):
         return {"policy": "all-free", "n": None}
     m = re.match(r"^(?:max\s*)?(\d+)$", t)
     if not m or int(m.group(1)) < 1:
-        raise TrainError("a line policy is `max N` (N ≥ 1) or `all-free`, got %r" % text)
+        raise TrainError("a line policy is `max N` (N ≥ 1) or `all-free`, got %r" % text)  # noqa: UP031
     return {"policy": "max", "n": int(m.group(1))}
 
 
@@ -191,7 +191,7 @@ class Trains:
             if c.get("in"):
                 lt, lc = self.tracks.lead_of(c)
                 if lc is not None:
-                    ref, t, c = "%s:%s" % (lt["id"], lc["n"]), lt, lc
+                    ref, t, c = "%s:%s" % (lt["id"], lc["n"]), lt, lc  # noqa: UP031
             if ref not in seen:
                 seen.add(ref)
                 out.append((ref, t, c))
@@ -226,7 +226,7 @@ class Trains:
             return {"start": self.start_blockers(tn, now), "DoR": dor}
         if to == "merge":
             out = []
-            for ref, t, c in self.pr_holders(tn):
+            for ref, _t, c in self.pr_holders(tn):
                 s = self.tracks.stage_of(c)
                 if s not in GREEN:
                     out.append(f"{ref}: {stage_labels.stage_name(s)}")
@@ -658,7 +658,7 @@ class Trains:
         queued = {e["pr"] for e in merge.MergeQueue(self.state).entries(open_only=True)}
         plan, bad = [], []
         seen: dict[int, str] = {}
-        for ref, t, c in self.pr_holders(tn):
+        for ref, _t, c in self.pr_holders(tn):
             n = c.get("pr")
             off = i18n.t("trains.off_hint", name=tn["name"], ref=ref)
             if not n:
@@ -903,9 +903,9 @@ class Trains:
                 lo = self.tracks.coupling.view(t, c).get("locomotive")
                 if lo:
                     out.append(
-                        "- %s%s" % ("%s: " % tn["name"] if len(trains) > 1 else "", self.tracks.coupling.short(ref, lo))
+                        "- %s%s" % ("%s: " % tn["name"] if len(trains) > 1 else "", self.tracks.coupling.short(ref, lo))  # noqa: UP031
                     )
-        return [i18n.t("trains.locos_head")] + out + [""] if out else []
+        return [i18n.t("trains.locos_head"), *out, ""] if out else []
 
     def md(self, include_done=False, now=None, heading=True):
         L = [i18n.t("trains.md_heading"), ""] if heading else []

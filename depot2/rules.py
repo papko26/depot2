@@ -124,12 +124,12 @@ def named(cfg):
 def listing_md(j):
     L = [t("rules.heading", ts=when(now_iso())), ""]
     if not j["files"]:
-        return "\n".join(L + [t("rules.none")]) + "\n"
+        return "\n".join([*L, t("rules.none")]) + "\n"
     L += [t("rules.summary", n=j["n"], shown=j["shown"]), "", t("rules.header"), "|---|---|---|---|"]
     for f in j["files"]:
         if f["shown"]:
             L.append(
-                "| %s | `%s` | %s%s | %s |"
+                "| %s | `%s` | %s%s | %s |"  # noqa: UP031
                 % (
                     _cell(f["title"]),
                     _cell(f["path"]),
@@ -139,5 +139,5 @@ def listing_md(j):
                 )
             )
         else:
-            L.append("| — | `%s` | ⚠ %s | — |" % (_cell(f["path"]), _cell(f["why"])))
+            L.append("| — | `%s` | ⚠ %s | — |" % (_cell(f["path"]), _cell(f["why"])))  # noqa: UP031
     return "\n".join(L) + "\n"

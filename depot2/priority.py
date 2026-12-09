@@ -63,7 +63,7 @@ def add_arg(parser):
         dest="priority",
         type=arg,
         metavar="N",
-        help="priority %d-%d, 10 — the most important (default %d)" % (MIN, MAX, DEFAULT),
+        help="priority %d-%d, 10 — the most important (default %d)" % (MIN, MAX, DEFAULT),  # noqa: UP031
     )
 
 
@@ -129,7 +129,7 @@ def get_any(state, cfg, ref):
     if kind == "car":
         tr = Trains(state, cfg).tracks
         trk, c = tr.car(ref)
-        return kind, "%s:%s" % (trk["id"], c["n"]), c
+        return kind, "%s:%s" % (trk["id"], c["n"]), c  # noqa: UP031
     stk = (Stack if kind == "stack" else TeamStack)(state, cfg)
     if not stk._dep_open(ref):
         raise PriorityError(t("priority.not_in_stack" if kind == "stack" else "priority.not_in_tstack", ref=ref))
@@ -156,7 +156,7 @@ def set_any(state, cfg, ref, n, by="priority"):
         twin = c.get("st") if c.get("st") and tr.stack._dep_open(c["st"]) else None
         label = t("priority.label_twin", car=car_ref, st=twin) if twin else car_ref
         if ref not in (car_ref, twin):
-            label = "%s → %s" % (ref, label)  # a moved car's old ref
+            label = "%s → %s" % (ref, label)  # a moved car's old ref  # noqa: UP031
     else:  # a stack object with no car, a team stack item
         from .stack import Stack
         from .tstack import TeamStack

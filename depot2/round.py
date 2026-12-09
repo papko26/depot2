@@ -436,7 +436,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             )
         )
         out(
-            "the stack: %d on lines, %d waiting; the lock pass (round 3): %s"
+            "the stack: %d on lines, %d waiting; the lock pass (round 3): %s"  # noqa: UP031
             % (
                 len(stk.in_slots()),
                 len(stk.queue()),

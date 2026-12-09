@@ -292,7 +292,7 @@ class PriorityMigrateTest(QBase):
         self.assertEqual(self.files(), before)  # wrote nothing
         rc, out, err = self.team("queues", "migrate", "--dry-run")  # a dry run is a reading: it waits for migrate
         self.assertEqual((rc, out), (1, ""))
-        self.assertIn("депо ждёт migrate: его данные — схема 3, этот depot2 читает %d" % SCHEMA, err)
+        self.assertIn("депо ждёт migrate: его данные — схема 3, этот depot2 читает %d" % SCHEMA, err)  # noqa: UP031
         self.assertEqual(self.files(), before)
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
@@ -598,7 +598,7 @@ class QueuesOnlyTest(QBase):
         old_queue(self.t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         self.assertFalse(self.t.state.path_exists(self.t.state.path("trains.json")))
         self.assertTrue(migrate.pending(self.t.state))
-        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
+        rc, _out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("todo: записей 1 — открытые 1 → вагоны нового трека «todo»", err)
         self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
@@ -717,7 +717,7 @@ class QueuesToTracksGitTest(QBase):
         for argv in self.READINGS:
             rc, out, err = self.team(*argv)
             self.assertEqual((rc, out), (1, ""), argv)
-            self.assertIn("депо ждёт migrate: его данные — схема 5, этот depot2 читает %d" % SCHEMA, err, argv)
+            self.assertIn("депо ждёт migrate: его данные — схема 5, этот depot2 читает %d" % SCHEMA, err, argv)  # noqa: UP031
             self.assertNotIn("миграция данных депо", err, argv)
         self.assertTrue(migrate.pending(st))
         self.assertEqual(files(), before)
@@ -746,7 +746,7 @@ class QueuesToTracksGitTest(QBase):
         to_files(t.state)
         t.state.git("add", "--", ".")
         t.state.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "schema 5")
-        lines, n = migrate.run(t.state, t.cfg)
+        _lines, n = migrate.run(t.state, t.cfg)
         t.state.commit("team: migrate the depot to schema 6")
         self.assertEqual(n, 1)
         self.assertEqual(t.state.git("status", "--porcelain").stdout, "")

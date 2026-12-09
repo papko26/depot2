@@ -543,7 +543,7 @@ class MigrateArrivalsTest(Base):
             any(x.startswith("остаются «в пути» ") and x.endswith(": 2 — tr-0001:3, #304") for x in lines), lines
         )
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, before)  # a dry run writes nothing
-        rc, out, err = self.team("agents", "settle")  # a command that writes migrates first
+        rc, _out, err = self.team("agents", "settle")  # a command that writes migrates first
         self.assertEqual(rc, 0, err)
         self.assertIn("миграция данных депо: схема 4 → 5", err)
         self.assertEqual(migrate.version(self.t.state), migrate.SCHEMA)
@@ -568,7 +568,7 @@ class MigrateArrivalsTest(Base):
         snap = {f: slurp(self.t.state.path(f)) for f in before}
         self.assertEqual(
             migrate.run(self.t.state, self.t.cfg),
-            (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA], 0),
+            (["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA], 0),  # noqa: UP031
         )
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, snap)
         lines = migrate.step_arrivals(self.t.state, self.t.cfg, dry_run=True)  # cut short and run again: nothing left

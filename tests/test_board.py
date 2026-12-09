@@ -206,14 +206,14 @@ class LimitTest(GateBase):
         rc, _, err = self.team(*([*sets, "stack", "start", "st-0002"]))
         self.assertEqual(rc, 1)
         self.assertIn("лимит колонки — no free line (1/1), stack.slots", err)
-        rc, out, err = self.team(*(sets + ["stack", "start", "st-0002", "--force", "--why", "владелец: пятый агент"]))
+        rc, out, err = self.team(*([*sets, "stack", "start", "st-0002", "--force", "--why", "владелец: пятый агент"]))
         self.assertEqual(rc, 0, err)
         self.assertIn("| **Сборка — на путях (2/1) ⚠ сверх лимита** |", out)
         self.assertIn("| П+ | путь | st-0002 b |", out)
-        board = self.team(*(sets + ["board"]))[1]
+        board = self.team(*([*sets, "board"]))[1]
         self.assertIn("| сборка | 2 | пути 2/1 ⚠ сверх лимита |", board)
         self.assertIn("### Сборка — 2 · пути 2/1 ⚠ сверх лимита", board)
-        lim = json.loads(self.team(*(sets + ["board", "--json"]))[1])["columns"][3]["limit"]
+        lim = json.loads(self.team(*([*sets, "board", "--json"]))[1])["columns"][3]["limit"]
         self.assertEqual(lim, {"what": "пути", "key": "stack.slots", "used": 2, "max": 1, "over": True})
         # the post-stack's places
         for oid, pr in (("st-0001", "301"), ("st-0002", "302")):
@@ -237,16 +237,18 @@ class LimitTest(GateBase):
                     ]
                 )
             )
-        self.assertEqual(self.team(*(sets + ["stack", "post", "st-0001"]))[0], 0)
-        rc, _, err = self.team(*(sets + ["stack", "post", "st-0002"]))
+        self.assertEqual(self.team(*([*sets, "stack", "post", "st-0001"]))[0], 0)
+        rc, _, err = self.team(*([*sets, "stack", "post", "st-0002"]))
         self.assertIn("пост-стек полон (1/1): st-0002 stays on its line", err)
-        self.assertEqual(self.team(*(sets + ["stack", "post", "st-0002", "--force", "--why", "оба ждут слова"]))[0], 0)
+        self.assertEqual(self.team(*([*sets, "stack", "post", "st-0002", "--force", "--why", "оба ждут слова"]))[0], 0)
         self.assertEqual(
             self.stk().get("st-0002")["stages"][-1]["gates"],
             {
                 "limit": [
-                    "пост-стек полон (1/1): st-0002 stays on its line; the owner merges one first "
-                    "(stack done), or one goes back for work (stack start)"
+                    (
+                        "пост-стек полон (1/1): st-0002 stays on its line; the owner merges one first "
+                        "(stack done), or one goes back for work (stack start)"
+                    )
                 ]
             },
         )
@@ -422,7 +424,7 @@ class BoardTest(GateBase):
         )
         self.assertIn("Доска (`depot2 board`): тележка 3 · эскиз 1 · сборка 1; стек — её вид", self.team("stack")[1])
         for n in range(3):
-            self.team("tracks", "car", "add", "tr-0002", "--title", "ещё %d" % n)
+            self.team("tracks", "car", "add", "tr-0002", "--title", "ещё %d" % n)  # noqa: UP031
         md = self.team("board", "--limit", "2")[1]
         self.assertIn("… и ещё 4 (`depot2 board --limit 0`).", md)
 

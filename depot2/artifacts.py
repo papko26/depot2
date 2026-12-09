@@ -166,21 +166,22 @@ def _walk(top, budget):
 class Cars:
     """A folder's name → its car: {ref, title, stage, stage_ru}, or None."""
 
-    def __init__(self, state, cfg):
+    def __init__(self, state, cfg) -> None:
         from .stack import Stack
         from .tracks import Tracks
 
         self.stk = Stack(state, cfg)
         self.tk = Tracks(state, cfg)
         self.tk._stack = self.stk
-        self.by_branch, self.by_agent = {}, {}
+        self.by_branch: dict = {}
+        self.by_agent: dict = {}
         for o in self.stk.objects():
             if o.get("branch"):
                 self.by_branch.setdefault(base_name(o["id"], o["branch"]), self._obj(o))
         for tr in self.tk.tracks():
             for c in tr["cars"]:
                 if c.get("branch"):  # a car beats its stack object
-                    self.by_branch[base_name("%s:%s" % (tr["id"], c["n"]), c["branch"])] = self._car(tr, c)
+                    self.by_branch[base_name("%s:%s" % (tr["id"], c["n"]), c["branch"])] = self._car(tr, c)  # noqa: UP031
         for ag in (state.load(state.path("agents.json")) or {}).get("agents") or []:
             if isinstance(ag, dict) and isinstance(ag.get("files"), str) and ag.get("car"):
                 self.by_agent[ag["files"]] = ag["car"]  # the folder an agent's start made for its car
@@ -188,7 +189,7 @@ class Cars:
     def _car(self, tr, c):
         s = self.tk.stage_of(c)
         return {
-            "ref": "%s:%s" % (tr["id"], c["n"]),
+            "ref": "%s:%s" % (tr["id"], c["n"]),  # noqa: UP031
             "title": c.get("title") or "",
             "stage": s,
             "stage_ru": stage_labels.stage_name(s),
@@ -203,7 +204,7 @@ class Cars:
             got = self._ref(self.by_agent[name])
             if got:
                 return got
-        for word in ("",) + tuple(sorted(PREFIX.values())):
+        for word in ("", *tuple(sorted(PREFIX.values()))):
             if name.startswith(word) and name[len(word) :] in self.by_branch:
                 return self.by_branch[name[len(word) :]]
         m = RE_NAME.match(name)
@@ -212,7 +213,7 @@ class Cars:
         parts = m.group(2).split("-")
         for k in range(len(parts), 0, -1):
             try:
-                tr, c = self.tk.car("%s:%s" % (m.group(1), "-".join(parts[:k])))
+                tr, c = self.tk.car("%s:%s" % (m.group(1), "-".join(parts[:k])))  # noqa: UP031
             except ValueError:
                 continue
             return self._car(tr, c)
@@ -228,7 +229,7 @@ class Cars:
     def canon(self, ref):
         try:
             tr, c = self.tk.car(ref)
-            return "%s:%s" % (tr["id"], c["n"])
+            return "%s:%s" % (tr["id"], c["n"])  # noqa: UP031
         except ValueError:
             return ref
 
@@ -325,14 +326,14 @@ def _state_line(j):
 def _car_cell(f):
     if not f["ref"]:
         return t("artifacts.no_car")
-    return "%s %s" % (f["ref"], _cell(f["title"]))
+    return "%s %s" % (f["ref"], _cell(f["title"]))  # noqa: UP031
 
 
 def listing_md(j):
     L = [t("artifacts.heading", ts=when(now_iso())), ""]
     bad = _state_line(j)
     if bad:
-        return "\n".join(L + [bad]) + "\n"
+        return "\n".join([*L, bad]) + "\n"
     L.append(t("artifacts.summary", dir=j["dir"], n=len(j["folders"]), files=j["files"], size=j["size"]))
     L.append("")
     if not j["folders"]:
@@ -342,7 +343,7 @@ def listing_md(j):
     L.append("|---|---|---|---|---|---|")
     for f in j["folders"]:
         L.append(
-            "| %s | %s | %s | %s%d | %s | %s |"
+            "| %s | %s | %s | %s%d | %s | %s |"  # noqa: UP031
             % (
                 _cell(f["folder"]),
                 _car_cell(f),
@@ -374,7 +375,7 @@ def files_md(j):
         ]
         if f["entries"]:
             L += [t("artifacts.files_header"), "|---|---|---|"]
-            L += ["| %s | %s | %s |" % (_cell(e["name"]), e["size"], when(e["mtime"])) for e in f["entries"]]
+            L += ["| %s | %s | %s |" % (_cell(e["name"]), e["size"], when(e["mtime"])) for e in f["entries"]]  # noqa: UP031
         if f["more"]:
             L += ["", t("artifacts.more", n=f["more"], shown=MAX_FILES)]
         if f["cut"]:
