@@ -315,7 +315,7 @@ class CommandTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             rc = cli.main(["--state", h.dir, "--set", "command=" + self.CMD, "agents", "show", "ag-0099"])
         self.assertEqual(rc, 1)
-        self.assertIn(f"no agent ag-0099 ({self.CMD} agents --all)", err.getvalue())
+        self.assertIn(f"нет агента ag-0099 ({self.CMD} agents --all)", err.getvalue())
 
     def test_a_command_that_cannot_stand_in_a_message_is_refused(self):
         for bad in ("", " depot2", "run{x}", "run 50%", "a<b", 'a"b', "a\nb", 5, None):

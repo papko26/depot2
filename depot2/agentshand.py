@@ -19,16 +19,16 @@ class HandMixin:
         the text of that message).
         """
         if not (why or "").strip():
-            raise AgentError("agents pause needs a reason: --why «…»")
+            raise AgentError(t("agents.why_needed", cmd="agents pause"))
         self.settle(by="agents pause")
         ag = self.get(aid)
         self._may_give(ag)
         if ag.get("state") != "live":
-            raise AgentError("%s is %s: nothing to pause" % (aid, STATE_LABELS.get(ag.get("state"), ag.get("state"))))  # noqa: UP031
-        if ag.get("paused"):
             raise AgentError(
-                i18n.typed("%s is paused already (%s): {depot2} agents resume %s") % (aid, ag["paused"]["why"], aid)
+                t("agents.pause_not_live", id=aid, state=STATE_LABELS.get(ag.get("state"), ag.get("state")))
             )
+        if ag.get("paused"):
+            raise AgentError(t("agents.paused_already", id=aid, why=ag["paused"]["why"]))
         rd = self.reading(ag)
         h = hands(ag)
         ag["paused"] = {"ts": now_iso(), "why": why.strip(), "by": (by or t("agents.by_orchestrator")).strip()}
@@ -45,7 +45,7 @@ class HandMixin:
         ag = self.get(aid)
         self._may_give(ag)
         if not ag.get("paused"):
-            raise AgentError(i18n.typed("%s is not paused ({depot2} agents pause %s --why «…»)") % (aid, aid))
+            raise AgentError(t("agents.not_paused", id=aid))
         h = hands(ag)
         trk, c, ref = self.car_of(h["car"])
         usage = self.usage_now(usage)
@@ -94,15 +94,19 @@ class HandMixin:
         for the run that takes it).
         """
         if not (why or "").strip():
-            raise AgentError("agents hand needs a reason: --why «…»")
+            raise AgentError(t("agents.why_needed", cmd="agents hand"))
         why = why.strip()
         self.settle(by="agents hand")
         ag = self.get(aid)
         self._may_give(ag)
         if ag.get("state") != "live":
             raise AgentError(
-                i18n.typed("%s is %s: nothing to hand — a new run on its locomotive: {depot2} agents start %s --role R")
-                % (aid, STATE_LABELS.get(ag.get("state"), ag.get("state")), ag["car"])
+                t(
+                    "agents.hand_not_live",
+                    id=aid,
+                    state=STATE_LABELS.get(ag.get("state"), ag.get("state")),
+                    car=ag["car"],
+                )
             )
         h = hands(ag)
         q = list(ag.get("queue") or [])
@@ -113,10 +117,7 @@ class HandMixin:
         elif h["car"] != ag["car"]:
             give, rest = {"car": ag["car"], "role": lead_role(ag)}, []
         else:
-            raise AgentError(
-                "nothing to hand with --next: the queue of %s is empty and its locomotive %s is in its "  # noqa: UP031
-                "hands (without --next it goes over in the hands)" % (aid, ag["car"])
-            )
+            raise AgentError(t("agents.hand_next_empty", id=aid, car=ag["car"]))
         trk, c, ref = self.car_of(give["car"])
         other = self._taker(ag, to) if to else None
         usage = self.usage_now(usage)
@@ -246,24 +247,18 @@ class HandMixin:
         """
         other = self.get(str(to).strip())
         if other is ag:
-            raise AgentError("--to is another agent's record, not %s itself" % ag["id"])  # noqa: UP031
+            raise AgentError(t("agents.to_itself", id=ag["id"]))
         if other.get("run_to"):
-            raise AgentError("%s passed its run on to %s: --to %s" % (other["id"], other["run_to"], other["run_to"]))  # noqa: UP031
+            raise AgentError(t("agents.to_passed", id=other["id"], to=other["run_to"]))
         if other.get("state") not in ("finished", "stopped"):
-            raise AgentError(
-                "%s is live, with work of its own: --to takes the run of a record that is over (finished "  # noqa: UP031
-                "or stopped)" % other["id"]
-            )
+            raise AgentError(t("agents.to_live", id=other["id"]))
         if not other.get("agent_id"):
-            raise AgentError("%s has no run: it was never attached" % other["id"])  # noqa: UP031
+            raise AgentError(t("agents.to_no_run", id=other["id"]))
         rd = self.reading(other)
         if rd is None:
-            raise AgentError("%s: its transcript is not found (%s)" % (other["id"], other.get("transcript")))  # noqa: UP031
+            raise AgentError(t("agents.to_no_transcript", id=other["id"], path=other.get("transcript")))
         if not self.rests(rd):
-            raise AgentError(
-                "the run of %s works now (its last line %s): it takes the rest when it rests"  # noqa: UP031
-                % (other["id"], _hm(rd["last_at"]))
-            )
+            raise AgentError(t("agents.to_works", id=other["id"], at=_hm(rd["last_at"])))
         return other
 
     def _title(self, ref):

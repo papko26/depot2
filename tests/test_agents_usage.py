@@ -61,7 +61,7 @@ class UsageCmdTest(AgentsBase):
         rc, _, err = self.team(*cmd("print('n/a')"), "agents", "start", "tr-0001:1", "--role", "sketch")
         self.assertIn("agents.usage_cmd его не дал (в её ответе «n/a» нет числа)", err)
         rc, _, err = self.team(*cmd("print('250')"), "agents", "start", "tr-0001:1", "--role", "sketch")
-        self.assertIn("agents.usage_cmd его не дал (команда не прошла: --usage is the usage window's share", err)
+        self.assertIn("agents.usage_cmd его не дал (команда не прошла: --usage — доля окна расхода", err)
         self.assertFalse(self.t.state.path_exists(self.t.state.path("agents.json")))  # nothing written by a refusal
         rc, _, err = self.team(*cmd("print('0.5')"), "agents", "start", "tr-0001:1", "--role", "sketch")
         self.assertEqual(rc, 0, err)

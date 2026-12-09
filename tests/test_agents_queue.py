@@ -238,7 +238,7 @@ class QueueTest(QueueBase):
         out = self.ok("agents", "next", aid, "--usage", "0.5")
         self.assertIn("в руках tr-0001:1 (сборка)", out)
         err = self.refused("agents", "next", aid, "--usage", "0.5")
-        self.assertIn("nothing to give ag-0001: its queue is empty and its locomotive tr-0001:1 is in its hands", err)
+        self.assertIn("ag-0001 давать нечего: его очередь пуста, а его локомотив tr-0001:1 у него в руках", err)
         _rc, _, err = self.team("--set", "agents.ctx_max=0", "config")
         self.assertIn("agents.ctx_max — потолок контекста", err)
 
@@ -249,11 +249,9 @@ class QueueTest(QueueBase):
         out = self.ok("agents", "carry", a1, "tr-0001:3", "--at", "1")
         self.assertIn("ag-0001: tr-0001:3 (сборка) в очереди, 1 из 2", out)
         self.assertEqual([x["car"] for x in self.agents().get(a1)["queue"]], ["tr-0001:3", "tr-0001:2"])
-        self.assertIn("tr-0001:2 is in the queue of ag-0001 already", self.refused("agents", "carry", a1, "tr-0001:2"))
-        self.assertIn("tr-0001:1 is the locomotive of ag-0001", self.refused("agents", "carry", a1, "tr-0001:1"))
-        self.assertIn(
-            "--at is a place in the queue, 1-3", self.refused("agents", "carry", a1, "tr-0001:0", "--at", "5")
-        )
+        self.assertIn("tr-0001:2 уже в очереди ag-0001", self.refused("agents", "carry", a1, "tr-0001:2"))
+        self.assertIn("tr-0001:1 — локомотив ag-0001", self.refused("agents", "carry", a1, "tr-0001:1"))
+        self.assertIn("--at — место в очереди, 1-3", self.refused("agents", "carry", a1, "tr-0001:0", "--at", "5"))
         # a car not started in another run's queue moves; one another run works on is refused
         out = self.ok("agents", "carry", a2, "tr-0001:2", "--role", "sketch")
         self.assertIn("tr-0001:2 ушёл из очереди ag-0001 к ag-0002", out)
@@ -275,10 +273,10 @@ class QueueTest(QueueBase):
         out = self.ok("agents", "uncarry", a1, "tr-0001:3", "--why", "не нужен")
         self.assertIn("ag-0001: tr-0001:3 убран из очереди (не нужен); осталось 0", out)
         self.assertIn(
-            "tr-0001:3 is not in the queue of ag-0001", self.refused("agents", "uncarry", a1, "tr-0001:3", "--why", "x")
+            "tr-0001:3 нет в очереди ag-0001", self.refused("agents", "uncarry", a1, "tr-0001:3", "--why", "x")
         )
         self.assertIn(
-            "tr-0001:1 was in the hands of ag-0001: a started car stays with its run",
+            "tr-0001:1 был в руках у ag-0001: начатый вагон остаётся с его прогоном",
             self.refused("agents", "uncarry", a1, "tr-0001:1", "--why", "x"),
         )
         self.assertEqual([e for e, a in self.events() if a == a1], ["start", "carry", "carry", "uncarry", "uncarry"])
@@ -346,7 +344,7 @@ class RoleTest(QueueBase):
         self.assertEqual(self.car("tr-0001:1")["stage"], "build")
         self.assertIn("ждёт сообщения: tr-0001:1 отдан в ", self.ok("agents"))
         self.assertIn(
-            "ag-0001 has tr-0001:1 as сборка already", self.refused("agents", "role", aid, "build", "--usage", "0.5")
+            "у ag-0001 уже tr-0001:1 в роли «сборка»", self.refused("agents", "role", aid, "build", "--usage", "0.5")
         )
         self.turns([(6, 0)], finished=False)  # the orchestrator's message resumed it
         self.assertEqual(self.agents().get(aid)["state"], "live")
@@ -358,7 +356,7 @@ class RoleTest(QueueBase):
         # a stopped record gets no role: a new one takes its run
         a2 = self.start("tr-0001:2", "sketch")
         self.ok("agents", "stop", a2, "--why", "хватит")
-        self.assertIn("ag-0002 is stopped: a new record takes its run", self.refused("agents", "role", a2, "build"))
+        self.assertIn("ag-0002 остановлен: его прогон берёт новая запись", self.refused("agents", "role", a2, "build"))
 
 
 class TakeTest(QueueBase):
@@ -371,7 +369,9 @@ class TakeTest(QueueBase):
             "ag-0001 остановлен: на вагон tr-0001:1 записано", self.ok("agents", "stop", a1, "--why", "эскиз")
         )
         a2 = self.start("tr-0001:2", "sketch")
-        self.assertIn("%s is ag-0001's, on another car (tr-0001:1)" % RUN, self.refused("agents", "attach", a2, RUN))  # noqa: UP031
+        self.assertIn(
+            "%s принадлежит ag-0001, на другом вагоне (tr-0001:1)" % RUN, self.refused("agents", "attach", a2, RUN)
+        )  # noqa: UP031
         self.clock.m = 4
         a3 = self.start("tr-0001:1", "build")
         out = self.ok("agents", "attach", a3, RUN)

@@ -428,7 +428,9 @@ class TeamStackCliTest(unittest.TestCase):
         )
         q = os.path.join(self.dir, "q.md")
         out = self.team("round", "--kind", "ballot", "--input", q, "--dry-run").stdout
-        self.assertIn("  раунд 1: вызовов: 5, ходов с инструментами до 4 на каждый, потолок 0.016%UW (0.16 MTok), 900 с", out)
+        self.assertIn(
+            "  раунд 1: вызовов: 5, ходов с инструментами до 4 на каждый, потолок 0.016%UW (0.16 MTok), 900 с", out
+        )
         self.assertIn("потолки раунда: 0.18%UW (1.8 MTok), вызовов 16", out)
         self.assertNotIn("$", out.replace("--max-budget-usd", ""))
         out = self.team("--set", "round.budget_mtok=2.4", "round", "--kind", "ballot", "--input", q).stdout

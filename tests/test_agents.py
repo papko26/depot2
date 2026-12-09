@@ -143,7 +143,7 @@ class StartGateTest(AgentsBase):
         # a car by its stack object: an object that is no car's is refused
         self.team("stack", "add", "--title", "не вагон")
         rc, _, err = self.team("agents", "start", "st-0001", "--role", "sketch", "--usage", "0.5")
-        self.assertIn("st-0001 is no track's car", err)
+        self.assertIn("st-0001 — не вагон трека", err)
 
     def test_usage_reads_a_share_or_percent(self):
         self.assertEqual(parse_usage("0.62"), 0.62)
@@ -338,13 +338,13 @@ class TranscriptTest(AgentsBase):
         ag = self.agents().get("ag-0001")
         self.assertEqual((ag["agent_id"], ag["transcript"]), (LIVE, self.path(LIVE)))
         rc, _, err = self.team("agents", "attach", "ag-0002", LIVE)  # a live record's run is its own
-        self.assertIn("%s is ag-0001's, and ag-0001 is live: stop it first" % LIVE, err)  # noqa: UP031
+        self.assertIn("%s принадлежит ag-0001, а ag-0001 жив: сначала остановите его" % LIVE, err)  # noqa: UP031
         rc, _, err = self.team("agents", "attach", "ag-0001", DONE)
-        self.assertIn(f"ag-0001 is attached to {LIVE} already", err)
+        self.assertIn(f"ag-0001 уже привязан к {LIVE}", err)
         rc, _, err = self.team("agents", "attach", "ag-0001", LIVE)  # the same link again: nothing changes
         self.assertEqual(rc, 0, err)
         # a transcript given by its path
-        with self.assertRaisesRegex(AgentError, "no file"):
+        with self.assertRaisesRegex(AgentError, "нет файла"):
             self.agents().attach("ag-0002", DONE, os.path.join(self.projects, "x" * 256))
         other = os.path.join(self.projects, "elsewhere.jsonl")
         shutil.copy(self.path(DONE), other)
@@ -541,7 +541,7 @@ class SpendTest(AgentsBase):
             (ag["state"], ag["stopped"]["why"], ag["stopped"]["by"]), ("stopped", "ушёл не туда", "оркестратор")
         )
         rc, _, err = self.team("agents", "stop", "ag-0001", "--why", "ещё раз")
-        self.assertIn("ag-0001 is остановлен already", err)
+        self.assertIn("ag-0001 уже остановлен", err)
         rc, out, _ = self.team("agents", "show", "ag-0001")
         self.assertIn("## ag-0001 — проект, tr-0001:2", out)
         self.assertIn("- состояние: остановлен", out)

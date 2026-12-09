@@ -116,7 +116,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         for a in self.data["agents"]:
             if a["id"] == aid:
                 return a
-        raise AgentError("no agent {} ({})".format(aid, i18n.command("agents --all")))
+        raise AgentError(t("agents.no_agent", id=aid))
 
     def _save(self, event, ag, **fields):
         self.state.save(self.path, self.data)
@@ -743,7 +743,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         if re.match(r"^st-\d{4}$", ref):
             t, c = tr.car_by_stack(ref)
             if c is None:
-                raise AgentError(f"{ref} is no track's car: an agent runs on a car (tr-NNNN:N)")
+                raise AgentError(i18n.t("agents.stack_no_car", ref=ref))
         else:
             t, c = tr.car(ref)
         return t, c, "{}:{}".format(t["id"], c["n"])
@@ -951,7 +951,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         Returns the new agent.
         """
         if role not in ROLES:
-            raise AgentError("a role is one of {}".format(", ".join(ROLES)))
+            raise AgentError(t("agents.role_one_of", roles=", ".join(ROLES)))
         self.settle(by="agents start")  # an agent that finished meanwhile no longer holds the car
         trk, c, ref = self.car_of(ref)
         usage = self.usage_now(usage)
@@ -1114,24 +1114,20 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
     def attach(self, aid, agent_id, transcript=None):
         ag = self.get(aid)
         if ag.get("state") != "live":
-            raise AgentError(
-                "{} is {}: only a live agent is attached".format(
-                    aid, STATE_LABELS.get(ag.get("state"), ag.get("state"))
-                )
-            )
+            raise AgentError(t("agents.attach_live", id=aid, state=STATE_LABELS.get(ag.get("state"), ag.get("state"))))
         m = RE_AGENT_ID.match(str(agent_id or "").strip())
         if not m:
-            raise AgentError(f"a run id is letters and digits (the executor's run id), got {agent_id!r}")
+            raise AgentError(t("agents.run_id", id=repr(agent_id)))
         agent_id = m.group(1)
         if transcript:
             path = os.path.abspath(os.path.expanduser(transcript))
             if not os.path.isfile(path):
-                raise AgentError(f"no file {transcript}")
+                raise AgentError(t("agents.no_file", path=transcript))
         else:
             path = find_transcript(self.cfg, agent_id)
         path = _tilde(path)
         if ag.get("agent_id") and (ag["agent_id"], ag.get("transcript")) != (agent_id, path):
-            raise AgentError("{} is attached to {} already ({})".format(aid, ag["agent_id"], ag.get("transcript")))
+            raise AgentError(t("agents.attached_already", id=aid, run=ag["agent_id"], path=ag.get("transcript")))
         if ag.get("agent_id"):
             return ag
         took = None
@@ -1172,30 +1168,20 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         — a sketch and its build by one run (or `agents role`, the same record); else AgentError.
         """
         if other.get("state") not in ("finished", "stopped"):
-            raise AgentError(
-                i18n.typed(
-                    "%s is %s's, and %s is live: stop it first ({depot2} agents stop %s --why «…») or give it "
-                    "the new role itself ({depot2} agents role %s ROLE)"
-                )
-                % (agent_id, other["id"], other["id"], other["id"], other["id"])
-            )
+            raise AgentError(t("agents.run_held_live", run=agent_id, id=other["id"]))
         if ag["car"] not in cars_of(other):
-            raise AgentError(
-                i18n.typed(
-                    "%s is %s's, on another car (%s): a run takes another car through its queue ({depot2} agents "
-                    "carry %s %s)"
-                )
-                % (agent_id, other["id"], other["car"], other["id"], ag["car"])
-            )
+            raise AgentError(t("agents.run_held_car", run=agent_id, id=other["id"], car=other["car"], ref=ag["car"]))
         return other
 
     def stop(self, aid, why, by=None):
         """The orchestrator stopped it (or will): recorded; the spend so far booked on the car."""
         ag = self.get(aid)
         if not (why or "").strip():
-            raise AgentError("agents stop needs a reason: --why «…»")
+            raise AgentError(t("agents.why_needed", cmd="agents stop"))
         if ag.get("state") != "live":
-            raise AgentError("%s is %s already" % (aid, STATE_LABELS.get(ag.get("state"), ag.get("state"))))  # noqa: UP031
+            raise AgentError(
+                t("agents.state_already", id=aid, state=STATE_LABELS.get(ag.get("state"), ag.get("state")))
+            )
         rd = self.reading(ag)
         if hands(ag) is not None:  # the car in its hands handed in before the stop, or stopped mid-work (window_handed)
             self._windows(ag)[-1]["handed"] = self.handed_back(ag, rd)

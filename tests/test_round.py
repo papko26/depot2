@@ -397,7 +397,8 @@ class ResumeTest(unittest.TestCase):
         _, _, lines = self.resume(rid, dry_run=True)
         self.assertIn(f"ПРОДОЛЖЕНИЕ раунда {rid} (ballot), его процесс умер на ходу", lines)
         self.assertIn(
-            "сохранено от прерванного прохода: " + ", ".join(sorted([f"{c}-r1" for c in characters.IDS] + ["builder-r2"])),
+            "сохранено от прерванного прохода: "
+            + ", ".join(sorted([f"{c}-r1" for c in characters.IDS] + ["builder-r2"])),
             lines,
         )
         r, runner, _ = self.resume(rid)
@@ -461,9 +462,7 @@ class ResumeTest(unittest.TestCase):
         write_json(path, rj)
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
-        self.assertIn(
-            "брейншторм, чей процесс умер: он не продолжается, и его взнос не вернулся", str(cm.exception)
-        )
+        self.assertIn("брейншторм, чей процесс умер: он не продолжается, и его взнос не вернулся", str(cm.exception))
 
 
 class Died(Exception):

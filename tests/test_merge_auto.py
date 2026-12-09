@@ -665,8 +665,7 @@ class TrialWithPushTest(AutoBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
         self.order(
-            f"прогон его пробы mq/301 @ {e['head'][:7]} не тестирует и через 3 с (merge.trial_lead_s): пуш "
-            "feat-a идёт",
+            f"прогон его пробы mq/301 @ {e['head'][:7]} не тестирует и через 3 с (merge.trial_lead_s): пуш feat-a идёт",
             f"into feat-a: {e['head'][:7]}, CI anew",
             "CI green on feat-a",
         )

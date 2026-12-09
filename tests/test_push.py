@@ -485,7 +485,10 @@ class ExportTest(PushBase):
         self.assertEqual(st["export"]["folder"], "db-export")
         self.assertGreater(st["export"]["writes"], 0)
         out = self.team("backup", "--status").stdout
-        self.assertIn("ждут: коммитов 0 (по локальным ссылкам, без сети); записей в базу с её последней выгрузки в db-export/: 0", out)
+        self.assertIn(
+            "ждут: коммитов 0 (по локальным ссылкам, без сети); записей в базу с её последней выгрузки в db-export/: 0",
+            out,
+        )
         self.assertIn("последняя выгрузка: ", out)
         # Nothing written since: the export is the same bytes, no commit, nothing to push.
         out = self.team("backup", "--push").stdout

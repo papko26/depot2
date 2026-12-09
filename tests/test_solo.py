@@ -151,7 +151,9 @@ class SoloRoundTest(Base):
             "+ расход с тех пор + его потолок достигли бы 90%UW (900 MTok)",
             text,
         )
-        self.assertIn("  раунд 1: вызовов: 1, ходов с инструментами до 4 на каждый, потолок 0.016%UW (0.16 MTok), 900 с", text)
+        self.assertIn(
+            "  раунд 1: вызовов: 1, ходов с инструментами до 4 на каждый, потолок 0.016%UW (0.16 MTok), 900 с", text
+        )
         self.assertNotIn("$", text.replace("--max-budget-usd", ""))
         self.assertIn("проход замков (раунд 3): вызовов до 1,", text)
         self.assertIn("не в соло-раунде", text)

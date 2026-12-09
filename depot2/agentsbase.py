@@ -72,16 +72,16 @@ def _tilde(path):
 
 def parse_usage(text):
     """--usage 0.62 | 62 | 62% -> 0.62 (a share of the usage window)."""
-    t = str(text).strip().replace(",", ".")
-    pct = t.endswith("%")
+    s = str(text).strip().replace(",", ".")
+    pct = s.endswith("%")
     try:
-        v = float(t.rstrip("%").strip())
+        v = float(s.rstrip("%").strip())
     except ValueError:
-        raise AgentError(f"--usage is the usage window's share: 0.62, 62 or 62%, got {text!r}")  # noqa: B904
+        raise AgentError(t("agents.usage_bad", text=repr(text)))  # noqa: B904
     if pct or v > 1:
         v = v / 100.0
     if not 0 <= v <= 1:
-        raise AgentError(f"--usage is the usage window's share, 0-100 %, got {text!r}")
+        raise AgentError(t("agents.usage_range", text=repr(text)))
     return v
 
 

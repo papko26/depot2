@@ -225,7 +225,9 @@ class StackLinkTest(TracksBase):
         ref = "{}:{}".format(other[0]["id"], other[1]["n"])
         rc, out, err = self.team("tracks", "car", "set", ref, "--st", "st-0001")  # noqa: RUF059
         self.assertEqual(rc, 1)
-        self.assertIn("st-0001 — объект стека вагона tr-0001:0 (сейчас или раньше): вагон связывается только со своим", err)
+        self.assertIn(
+            "st-0001 — объект стека вагона tr-0001:0 (сейчас или раньше): вагон связывается только со своим", err
+        )
         # a merged car whose object stayed in the queue (the API's write, as the hand's was before): no start, no post
         self.tracks().car_set("tr-0001:1", status="merged")
         finished = self.tracks().car("tr-0001:1")[1]["finished"]

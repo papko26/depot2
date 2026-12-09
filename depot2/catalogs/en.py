@@ -638,6 +638,70 @@ MESSAGES = {
     "agents.show_paused": "- paused {at}: {why} ({by}); {depot2} agents resume {id}",
     "agents.show_hand_from": "- the rest of the locomotive taken over from {other} ({why})",
     "agents.show_hand_to": "- its rest handed over to {to}",
+    "agents.usage_bad": "--usage is the usage window's share: 0.62, 62 or 62%, got {text}",
+    "agents.usage_range": "--usage is the usage window's share, 0-100 %, got {text}",
+    "agents.no_agent": "no agent {id} ({depot2} agents --all)",
+    "agents.stack_no_car": "{ref} is no track's car: an agent runs on a car (tr-NNNN:N)",
+    "agents.role_one_of": "a role is one of {roles}",
+    "agents.attach_live": "{id} is {state}: only a live agent is attached",
+    "agents.run_id": "a run id is letters and digits (the executor's run id), got {id}",
+    "agents.no_file": "no file {path}",
+    "agents.attached_already": "{id} is attached to {run} already ({path})",
+    "agents.run_held_live": (
+        "{run} is {id}'s, and {id} is live: stop it first ({depot2} agents stop {id} --why «…») or give it the "
+        "new role itself ({depot2} agents role {id} ROLE)"
+    ),
+    "agents.run_held_car": (
+        "{run} is {id}'s, on another car ({car}): a run takes another car through its queue ({depot2} agents "
+        "carry {id} {ref})"
+    ),
+    "agents.why_needed": "{cmd} needs a reason: --why «…»",
+    "agents.state_already": "{id} is {state} already",
+    "agents.pause_not_live": "{id} is {state}: nothing to pause",
+    "agents.paused_already": "{id} is paused already ({why}): {depot2} agents resume {id}",
+    "agents.not_paused": "{id} is not paused ({depot2} agents pause {id} --why «…»)",
+    "agents.hand_not_live": (
+        "{id} is {state}: nothing to hand — a new run on its locomotive: {depot2} agents start {car} --role R"
+    ),
+    "agents.hand_next_empty": (
+        "nothing to hand with --next: the queue of {id} is empty and its locomotive {car} is in its hands "
+        "(without --next it goes over in the hands)"
+    ),
+    "agents.to_itself": "--to is another agent's record, not {id} itself",
+    "agents.to_passed": "{id} passed its run on to {to}: --to {to}",
+    "agents.to_live": (
+        "{id} is live, with work of its own: --to takes the run of a record that is over (finished or stopped)"
+    ),
+    "agents.to_no_run": "{id} has no run: it was never attached",
+    "agents.to_no_transcript": "{id}: its transcript is not found ({path})",
+    "agents.to_works": "the run of {id} works now (its last line {at}): it takes the rest when it rests",
+    "agents.passed_on": "{id} passed its run on to {to}: give the work there",
+    "agents.stopped_new": (
+        "{id} is stopped: a new record takes its run — {depot2} agents start {car} --role R, then {depot2} "
+        "agents attach ag-N {run}"
+    ),
+    "agents.run_id_ph": "<run id>",
+    "agents.is_paused": (
+        "{id} is paused ({why}): {depot2} agents resume {id} --usage N first, then {depot2} agents {cmd}"
+    ),
+    "agents.carry_lead": "{ref} is the locomotive of {id}: it comes back into its hands after its queue",
+    "agents.carry_queued": "{ref} is in the queue of {id} already",
+    "agents.carry_hands": "{ref} is in the hands of {id} now",
+    "agents.carry_at": "--at is a place in the queue, 1-{max}",
+    "agents.uncarry_started": (
+        "{ref} was in the hands of {id}: a started car stays with its run (its turns are on it, its work on the "
+        "run's branch)"
+    ),
+    "agents.uncarry_none": "{ref} is not in the queue of {id}",
+    "agents.next_arrived": "the cars of its queue have arrived ({cars})",
+    "agents.next_queue_empty": "its queue is empty",
+    "agents.next_lead_arrived": "its locomotive {car} has arrived",
+    "agents.next_lead_hands": "its locomotive {car} is in its hands",
+    "agents.next_nothing": (
+        "nothing to give {id}: {why} and {lead} — {depot2} agents carry {id} REF first, or the run ends by its "
+        "hand-back"
+    ),
+    "agents.role_already": "{id} has {car} as {role} already",
     # --- the command line (cli.py) ---
     "cli.note_added": "{id}: note {n} — {note}",
     "cli.unlock_decision": "The owner lifted the lock {lock} ({id}, condition «{condition}»): {reason}",

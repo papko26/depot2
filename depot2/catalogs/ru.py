@@ -624,6 +624,70 @@ MESSAGES = {
     "agents.show_paused": "- пауза с {at}: {why} ({by}); {depot2} agents resume {id}",
     "agents.show_hand_from": "- остаток локомотива принят у {other} ({why})",
     "agents.show_hand_to": "- остаток передан {to}",
+    "agents.usage_bad": "--usage — доля окна расхода: 0.62, 62 или 62%, дано {text}",
+    "agents.usage_range": "--usage — доля окна расхода, 0-100 %, дано {text}",
+    "agents.no_agent": "нет агента {id} ({depot2} agents --all)",
+    "agents.stack_no_car": "{ref} — не вагон трека: агент работает на вагоне (tr-NNNN:N)",
+    "agents.role_one_of": "роль — одна из: {roles}",
+    "agents.attach_live": "{id} — {state}: привязывается только живой агент",
+    "agents.run_id": "id прогона — буквы и цифры (id прогона у исполнителя), дано {id}",
+    "agents.no_file": "нет файла {path}",
+    "agents.attached_already": "{id} уже привязан к {run} ({path})",
+    "agents.run_held_live": (
+        "{run} принадлежит {id}, а {id} жив: сначала остановите его ({depot2} agents stop {id} --why «…») или "
+        "дайте новую роль ему самому ({depot2} agents role {id} РОЛЬ)"
+    ),
+    "agents.run_held_car": (
+        "{run} принадлежит {id}, на другом вагоне ({car}): прогон берёт другой вагон через свою очередь "
+        "({depot2} agents carry {id} {ref})"
+    ),
+    "agents.why_needed": "{cmd} требует причину: --why «…»",
+    "agents.state_already": "{id} уже {state}",
+    "agents.pause_not_live": "{id} — {state}: ставить на паузу нечего",
+    "agents.paused_already": "{id} уже на паузе ({why}): {depot2} agents resume {id}",
+    "agents.not_paused": "{id} не на паузе ({depot2} agents pause {id} --why «…»)",
+    "agents.hand_not_live": (
+        "{id} — {state}: передавать нечего — новый прогон на его локомотиве: {depot2} agents start {car} --role R"
+    ),
+    "agents.hand_next_empty": (
+        "с --next передавать нечего: очередь {id} пуста, а его локомотив {car} у него в руках (без --next он "
+        "переходит в руках)"
+    ),
+    "agents.to_itself": "--to — запись другого агента, не сам {id}",
+    "agents.to_passed": "{id} передал свой прогон в {to}: --to {to}",
+    "agents.to_live": (
+        "{id} жив, у него своя работа: --to берёт прогон записи, которая кончилась (finished или stopped)"
+    ),
+    "agents.to_no_run": "у {id} нет прогона: он ни разу не был привязан",
+    "agents.to_no_transcript": "{id}: его лог не найден ({path})",
+    "agents.to_works": "прогон {id} сейчас работает (его последняя строка {at}): остальное он возьмёт, когда отдохнёт",
+    "agents.passed_on": "{id} передал свой прогон в {to}: давайте работу туда",
+    "agents.stopped_new": (
+        "{id} остановлен: его прогон берёт новая запись — {depot2} agents start {car} --role R, затем {depot2} "
+        "agents attach ag-N {run}"
+    ),
+    "agents.run_id_ph": "<id прогона>",
+    "agents.is_paused": (
+        "{id} на паузе ({why}): сначала {depot2} agents resume {id} --usage N, затем {depot2} agents {cmd}"
+    ),
+    "agents.carry_lead": "{ref} — локомотив {id}: он вернётся к нему в руки после очереди",
+    "agents.carry_queued": "{ref} уже в очереди {id}",
+    "agents.carry_hands": "{ref} сейчас в руках у {id}",
+    "agents.carry_at": "--at — место в очереди, 1-{max}",
+    "agents.uncarry_started": (
+        "{ref} был в руках у {id}: начатый вагон остаётся с его прогоном (его ходы на нём, его работа — в ветке "
+        "прогона)"
+    ),
+    "agents.uncarry_none": "{ref} нет в очереди {id}",
+    "agents.next_arrived": "вагоны его очереди прибыли ({cars})",
+    "agents.next_queue_empty": "его очередь пуста",
+    "agents.next_lead_arrived": "его локомотив {car} прибыл",
+    "agents.next_lead_hands": "его локомотив {car} у него в руках",
+    "agents.next_nothing": (
+        "{id} давать нечего: {why}, а {lead} — сначала {depot2} agents carry {id} REF, или прогон кончается "
+        "своей сдачей"
+    ),
+    "agents.role_already": "у {id} уже {car} в роли «{role}»",
     # --- the command line (cli.py) ---
     "cli.note_added": "{id}: заметка {n} — {note}",
     "cli.unlock_decision": "Владелец снял замок {lock} ({id}, условие «{condition}»): {reason}",

@@ -16,23 +16,16 @@ class QueueMixin:
         not; a record whose run went on in another one does not either.
         """
         if ag.get("run_to"):
-            raise AgentError("%s passed its run on to %s: give the work there" % (ag["id"], ag["run_to"]))  # noqa: UP031
+            raise AgentError(t("agents.passed_on", id=ag["id"], to=ag["run_to"]))
         if ag.get("state") == "stopped":
             raise AgentError(
-                i18n.typed(
-                    "%s is stopped: a new record takes its run — {depot2} agents start %s --role R, then "
-                    "{depot2} agents attach ag-N %s"
-                )
-                % (ag["id"], ag["car"], ag.get("agent_id") or "<run id>")
+                t("agents.stopped_new", id=ag["id"], car=ag["car"], run=ag.get("agent_id") or t("agents.run_id_ph"))
             )
 
     def _not_paused(self, ag, cmd):
         """A paused run gets no work but by `agents resume` (its queue may change: carry, uncarry)."""
         if ag.get("paused"):
-            raise AgentError(
-                i18n.typed("%s is paused (%s): {depot2} agents resume %s --usage N first, then agents %s")
-                % (ag["id"], ag["paused"]["why"], ag["id"], cmd)
-            )
+            raise AgentError(t("agents.is_paused", id=ag["id"], why=ag["paused"]["why"], cmd=cmd))
 
     def _reopen(self, ag):
         """A finished run that gets work again: live (its end stays in the history)."""
@@ -55,16 +48,16 @@ class QueueMixin:
         trk, c, ref = self.car_of(ref)
         role = role or ag["role"]
         if role not in ROLES:
-            raise AgentError("a role is one of %s" % ", ".join(ROLES))  # noqa: UP031
+            raise AgentError(t("agents.role_one_of", roles=", ".join(ROLES)))
         if ref == ag["car"]:
-            raise AgentError("%s is the locomotive of %s: it comes back into its hands after its queue" % (ref, aid))  # noqa: UP031
+            raise AgentError(t("agents.carry_lead", ref=ref, id=aid))
         q = list(ag.get("queue") or [])
         if any(x["car"] == ref for x in q):
-            raise AgentError("%s is in the queue of %s already" % (ref, aid))  # noqa: UP031
+            raise AgentError(t("agents.carry_queued", ref=ref, id=aid))
         if (hands(ag) or {}).get("car") == ref:
-            raise AgentError("%s is in the hands of %s now" % (ref, aid))  # noqa: UP031
+            raise AgentError(t("agents.carry_hands", ref=ref, id=aid))
         if at is not None and not 1 <= int(at) <= len(q) + 1:
-            raise AgentError("--at is a place in the queue, 1-%d" % (len(q) + 1))  # noqa: UP031
+            raise AgentError(t("agents.carry_at", max=len(q) + 1))
         unmet = {
             "agent": self.agent_unmet(ref, ag, moving=True),
             "branch": self.branch_unmet(ag, ref, c, own_branch=False),
@@ -157,7 +150,7 @@ class QueueMixin:
         are on it, and its work is on the run's branch.
         """
         if not (why or "").strip():
-            raise AgentError("agents uncarry needs a reason: --why «…»")
+            raise AgentError(t("agents.why_needed", cmd="agents uncarry"))
         ag = self.get(aid)
         names = {str(ref or "").strip()}
         with contextlib.suppress(ValueError):  # a car that is gone leaves the queue all the same
@@ -167,11 +160,8 @@ class QueueMixin:
         ref = hit[0]["car"] if hit else str(ref or "").strip()
         if not hit:
             if names & set(cars_of(ag)):
-                raise AgentError(
-                    "%s was in the hands of %s: a started car stays with its run (its turns are on it, its "  # noqa: UP031
-                    "work on the run's branch)" % (ref, aid)
-                )
-            raise AgentError("%s is not in the queue of %s" % (ref, aid))  # noqa: UP031
+                raise AgentError(t("agents.uncarry_started", ref=ref, id=aid))
+            raise AgentError(t("agents.uncarry_none", ref=ref, id=aid))
         ag["queue"] = [x for x in q if x is not hit[0]]
         self._save("uncarry", ag, give=ref, why=why.strip(), by=(by or t("agents.by_orchestrator")).strip())
         return ag
@@ -195,19 +185,11 @@ class QueueMixin:
         elif self.tail_due(ag):
             give, new = {"car": ag["car"], "role": lead_role(ag)}, False
         else:
-            why = (
-                "the cars of its queue have arrived (%s)" % ", ".join(arrived)  # noqa: UP031
-                if arrived
-                else "its queue is empty"
+            why = t("agents.next_arrived", cars=", ".join(arrived)) if arrived else t("agents.next_queue_empty")
+            where = t(
+                "agents.next_lead_arrived" if self._arrived(ag["car"]) else "agents.next_lead_hands", car=ag["car"]
             )
-            where = "has arrived" if self._arrived(ag["car"]) else "is in its hands"
-            raise AgentError(
-                i18n.typed(
-                    "nothing to give %s: %s and its locomotive %s %s — {depot2} agents carry %s REF first, or the run "
-                    "ends by its hand-back"
-                )
-                % (aid, why, ag["car"], where, aid)
-            )
+            raise AgentError(t("agents.next_nothing", id=aid, why=why, lead=where))
         trk, c, ref = self.car_of(give["car"])
         usage = self.usage_now(usage)
         unmet = self.give_unmet(ag, trk, c, ref, give["role"], usage, new, handed=True)
@@ -248,14 +230,14 @@ class QueueMixin:
         orchestrator's message).
         """
         if role not in ROLES:
-            raise AgentError("a role is one of %s" % ", ".join(ROLES))  # noqa: UP031
+            raise AgentError(t("agents.role_one_of", roles=", ".join(ROLES)))
         self.settle(by="agents role")
         ag = self.get(aid)
         self._may_give(ag)
         self._not_paused(ag, "role")
         w0 = hands(ag) or windows_of(ag)[-1]
         if w0["role"] == role:
-            raise AgentError("%s has %s as %s already" % (aid, w0["car"], ROLE_LABELS[role]))  # noqa: UP031
+            raise AgentError(t("agents.role_already", id=aid, car=w0["car"], role=ROLE_LABELS[role]))
         trk, c, ref = self.car_of(w0["car"])
         lead = w0["car"] == ag["car"]
         usage = self.usage_now(usage)
@@ -306,7 +288,7 @@ class QueueMixin:
         wrong); its history row keeps the one before. Returns (the run, the window before).
         """
         if not (why or "").strip():
-            raise AgentError("agents set needs a reason: --why «…»")
+            raise AgentError(t("agents.why_needed", cmd="agents set"))
         self.settle(by="agents set")
         ag = self.get(aid)
         was = ag.get("usage")

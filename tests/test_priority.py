@@ -151,7 +151,7 @@ class SetTest(PBase):
         self.assertIn("нет поезда nope", self.refused("priority", "nope", "5"))
         # a car and its object: one car — whichever is named, both get it
         out = self.ok("tracks", "car", "stack", "tr-0001:1")
-        self.assertIn("st-0002 in the stack queue", out)
+        self.assertIn("st-0002 в очереди стека", out)
         stk = Stack(self.t.state, self.t.cfg)
         self.assertEqual(stk.get("st-0002")["priority"], 8)  # the new object takes its car's
         self.assertIn("tr-0001:1 (объект st-0002): приоритет P8 → P10", self.ok("priority", "st-0002", "10"))
