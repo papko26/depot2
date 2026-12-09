@@ -2,8 +2,8 @@
 
 import contextlib
 
-from . import gates
-from .agentsbase import ROLE_RU, STATE_RU, AgentError, hands, lead_role, windows_of
+from . import gates, i18n
+from .agentsbase import ROLE_LABELS, STATE_LABELS, AgentError, hands, lead_role, windows_of
 from .agentstables import _hm
 from .i18n import t
 from .store import now_iso
@@ -24,9 +24,11 @@ class HandMixin:
         ag = self.get(aid)
         self._may_give(ag)
         if ag.get("state") != "live":
-            raise AgentError("%s is %s: nothing to pause" % (aid, STATE_RU.get(ag.get("state"), ag.get("state"))))  # noqa: UP031
+            raise AgentError("%s is %s: nothing to pause" % (aid, STATE_LABELS.get(ag.get("state"), ag.get("state"))))  # noqa: UP031
         if ag.get("paused"):
-            raise AgentError("%s is paused already (%s): depot2 agents resume %s" % (aid, ag["paused"]["why"], aid))  # noqa: UP031
+            raise AgentError(
+                i18n.typed("%s is paused already (%s): {depot2} agents resume %s") % (aid, ag["paused"]["why"], aid)
+            )
         rd = self.reading(ag)
         h = hands(ag)
         ag["paused"] = {"ts": now_iso(), "why": why.strip(), "by": (by or t("agents.by_orchestrator")).strip()}
@@ -43,7 +45,7 @@ class HandMixin:
         ag = self.get(aid)
         self._may_give(ag)
         if not ag.get("paused"):
-            raise AgentError("%s is not paused (depot2 agents pause %s --why «…»)" % (aid, aid))  # noqa: UP031
+            raise AgentError(i18n.typed("%s is not paused ({depot2} agents pause %s --why «…»)") % (aid, aid))
         h = hands(ag)
         trk, c, ref = self.car_of(h["car"])
         usage = self.usage_now(usage)
@@ -53,8 +55,8 @@ class HandMixin:
             force,
             why,
             aid,
-            t("agents.target_resume", ref=ref, role=ROLE_RU.get(h["role"], h["role"])),
-            "depot2 agents resume %s" % aid,  # noqa: UP031
+            t("agents.target_resume", ref=ref, role=ROLE_LABELS.get(h["role"], h["role"])),
+            i18n.command("agents resume %s" % aid),  # noqa: UP031
             error=AgentError,
         )
         self._book(ag, self.reading(ag), "agents resume", key="agents.booked_part")
@@ -99,8 +101,8 @@ class HandMixin:
         self._may_give(ag)
         if ag.get("state") != "live":
             raise AgentError(
-                "%s is %s: nothing to hand — a new run on its locomotive: depot2 agents start %s --role R"  # noqa: UP031
-                % (aid, STATE_RU.get(ag.get("state"), ag.get("state")), ag["car"])
+                i18n.typed("%s is %s: nothing to hand — a new run on its locomotive: {depot2} agents start %s --role R")
+                % (aid, STATE_LABELS.get(ag.get("state"), ag.get("state")), ag["car"])
             )
         h = hands(ag)
         q = list(ag.get("queue") or [])
@@ -139,7 +141,9 @@ class HandMixin:
             why,
             aid,
             t("agents.target_hand", ref=ag["car"], to=other["id"] if other else t("agents.fresh")),
-            "depot2 agents hand %s%s%s" % (aid, " --to " + other["id"] if other else "", " --next" if handed else ""),  # noqa: UP031
+            i18n.command(
+                "agents hand %s%s%s" % (aid, " --to " + other["id"] if other else "", " --next" if handed else "")  # noqa: UP031
+            ),
             error=AgentError,
         )
         ts, who, nid = now_iso(), (by or t("agents.by_orchestrator")).strip(), "ag-%04d" % int(self.data["next"])  # noqa: UP031
@@ -198,7 +202,7 @@ class HandMixin:
                 booked_upto={"n": n, "at": up.get("at"), "bytes": up.get("bytes")},
             )
             other["run_to"] = nid
-            self.lines.append(t("agents.hand_took", id=nid, other=other["id"], state=STATE_RU[other["state"]], n=n))
+            self.lines.append(t("agents.hand_took", id=nid, other=other["id"], state=STATE_LABELS[other["state"]], n=n))
         self.data["next"] = int(self.data["next"]) + 1
         self.data["agents"].append(nag)
         self._save(
@@ -269,7 +273,7 @@ class HandMixin:
             return ""
 
     def _item(self, ref, role):
-        return t("agents.hand_item", ref=ref, title=self._title(ref), role=ROLE_RU.get(role, role))
+        return t("agents.hand_item", ref=ref, title=self._title(ref), role=ROLE_LABELS.get(role, role))
 
     def hand_text(self, old, nag, c, ref, handed):
         """«The hand-over»: what the run that takes a locomotive's rest is told — the locomotive, its brief, its branch
@@ -333,7 +337,7 @@ class HandMixin:
             "agents.say_" + kind,
             ref=ref,
             title=c.get("title") or "",
-            role=ROLE_RU.get(role, role),
+            role=ROLE_LABELS.get(role, role),
             brief=brief,
             left=left,
             lead=ag["car"],

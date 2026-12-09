@@ -311,6 +311,11 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(rc, 0, err.getvalue())
         self.assertIn(f"`{self.CMD} stack --md`", out.getvalue())
         self.assertIsNone(self._typed().search(out.getvalue()), out.getvalue())
+        err = io.StringIO()  # the runs' own hints (agents.py and its parts) say it too
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = cli.main(["--state", h.dir, "--set", "command=" + self.CMD, "agents", "show", "ag-0099"])
+        self.assertEqual(rc, 1)
+        self.assertIn(f"no agent ag-0099 ({self.CMD} agents --all)", err.getvalue())
 
     def test_a_command_that_cannot_stand_in_a_message_is_refused(self):
         for bad in ("", " depot2", "run{x}", "run 50%", "a<b", 'a"b', "a\nb", 5, None):
@@ -328,12 +333,9 @@ class CommandTest(unittest.TestCase):
             for v in variants(m)
             if rx.search(v)
         ]
-        # agents.py's own messages (English, not in the catalogs yet) still type it, and so do its parts (agentsqueue.py,
-        # agentshand.py): they move with that file's turn
-        own = {os.path.join("depot2", n) for n in ("agents.py", "agentsqueue.py", "agentshand.py")}
         for path in glob.glob(os.path.join(PKG, "**", "*.py"), recursive=True):
             rel = os.path.relpath(path, ROOT)
-            if os.sep + "catalogs" + os.sep in path or rel in own:
+            if os.sep + "catalogs" + os.sep in path:
                 continue
             with open(path, encoding="utf-8") as f:
                 tree = ast.parse(f.read())

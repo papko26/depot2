@@ -3,7 +3,7 @@ the locomotive show a run by.
 """
 
 from . import gates
-from .agentsbase import ROLE_RU, ROLES, _pct, parse_ts, state_means, window_handed
+from .agentsbase import ROLE_LABELS, ROLES, _pct, parse_ts, state_means, window_handed
 from .i18n import t
 from .store import now_iso
 
@@ -152,7 +152,7 @@ class TablesMixin:
             "stop_at": self.cfg["usage"]["stop_at"],
             "ctx_max": self.cfg["agents"].get("ctx_max"),
             "ctx_max_text": ctx_text(self.cfg["agents"].get("ctx_max")),
-            "roles": [{"role": r, "ru": ROLE_RU[r]} for r in ROLES],
+            "roles": [{"role": r, "ru": ROLE_LABELS[r]} for r in ROLES],
             "agents": self.views(include_all, now),
         }
 
@@ -225,12 +225,12 @@ def queue_text(v):
             % (
                 sign,
                 w["car"],
-                ROLE_RU.get(w["role"], w["role"]),
+                ROLE_LABELS.get(w["role"], w["role"]),
                 ", " + w["agent"] if w.get("agent") and w["agent"] != v["id"] else "",
                 ", " + spent if spent is not None else "",
             )
         )
-    items += ["○ %s (%s)" % (x["car"], ROLE_RU.get(x["role"], x["role"])) for x in v.get("queue") or []]  # noqa: UP031
+    items += ["○ %s (%s)" % (x["car"], ROLE_LABELS.get(x["role"], x["role"])) for x in v.get("queue") or []]  # noqa: UP031
     return " · ".join(items)
 
 

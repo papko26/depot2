@@ -41,15 +41,15 @@ import datetime
 import os
 import re
 
-from . import effort, gates
+from . import effort, gates, i18n
 from .agentsbase import (
     GIVEN,
     RE_AGENT_ID,
-    ROLE_RU,
+    ROLE_LABELS,
     ROLE_STAGES,
     ROLES,
     SCHEMA,
-    STATE_RU,
+    STATE_LABELS,
     WORKTREE_ROLES,
     AgentError,
     _pct,
@@ -116,7 +116,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         for a in self.data["agents"]:
             if a["id"] == aid:
                 return a
-        raise AgentError(f"no agent {aid} (depot2 agents --all)")
+        raise AgentError("no agent {} ({})".format(aid, i18n.command("agents --all")))
 
     def _save(self, event, ag, **fields):
         self.state.save(self.path, self.data)
@@ -256,9 +256,9 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         if ag.get("paused"):
             p = ag["paused"]
             now = (
-                STATE_RU["unattached"]
+                STATE_LABELS["unattached"]
                 if not ag.get("transcript")
-                else STATE_RU["lost"]
+                else STATE_LABELS["lost"]
                 if rd is None
                 else t("agents.paused_rests" if rd["finished"] else "agents.paused_works")
             )
@@ -270,7 +270,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         if self.waits(ag, rd):
             return "waiting", self.waiting_text(ag, rd)
         if rd["finished"]:  # its record is live: over, not settled — a reading writes nothing (`unsettled`)
-            was = t("agents.st_finished_by_user") if rd["stopped_by_user"] else STATE_RU["finished"]
+            was = t("agents.st_finished_by_user") if rd["stopped_by_user"] else STATE_LABELS["finished"]
             return "finished", t("agents.st_unsettled", was=was, mtok=effort.fmt(self.new_turns(ag, rd)[2], self.cfg))
         last = parse_ts(rd["last_at"])
         now = now or datetime.datetime.now().astimezone()
@@ -285,7 +285,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             from .stack import age_ru
 
             return "silent", t("agents.st_silent", age=age_ru(last.isoformat(), now))
-        return "working", STATE_RU["working"]
+        return "working", STATE_LABELS["working"]
 
     def unsettled(self, ag, rd):
         """Its record is live, its log says it finished and it waits for no next car: the run is over and not settled.
@@ -340,10 +340,10 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         # says, and none of them formats the numbers again
         out.update(
             state=state,
-            state_ru=STATE_RU[state],
+            state_ru=STATE_LABELS[state],
             state_text=words,
             live=self.is_live(ag, rd),
-            role_ru=ROLE_RU.get(ag["role"], ag["role"]),
+            role_ru=ROLE_LABELS.get(ag["role"], ag["role"]),
             turns=turns,
             spent_mtok=mtok,
             spent_text=effort.fmt(mtok, self.cfg),
@@ -765,7 +765,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 to_slot = True
                 if stage not in (*stage_lifecycle.PLANNING, "build"):
                     unmet["role"].append(
-                        t("agents.role_build_stage", role=ROLE_RU[role], stage=stage_labels.stage_name(stage))
+                        t("agents.role_build_stage", role=ROLE_LABELS[role], stage=stage_labels.stage_name(stage))
                     )
                 else:
                     obj = stk.get(c["st"]) if c.get("st") and stk._dep_open(c["st"]) else None
@@ -775,7 +775,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 unmet["role"].append(
                     t(
                         "agents.role_docs_stage",
-                        role=ROLE_RU[role],
+                        role=ROLE_LABELS[role],
                         stage=stage_labels.stage_name(stage),
                         docs=stage_labels.stage_name("docs"),
                         ref=ref,
@@ -785,7 +785,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 unmet["role"].append(
                     t(
                         "agents.role_docs_slot",
-                        role=ROLE_RU[role],
+                        role=ROLE_LABELS[role],
                         docs=stage_labels.stage_name("docs"),
                         st=c.get("st") or ref,
                         ref=ref,
@@ -795,7 +795,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             unmet["role"].append(
                 t(
                     "agents.role_stages",
-                    role=ROLE_RU[role],
+                    role=ROLE_LABELS[role],
                     stage=stage_labels.stage_name(stage),
                     stages=", ".join(f"«{stage_labels.stage_name(s)}»" for s in ROLE_STAGES[role]),
                 )
@@ -845,7 +845,9 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 out.append(t("agents.busy_queued", id=other["id"], ref=ref))
                 continue
             _, words = self.status(other, self.reading(other))
-            out.append(t("agents.busy", id=other["id"], role=ROLE_RU.get(other["role"], other["role"]), words=words))
+            out.append(
+                t("agents.busy", id=other["id"], role=ROLE_LABELS.get(other["role"], other["role"]), words=words)
+            )
         return out
 
     def ctx_unmet(self, ag, handed=False, to=False):
@@ -860,7 +862,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             return []
         if to:
             return [t("agents.over_ctx_to", now=ctx_text(now), max=ctx_text(cap), id=ag["id"])]
-        cmd = "depot2 agents hand %s%s --usage N --why «…»" % (ag["id"], " --next" if handed else "")  # noqa: UP031
+        cmd = i18n.command("agents hand %s%s --usage N --why «…»" % (ag["id"], " --next" if handed else ""))  # noqa: UP031
         return [t("agents.over_ctx", now=ctx_text(now), max=ctx_text(cap), id=ag["id"], cmd=cmd)]
 
     def branch_of(self, c):
@@ -897,7 +899,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         if role == "build":
             if stage not in (*stage_lifecycle.PLANNING, "build"):
                 out["role"].append(
-                    t("agents.role_build_stage", role=ROLE_RU[role], stage=stage_labels.stage_name(stage))
+                    t("agents.role_build_stage", role=ROLE_LABELS[role], stage=stage_labels.stage_name(stage))
                 )
             else:
                 obj = tr.stack.get(c["st"]) if c.get("st") and tr.stack._dep_open(c["st"]) else None
@@ -907,7 +909,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 out["role"].append(
                     t(
                         "agents.role_docs_stage",
-                        role=ROLE_RU[role],
+                        role=ROLE_LABELS[role],
                         stage=stage_labels.stage_name(stage),
                         docs=stage_labels.stage_name("docs"),
                         ref=ref,
@@ -917,7 +919,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             out["role"].append(
                 t(
                     "agents.role_stages",
-                    role=ROLE_RU[role],
+                    role=ROLE_LABELS[role],
                     stage=stage_labels.stage_name(stage),
                     stages=", ".join("«%s»" % stage_labels.stage_name(s) for s in ROLE_STAGES[role]),  # noqa: UP031
                 )
@@ -954,8 +956,8 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         trk, c, ref = self.car_of(ref)
         usage = self.usage_now(usage)
         unmet, to_slot = self.start_unmet(trk, c, ref, role, usage)
-        cmd = f"depot2 agents start {ref} --role {role}"
-        passed = gates.check(unmet, force, why, ref, t("agents.target", role=ROLE_RU[role]), cmd, error=AgentError)
+        cmd = i18n.command(f"agents start {ref} --role {role}")
+        passed = gates.check(unmet, force, why, ref, t("agents.target", role=ROLE_LABELS[role]), cmd, error=AgentError)
         if to_slot:  # its own gate again, with what --force passed (the stage's history row says forced)
             _, msgs = self.tracks.car_stack(ref, start=True, force=force and bool(passed), why=why)
             self.lines += self.tracks.stack.notes + msgs
@@ -1113,7 +1115,9 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         ag = self.get(aid)
         if ag.get("state") != "live":
             raise AgentError(
-                "{} is {}: only a live agent is attached".format(aid, STATE_RU.get(ag.get("state"), ag.get("state")))
+                "{} is {}: only a live agent is attached".format(
+                    aid, STATE_LABELS.get(ag.get("state"), ag.get("state"))
+                )
             )
         m = RE_AGENT_ID.match(str(agent_id or "").strip())
         if not m:
@@ -1150,7 +1154,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 self._windows(ag)[-1]["by"] = "attach"
             self._save("pass", took, to=ag["id"], n=n)
             self.lines.append(
-                t("agents.took", id=ag["id"], other=took["id"], state=STATE_RU[took["state"]], car=ag["car"], n=n)
+                t("agents.took", id=ag["id"], other=took["id"], state=STATE_LABELS[took["state"]], car=ag["car"], n=n)
             )
         self._save(
             "attach",
@@ -1169,14 +1173,19 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         """
         if other.get("state") not in ("finished", "stopped"):
             raise AgentError(
-                "%s is %s's, and %s is live: stop it first (depot2 agents stop %s --why «…») or give it "  # noqa: UP031
-                "the new role itself (depot2 agents role %s ROLE)"
+                i18n.typed(
+                    "%s is %s's, and %s is live: stop it first ({depot2} agents stop %s --why «…») or give it "
+                    "the new role itself ({depot2} agents role %s ROLE)"
+                )
                 % (agent_id, other["id"], other["id"], other["id"], other["id"])
             )
         if ag["car"] not in cars_of(other):
             raise AgentError(
-                "%s is %s's, on another car (%s): a run takes another car through its queue (depot2 agents "  # noqa: UP031
-                "carry %s %s)" % (agent_id, other["id"], other["car"], other["id"], ag["car"])
+                i18n.typed(
+                    "%s is %s's, on another car (%s): a run takes another car through its queue ({depot2} agents "
+                    "carry %s %s)"
+                )
+                % (agent_id, other["id"], other["car"], other["id"], ag["car"])
             )
         return other
 
@@ -1186,7 +1195,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         if not (why or "").strip():
             raise AgentError("agents stop needs a reason: --why «…»")
         if ag.get("state") != "live":
-            raise AgentError("%s is %s already" % (aid, STATE_RU.get(ag.get("state"), ag.get("state"))))  # noqa: UP031
+            raise AgentError("%s is %s already" % (aid, STATE_LABELS.get(ag.get("state"), ag.get("state"))))  # noqa: UP031
         rd = self.reading(ag)
         if hands(ag) is not None:  # the car in its hands handed in before the stop, or stopped mid-work (window_handed)
             self._windows(ag)[-1]["handed"] = self.handed_back(ag, rd)
@@ -1223,9 +1232,9 @@ def live_by_object(state, cfg, places):
         out[st] = {
             "id": a["id"],
             "role": a["role"],
-            "role_ru": ROLE_RU.get(a["role"], a["role"]),
+            "role_ru": ROLE_LABELS.get(a["role"], a["role"]),
             "state": state_,
-            "state_ru": STATE_RU[state_],
+            "state_ru": STATE_LABELS[state_],
             "state_text": words,
             "turns": (rd or {}).get("turns"),
             "spent_mtok": (rd or {}).get("mtok"),

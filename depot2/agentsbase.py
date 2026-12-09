@@ -29,11 +29,11 @@ def parse_ts(text):
 
 SCHEMA = 1
 ROLES = ("sketch", "plan", "build", "docs", "mergefix")
-ROLE_RU = i18n.Labels("agents.role", ROLES)
+ROLE_LABELS = i18n.Labels("agents.role", ROLES)
 # The stages a role may start from (build and docs: their own rules, above).
 ROLE_STAGES = {"sketch": ("bogie", "sketch"), "plan": ("sketch", "project"), "mergefix": ("acceptance", "queued")}
 STATES = ("working", "silent", "background", "waiting", "paused", "finished", "stopped", "unattached", "lost")
-STATE_RU = i18n.Labels("agents.state", STATES)
+STATE_LABELS = i18n.Labels("agents.state", STATES)
 GIVEN = ("next", "role", "attach", "hand")  # the windows the depot opens for a run that rests: it waits for its message
 WORKTREE_ROLES = ("build", "mergefix")  # the roles `agents start` makes the car's worktree for (worktree.py)
 

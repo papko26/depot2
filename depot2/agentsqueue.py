@@ -2,8 +2,8 @@
 
 import contextlib
 
-from . import gates
-from .agentsbase import ROLE_RU, ROLES, AgentError, cars_of, hands, lead_role, windows_of
+from . import gates, i18n
+from .agentsbase import ROLE_LABELS, ROLES, AgentError, cars_of, hands, lead_role, windows_of
 from .i18n import t
 from .store import now_iso
 
@@ -19,15 +19,18 @@ class QueueMixin:
             raise AgentError("%s passed its run on to %s: give the work there" % (ag["id"], ag["run_to"]))  # noqa: UP031
         if ag.get("state") == "stopped":
             raise AgentError(
-                "%s is stopped: a new record takes its run — depot2 agents start %s --role R, then "  # noqa: UP031
-                "depot2 agents attach ag-N %s" % (ag["id"], ag["car"], ag.get("agent_id") or "<run id>")
+                i18n.typed(
+                    "%s is stopped: a new record takes its run — {depot2} agents start %s --role R, then "
+                    "{depot2} agents attach ag-N %s"
+                )
+                % (ag["id"], ag["car"], ag.get("agent_id") or "<run id>")
             )
 
     def _not_paused(self, ag, cmd):
         """A paused run gets no work but by `agents resume` (its queue may change: carry, uncarry)."""
         if ag.get("paused"):
             raise AgentError(
-                "%s is paused (%s): depot2 agents resume %s --usage N first, then agents %s"  # noqa: UP031
+                i18n.typed("%s is paused (%s): {depot2} agents resume %s --usage N first, then agents %s")
                 % (ag["id"], ag["paused"]["why"], ag["id"], cmd)
             )
 
@@ -72,7 +75,7 @@ class QueueMixin:
             why,
             ref,
             t("agents.target_carry", id=aid),
-            "depot2 agents carry %s %s" % (aid, ref),  # noqa: UP031
+            i18n.command("agents carry %s %s" % (aid, ref)),  # noqa: UP031
             error=AgentError,
         )
         who = (by or t("agents.by_orchestrator")).strip()
@@ -199,8 +202,11 @@ class QueueMixin:
             )
             where = "has arrived" if self._arrived(ag["car"]) else "is in its hands"
             raise AgentError(
-                "nothing to give %s: %s and its locomotive %s %s — depot2 agents carry %s REF first, or the run "  # noqa: UP031
-                "ends by its hand-back" % (aid, why, ag["car"], where, aid)
+                i18n.typed(
+                    "nothing to give %s: %s and its locomotive %s %s — {depot2} agents carry %s REF first, or the run "
+                    "ends by its hand-back"
+                )
+                % (aid, why, ag["car"], where, aid)
             )
         trk, c, ref = self.car_of(give["car"])
         usage = self.usage_now(usage)
@@ -210,8 +216,8 @@ class QueueMixin:
             force,
             why,
             aid,
-            t("agents.target_give", ref=ref, role=ROLE_RU.get(give["role"], give["role"])),
-            "depot2 agents next %s" % aid,  # noqa: UP031
+            t("agents.target_give", ref=ref, role=ROLE_LABELS.get(give["role"], give["role"])),
+            i18n.command("agents next %s" % aid),  # noqa: UP031
             error=AgentError,
         )
         self._book(ag, self.reading(ag), "agents next", key="agents.booked_part")
@@ -249,7 +255,7 @@ class QueueMixin:
         self._not_paused(ag, "role")
         w0 = hands(ag) or windows_of(ag)[-1]
         if w0["role"] == role:
-            raise AgentError("%s has %s as %s already" % (aid, w0["car"], ROLE_RU[role]))  # noqa: UP031
+            raise AgentError("%s has %s as %s already" % (aid, w0["car"], ROLE_LABELS[role]))  # noqa: UP031
         trk, c, ref = self.car_of(w0["car"])
         lead = w0["car"] == ag["car"]
         usage = self.usage_now(usage)
@@ -263,8 +269,8 @@ class QueueMixin:
             force,
             why,
             ref,
-            t("agents.target_role", id=aid, role=ROLE_RU[role]),
-            "depot2 agents role %s %s" % (aid, role),  # noqa: UP031
+            t("agents.target_role", id=aid, role=ROLE_LABELS[role]),
+            i18n.command("agents role %s %s" % (aid, role)),  # noqa: UP031
             error=AgentError,
         )
         if to_slot:  # its own gate again, with what --force passed (the stage's history row says forced)
