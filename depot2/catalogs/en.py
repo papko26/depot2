@@ -565,6 +565,10 @@ MESSAGES = {
     "cli.principle_dropped": "{id} → dropped",
     "cli.queues_migrate_dry": "DRY RUN: would move {n} entries and objects",
     "cli.queues_migrate": "moved: {n} entries and objects",
+    "cli.migrate_manual": (
+        "the depot waits for migrate: its data are schema {old}, this depot2 reads {new}, and migrate.auto is off: "
+        "nothing written. `depot2 migrate --dry-run`, then `depot2 migrate` (a person's step), then the command again"
+    ),
     "cli.migrate_pending": (
         "the depot waits for migrate: its data are schema {old}, this depot2 reads {new}. A reading "
         "writes nothing and reads nothing until then: `depot2 migrate`, or any command that writes, "

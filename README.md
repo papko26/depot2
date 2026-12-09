@@ -390,6 +390,11 @@ goes the same way through its export, and the database of before is kept beside 
 depot's files. `depot2 db export DIR` writes everything the database holds back out as those files (the way back, or
 a text copy for a backup).
 
+`migrate.auto: false` keeps every such move a person's: a command that writes then refuses (nothing written, the
+message names `depot2 migrate --dry-run` and `depot2 migrate`) while a migration waits, as a reading waits; only
+`depot2 migrate` moves the data. For a depot that matters, where a new depot2 may arrive before the person who moves
+its data (a merge runner or a background job could otherwise be the first writer).
+
 ## The cars' files
 
 A run leaves files besides its pull request: screenshots, builds, logs. Their one place is the config's

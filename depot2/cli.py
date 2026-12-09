@@ -2182,6 +2182,9 @@ def _migrate_first(state, cfg, a):
     if not _writes(a):
         print(t("cli.migrate_pending", old=migrate.version_text(state), new=migrate.SCHEMA), file=sys.stderr)
         return 1
+    if (cfg.get("migrate") or {}).get("auto") is False:
+        print(t("cli.migrate_manual", old=migrate.version_text(state), new=migrate.SCHEMA), file=sys.stderr)
+        return 1
     with state.lock(database=False):
         lines, n = migrate.run(state, cfg)
         if n:

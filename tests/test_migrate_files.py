@@ -97,6 +97,24 @@ class MoveTest(FilesBase):
         titles = [t["title"] for t in State(self.t.dir).repository.read("tracks")["tracks"]]
         self.assertEqual(titles, ["одна тема", "вторая тема"])
 
+    def test_with_migrate_auto_off_a_write_refuses_and_only_migrate_moves(self):
+        st = self.t.state
+        rc, _out, err = self.team("--set", "migrate.auto=false", "tracks", "add", "--title", "вторая тема")
+        self.assertEqual(rc, 1)
+        self.assertIn("migrate.auto", err)
+        self.assertEqual(migrate.legacy(st), self.files)  # nothing moved, nothing written
+        self.assertFalse(os.path.exists(st.database_path))
+        self.assertEqual(values_of(self.files), self.values)
+        rc, _out, err = self.team("--set", "migrate.auto=false", "stack", "--md")
+        self.assertEqual(rc, 1)  # a reading waits, as without the switch
+        rc, _out, err = self.team("--set", "migrate.auto=false", "migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(migrate.legacy(st), {})
+        rc, _out, err = self.team("--set", "migrate.auto=false", "tracks", "add", "--title", "вторая тема")
+        self.assertEqual(rc, 0, err)
+        titles = [t["title"] for t in State(self.t.dir).repository.read("tracks")["tracks"]]
+        self.assertEqual(titles, ["одна тема", "вторая тема"])
+
     def test_a_file_the_database_holds_the_same_goes_and_another_is_refused(self):
         st = self.t.state
         self.assertEqual(self.team("migrate")[0], 0)

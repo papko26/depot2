@@ -549,6 +549,10 @@ MESSAGES = {
     "cli.principle_dropped": "{id} → снят",
     "cli.queues_migrate_dry": "DRY RUN: перенёс бы {n} записей и объектов",
     "cli.queues_migrate": "перенесено: {n} записей и объектов",
+    "cli.migrate_manual": (
+        "депо ждёт migrate: его данные — схема {old}, этот depot2 читает {new}, а migrate.auto выключен: ничего не "
+        "записано. `depot2 migrate --dry-run`, затем `depot2 migrate` (шаг человека), затем команду ещё раз"
+    ),
     "cli.migrate_pending": (
         "депо ждёт migrate: его данные — схема {old}, этот depot2 читает {new}. Чтение ничего не "
         "пишет и до тех пор ничего не показывает: `depot2 migrate` или любая пишущая команда "

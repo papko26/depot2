@@ -186,6 +186,10 @@ DEFAULTS = {
     # view's Rules tab show them, read only, and only a .md file inside web.docs.dirs (as the briefs).
     "rules": {"files": []},
     "web": {"hosts": []},
+    # The data's move to today's form (migrate.py) when a depot2 brings a new schema or the depot is still in files:
+    # auto, the first command that writes runs it before itself; false, only `depot2 migrate` runs it and a command
+    # that writes refuses (nothing written) until then, as a reading waits: a person moves a depot that matters.
+    "migrate": {"auto": True},
     "merge": {
         "clone": None,  # the project's main clone: fetch, the dry run's throwaway worktree, the smoke's cwd
         "worktrees": None,  # a PR's branch rides in <worktrees>/<branch>
