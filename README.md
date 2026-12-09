@@ -480,6 +480,7 @@ The config is read in layers, each deep-merged over the one before:
 |---|---|---|
 | `project.name`, `project.description` | `example` | the project, in a line, for the team rounds |
 | `repo` | null | the project on GitHub, `owner/name` (pull requests, CI, the merge queue) |
+| `pr_repos` | `[]` | other repos on GitHub (`owner/name`) the cars open PRs in too, a tool the project ships with: the principles' marks read a car's PR in the one whose PR N has the car's branch for its head, `repo` first |
 | `merge.clone`, `merge.worktrees` | null | the main clone; where a PR's branch has its worktree |
 | `merge.remote`, `merge.base` | `origin`, `main` | the remote and the base branch |
 | `merge.ci_workflow` | `ci.yml` | the workflow whose runs gate a PR and the merge commit |

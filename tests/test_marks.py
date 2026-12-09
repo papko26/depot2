@@ -392,6 +392,44 @@ class PostTest(DepotBase):
         )
         self.assertEqual({k: v["by"] for k, v in self.car()["marks"].items()}, {"5": "вручную", "26": "вручную"})
 
+    def test_a_pr_is_read_in_the_repo_where_it_is_open(self):
+        """The project's PR 301 is another car's (another branch); the tool's PR 301 (a repo of `pr_repos`) has the
+        car's branch: its section gives the marks, at `stack post` and at `tracks car check --from-pr`.
+        """
+        self.car_in_slot()
+        self.prs({301: MISSING}, branch="another-car")
+        d = read_json(self.gh)
+        d["repos"] = {"example-org/tool": {"prs": {"301": dict(d["prs"]["301"], headRefName="feat", body=GOOD)}}}
+        write_json(self.gh, d)
+        log = os.path.join(self.files, "gh.log")
+        os.environ["FAKE_GH_LOG"] = log
+        self.addCleanup(os.environ.pop, "FAKE_GH_LOG", None)
+        rc, out, err = self.team("stack", "post", "st-0001", *self.handed("st-0001"))  # no pr_repos: the project's
+        self.assertEqual(rc, 1)
+        self.assertIn("принципы, ворота: нет строки — 26", err)
+        tool = ("--set", 'pr_repos=["example-org/tool"]')
+        rc, out, err = self.team(*tool, "stack", "post", "st-0001", *self.handed("st-0001"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("st-0001: ворота пройдены · балл 0 из 3", out)
+        self.assertEqual(
+            {k: v["by"] for k, v in self.car()["marks"].items()}, dict.fromkeys(("5", "26", "11", "4"), "PR #301")
+        )
+        views = [x[4] for x in map(json.loads, slurp(log).splitlines()) if x[:2] == ["pr", "view"]]
+        self.assertEqual(views, ["example-org/example-project", "example-org/example-project", "example-org/tool"])
+        # the project has no PR 301 at all: the tool's is read all the same; a branch no repo has: the project's error
+        self.prs({})
+        d = read_json(self.gh)
+        tool_pr = {"number": 301, "state": "OPEN", "headRefName": "feat", "body": GOOD}
+        d["repos"] = {"example-org/tool": {"prs": {"301": tool_pr}}}
+        write_json(self.gh, d)
+        self.assertIn("Откуда: PR #301.", self.ok(*tool, "tracks", "car", "check", "tr-0001:0", "--from-pr"))
+        self.ok("stack", "set", "st-0001", "--branch", "feat-2")
+        rc, out, err = self.team(*tool, "tracks", "car", "check", "tr-0001:0", "--from-pr")
+        self.assertEqual(rc, 1)
+        self.assertIn("PR #301 не прочитан: gh pr view: exit 1: no pull requests found for 301", out + err)
+        rc, _, err = self.team("--set", 'pr_repos=["tool"]', "board")
+        self.assertIn("pr_repos — список реп на GitHub, owner/name", err)
+
     def test_no_principles_no_read(self):
         """The third check empty (or the DoD without `principles`): nothing to read, no gh call, no marks."""
         for pc in ("pc-0005", "pc-0026", "pc-0011", "pc-0004", "pc-0005a"):

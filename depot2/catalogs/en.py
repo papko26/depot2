@@ -1504,6 +1504,7 @@ MESSAGES = {
     "config.ctx_max": "agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off",
     "config.size": "usage.sizes.{size} must be a number of %UW >= 0",
     "config.archive": "tracks.archive must be a track's id, tr-NNNN, or null (off)",
+    "config.pr_repos": "pr_repos must be a list of repos on GitHub, owner/name (the project's is `repo`)",
     "config.artifacts_dir": "artifacts.dir must be a folder's path from / or ~, or null (off)",
     "config.rules_files": "rules.files must be a list of the rules' Markdown files, each a path from / or ~",
     "config.backup_drive": "backup.drive must be true or false (the daily Drive run)",

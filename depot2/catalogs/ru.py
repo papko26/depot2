@@ -1479,6 +1479,7 @@ MESSAGES = {
     "config.ctx_max": "agents.ctx_max — потолок контекста в токенах, целое число >= 1 (350000) или null — выключен",
     "config.size": "usage.sizes.{size} должен быть числом %UW >= 0",
     "config.archive": "tracks.archive — id трека, tr-NNNN, или null (выключено)",
+    "config.pr_repos": "pr_repos — список реп на GitHub, owner/name (репа проекта — `repo`)",
     "config.artifacts_dir": "artifacts.dir — путь папки от / или ~, или null (выключено)",
     "config.rules_files": "rules.files — список Markdown-файлов правил, каждый — путь от / или ~",
     "config.backup_drive": "backup.drive — true или false (ежедневная копия в Drive)",
