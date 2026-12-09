@@ -1048,8 +1048,9 @@ checks that every command this README names exists, and that the «Commands» bl
 To test a real network connection, start a disposable, empty libSQL server and set `DEPOT2_TEST_LIBSQL_URL`; this
 opt-in test initializes that database. Leave the variable unset for the normal offline suite.
 
-CI: `.github/workflows/tests.yml` runs the same suite on GitHub-hosted runners, on Python 3.8 (the floor) and
-3.12, for every pull request into the working branch and every push to it; nothing to install, no secrets.
+CI: `.github/workflows/ci.yml` runs ruff (lint and format), mypy and the same suite on GitHub-hosted runners
+(Linux and macOS, Python 3.11 and 3.15), with the optional storage drivers in a job of their own, for every pull
+request and every push to `main` and to the working branch; no secrets.
 The Docker smoke check is separate and opt-in. After `docker build -t depot2:local .`, run:
 
 ```sh
@@ -1090,7 +1091,7 @@ examples/demo/       make-demo.sh: an invented project's depot; builder-rules.md
 examples/plugins/    example_checks.py: a neutral plugin
 depot2/catalogs/     the message catalogs: en.py (the default) and ru.py; depot2/i18n.py reads them
 tests/               the tests and their stand-ins
-.github/workflows/    tests.yml: the suite in CI
+.github/workflows/    ci.yml: lint, types and the suite in CI
 ```
 
 The railway module currently contains only `Car`. `Track`, `Train`, execution and delivery remain in the
