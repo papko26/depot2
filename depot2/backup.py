@@ -22,7 +22,6 @@ import sys
 import tempfile
 import time
 
-from . import i18n
 from .i18n import t
 
 DIR = ".backup"  # inside the state; its own .gitignore says *, so git never sees it
@@ -422,7 +421,13 @@ class Runner:
         if p.returncode != 0:
             raise BackupError(t("backup.tar", code=p.returncode), "snapshot", p.stderr.strip()[-500:])
         self.say(
-            f"snapshot: {os.path.basename(tar_path)}, {os.path.getsize(tar_path) / 1e6:.1f} MB, the state lock held {held:.1f} s (waited {time.time() - t0 - held:.1f} s)"
+            t(
+                "backup.r_snapshot",
+                name=os.path.basename(tar_path),
+                mb=f"{os.path.getsize(tar_path) / 1e6:.1f}",
+                held=f"{held:.1f}",
+                waited=f"{time.time() - t0 - held:.1f}",
+            )
         )
         p = subprocess.run(  # noqa: PLW1510
             _nice(["gzip", "-6", "-n", tar_path]), stdin=subprocess.DEVNULL, capture_output=True, text=True
@@ -465,7 +470,7 @@ class Runner:
             if p.returncode != 0:
                 raise self.rclone_error("deletefile", p)
             deleted.append(n)
-            self.say(f"retention: deleted {n}")
+            self.say(t("backup.r_deleted", name=n))
         return keep, deleted
 
     # --- the runs --------------------------------------------------------------------------
@@ -476,27 +481,31 @@ class Runner:
             st["last_attempt"] = utc_iso(t0)
             save_stamp(self.state, st)
         self.say(
-            "backup {}{} → {} (crypt {}:)".format(
-                "(dry run) " if dry_run else "", self.state.root, self.dest, self.crypt
+            t(
+                "backup.r_start",
+                dry=t("backup.r_dry") if dry_run else "",
+                root=self.state.root,
+                dest=self.dest,
+                crypt=self.crypt,
             )
         )
         tmp = None
         try:
             check_cfg(self.b)
             self.keys()
-            self.say("keys: 2 pass entries read (never shown)")
+            self.say(t("backup.r_keys"))
             files = self.listing()
             mine = [n for n in files if NAME_RE.match(n)]
-            self.say("folder: %d files, %d archives" % (len(files), len(mine)))  # noqa: UP031
+            self.say(t("backup.r_folder", files=len(files), archives=len(mine)))
             name = archive_name(self.host, t0)
             if dry_run:
                 return self._dry(name, files)
             tmp = tempfile.mkdtemp(prefix="team-backup-")
             local, size, sha = self.snapshot(tmp, name)
-            self.say("archive: %s, %d bytes, sha256 %s" % (name, size, sha))  # noqa: UP031
+            self.say(t("backup.r_archive", name=name, size=size, sha=sha))
             self.upload(local, name)
             files = self.verify_upload(tmp, name, size)
-            self.say("uploaded and verified: lsjson size %d, cryptcheck ok" % size)  # noqa: UP031
+            self.say(t("backup.r_uploaded", size=size))
             st.update(
                 last_success=utc_iso(),
                 archive=name,
@@ -513,15 +522,15 @@ class Runner:
                 st["retention"] = {"ts": utc_iso(), "kept": len(keep), "deleted": deleted, "error": None}
             except BackupError as e:
                 st["retention"] = {"ts": utc_iso(), "error": e.reason}
-                self.say(f"retention FAILED: {e.reason} {e.detail}")
+                self.say(t("backup.r_retention_failed", reason=e.reason, detail=e.detail))
             save_stamp(self.state, st)
-            self.say("ok in %.1f s" % (time.time() - t0))
+            self.say(t("backup.r_ok", s=f"{time.time() - t0:.1f}"))
             return 0
         except BackupError as e:
             if not dry_run:
                 st["last_error"] = {"ts": utc_iso(), "reason": e.reason, "step": e.step}
                 save_stamp(self.state, st)
-            self.say("FAILED ({}): {}{}".format(e.step, e.reason, ("\n" + e.detail) if e.detail else ""))
+            self.say(t("push.failed", step=e.step, reason=e.reason, detail=("\n" + e.detail) if e.detail else ""))
             return 1
         except Exception as e:
             if not dry_run:
@@ -543,17 +552,17 @@ class Runner:
                 dirs[:] = [d for d in dirs if d != DIR]
             size += sum(os.path.getsize(os.path.join(root, f)) for f in fs if f != ".lock")
         keep, drop = plan_retention([*list(files), name], self.host, self.b["keep_daily"])
-        self.say(f"would write: {name} (the state is {size / 1e6:.1f} MB before gzip)")
-        self.say(f"would upload: rclone copyto --immutable <tmp>/{name} {self.crypt}:{name}, then lsjson + cryptcheck")
+        self.say(t("backup.r_would_write", name=name, mb=f"{size / 1e6:.1f}"))
+        self.say(t("backup.r_would_upload", name=name, crypt=self.crypt))
         self.say(
-            "retention would keep %d and delete %d%s"  # noqa: UP031
-            % (
-                len(keep),
-                len(drop),
-                "".join("\n  delete " + n for n in drop),
+            t(
+                "backup.r_would_keep",
+                keep=len(keep),
+                drop=len(drop),
+                names="".join(t("backup.r_would_delete", name=n) for n in drop),
             )
         )
-        self.say("dry run: nothing written, uploaded or deleted")
+        self.say(t("backup.r_dry_done"))
         return 0
 
     def verify(self, archive=None):
@@ -574,7 +583,7 @@ class Runner:
                 name = max(ours, key=lambda n: NAME_RE.match(n).group("ts"))
             tmp = tempfile.mkdtemp(prefix="team-verify-")
             local = os.path.join(tmp, name)
-            self.say("download: %s (%d bytes) → %s" % (name, files[name], tmp))  # noqa: UP031
+            self.say(t("backup.v_download", name=name, size=files[name], tmp=tmp))
             p = self.rclone("copyto", "copyto", self.obj(name), local, *NET)
             if p.returncode != 0:
                 raise self.rclone_error("copyto", p)
@@ -623,17 +632,14 @@ class Runner:
                 ["git", "-C", repo, "log", "-1", "--format=%cI %s"], capture_output=True, text=True
             ).stdout.strip()
             self.say(
-                "verified: {}, sha256 {}{}".format(name, sha, " (= the upload's)" if st.get("archive") == name else "")
-            )
-            self.say(
-                "  %d entries under %s/; git fsck --full ok; %s commits; HEAD %s"  # noqa: UP031
-                % (
-                    len(entries),
-                    top,
-                    commits,
-                    head,
+                t(
+                    "backup.v_verified",
+                    name=name,
+                    sha=sha,
+                    same=t("backup.v_same") if st.get("archive") == name else "",
                 )
             )
+            self.say(t("backup.v_entries", n=len(entries), top=top, commits=commits, head=head))
             st = load_stamp(self.state)
             st["last_verify"] = {
                 "ts": utc_iso(),
@@ -648,12 +654,12 @@ class Runner:
             st = load_stamp(self.state)
             st["last_verify"] = {"ts": utc_iso(), "ok": False, "reason": e.reason}
             save_stamp(self.state, st)
-            self.say("VERIFY FAILED ({}): {}{}".format(e.step, e.reason, ("\n" + e.detail) if e.detail else ""))
+            self.say(t("backup.v_failed", step=e.step, reason=e.reason, detail=("\n" + e.detail) if e.detail else ""))
             return 1
         finally:
             if tmp:
                 shutil.rmtree(tmp, ignore_errors=True)
-                self.say(f"temp copy removed: {tmp}")
+                self.say(t("backup.v_removed", tmp=tmp))
 
 
 # --- the check after every command -----------------------------------------------------------
@@ -783,70 +789,56 @@ def drive_status(state, cfg):
     st = load_stamp(state)
     now = time.time()
     on = b.get("drive") is True
-    print(
-        "drive: %s"
-        % (
-            "on (backup.drive true): daily, started by any depot2 command"
-            if on
-            else f"off (backup.drive false): only by hand, {i18n.command('backup --drive [--now|--dry-run|--verify]')}"
-        )
-    )
-    print(
-        "backup of {} → {}{}/ (crypt {}:, names and contents encrypted)".format(
-            state.root, b["remote"], b["folder"], b["crypt_name"]
-        )
-    )
-    print("keys: pass {}, {} (never shown)".format(b["pass_password"], b["pass_salt"]))
+    print(t("backup.st_drive_on") if on else t("backup.st_drive_off"))
+    print(t("backup.st_of", root=state.root, remote=b["remote"], folder=b["folder"], crypt=b["crypt_name"]))
+    print(t("backup.st_keys", password=b["pass_password"], salt=b["pass_salt"]))
     ls = st.get("last_success")
     if ls:
         print(
-            "last success: %s (%.1f h ago): %s, %d bytes, sha256 %s, %s s"  # noqa: UP031
-            % (ls, _age_h(now, ls), st.get("archive"), st.get("size") or 0, st.get("sha256"), st.get("duration_s"))
+            t(
+                "backup.st_last",
+                at=ls,
+                h=f"{_age_h(now, ls):.1f}",
+                archive=st.get("archive"),
+                size=st.get("size") or 0,
+                sha=st.get("sha256"),
+                s=st.get("duration_s"),
+            )
         )
         left = float(b["every_h"]) - _age_h(now, ls)
         if on:
-            print(
-                "next: %s"
-                % (
-                    "due: the next depot2 command starts it in the background"
-                    if left <= 0
-                    else f"in {left:.1f} h, started by any depot2 command"
-                )
-            )
+            print(t("backup.st_next_due") if left <= 0 else t("backup.st_next_in", h=f"{left:.1f}"))
     elif on:
-        print(
-            f"last success: never. The first run is a person's: {i18n.command('backup --drive --now')} "
-            "(no background run starts before it)"
-        )
+        print(t("backup.st_never_on"))
     else:
-        print("last success: never")
+        print(t("backup.st_never"))
     err = st.get("last_error")
     if err and (not ls or err.get("ts", "") >= ls):
-        print("last error: {}, step {}: {}".format(err.get("ts"), err.get("step"), err.get("reason")))
+        print(t("push.st_error", at=err.get("ts"), step=err.get("step"), reason=err.get("reason"), then=""))
     if st.get("last_attempt"):
-        print("last attempt: {}".format(st["last_attempt"]))
+        print(t("push.st_attempt", at=st["last_attempt"]))
     r = st.get("retention")
     if r:
         print(
-            "retention: %s"
-            % (
-                ("kept %d, deleted %d" % (r.get("kept", 0), len(r.get("deleted") or [])))  # noqa: UP031
-                if not r.get("error")
-                else "FAILED: " + r["error"]
-            )
+            t("backup.st_retention", kept=r.get("kept", 0), deleted=len(r.get("deleted") or []))
+            if not r.get("error")
+            else t("backup.st_retention_failed", error=r["error"])
         )
     v = st.get("last_verify")
     if v:
         print(
-            "last verify: {}, {}".format(
-                v.get("ts"),
-                ("ok: {}, {} entries, {} commits".format(v.get("archive"), v.get("entries"), v.get("commits")))
-                if v.get("ok")
-                else "FAILED: " + v.get("reason", ""),
+            t(
+                "backup.st_verify",
+                at=v.get("ts"),
+                archive=v.get("archive"),
+                n=v.get("entries"),
+                commits=v.get("commits"),
             )
+            if v.get("ok")
+            else t("backup.st_verify_failed", at=v.get("ts"), reason=v.get("reason", ""))
         )
-    print("running now: %s" % ("yes" if is_running(state) else "no"))
-    print(f"log: {log_path(state)}")
+    print(t("push.st_running_yes" if is_running(state) else "push.st_running_no"))
+    print(t("push.st_log", path=log_path(state)))
     line = warning(state, st, b, now) if on else None
     if line:
         print(line)
@@ -859,15 +851,10 @@ def command(state, cfg, a):
         if on
     ]
     if drive_only and not a.drive:
-        print(
-            "error: {} is for Drive: {} {} (the git push: {})".format(
-                drive_only[0], i18n.command("backup --drive"), " ".join(drive_only), i18n.command("backup --push")
-            ),
-            file=sys.stderr,
-        )
+        print(t("backup.drive_only", flag=drive_only[0], flags=" ".join(drive_only)), file=sys.stderr)
         return 1
     if a.auto and not (a.push or a.drive):
-        print("error: --auto goes with --push or --drive", file=sys.stderr)
+        print(t("backup.auto_alone"), file=sys.stderr)
         return 1
     if a.push:
         from . import push
@@ -883,10 +870,7 @@ def command(state, cfg, a):
             return r.backup(dry_run=a.dry_run)
     except Busy:
         if a.auto:
-            r.say(f"another backup run holds {state.path(DIR, LOCK)}: nothing to do")
+            r.say(t("backup.busy_auto", lock=state.path(DIR, LOCK)))
             return 0
-        print(
-            f"error: a backup is running already ({state.path(DIR, LOCK)}); see {i18n.command('backup --status')}",
-            file=sys.stderr,
-        )
+        print(t("backup.busy_run", lock=state.path(DIR, LOCK)), file=sys.stderr)
         return 1

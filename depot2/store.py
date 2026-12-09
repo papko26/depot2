@@ -13,6 +13,7 @@ import os
 import subprocess
 import time
 
+from .i18n import t
 from .storage import DATABASE, Repository, SQLiteRepository, managed
 
 
@@ -68,7 +69,7 @@ def atomic_write(path, text):
         _sync(f)
     os.replace(tmp, path)
     if read_text(path) != text:
-        raise WriteCheckError(f"read-back mismatch: {path}")
+        raise WriteCheckError(t("store.read_back", path=path))
 
 
 def write_new(path, text):
@@ -79,7 +80,7 @@ def write_new(path, text):
         f.write(text)
         _sync(f)
     if read_text(path) != text:
-        raise WriteCheckError(f"read-back mismatch: {path}")
+        raise WriteCheckError(t("store.read_back", path=path))
 
 
 def json_text(obj):
@@ -99,7 +100,7 @@ def read_json(path, default=None):
 def dumps_line(rec):
     line = json.dumps(rec, ensure_ascii=False, sort_keys=True)
     if "\n" in line:
-        raise ValueError("a JSONL record may not contain a newline")
+        raise ValueError(t("store.jsonl_newline"))
     return line
 
 
@@ -139,16 +140,16 @@ class State:
         path = os.environ.get("DEPOT2_DB_PATH") or storage.get("path") or DATABASE
         url = os.environ.get("DEPOT2_DB_URL") or storage.get("url")
         if not isinstance(path, str) or (url is not None and not isinstance(url, str)):
-            raise ValueError("storage.path and storage.url must be strings")
+            raise ValueError(t("store.path_url_strings"))
         if backend not in ("auto", "sqlite", "libsql"):
-            raise ValueError("storage.backend must be auto, sqlite or libsql")
+            raise ValueError(t("store.backend"))
         if backend == "libsql" and not url:
-            raise ValueError("storage.url or DEPOT2_DB_URL is required for libsql")
+            raise ValueError(t("store.libsql_url"))
         if url and not url.startswith(("libsql://", "https://", "http://")):
-            raise ValueError("Remote storage needs a libsql://, https:// or http:// URL")
+            raise ValueError(t("store.remote_url"))
         timeout = float(storage.get("timeout_s", LOCK_WAIT_S))
         if not math.isfinite(timeout) or timeout <= 0:
-            raise ValueError("storage.timeout_s must be positive")
+            raise ValueError(t("store.timeout"))
         self._storage_timeout = timeout
         self.database_path = os.path.abspath(os.path.join(self.root, os.path.expanduser(path)))
         signature = backend, self.database_path, url, storage.get("token_env", "DEPOT2_DB_AUTH_TOKEN"), timeout
@@ -188,13 +189,13 @@ class State:
     def events(self, path):
         key = self.storage_key(path)
         if not key:
-            raise ValueError(f"Not a state event stream: {path}")
+            raise ValueError(t("store.not_events", path=path))
         return self.repository.records(key)
 
     def append_event(self, path, record):
         key = self.storage_key(path)
         if not key:
-            raise ValueError(f"Not a state event stream: {path}")
+            raise ValueError(t("store.not_events", path=path))
         result = self.repository.append(key, record)
         self.touch(path)
         return result
@@ -206,7 +207,7 @@ class State:
     def revision(self, path):
         key = self.storage_key(path)
         if not key:
-            raise ValueError(f"Not a state record: {path}")
+            raise ValueError(t("store.not_record", path=path))
         return self.repository.revision(key)
 
     def read_text(self, path, default=None):
@@ -229,7 +230,7 @@ class State:
         with self.transaction():
             old = self.events(path)
             if rows[: len(old)] != old:
-                raise ValueError("Existing history is append-only")
+                raise ValueError(t("store.append_only"))
             for row in rows[len(old) :]:
                 self.append_event(path, row)
         return None
@@ -292,10 +293,10 @@ class State:
                         on_busy(self.path(".lock"))
                     if time.time() >= deadline:
                         raise LockBusy(  # noqa: B904
-                            "another depot2 has held {} for over {:g} s, nothing was written: run the "
-                            "command again in a moment (a write of the merge runner or the backup's snapshot "
-                            "holds it for about a second, a team round for its whole run)".format(
-                                self.path(".lock"), LOCK_WAIT_S if wait_s is None else wait_s
+                            t(
+                                "store.lock_busy",
+                                path=self.path(".lock"),
+                                s=f"{LOCK_WAIT_S if wait_s is None else wait_s:g}",
                             )
                         )
                     time.sleep(0.2)
@@ -358,7 +359,7 @@ class State:
         self.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
         left = self.git("status", "--porcelain", "--", *rel).stdout.strip()
         if left:
-            raise WriteCheckError(f"state commit left changes: {left}")
+            raise WriteCheckError(t("store.commit_left", left=left))
         self.touched.clear()
         return self.git("rev-parse", "HEAD").stdout.strip()
 

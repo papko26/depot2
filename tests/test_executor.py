@@ -71,7 +71,7 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaises(CallFailed) as cm:
             self.run_fake("tools", tools=["Read", "Grep", "Glob"], max_tool_turns=3)
         self.assertLess(time.monotonic() - t0, 8)  # killed, not run to its 200 tool uses
-        self.assertIn("tool-turn cap 3", str(cm.exception))
+        self.assertIn("достигнут предел ходов с инструментами: 3", str(cm.exception))
         self.assertEqual(cm.exception.result["tool_turns"], 4)
         self.assertEqual(cm.exception.result["status"], "failed")
         self.assertIsNone(cm.exception.result["cost_usd"])  # no result event: cost unknown
@@ -84,7 +84,7 @@ class RunnerTest(unittest.TestCase):
     def test_timeout(self):
         with self.assertRaises(CallFailed) as cm:
             self.run_fake("hang", timeout_s=0.5)
-        self.assertIn("timeout", str(cm.exception))
+        self.assertIn("время вышло", str(cm.exception))
 
     def test_quota_is_fatal(self):
         with self.assertRaises(FatalError) as cm:
@@ -100,7 +100,7 @@ class RunnerTest(unittest.TestCase):
     def test_crash_is_fatal(self):
         with self.assertRaises(FatalError) as cm:
             self.run_fake("crash")
-        self.assertIn("without a result", str(cm.exception))
+        self.assertIn("без результата", str(cm.exception))
 
     def test_missing_cli_is_fatal(self):
         with self.assertRaises(FatalError):
@@ -109,12 +109,12 @@ class RunnerTest(unittest.TestCase):
     def test_rate_limit_rejected_is_fatal(self):
         with self.assertRaises(FatalError) as cm:
             self.run_fake("rejected")
-        self.assertIn("usage limit", str(cm.exception))
+        self.assertIn("лимит использования", str(cm.exception))
 
     def test_budget_cap_is_a_call_failure(self):
         with self.assertRaises(CallFailed) as cm:
             self.run_fake("budget")
-        self.assertIn("budget cap", str(cm.exception))
+        self.assertIn("потолок бюджета", str(cm.exception))
 
     def test_bad_structured_output_is_a_call_failure(self):
         os.environ["FAKE_STRUCTURED"] = json.dumps({"x": "not an int"})

@@ -169,7 +169,7 @@ class OffTest(WorktreeBase):
         for bad in ('{"links": [{"dir": "/abs"}]}', '{"links": [{"dir": "../up"}]}', '{"links": "deps"}', "[]"):
             rc, _, err = self.team(*self.sets[:4], "--set", "agents.worktree=" + bad, "config")
             self.assertEqual(rc, 1, bad)
-            self.assertIn("agents.worktree is null (off) or", err)
+            self.assertIn("agents.worktree — null (выключено) или", err)
         rc, _, err = self.team("--set", "agents.worktree=" + json.dumps(LINKS), "config")
         self.assertEqual(rc, 1)
         self.assertIn("agents.worktree требует merge.clone и merge.worktrees", err)

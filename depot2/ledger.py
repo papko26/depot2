@@ -4,7 +4,8 @@ The code never lets a balance go below zero, and never closes the same stake twi
 (amount unknown) live in pending.jsonl, not in the ledger.
 """
 
-from . import characters, i18n
+from . import characters
+from .i18n import t
 from .store import now_iso
 
 DEBITS = ("stake", "brainstorm_fee", "order", "lock")
@@ -53,35 +54,33 @@ class Ledger:
         for e in self.entries() if entries is None else entries:
             if e["id"] == tx_id:
                 return e
-        raise LedgerError(f"no transaction {tx_id}")
+        raise LedgerError(t("ledger.no_tx", id=tx_id))
 
     def _append(self, typ, cid, amount, **fields):
         if cid not in characters.IDS:
-            raise LedgerError(f"unknown character {cid!r}")
+            raise LedgerError(t("ledger.unknown_character", id=repr(cid)))
         if not isinstance(amount, int) or isinstance(amount, bool):
-            raise LedgerError("amount must be an int")
+            raise LedgerError(t("ledger.amount_int"))
         if typ in CLOSERS:
             if amount != 0:
-                raise LedgerError("%s has amount 0, got %d" % (typ, amount))  # noqa: UP031
+                raise LedgerError(t("ledger.amount_zero", type=typ, amount=amount))
         elif typ in FINES:
             if amount > 0:
-                raise LedgerError("%s needs an amount <= 0, got %d" % (typ, amount))  # noqa: UP031
+                raise LedgerError(t("ledger.amount_le0", type=typ, amount=amount))
         elif typ in SETTLES:
             if amount < 0:
-                raise LedgerError("%s needs an amount >= 0, got %d" % (typ, amount))  # noqa: UP031
+                raise LedgerError(t("ledger.amount_ge0", type=typ, amount=amount))
         elif typ not in DEBITS + CREDITS:
-            raise LedgerError(f"unknown transaction type {typ!r}")
+            raise LedgerError(t("ledger.unknown_type", type=repr(typ)))
         elif (typ in DEBITS and amount >= 0) or (typ in CREDITS and amount <= 0):
             raise LedgerError(
-                "%s needs a %s amount, got %d"  # noqa: UP031
-                % (typ, "negative" if typ in DEBITS else "positive", amount)
+                t("ledger.amount_negative" if typ in DEBITS else "ledger.amount_positive", type=typ, amount=amount)
             )
         entries = self.entries()
         before = self.balance(cid, entries)
         if before + amount < 0:
             raise OverdraftError(
-                "%s has %d, cannot take %d (%s)"  # noqa: UP031
-                % (characters.name(cid), before, -amount, typ)
+                t("ledger.overdraft", name=characters.name(cid), balance=before, amount=-amount, type=typ)
             )
         seq = self.last_seq(entries) + 1
         rec = {
@@ -101,7 +100,7 @@ class Ledger:
         # The write is checked: the new balance must be what we computed.
         after = self.balance(cid)
         if after != before + amount:
-            raise LedgerError("balance check failed for %s: %d != %d" % (cid, after, before + amount))  # noqa: UP031
+            raise LedgerError(t("ledger.balance_check", id=cid, got=after, want=before + amount))
         return rec
 
     # --- operations -------------------------------------------------------------------------
@@ -111,12 +110,12 @@ class Ledger:
 
     def stake(self, cid, amount, round_id, point, reason=None):
         if amount <= 0:
-            raise LedgerError("a stake is at least 1")
+            raise LedgerError(t("ledger.stake_min"))
         return self._append("stake", cid, -int(amount), round=round_id, point=point, reason=reason)
 
     def payout(self, cid, amount, reason, round_id=None, point=None, settles=None):
         if amount <= 0:
-            raise LedgerError("a payout is at least 1")
+            raise LedgerError(t("ledger.payout_min"))
         return self._append("payout", cid, int(amount), reason=reason, round=round_id, point=point, settles=settles)
 
     def fine(self, cid, amount, reason, round_id=None, point=None):
@@ -125,22 +124,22 @@ class Ledger:
         taken is -tx["amount"].
         """
         if not isinstance(amount, int) or isinstance(amount, bool) or amount < 1:
-            raise LedgerError("a fine is at least 1")
+            raise LedgerError(t("ledger.fine_min"))
         taken = min(amount, max(0, self.balance(cid)))
         return self._append("fine", cid, -taken, asked=amount, reason=reason, round=round_id, point=point)
 
     def brainstorm_fee(self, cid, amount, round_id, brainstorm_id, role, reason=None):
         if amount < 1:
-            raise LedgerError("a brainstorm fee is at least 1")
+            raise LedgerError(t("ledger.fee_min"))
         return self._append(
             "brainstorm_fee", cid, -int(amount), round=round_id, brainstorm=brainstorm_id, role=role, reason=reason
         )
 
     def brainstorm_refund(self, fee_tx, reason, round_id=None):
         if fee_tx["type"] != "brainstorm_fee":
-            raise LedgerError("{} is not a brainstorm fee".format(fee_tx["id"]))
+            raise LedgerError(t("ledger.not_fee", id=fee_tx["id"]))
         if any(e["type"] == "brainstorm_refund" and e.get("ref") == fee_tx["id"] for e in self.entries()):
-            raise LedgerError("{} already refunded".format(fee_tx["id"]))
+            raise LedgerError(t("ledger.refunded_already", id=fee_tx["id"]))
         return self._append(
             "brainstorm_refund",
             fee_tx["character"],
@@ -153,17 +152,17 @@ class Ledger:
 
     def order(self, cid, price, round_id, order_id, reason=None):
         if price < 1:
-            raise LedgerError("an order costs at least 1")
+            raise LedgerError(t("ledger.order_min"))
         return self._append("order", cid, -int(price), round=round_id, order=order_id, reason=reason)
 
     def order_settle(self, order_tx, outcome, bonus, reason):
         """The owner settles an order: moved = the price back + bonus, refund = the price back, burn = 0."""
         if order_tx["type"] != "order":
-            raise LedgerError("{} is not an order".format(order_tx["id"]))
+            raise LedgerError(t("ledger.not_order", id=order_tx["id"]))
         if outcome not in SETTLE_OUTCOMES:
-            raise LedgerError(f"an order settles as one of {SETTLE_OUTCOMES}")
+            raise LedgerError(t("ledger.settle_as", outcomes=", ".join(SETTLE_OUTCOMES)))
         if any(e["type"] == "order_settle" and e.get("ref") == order_tx["id"] for e in self.entries()):
-            raise LedgerError("{} already settled".format(order_tx.get("order", order_tx["id"])))
+            raise LedgerError(t("ledger.settled_already", id=order_tx.get("order", order_tx["id"])))
         price = -order_tx["amount"]
         amount = {"moved": price + int(bonus), "refund": price, "burn": 0}[outcome]
         return self._append(
@@ -179,14 +178,14 @@ class Ledger:
 
     def lock(self, cid, price, round_id, object_id, reason=None):
         if price < 1:
-            raise LedgerError("a lock costs at least 1")
+            raise LedgerError(t("ledger.lock_min"))
         return self._append("lock", cid, -int(price), round=round_id, object=object_id, reason=reason)
 
     def lock_refund(self, lock_tx, reason):
         if lock_tx["type"] != "lock":
-            raise LedgerError("{} is not a lock".format(lock_tx["id"]))
+            raise LedgerError(t("ledger.not_lock", id=lock_tx["id"]))
         if any(e["type"] == "lock_refund" and e.get("ref") == lock_tx["id"] for e in self.entries()):
-            raise LedgerError("{} already refunded".format(lock_tx["id"]))
+            raise LedgerError(t("ledger.refunded_already", id=lock_tx["id"]))
         return self._append(
             "lock_refund",
             lock_tx["character"],
@@ -218,7 +217,12 @@ class Ledger:
 
     def _nothing_open(self, cid, round_id, point, forfeit=False):
         """The plain error when refund or forfeit finds nothing open."""
-        what = "{} in {}{}".format(characters.name(cid) if cid else "anyone", round_id, " " + point if point else "")
+        what = t(
+            "ledger.open_what",
+            who=characters.name(cid) if cid else t("ledger.anyone"),
+            round=round_id,
+            point=" " + point if point else "",
+        )
         entries = self.entries()
         back = [
             e
@@ -226,16 +230,16 @@ class Ledger:
             if (not cid or e["character"] == cid) and (not point or e.get("point") == point)
         ]
         if not back:
-            return LedgerError(f"no open stakes for {what}")
-        msg = (
-            "nothing open for %s: its stakes came back by themselves when the round ended "  # noqa: UP031
-            "(%d auto refunds, %s … %s), so the owner has nothing to %s"
-            % (what, len(back), back[0]["id"], back[-1]["id"], "keep" if forfeit else "refund")
+            return LedgerError(t("ledger.no_open", what=what))
+        msg = t(
+            "ledger.came_back_forfeit" if forfeit else "ledger.came_back_refund",
+            what=what,
+            n=len(back),
+            first=back[0]["id"],
+            last=back[-1]["id"],
         )
         if forfeit:
-            msg += "; to take tokens, fine instead: {} fine <character|all> <n> --round {}{} --reason …".format(
-                i18n.command(), round_id, " --point " + point if point else ""
-            )
+            msg += t("ledger.fine_instead", round=round_id, point=" --point " + point if point else "")
         return LedgerError(msg)
 
     def auto_refund_round(self, round_id, reason=None):
@@ -327,7 +331,7 @@ class Pending:
 
     def close(self, pend_id, note, tx_id=None):
         if pend_id not in {r["id"] for r in self.open_items()}:
-            raise LedgerError(f"{pend_id} is not an open pending item")
+            raise LedgerError(t("ledger.not_pending", id=pend_id))
         rec = {"id": pend_id, "op": "close", "ts": now_iso(), "note": note}
         if tx_id:
             rec["tx"] = tx_id
@@ -351,7 +355,7 @@ class Decisions:
 
     def add(self, who, text, round_id=None, point=None):
         if who != "all" and who not in characters.IDS:
-            raise LedgerError(f"unknown character {who!r}")
+            raise LedgerError(t("ledger.unknown_character", id=repr(who)))
         seq = self.last_seq() + 1
         rec = {"seq": seq, "id": "dec-%06d" % seq, "ts": now_iso(), "character": who, "text": text}  # noqa: UP031
         if round_id:

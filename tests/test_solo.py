@@ -141,21 +141,21 @@ class SoloRoundTest(Base):
         )
         text = "\n".join(lines)
         self.assertIn(
-            "SOLO round: only Палитра, Краски answers (round 1 and the lock pass; no debate, no brainstorm)", text
+            "СОЛО-раунд: отвечает только Палитра, Краски (раунд 1 и проход замков; без спора и брейншторма)", text
         )
-        self.assertIn("  round 1: 1 call, up to 4 tool turns each", text)
-        self.assertIn("  round 2: none (a solo round: nobody to debate with)", text)
-        self.assertIn("round caps: 0.076%UW (0.76 MTok), 2 calls (scaled to one character)", text)
+        self.assertIn("  раунд 1: вызовов: 1, ходов с инструментами до 4 на каждый", text)
+        self.assertIn("  раунд 2: нет (соло-раунд: спорить не с кем)", text)
+        self.assertIn("потолки раунда: 0.076%UW (0.76 MTok), вызовов 2 (в пересчёте на одного персонажа)", text)
         self.assertIn(
-            "the fuse: stop at 90% of a usage window, and refuse a call when the window's last reading "
-            "+ the spend since + its cap would reach 90%UW (900 MTok)",
+            "предохранитель: стоп на 90% окна расхода; вызов отклоняется, когда последнее показание окна "
+            "+ расход с тех пор + его потолок достигли бы 90%UW (900 MTok)",
             text,
         )
-        self.assertIn("  round 1: 1 call, up to 4 tool turns each, cap 0.016%UW (0.16 MTok), 900s", text)
+        self.assertIn("  раунд 1: вызовов: 1, ходов с инструментами до 4 на каждый, потолок 0.016%UW (0.16 MTok), 900 с", text)
         self.assertNotIn("$", text.replace("--max-budget-usd", ""))
-        self.assertIn("the lock pass (round 3): up to 1 call,", text)
-        self.assertIn("not in a solo round", text)
-        self.assertEqual(len([x for x in lines if "balance" in x and "system" in x]), 1)
+        self.assertIn("проход замков (раунд 3): вызовов до 1,", text)
+        self.assertIn("не в соло-раунде", text)
+        self.assertEqual(len([x for x in lines if "баланс" in x and "system" in x]), 1)
         self.assertFalse(os.path.isdir(self.t.state.rounds_dir()))  # nothing written
 
     def test_a_full_round_is_unchanged(self):
@@ -185,7 +185,7 @@ class SoloCliTest(unittest.TestCase):
         self.assertIn("tm-0001 — только для персонажа Копилка, не Строитель", p.stderr)
         out = self.team("round", "--kind", "ballot", "--input", q, "--item", "tm-0001", "--dry-run").stdout
         self.assertIn("соло-раунд: Копилка (из tm-0001)", out)
-        self.assertIn("SOLO round: only Копилка", out)
+        self.assertIn("СОЛО-раунд: отвечает только Копилка", out)
         out = self.team("round", "--kind", "ballot", "--input", q, "--item", "tm-0001").stdout
         self.assertIn("# Команда: бюллетень, сольный раунд (Копилка)", out)
         rid = next(d for d in os.listdir(os.path.join(self.state, "rounds")) if d.endswith("-solo-keeper"))

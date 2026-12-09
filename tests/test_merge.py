@@ -806,7 +806,7 @@ class BusyLockTest(MergeBase):
             rc, out, err = self.team("merge", "run")
             self.assertEqual(rc, 1, out + err)
             self.assertIn(
-                "another depot2 has held %s for over 1 s, nothing was written" % self.t.state.path(".lock"),  # noqa: UP031
+                "другой depot2 держит %s дольше 1 с, ничего не записано" % self.t.state.path(".lock"),  # noqa: UP031
                 err,
             )
             self.assertRegex(

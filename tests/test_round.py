@@ -236,10 +236,10 @@ class RoundTest(unittest.TestCase):
         self.assertIsNone(out)
         self.assertEqual(runner.calls, [])
         self.assertFalse(os.path.exists(self.t.state.rounds_dir()))
-        self.assertTrue(any("identical for every character" in l for l in lines))  # noqa: E741
-        self.assertIn("every pass reads the same --add-dir list (round 1 and round 2):", lines)
-        self.assertIn("  --add-dir <a snapshot of origin/main>", lines)
-        self.assertTrue(any("then at once returned (auto_refund)" in l for l in lines))  # noqa: E741
+        self.assertTrue(any("одинаков для всех персонажей" in l for l in lines))  # noqa: E741
+        self.assertIn("каждый проход читает один и тот же список --add-dir (раунд 1 и раунд 2):", lines)
+        self.assertIn("  --add-dir <снимок origin/main>", lines)
+        self.assertTrue(any("и сразу возвращаются (auto_refund)" in l for l in lines))  # noqa: E741
         self.assertFalse(any("paid" in l or "level" in l for l in lines))  # noqa: E741
 
     def test_thoughts_are_kept(self):
@@ -286,7 +286,7 @@ class ResumeTest(unittest.TestCase):
                 ("painter", "r1"): FatalError("API error 400: the message was refused"),
             }
         )
-        self.assertIn(f"depot2 round --resume {rid} calls only for the missing ones", msg)
+        self.assertIn(f"depot2 round --resume {rid} вызывает только недостающие", msg)
         # the input file may be gone by now: the round goes on from its saved bundle
         os.remove(self.input)
         r, runner, _ = self.resume(rid, {("painter", "r1"): ans([("B50", "agree", 1, "y")])})
@@ -314,7 +314,7 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual([t["thought"] for t in Persona(self.t.state, "builder").thoughts()].count("одна мысль"), 1)
         with self.assertRaises(ValueError) as cm:  # done: nothing to go on with
             self.resume(rid)
-        self.assertIn("is done", str(cm.exception))
+        self.assertIn("— done", str(cm.exception))
 
     def test_a_fatal_error_in_round_2_keeps_round_1_and_asks_the_same(self):
         rid, _ = self.abort(
@@ -350,10 +350,10 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(runner.calls, [])
         self.assertEqual(slurp(path), before)
         text = "\n".join(lines)
-        self.assertIn(f"RESUME round {rid} (ballot)", text)
-        self.assertIn("kept from the aborted pass: builder-r1", text)
-        self.assertIn("round 1: calls for Палитра, Краски, ", text)
-        self.assertIn("spent so far: 2 calls", text)
+        self.assertIn(f"ПРОДОЛЖЕНИЕ раунда {rid} (ballot)", text)
+        self.assertIn("сохранено от прерванного прохода: builder-r1", text)
+        self.assertIn("раунд 1: вызовы для Палитра, Краски, ", text)
+        self.assertIn("потрачено к этому времени: вызовов 2", text)
 
     def test_only_an_aborted_round_and_no_brainstorm(self):
         with self.assertRaises(ValueError):
@@ -365,7 +365,7 @@ class ResumeTest(unittest.TestCase):
         write_json(path, rj)
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
-        self.assertIn("brainstorm", str(cm.exception))
+        self.assertIn("брейншторм", str(cm.exception))
 
     def die(self, script):
         """A pass whose process dies at the call that gives Died, run in one transaction as the command runs it: the
@@ -395,9 +395,9 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual([e for e in Ledger(self.t.state).entries() if e["type"] == "stake"], [])
         self.assertIn(f"?? rounds/{rid}/bundle.md", self.untracked())
         _, _, lines = self.resume(rid, dry_run=True)
-        self.assertIn(f"RESUME round {rid} (ballot), its process died while it ran", lines)
+        self.assertIn(f"ПРОДОЛЖЕНИЕ раунда {rid} (ballot), его процесс умер на ходу", lines)
         self.assertIn(
-            "kept from the aborted pass: " + ", ".join(sorted([f"{c}-r1" for c in characters.IDS] + ["builder-r2"])),
+            "сохранено от прерванного прохода: " + ", ".join(sorted([f"{c}-r1" for c in characters.IDS] + ["builder-r2"])),
             lines,
         )
         r, runner, _ = self.resume(rid)
@@ -415,7 +415,7 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(self.untracked(), [""])  # the dead pass's files committed with the round
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
-        self.assertIn("is done", str(cm.exception))
+        self.assertIn("— done", str(cm.exception))
 
     def test_a_death_after_the_first_debit_leaves_the_round_as_before_its_debits(self):
         from depot2.stack import Stack
@@ -453,8 +453,8 @@ class ResumeTest(unittest.TestCase):
         Ledger(self.t.state).stake("builder", 1, rid, "B49")  # a pass of before kept a debit before its end
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
-        self.assertIn(f"round {rid} is «running» with its debits in the ledger already (tx-", str(cm.exception))
-        self.assertIn("going on would pay them twice", str(cm.exception))
+        self.assertIn(f"раунд {rid} «идёт», а его списания уже в журнале (tx-", str(cm.exception))
+        self.assertIn("продолжение заплатило бы их дважды", str(cm.exception))
         path = os.path.join(self.t.state.rounds_dir(), rid, "round.json")
         rj = json.loads(slurp(path))
         rj["brainstorm_of"] = {"id": "bs-0001", "initiator": "counter", "round": "x"}
@@ -462,7 +462,7 @@ class ResumeTest(unittest.TestCase):
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
         self.assertIn(
-            "is a brainstorm whose process died: it is not resumed, and its fee has not come back", str(cm.exception)
+            "брейншторм, чей процесс умер: он не продолжается, и его взнос не вернулся", str(cm.exception)
         )
 
 
@@ -752,7 +752,7 @@ class OldRoundTest(unittest.TestCase):
         self.assertNotIn("## После раунда", rep)
         with self.assertRaises(LedgerError) as e:
             self.led.refund_stakes(None, self.RID, reason="x")
-        self.assertIn("came back by themselves", str(e.exception))
+        self.assertIn("ставки вернулись сами", str(e.exception))
         self.led.payout("builder", 1, "толково", round_id=self.RID, point="B49")
         rows = StakeReportTest.rows(None, render(self.t.state, self.RID), "## После раунда")
         self.assertEqual(rows["Строитель"], ["Строитель", "4", "0", "+1", "0", "0", "5"])

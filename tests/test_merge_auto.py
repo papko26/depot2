@@ -239,7 +239,7 @@ class TrialTest(AutoBase):
         # each PR's own sync after the one before merged: the same tree its trial had
         for n, br, t in ((302, "feat-b", t2), (303, "feat-c", t3)):
             self.assertEqual(self.bare_head(f"refs/heads/{br}^{{tree}}"), t["tree"])
-            self.assertIn("is the trial mq/%d's" % n, self.log(n))  # noqa: UP031
+            self.assertIn("— дерево пробы mq/%d" % n, self.log(n))  # noqa: UP031
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^2"), m301)
         self.assertEqual(self.trial_refs(), [])  # the trials' branches go with the merges
         self.assertEqual(self.show("main", "docs/GENERATED.md"), "files: 6\n\na.txt\nb.txt\nc.txt\nd.txt\ne.txt\nf.txt")
@@ -257,7 +257,7 @@ class TrialTest(AutoBase):
         self.assertTrue(any("--delete" in p["argv"] for p in self.pushed_to("mq/302")))
         self.assertEqual(self.trial_refs(), [])  # (its own trial goes only after its own CI is green)
         self.assertIsNone(self.entry(302)["trial"])
-        self.assertIn("trial mq/302 of #302 thrown away: #301 stopped", self.log(302))
+        self.assertIn("проба mq/302 для #302 выброшена: #301 stopped", self.log(302))
         self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)
         self.assertIn("| М2 | мердж | st-0002 PR 302 | P5 | feat-b / PR #302 | ждёт |", self.team("stack", "--md")[1])
 
@@ -293,7 +293,7 @@ class TrialTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         built = [h for h in self.q().history() if h["event"] == "trial" and h["entry"] == "mq-0002"]
         self.assertEqual([h["status"] for h in built], ["golden", "pushed"])  # while #301 rode; its own at its turn
-        self.assertIn("not pushed: %s takes main's side and is re-recorded at its turn" % g, self.log(302))  # noqa: UP031
+        self.assertIn("не запушена: %s берёт сторону main и перезаписывается в свою очередь" % g, self.log(302))  # noqa: UP031
         e = self.entry(302)  # its own trial: the head with the golden re-recorded, the one that merged
         self.assertEqual(
             [p["argv"][-1] for p in self.pushed_to("mq/302") if "--delete" not in p["argv"]],
@@ -379,13 +379,13 @@ class TrialRaceTest(AutoBase):
         self.assertEqual((e["status"], t["riding"]), ("merged", True))
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", "refs/heads/feat-b^{tree}"), t["tree"])
         self.assertNotEqual(e["head"], feat_b0)  # the sync made a merge commit and pushed it, after the wait
-        what = "the full run of #302's tree %s on its trial mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])  # noqa: UP031
+        what = "полный прогон дерева #302 %s на его пробе mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])  # noqa: UP031
         wait, green, pushed, reuse = self.lines(
             302,
-            what + " still goes: the push of feat-b (%s, the same tree) waits for it" % e["head"][:7],  # noqa: UP031
-            what + ": green, feat-b is pushed now",
+            what + " ещё идёт: пуш feat-b (%s, то же дерево) ждёт его" % e["head"][:7],  # noqa: UP031
+            what + ": зелёный, feat-b пушится сейчас",
             "into feat-b: %s, CI anew" % e["head"][:7],  # noqa: UP031
-            "its run is the full run of that tree, nothing pushed again",
+            "её прогон — полный прогон этого дерева, повторно ничего не пушится",
         )
         self.assertLess(wait, green)
         self.assertLess(green, pushed)
@@ -400,7 +400,7 @@ class TrialRaceTest(AutoBase):
         e = self.entry(302)
         self.assertEqual(e["status"], "merged")
         self.assertNotIn("waits for it", self.log(302))
-        self.assertIn("its run is the full run of that tree, nothing pushed again", self.log(302))
+        self.assertIn("её прогон — полный прогон этого дерева, повторно ничего не пушится", self.log(302))
         self.assertEqual(self.asked("mq/302"), [e["trial"]["sha"]] * 2)  # the sync's look, the CI step's
 
     def test_a_red_run_of_the_same_tree_stops_at_the_sync_and_nothing_is_pushed(self):
@@ -412,7 +412,7 @@ class TrialRaceTest(AutoBase):
         self.assertEqual((self.entry(301)["status"], e["status"], e["stop"]["step"]), ("merged", "stopped", "sync"))
         self.assertRegex(
             e["stop"]["reason"],
-            r"^the full run of #302's tree [0-9a-f]{7} on its trial mq/302 @ %s: failure" % e["trial"]["sha"][:7],  # noqa: UP031
+            r"^полный прогон дерева #302 [0-9a-f]{7} на его пробе mq/302 @ %s: failure" % e["trial"]["sha"][:7],  # noqa: UP031
         )
         self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)  # the sync's push never went
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
@@ -470,11 +470,11 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(self.asked("mq/301"), [e["head"], e["head"]])
         lines = self.log(301)
         self.assertLess(
-            lines.index("pushed before the push of feat-a (the same commits, after its scan)"),
-            lines.index(f"the run of its trial mq/301 @ {e['head'][:7]} is done (success): the push of feat-a goes"),
+            lines.index("запушен перед пушем feat-a (те же коммиты, после его скана)"),
+            lines.index(f"прогон его пробы mq/301 @ {e['head'][:7]} закончен (success): пуш feat-a идёт"),
         )
-        self.assertLess(lines.index("the push of feat-a goes"), lines.index(f"into feat-a: {e['head'][:7]}, CI anew"))
-        self.assertNotIn("pushed as it is", lines)
+        self.assertLess(lines.index("пуш feat-a идёт"), lines.index(f"into feat-a: {e['head'][:7]}, CI anew"))
+        self.assertNotIn("запушен как есть", lines)
         calls = self.gh_calls()
         full = [i for i, c in enumerate(calls) if c[:2] == ["run", "list"] and "mq/301" in c]
         self.assertLess(full[-1], calls.index(next(c for c in calls if c[:2] == ["pr", "merge"])))
@@ -536,7 +536,7 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(len(self.trial_pushes("mq/302")), 1)  # built while #301 rode; not pushed again
         # its sync looks whether that run still goes (done: the push goes at once), its CI step takes it as the full run
         self.assertEqual(self.asked("mq/302"), [t["sha"], t["sha"]])
-        self.assertIn("its run is the full run of that tree, nothing pushed again", self.log(302))
+        self.assertIn("её прогон — полный прогон этого дерева, повторно ничего не пушится", self.log(302))
 
     def test_a_red_trial_of_its_tree_stops_it_at_its_turn(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
@@ -568,7 +568,7 @@ class RidingTrialTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         e = self.entry(302)
         self.assertIn(
-            f"is not the trial mq/302's ({old['tree'][:7]}): CI anew: its head goes to its trial with the push, before it",
+            f"— не дерево пробы mq/302 ({old['tree'][:7]}): CI заново: его голова идёт в пробу вместе с пушем, перед ним",
             self.log(302),
         )
         self.assertEqual((e["status"], e["trial"]["sha"]), ("merged", e["head"]))
@@ -601,8 +601,8 @@ class RidingTrialTest(AutoBase):
         e = self.entry(301)
         self.assertEqual(
             e["stop"]["reason"],
-            "no trial of #301: origin/feat-a is %s on GitHub (the branch moved), not "  # noqa: UP031
-            "the head %s its CI tested" % (moved[0][:7], e["head"][:7]),
+            "пробы #301 нет: origin/feat-a — %s на GitHub (ветка сдвинулась), а не "  # noqa: UP031
+            "голова %s, которую проверил его CI" % (moved[0][:7], e["head"][:7]),
         )
         self.assertEqual(self.pushed_to("mq/301"), [])
         self.assertEqual(self.gh_calls("pr", "merge"), [])
@@ -640,10 +640,10 @@ class TrialWithPushTest(AutoBase):
         e = self.entry(301)
         self.assertEqual((e["status"], e["trial"]["sha"], e["trial"]["with_push"]), ("merged", e["head"], "feat-a"))
         self.order(
-            "pushed before the push of feat-a",
-            f"the run of its trial mq/301 @ {e['head'][:7]} is testing (job «Test and build»): the push of feat-a goes",
+            "запушен перед пушем feat-a",
+            f"прогон его пробы mq/301 @ {e['head'][:7]} тестирует (задание «Test and build»): пуш feat-a идёт",
             f"into feat-a: {e['head'][:7]}, CI anew",
-            "the full run of #301's tree",
+            "полный прогон дерева #301",
         )
         # three looks before the branch's push (queued, queued, in progress), then the CI step's wait for it
         self.assertEqual(len(self.asked("mq/301")), 4)
@@ -654,7 +654,7 @@ class TrialWithPushTest(AutoBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.order(
-            "is testing (job «Test and build», past «Tested tree»): the push of feat-a goes",
+            "тестирует (задание «Test and build», после «Tested tree»): пуш feat-a идёт",
             f"into feat-a: {self.entry(301)['head'][:7]}, CI anew",
         )
         self.assertEqual(len(self.asked("mq/301")), 4)
@@ -665,8 +665,8 @@ class TrialWithPushTest(AutoBase):
         self.assertEqual(rc, 1, out + err)
         e = self.entry(301)
         self.order(
-            f"the run of its trial mq/301 @ {e['head'][:7]} is not testing after 3 s (merge.trial_lead_s): the push of "
-            "feat-a goes",
+            f"прогон его пробы mq/301 @ {e['head'][:7]} не тестирует и через 3 с (merge.trial_lead_s): пуш "
+            "feat-a идёт",
             f"into feat-a: {e['head'][:7]}, CI anew",
             "CI green on feat-a",
         )
@@ -680,8 +680,8 @@ class TrialWithPushTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         e = self.entry(301)
         self.assertEqual(self.asked("mq/301"), [e["head"]])  # only the CI step's wait
-        self.assertNotIn("the push of feat-a goes", self.log(301))
-        self.assertIn("pushed before the push of feat-a", self.log(301))
+        self.assertNotIn("пуш feat-a идёт", self.log(301))
+        self.assertIn("запушен перед пушем feat-a", self.log(301))
 
     def test_a_sync_that_pushes_nothing_leaves_the_trial_to_the_ci_step(self):
         self.sets.append("merge.trial_lead_s=0")
@@ -691,7 +691,7 @@ class TrialWithPushTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         t = self.entry(301)["trial"]
         self.assertNotIn("with_push", t)
-        self.assertIn("pushed as it is (GitHub has it: no scan of its own)", self.log(301))
+        self.assertIn("запушен как есть (он уже на GitHub, своего скана нет)", self.log(301))
 
     def asked(self, branch):
         return [
@@ -1055,8 +1055,8 @@ class NetworkTest(AutoBase):
         self.assertEqual(rc, 1)
         self.assertRegex(  # the trial's own push stops nothing: said, and the branch's push goes on
             out,
-            r"trial mq/301 of #301's head [0-9a-f]{7} not pushed with feat-a \(git push mq/301: fatal: Authentication "
-            r"failed.*\): the CI step pushes it after its own CI",
+            r"проба mq/301 головы #301 [0-9a-f]{7} не запушена вместе с feat-a \(git push mq/301: fatal: Authentication "
+            r"failed.*\): шаг CI запушит её после своего CI",
         )
         self.assertIn("STOP: git push of feat-a failed: fatal: Authentication failed", out)
         self.assertNotIn("network:", out)

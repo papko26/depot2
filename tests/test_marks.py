@@ -516,7 +516,7 @@ class CheckCommandTest(DepotBase):
             (["tr-0001:0", "5", "ок", "--from-pr"], "либо --from-pr"),
             (["tr-0001:0", "--line", "x"], "--line и --pr — только с отметкой"),
             (["wl-0001"], "вагон — это st-NNNN или tr-NNNN:N"),  # an id of the queues of before
-            (["tr-0001:9"], "tr-0001 has no car 9"),
+            (["tr-0001:9"], "в tr-0001 нет вагона 9"),
         ):
             rc, _, err = self.team("tracks", "car", "check", *argv)
             self.assertEqual(rc, 1, argv)

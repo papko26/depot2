@@ -14,6 +14,125 @@ MESSAGES = {
         "f": "Род: женский — пишет о себе в женском роде (я согласна, я поставила).",
     },
     "in.spec_gender": r"^Род:|пишет о себе в",
+    # --- журнал токенов (ledger.py) ---
+    "ledger.no_tx": "нет транзакции {id}",
+    "ledger.unknown_character": "неизвестный персонаж {id}",
+    "ledger.amount_int": "сумма должна быть целым числом",
+    "ledger.amount_zero": "у {type} сумма 0, а дано {amount}",
+    "ledger.amount_le0": "{type} требует сумму <= 0, а дано {amount}",
+    "ledger.amount_ge0": "{type} требует сумму >= 0, а дано {amount}",
+    "ledger.amount_negative": "{type} требует отрицательную сумму, а дано {amount}",
+    "ledger.amount_positive": "{type} требует положительную сумму, а дано {amount}",
+    "ledger.unknown_type": "неизвестный тип транзакции {type}",
+    "ledger.overdraft": "у {name} {balance}, взять {amount} нельзя ({type})",
+    "ledger.balance_check": "проверка баланса {id} не прошла: {got} != {want}",
+    "ledger.stake_min": "ставка — не меньше 1",
+    "ledger.payout_min": "выплата — не меньше 1",
+    "ledger.fine_min": "штраф — не меньше 1",
+    "ledger.fee_min": "взнос за брейншторм — не меньше 1",
+    "ledger.not_fee": "{id} — не взнос за брейншторм",
+    "ledger.refunded_already": "{id} уже возвращён",
+    "ledger.order_min": "заказ стоит не меньше 1",
+    "ledger.not_order": "{id} — не заказ",
+    "ledger.settle_as": "заказ закрывается одним из: {outcomes}",
+    "ledger.settled_already": "{id} уже закрыт",
+    "ledger.lock_min": "замок стоит не меньше 1",
+    "ledger.not_lock": "{id} — не замок",
+    "ledger.anyone": "все",
+    "ledger.open_what": "{who} в {round}{point}",
+    "ledger.no_open": "нет открытых ставок ({what})",
+    "ledger.came_back_refund": (
+        "ничего не открыто ({what}): ставки вернулись сами, когда раунд кончился (автовозвратов: {n}, {first} … "
+        "{last}), владельцу нечего возвращать"
+    ),
+    "ledger.came_back_forfeit": (
+        "ничего не открыто ({what}): ставки вернулись сами, когда раунд кончился (автовозвратов: {n}, {first} … "
+        "{last}), владельцу нечего оставлять себе"
+    ),
+    "ledger.fine_instead": (
+        "; чтобы забрать токены, штрафуйте: {depot2} fine <персонаж|all> <n> --round {round}{point} --reason …"
+    ),
+    "ledger.not_pending": "{id} — не открытое ожидание",
+    # --- исполнители (executors/) ---
+    "executors.import": "исполнитель {name}: {error}",
+    "executors.describe": (
+        "{call:<30} {model:<16} {effort:<6} {s}с  {about}{spend}  {about_tok}{tok} ток. (вход {input}, кэш чт "
+        "{cache_read} зап {cache_write}, выход {output})  ходов {turns}, с инструментами {tool_turns}{window}  "
+        "{status}{reason}"
+    ),
+    "executors.window": "  окно {pct}%",
+    "executors.no_bin": "executor_bin не задан: команда раннера (executor_bin в конфиге)",
+    "executors.cannot_start": "не удаётся запустить {bin}: {error}",
+    "executors.timeout": "время вышло через {s} с",
+    "executors.tool_cap": "достигнут предел ходов с инструментами: {n}",
+    "executors.no_result": "раннер вышел с кодом {code} без результата: {tail}",
+    "executors.usage_limit": "лимит использования: {status} ({kind})",
+    "executors.budget_cap": "достигнут потолок бюджета {cap} (--max-budget-usd {usd})",
+    "executors.of_the_call": "вызова",
+    "executors.api_error": "ошибка API {status}: {text}",
+    "executors.runner_error": "ошибка раннера {sub}: {text}",
+    "executors.no_output": "нет структурированного вывода",
+    "executors.bad_agent_id": "agentId — буквы и цифры (раннера, например a0f1c2d3e4b5a6978), дано {id}",
+    "executors.no_projects": "agents.projects не задан: папка, где раннер хранит логи прогонов (или --transcript ПУТЬ)",
+    "executors.no_transcript": "нет лога {name} в {root}/*/*/subagents/ (ещё?): --transcript ПУТЬ",
+    "executors.transcripts": "логов с именем {name}: {n} ({paths}); укажите нужный через --transcript ПУТЬ",
+    # --- состояние и его хранилище (store.py, storage/) ---
+    "store.read_back": "прочитанное не совпало с записанным: {path}",
+    "store.jsonl_newline": "запись JSONL не может содержать перевод строки",
+    "store.path_url_strings": "storage.path и storage.url — строки",
+    "store.backend": "storage.backend — auto, sqlite или libsql",
+    "store.libsql_url": "для libsql нужен storage.url или DEPOT2_DB_URL",
+    "store.remote_url": "удалённому хранилищу нужен адрес libsql://, https:// или http://",
+    "store.timeout": "storage.timeout_s — больше нуля",
+    "store.not_events": "не поток событий состояния: {path}",
+    "store.not_record": "не запись состояния: {path}",
+    "store.append_only": "историю можно только дополнять",
+    "store.lock_busy": (
+        "другой depot2 держит {path} дольше {s} с, ничего не записано: повторите команду чуть позже (запись "
+        "мердж-раннера или снимок бэкапа держат его около секунды, раунд команды — весь свой прогон)"
+    ),
+    "store.commit_left": "после коммита состояния остались изменения: {left}",
+    "storage.incomplete_statement": "незаконченная инструкция схемы базы",
+    "storage.remote_dependency": "удалённому хранилищу нужна необязательная зависимость: pip install 'depot2[remote]'",
+    "storage.remote_not_initialized": "удалённая база не подготовлена для depot2; выполните: {depot2} init",
+    "storage.remote_schema": "схема удалённой базы depot2 не поддерживается",
+    "storage.remote_not_empty": "удалённая база должна быть пустой; данные в ней не перезаписываются",
+    "storage.unsupported_value": "значение состояния не поддерживается: {type}",
+    "storage.missing_record": "нет записи состояния",
+    "storage.duplicate_nested": "повтор ссылки {table}: {identity}",
+    "storage.duplicate_ref": "повтор ссылки на сущность {ref} в {source}",
+    "storage.duplicate_ref_two": "повтор ссылки на сущность {ref} в {source} и {other}",
+    "storage.missing_ref": "нет ссылки на сущность в {name}",
+    "storage.embeddings_off": "эмбеддинги выключены: ищите через FTS5 или включите search.embeddings.enabled",
+    "storage.embeddings_provider": "эмбеддингам нужны провайдер и модель",
+    "storage.embeddings_dimensions": "search.embeddings.dimensions — целое число от 1 до 65536",
+    "storage.embedding_wrong_dimensions": "провайдер эмбеддингов вернул не ту размерность",
+    "storage.embedding_finite": "векторы эмбеддингов должны быть конечными и ненулевыми",
+    "storage.embedding_too_large": "длина вектора эмбеддинга слишком велика",
+    "storage.embedding_float32": "значения эмбеддинга должны укладываться во float32",
+    "storage.embedding_endpoint": "эмбеддингам по HTTP нужен search.embeddings.endpoint",
+    "storage.embedding_http": "HTTP-запрос эмбеддингов не прошёл: проверьте настройки провайдера и его доступность",
+    "storage.embedding_indexes": "индексы в ответе эмбеддингов не совпадают с входом",
+    "storage.embedding_count": "провайдер эмбеддингов вернул не то число векторов",
+    "storage.search_empty": "поисковый запрос не может быть пустым",
+    "storage.search_limit": "лимит поиска — 1..100, смещение — не меньше нуля",
+    "storage.vector_dependency": "векторному поиску нужна необязательная зависимость: pip install 'depot2[vector]'",
+    "storage.not_a_database": "это не база depot2",
+    "storage.unsupported_schema": "схема базы depot2 {version} не поддерживается; нужна {want}",
+    "storage.older_schema": (
+        "база депо — схемы хранения {version}, этот depot2 пишет {want}: выполните `{depot2} migrate` (старая "
+        "останется рядом с новой)"
+    ),
+    "storage.read_snapshot": "во время снимка для чтения писать нельзя",
+    "storage.still_in_files": (
+        "состояние депо ещё в файлах ({file} …): выполните `{depot2} migrate`, чтобы перенести его в базу; новая "
+        "база рядом с ними не создаётся"
+    ),
+    "storage.files_into_empty": "файлы переносятся только в пустую базу",
+    "storage.integrity": "проверка целостности базы не прошла: {result}",
+    "storage.integrity_snapshot": (
+        "проверка целостности базы не прошла: {name}: его JSON-снимок не совпадает с его строками"
+    ),
     # --- init (cli.py) ---
     "init.done": "депо создано в {root}: персонажей {n}, у каждого {balance} токенов",
     "init.done_no_team": "депо создано в {root}: без команды (команда — ключ `characters` в config.json)",
@@ -1517,6 +1636,10 @@ MESSAGES = {
     "config.ci_fallback": (
         '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки], "jobs": [имена задач]}}'
     ),
+    "config.worktree": (
+        'agents.worktree — null (выключено) или {{"links": [{{"dir": папка главного клона, "lockfile": файл, из '
+        "которого она ставится, или null}}]}}, каждый путь — внутри репозитория"
+    ),
     # === этапы, треки, поезда ===
     # --- этапы вагонов railway ---
     "stage.bogie": "тележка",
@@ -1796,6 +1919,51 @@ MESSAGES = {
     ),
     "tracks.post_item": "{id}{car} PR #{pr} (CI {ci}, ждёт {age})",
     "tracks.post_line": "Пост-стек — ждут мерджа владельца ({n}/{cap}, путь не держат): {items}.",
+    "tracks.unknown_key": "{where}: неизвестный ключ {keys} (можно: {allowed})",
+    "tracks.unknown_keys": "{where}: неизвестные ключи {keys} (можно: {allowed})",
+    "tracks.no_track": "нет трека {id}",
+    "tracks.unknown_stack": "неизвестный объект стека {id}",
+    "tracks.bad_ref": "{ref} — не трек, не вагон (tr-NNNN:N), не поезд, не объект стека и не PR (#N)",
+    "tracks.waits_for_itself": "вагон не может ждать сам себя ({ref})",
+    "tracks.waits_for_itself_old": "вагон не может ждать сам себя ({ref} — его старая ссылка)",
+    "tracks.track_needs_title": "треку нужно название",
+    "tracks.car_needs_title": "вагону нужно название",
+    "tracks.status_one_of": "статус вагона — один из: {statuses}",
+    "tracks.estimate_range": "оценка вагона — одно число, а дан диапазон {est}",
+    "tracks.estimate_one": "оценка вагона — одно число",
+    "tracks.bad_car_name": "{track}: {n} — не имя вагона (число или имя вроде B2a)",
+    "tracks.stack_of_other": "{id} уже объект стека вагона {ref}",
+    "tracks.note_both": "либо --note (дописывает), либо --note-replace, не оба",
+    "tracks.note_empty": "пустой --note ничего не добавляет (--note-replace '' очищает заметки)",
+    "tracks.status_with_stack": (
+        "{ref}: его объект {id} в стеке, статус идёт вместе с ним: {depot2} stack done {id} --car "
+        "merged|dropped|back --reason «…», stack start {id} или stack park {id} --reason «…» (--status — для "
+        "вагона без объекта в стеке)"
+    ),
+    "tracks.linked_in_stack": (
+        "{ref} связан с {id}, а тот в стеке: сначала закончите с ним ({depot2} stack done {id} --car back "
+        "--reason «…»), потом --st"
+    ),
+    "tracks.stack_of_other_own": (
+        "{id} — объект стека вагона {other} (сейчас или раньше): вагон связывается только со своим объектом "
+        "(новый: {depot2} tracks car stack {ref})"
+    ),
+    "tracks.move_nowhere": "{ref} остаётся на месте: --to другой трек или --n другое имя (один --at — его место)",
+    "tracks.in_post_stack": "{ref} в пост-стеке ({id}, PR #{pr}): `{depot2} stack start {id}` вернёт его в работу",
+    "tracks.stack_only_open": "{ref} — {status}: в стек идёт только ждущий, готовый или запаркованный вагон",
+    "tracks.in_stack_already": "{ref} уже в стеке ({id})",
+    "tracks.waits_for": "{ref} ждёт {what}",
+    "tracks.after_gates_merge": "{ref}: его after ({after}) не выполнено; оно держит мердж, а не работу",
+    "tracks.back_in_queue": "{ref} → {id} снова в очереди стека (PR #{pr})",
+    "tracks.in_queue": "{ref} → {id} в очереди стека",
+    "tracks.import_once": "в tracks.json уже {n} треков: импорт — разовый",
+    "tracks.import_track": "трек {title}",
+    "tracks.import_car": "трек {title}, вагон {n}",
+    "tracks.import_unknown_stack": "вагон {n}: неизвестный объект стека {id}",
+    "tracks.done_needs_car": (
+        "{id} — объект вагона {ref} ({status}): скажите, чем станет вагон: --car merged (его PR влит), --car "
+        "dropped (вагон снят) или --car back (без PR: обратно на трек как был, связь снята)"
+    ),
     # --- поезда (trains.py) ---
     "trains.state.design": "дизайн",
     "trains.state.impl": "имплементация",
@@ -1906,6 +2074,32 @@ MESSAGES = {
     "trains.freed_takes": "Свободный путь берёт (trains next): {list}",
     "trains.freed_nothing": "Свободный путь (trains next): с автозапуском брать нечего",
     "trains.freed_nothing_word": "Свободный путь (trains next): с автозапуском брать нечего; ждут слова владельца: {ids}",
+    "trains.name_slug": (
+        "имя поезда — слаг: строчные латинские буквы, цифры и дефисы, хотя бы одна буква, до {max} (например, "
+        "north-wing), и не похожее на id (tr-0001); дано {name}"
+    ),
+    "trains.slots_policy": "правило путей — `max N` (N ≥ 1) или `all-free`, дано {text}",
+    "trains.not_a_date": "это не дата и время: {text} (нужно 2031-04-08 или 2031-04-08T15:00)",
+    "trains.no_train": "нет поезда {name}",
+    "trains.waits_for_itself": "поезд не может ждать себя или свой вагон ({ref})",
+    "trains.car_ref": "вагон называется tr-NNNN:<вагон>, например tr-0001:2; дано {ref}",
+    "trains.car_closed": "{ref} — {status}: закрытый вагон в поезд не встаёт",
+    "trains.car_in_already": "{ref} уже в поезде {name}",
+    "trains.car_in_other": (
+        "{ref} уже в поезде {name}: вагон едет в одном поезде (`{depot2} trains car drop {name} {ref}`)"
+    ),
+    "trains.name_taken": "имя {name} занято",
+    "trains.needs_title": "поезду нужно название",
+    "trains.nothing_to_set": "менять нечего",
+    "trains.state_one_of": "состояние поезда — одно из: {states}",
+    "trains.state_already": "{name} уже в «{state}»",
+    "trains.no_move": "{name}: «{was}» → «{to}» — такого перехода нет (из «{was}»: {moves})",
+    "trains.takes_no_cars": "{name} — {state}: вагонов не берёт",
+    "trains.cars_stay": "{name} — {state}: его вагоны остаются как были",
+    "trains.no_car": "в {name} нет вагона {ref}",
+    "trains.repair_item": "{id} «{title}» — `{depot2} stack start {id}`",
+    "trains.stack_item": "{id} «{title}» ({priority}) — `{depot2} stack start {id}`",
+    "trains.stack_item_short": "{id} ({priority}) — `{depot2} stack start {id}`",
     # === стек, стек команды, ворота, очереди, extras, push, бэкап ===
     # --- ворота (gates.py) ---
     "gates.item.brief": "бриф",
@@ -2331,6 +2525,56 @@ MESSAGES = {
         "git push: remote {remote} не задан: ничего не пушится и ничего не предупреждает. Добавьте его один раз: git "
         "-C {root} remote add {remote} <url> (README «The state's backup»)"
     ),
+    "push.what_push": "пуша",
+    "push.what_files": "файлов",
+    "push.scan_line": "скан {what}: {verdict} за {s} с (код {code}; его вывод здесь не показывается)",
+    "push.scan_by_hand": "скан руками: {argv}",
+    "push.no_scan": "скана перед пушем нет (backup.git.scan — false)",
+    "push.carries": "пуш несёт {range}: блобов {blobs}, {mb} МБ и сообщения коммитов",
+    "push.all_history": "всю историю до {head}",
+    "push.exported": (
+        "выгрузка базы в {folder}: файлов {files}, {mb} МБ, изменено {changed}, записей с прошлой {writes}; "
+        "{commit}; за {s} с (запись {written} с, коммит {committed} с)"
+    ),
+    "push.export_commit": "коммит {sha}",
+    "push.export_no_commit": "без коммита (папка такая же, как в HEAD)",
+    "push.start": (
+        "пуш {root} → {remote} ({url}), {head}:refs/heads/{branch}; коммитов, которых нет на удалённом (по "
+        "локальным ссылкам): {n}"
+    ),
+    "push.nothing": "пушить нечего: в {tracking} уже есть HEAD {head}",
+    "push.git_push": "git push: {rows}",
+    "push.ok": "ок: {remote}/{branch} на {head}, запушено коммитов: {n}, за {s} с",
+    "push.failed": "НЕ ВЫШЛО ({step}): {reason}{detail}",
+    "push.busy_auto": "другой пуш держит {lock}: делать нечего",
+    "push.busy": "ошибка: пуш уже идёт ({lock}); см. {depot2} backup --status",
+    "push.quarantine": (
+        "карантин: {what} в {dir} (вне депо: приватный скан не сказал CLEAN; на их месте в депо — метка)"
+    ),
+    "push.quarantine_one": "сырых потоков: {n}",
+    "push.quarantine_n": "сырых потоков: {n}",
+    "push.quarantine_empty": "пусто",
+    "push.st_head": (
+        "git push {root} → удалённый {remote} ({url}), <проверенный сканом коммит>:refs/heads/{branch}, каждые "
+        "{every} коммитов; никогда не force"
+    ),
+    "push.st_no_branch": "? (HEAD не на ветке)",
+    "push.st_last": "последний пуш: {at} ({h} ч назад): коммит {commit}, коммитов {n}, {s} с",
+    "push.st_never": (
+        "последний пуш: ни разу. Первый пуш делает человек: {depot2} backup --push (до него фоновый пуш не начинается)"
+    ),
+    "push.st_waiting": "ждут: коммитов {n} (по локальным ссылкам, без сети){writes}{due}",
+    "push.st_writes": "; записей в базу с её последней выгрузки в {folder}/: {n}",
+    "push.st_due": "; следующая команда depot2 начнёт пуш",
+    "push.st_export": "последняя выгрузка: {at} (файлов {files}, {mb} МБ, изменено {changed}, коммит {commit}, {s} с)",
+    "push.st_error": "последняя ошибка: {at}, шаг {step}: {reason}{then}",
+    "push.st_needs_person": " (нужен человек: фонового пуша нет, пока не пройдёт {depot2} backup --push)",
+    "push.st_retried": " (повторяется в фоне, не чаще раза в {min} мин)",
+    "push.st_attempt": "последняя попытка: {at}",
+    "push.st_running_yes": "идёт сейчас: да",
+    "push.st_running_no": "идёт сейчас: нет",
+    "push.st_scans": "сканы перед каждым пушем: {pushed}; затем {files}",
+    "push.st_log": "лог: {path}",
     # --- облачный бэкап (backup.py) ---
     "backup.key_in_argv": "ключ попал бы в argv: отказ",
     "backup.bad_folder": "backup.folder должен быть одним именем папки, не {folder}",
@@ -2382,6 +2626,53 @@ MESSAGES = {
     "backup.push_check_crashed": "⚠ пуш депо: проверка упала: {kind}: {error}",
     "backup.started": "· бэкап команды: последний {h} ч назад, запущен в фоне ({depot2} backup --status)",
     "backup.not_started": "⚠ бэкап команды не запущен: {reason}",
+    "backup.r_snapshot": "снимок: {name}, {mb} МБ, замок состояния держался {held} с (ждали {waited} с)",
+    "backup.r_deleted": "хранение: удалён {name}",
+    "backup.r_start": "бэкап {dry}{root} → {dest} (crypt {crypt}:)",
+    "backup.r_dry": "(пробный прогон) ",
+    "backup.r_keys": "ключи: прочитаны 2 записи pass (никогда не показываются)",
+    "backup.r_folder": "папка: файлов {files}, архивов {archives}",
+    "backup.r_archive": "архив: {name}, {size} байт, sha256 {sha}",
+    "backup.r_uploaded": "загружен и проверен: размер lsjson {size}, cryptcheck ок",
+    "backup.r_retention_failed": "хранение НЕ ВЫШЛО: {reason} {detail}",
+    "backup.r_ok": "ок за {s} с",
+    "backup.r_would_write": "записал бы: {name} (состояние — {mb} МБ до gzip)",
+    "backup.r_would_upload": (
+        "загрузил бы: rclone copyto --immutable <tmp>/{name} {crypt}:{name}, потом lsjson + cryptcheck"
+    ),
+    "backup.r_would_keep": "хранение оставило бы {keep} и удалило бы {drop}{names}",
+    "backup.r_would_delete": "\n  удалить {name}",
+    "backup.r_dry_done": "пробный прогон: ничего не записано, не загружено и не удалено",
+    "backup.v_download": "скачивание: {name} ({size} байт) → {tmp}",
+    "backup.v_verified": "проверен: {name}, sha256 {sha}{same}",
+    "backup.v_same": " (= как у загрузки)",
+    "backup.v_entries": "  записей в {top}/: {n}; git fsck --full ок; коммитов {commits}; HEAD {head}",
+    "backup.v_failed": "ПРОВЕРКА НЕ ПРОШЛА ({step}): {reason}{detail}",
+    "backup.v_removed": "временная копия удалена: {tmp}",
+    "backup.st_drive_on": "drive: включён (backup.drive true): раз в день, запускает любая команда depot2",
+    "backup.st_drive_off": (
+        "drive: выключен (backup.drive false): только руками, {depot2} backup --drive [--now|--dry-run|--verify]"
+    ),
+    "backup.st_of": "бэкап {root} → {remote}{folder}/ (crypt {crypt}:, имена и содержимое зашифрованы)",
+    "backup.st_keys": "ключи: pass {password}, {salt} (никогда не показываются)",
+    "backup.st_last": "последний успех: {at} ({h} ч назад): {archive}, {size} байт, sha256 {sha}, {s} с",
+    "backup.st_next_due": "следующий: пора — следующая команда depot2 запустит его в фоне",
+    "backup.st_next_in": "следующий: через {h} ч, запустит любая команда depot2",
+    "backup.st_never_on": (
+        "последний успех: ни разу. Первый прогон делает человек: {depot2} backup --drive --now (до него фоновый "
+        "прогон не начинается)"
+    ),
+    "backup.st_never": "последний успех: ни разу",
+    "backup.st_retention": "хранение: оставлено {kept}, удалено {deleted}",
+    "backup.st_retention_failed": "хранение: НЕ ВЫШЛО: {error}",
+    "backup.st_verify": "последняя проверка: {at}, ок: {archive}, записей {n}, коммитов {commits}",
+    "backup.st_verify_failed": "последняя проверка: {at}, НЕ ПРОШЛА: {reason}",
+    "backup.drive_only": (
+        "ошибка: {flag} — для Drive: {depot2} backup --drive {flags} (git-пуш: {depot2} backup --push)"
+    ),
+    "backup.auto_alone": "ошибка: --auto идёт с --push или --drive",
+    "backup.busy_auto": "другой прогон бэкапа держит {lock}: делать нечего",
+    "backup.busy_run": "ошибка: бэкап уже идёт ({lock}); см. {depot2} backup --status",
     # === мердж-очередь, её рабочие копии и пробы, принципы, отметки ===
     # --- оценка по принципам (marks.py) ---
     "marks.hand": "вручную",
@@ -2567,6 +2858,8 @@ MESSAGES = {
     "mergewt.prune_kept": "не тронуты ({n}):",
     "mergewt.prune_total_dry": "итого: удалю {n}, не тронуто {kept}, освободится {size}",
     "mergewt.prune_total_real": "итого: удалены {n}, не тронуто {kept}, освобождено {size}",
+    "mergewt.list_failed": "git worktree list в {clone}: {error}",
+    "mergewt.remove_failed": "git worktree remove: {error}",
     # --- пробы мердж-очереди (mergetrials.py) ---
     "mergetrials.line_conflict": (
         "{head}: #{n}: конфликт {conflicts} — его собственная очередь останавливается там, если его не разрешить "
@@ -2587,6 +2880,67 @@ MESSAGES = {
     "mergetrials.cell.blocked": "проба не собрана",
     "mergetrials.cell.failed": "проба не удалась",
     "mergetrials.cell_other": "проба: {status}",
+    "mergetrials.presync_error": "пробы: {type}: {error} (поездка идёт дальше)",
+    "mergetrials.no_branch": "нет {remote}/{branch}",
+    "mergetrials.merged_already": "PR #{n} уже влит на GitHub",
+    "mergetrials.golden": "{file} берёт сторону main и перезаписывается в свою очередь: проба не пушится",
+    "mergetrials.scan_not_clean": "приватный скан того, что несёт {name}, не CLEAN: пуша нет",
+    "mergetrials.on_github": "{sha} на GitHub (ветка сдвинулась)",
+    "mergetrials.not_on_github": "нет на GitHub",
+    "mergetrials.own_moved": "пробы #{n} нет: {remote}/{branch} — {where}, а не голова {head}, которую проверил его CI",
+    "mergetrials.own_no_head": "пробы #{n} нет: его головы {head} нет в {repo}",
+    "mergetrials.own_same_tree": (
+        "у пробы {name} ({sha}, собрана, пока ехал предыдущий) дерево головы #{n} {head} ({tree}): её прогон — "
+        "полный прогон этого дерева, повторно ничего не пушится"
+    ),
+    "mergetrials.own_not_pushed": (
+        "проба {name} головы #{n} {head} не запушена ({why}): без полного прогона её дерева мерджа нет"
+    ),
+    "mergetrials.with_push_failed": (
+        "проба {name} головы #{n} {head} не запушена вместе с {branch} ({why}): шаг CI запушит её после своего CI"
+    ),
+    "mergetrials.lead_what": "прогон его пробы {branch} @ {sha}",
+    "mergetrials.lead_unread": "{what}: не прочитан ({error}): пуш {branch} идёт",
+    "mergetrials.lead_goes": (
+        "{what} {doing}: пуш {branch} идёт (его CI найдёт этот прогон и возьмёт метку дерева, которую тот запишет)"
+    ),
+    "mergetrials.lead_timeout": "{what} не тестирует и через {s} с (merge.trial_lead_s): пуш {branch} идёт",
+    "mergetrials.run_done": "закончен ({conclusion})",
+    "mergetrials.run_testing": "тестирует (задание «{job}»)",
+    "mergetrials.run_testing_past": "тестирует (задание «{job}», после «{step}»)",
+    "mergetrials.discarded": "проба {branch} для #{n} выброшена: {why}{kept}",
+    "mergetrials.discarded_kept": " (её ветка не удалена: {error})",
+    "mergetrials.swept": "проба {name} удалена",
+    "mergetrials.swept_failed": "проба {name}: не удалена ({error})",
+    "mergetrials.wait_run": "{what} ещё идёт: пуш {branch} ({head}, то же дерево) ждёт его — один прогон дерева за раз",
+    "mergetrials.wait_run_green": "{what}: зелёный, {branch} пушится сейчас",
+    "mergetrials.anew_with_push": ": его голова идёт в пробу вместе с пушем, перед ним",
+    "mergetrials.anew_at_ci": ": шаг CI запушит его голову как пробу",
+    "mergetrials.tree_is_trial": (
+        "дерево {head} ({tree}) — дерево пробы {branch} ({sha}): её прогон там — полный прогон этого дерева, его "
+        "ждут на шаге CI"
+    ),
+    "mergetrials.tree_is_head": (
+        "дерево {head} ({tree}) — дерево его пробы, которая была его головой (ничего не пушилось){anew}"
+    ),
+    "mergetrials.tree_other": "дерево {head} ({tree}) — не дерево пробы {branch} ({trial_tree}): CI заново{anew}",
+    "mergetrials.line_head": "проба {name} (#{n} поверх {on})",
+    "mergetrials.line_auto": "; очередь разрешила сама: {auto}",
+    "mergetrials.line_riding_with_push": (
+        "проба {name} (#{n} едет, его голова поверх {on}): {sha} запушен перед пушем {branch} (те же коммиты, "
+        "после его скана), дерево {tree}: полный прогон его дерева на {name}, его ждут перед мерджем"
+    ),
+    "mergetrials.line_riding": (
+        "проба {name} (#{n} едет, его голова поверх {on}): {sha} запушен как есть (он уже на GitHub, своего "
+        "скана нет), дерево {tree}: полный прогон его дерева на {name}, его ждут перед мерджем"
+    ),
+    "mergetrials.line_pushed": "{head}: {sha} запушен после скана, дерево {tree}: CI на {name}{auto}",
+    "mergetrials.line_same": "{head}: в его голове {sha} они уже есть: голова и есть проба (ничего не пушилось)",
+    "mergetrials.line_other": "{head}: {status}: {reason}",
+    "mergetrials.line.stop": "остановилась бы",
+    "mergetrials.line.golden": "не запушена",
+    "mergetrials.line.blocked": "не собрана",
+    "mergetrials.line.failed": "не удалась",
     # --- мердж-очередь (merge.py) ---
     "merge.status.waiting": "ждёт",
     "merge.status.riding": "едет",
@@ -2728,6 +3082,12 @@ MESSAGES = {
     "merge.report_none": "смердженных очередью PR ещё нет",
     "merge.report_queue": "Очередь: {counts}; исполнитель: {runner}.",
     "merge.report_queue_empty": "пусто",
+    "merge.scan_not_set": (
+        "merge.scan не задан: команда скана (её последняя строка — CLEAN) или false, чтобы пушить без него"
+    ),
+    "merge.no_scan": "нет приватного скана {scan} (merge.scan): пуша нет",
+    "merge.scan_timeout": "приватный скан {name} шёл дольше {s} с: пуша нет",
+    "merge.full_run": "полный прогон дерева #{n} {tree} на его пробе {branch} @ {sha}",
     # === раунды команды: промпты, отчёты, рефлексия, пакеты ===
     # --- the prompts (prompts.py) ---
     "prompts.pos.agree": "да",
@@ -3018,6 +3378,109 @@ MESSAGES = {
     "round.order_why": "- зачем: {text}",
     "round.order_result": "- результат: {text}",
     "round.order_note": "- заметка оркестратора: {text}",
+    "round.cap_calls": "потолок: {n} вызовов на раунд",
+    "round.cap_budget": "потолок: потрачено {spent} + {call} на этот вызов > {budget} на раунд",
+    "round.fuse": (
+        "предохранитель: окно {window} + {since} с тех пор + {call} на этот вызов ≈ {ahead}%UW ≥ стопа {stop}"
+    ),
+    "round.window_full": "окно расхода заполнено на {pct}% (стоп на {stop}%)",
+    "round.fetch_failed": "предупреждение: git fetch не прошёл, читается то, что уже скачано: {error}",
+    "round.archive_failed": "git archive {commit} не прошёл: {error}",
+    "round.solo_kinds": "соло-раунд — {kinds}; брейншторм — всей команды",
+    "round.brainstorm_kind": "--kind brainstorm идёт с --brainstorm bs-NNNN, и только он",
+    "round.brainstorm_not_approved": "{id} — {status}: проводится только одобренный брейншторм",
+    "round.brainstorm_input": "раунд-брейншторм читает свой файл темы ({file}), без --input",
+    "round.no_round": "нет раунда {id} в {dir}",
+    "round.resume_status": (
+        "раунд {id} — {status}: --resume продолжает только прерванный раунд (фатальная ошибка в раунде 1 или 2) "
+        "или тот, чей процесс умер на ходу"
+    ),
+    "round.resume_brainstorm_aborted": (
+        "раунд {id} — брейншторм: его взнос вернулся при прерывании, поэтому он не продолжается; владелец "
+        "одобряет его снова, и он идёт заново"
+    ),
+    "round.resume_brainstorm_died": (
+        "раунд {id} — брейншторм, чей процесс умер: он не продолжается, и его взнос не вернулся (его возвращает "
+        "прерывание): владелец возвращает его руками и одобряет снова"
+    ),
+    "round.resume_paid": "раунд {id} «идёт», а его списания уже в журнале ({paid}): продолжение заплатило бы их дважды",
+    "round.resume_no_bundle": "у раунда {id} нет bundle.md: продолжать не с чем",
+    "round.snapshot_of": "<снимок {what}>",
+    "round.pr_head": "головы PR #{pr}",
+    "round.plan_brainstorm": "брейншторм {id}: созвал {who} в {round}; файл темы {file}",
+    "round.plan_orders": "результаты выполненных заказов ({n}) идут в пакет{ids}",
+    "round.plan_stack": "стек: на путях {slots}, ждут {queue}; проход замков (раунд 3): {lock}",
+    "round.plan_lock_skipped": "пропущен, стек пуст",
+    "round.plan_lock": "вызовов до {n}, ходов с инструментами до {turns} на каждый, потолок {cap}, замок — {price} ток.",
+    "round.plan_lock_n": "вызовов до {n}, ходов с инструментами до {turns} на каждый, потолок {cap}, замок — {price} ток.",
+    "round.plan_ballots": "очередь бюллетеней: открыто {n}",
+    "round.aborted": "раунд {id} прерван, ставки не списаны{fee}: {error}{resume}",
+    "round.aborted_fee": ", взнос брейншторма возвращён",
+    "round.aborted_resume": "; сохранённые ответы остаются: {depot2} round --resume {id} вызывает только недостающие",
+    "round.lock_pass_stopped": "проход замков остановлен: {error}",
+    "round.done": (
+        "раунд {id}: вызовов {calls}, ходов с инструментами {turns}, токенов {tokens}, {s} с, {spend}; окно "
+        "{window}; отчёт {report}"
+    ),
+    "round.n_call": "вызовов: {n}",
+    "round.n_calls": "вызовов: {n}",
+    "round.window_na": "н/д",
+    "round.dry_run": "ПРОБНЫЙ ПРОГОН: вызовов модели нет, ничего не записано.",
+    "round.resume_died": "ПРОДОЛЖЕНИЕ раунда {id} ({kind}), его процесс умер на ходу",
+    "round.resume_aborted": "ПРОДОЛЖЕНИЕ раунда {id} ({kind}), прерван {at}: {reason}",
+    "round.resume_kept": "сохранено от прерванного прохода: {calls}",
+    "round.nothing": "ничего",
+    "round.none": "нет",
+    "round.resume_r1_calls": "раунд 1: вызовы для {names}",
+    "round.resume_r1_none": "раунд 1: вызовов нет",
+    "round.resume_r1_closed": "раунд 1: вызовов нет (раунд 2 уже начался: раунд 1 остаётся как был)",
+    "round.resume_r2_solo": "раунд 2: нет (соло-раунд: спорить не с кем)",
+    "round.resume_r2_calls": "раунд 2: вызовы для {names}",
+    "round.resume_r2_none": "раунд 2: вызовов нет",
+    "round.resume_lock_skipped": "проход замков (раунд 3): пропущен, стек пуст",
+    "round.resume_lock": "проход замков (раунд 3): как в любом раунде, потолок {cap} на вызов",
+    "round.resume_spent": (
+        "потрачено к этому времени: вызовов {calls}, {spend}; они идут в счёт потолков раунда: {budget}, вызовов {max}"
+    ),
+    "round.plan_solo": "СОЛО-раунд: отвечает только {name} (раунд 1 и проход замков; без спора и брейншторма)",
+    "round.plan_kind": "вид {kind}; источники:",
+    "round.plan_cut": "  обрезано: {cut}",
+    "round.plan_points": "пункты: {n} ({ids})",
+    "round.plan_layout": "раскладка {layout}; схема {n} симв.",
+    "round.plan_prompt": (
+        "  {name} баланс {balance}  system {system} симв. (~{system_tok} ток.)  user {user} симв. (~{user_tok} ток.)"
+    ),
+    "round.plan_cached": "  системный промпт одинаков для всех персонажей: вызовы после первого читают его из кэша",
+    "round.plan_pass": (
+        "каждый проход: {model}, effort {effort}, инструменты {tools} (только чтение, поверх — правила запрета)"
+    ),
+    "round.not_passed": "(не передаётся)",
+    "round.plan_dirs": "каждый проход читает один и тот же список --add-dir (раунд 1 и раунд 2):",
+    "round.plan_dir_missing": "  (read_dirs: {dir} нет, пропущен)",
+    "round.plan_deny": "  правил запрета поверх: {n} (их перечисляет {depot2} config)",
+    "round.plan_calls": (
+        "запланированные вызовы, один за другим (потолки в %UW (MTok), 1%UW = {per_pct} MTok; --max-budget-usd "
+        "CLI получает потолок x usage.usd_per_mtok {usd}):"
+    ),
+    "round.plan_r1": "  раунд 1: {calls}, ходов с инструментами до {turns} на каждый, потолок {cap}, {s} с",
+    "round.plan_r2_solo": "  раунд 2: нет (соло-раунд: спорить не с кем)",
+    "round.plan_r2": "  раунд 2: {calls}, ходов с инструментами до {turns} на каждый, потолок {cap}, {s} с",
+    "round.plan_caps": "потолки раунда: {budget}, вызовов {max}{scaled}",
+    "round.plan_scaled": " (в пересчёте на одного персонажа)",
+    "round.plan_fuse": (
+        "предохранитель: стоп на {pct}% окна расхода; вызов отклоняется, когда последнее показание окна + расход "
+        "с тех пор + его потолок достигли бы {share}"
+    ),
+    "round.plan_stakes": "ставки: списываются в конце раунда и сразу возвращаются (auto_refund), до отчёта",
+    "round.plan_standing": "постоянные вопросы: {list}",
+    "round.plan_brainstorm_solo": "брейншторм команды: не в соло-раунде (нужен кворум команды)",
+    "round.plan_brainstorm_team": (
+        "брейншторм команды: кворум {quorum}, взнос {initiator} от зачинщика + {other} от каждого другого (не "
+        "возвращается)"
+    ),
+    "round.plan_orders_line": (
+        "заказы: по {price} ток., один на персонажа за раунд, железо {hardware}; их выполняет оркестратор"
+    ),
     # --- reflection (reflect.py) ---
     "reflect.forfeit": "- {date} ставка {stake} НЕ возвращена{where}: {reason}",
     "reflect.fine": "- {date} штраф {amount}{where}: {reason}",

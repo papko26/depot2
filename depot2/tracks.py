@@ -102,8 +102,11 @@ def _known_keys(obj, allowed, where):
     bad = sorted(set(obj) - allowed)
     if bad:
         raise TrackError(
-            "{}: unknown key{} {} (allowed: {})".format(
-                where, "s" if len(bad) > 1 else "", ", ".join(bad), ", ".join(sorted(allowed))
+            i18n.t(
+                "tracks.unknown_keys" if len(bad) > 1 else "tracks.unknown_key",
+                where=where,
+                keys=", ".join(bad),
+                allowed=", ".join(sorted(allowed)),
             )
         )
 
@@ -158,12 +161,12 @@ class Tracks:
         for t in self.data["tracks"]:
             if t["id"] == tid:
                 return t
-        raise TrackError(f"no track {tid}")
+        raise TrackError(i18n.t("tracks.no_track", id=tid))
 
     def car(self, ref):
         m = RE_CAR.match(ref or "")
         if not m:
-            raise TrackError(f"a car is named tr-NNNN:<car>, e.g. tr-0001:2; got {ref!r}")
+            raise TrackError(i18n.t("trains.car_ref", ref=repr(ref)))
         seen = set()
         while True:
             t = self.get(m.group(1))
@@ -172,7 +175,7 @@ class Tracks:
                     return t, c
             p = self.pointer(t, m.group(2))
             if p is None or p["to"] in seen:
-                raise TrackError("{} has no car {}".format(t["id"], m.group(2)))
+                raise TrackError(i18n.t("trains.no_car", name=t["id"], ref=m.group(2)))
             seen.add(p["to"])
             m = RE_CAR.match(p["to"])
 
@@ -419,7 +422,7 @@ class Tracks:
         if RE_STACK.match(ref):
             stk = self.stack if ref.startswith("st-") else self.tstack
             if not stk._known(ref):
-                raise TrackError(f"unknown stack object {ref}")
+                raise TrackError(i18n.t("tracks.unknown_stack", id=ref))
             open_ = stk._dep_open(ref)
             if not open_ and ref.startswith("st-"):  # a car's object: the car is the truth (a parked one is not done)
                 t, c = self.car_of_stack(ref)
@@ -447,7 +450,7 @@ class Tracks:
             if self.pointer(track, ref) is not None:  # a car moved away: where it stands now
                 t, c = self.car("{}:{}".format(track["id"], ref))
                 return c["status"] in CAR_DONE, "{} → {}:{} ({})".format(ref, t["id"], c["n"], CAR_LABELS[c["status"]])
-            raise TrackError("{} has no car {}".format(track["id"], ref))
+            raise TrackError(i18n.t("trains.no_car", name=track["id"], ref=ref))
         tn = self.trains.find(ref)  # a train's start rules only: a car's bare name is a car of its track
         if tn is not None:
             from .trains import STATE_LABELS
@@ -455,7 +458,7 @@ class Tracks:
             return tn["state"] == "arrived", i18n.t(
                 "tracks.ref_train", name=tn["name"], state=STATE_LABELS[tn["state"]]
             )
-        raise TrackError(f"{ref!r} is not a track, a car (tr-NNNN:N), a train, a stack object or a PR (#N)")
+        raise TrackError(i18n.t("tracks.bad_ref", ref=repr(ref)))
 
     def car_stack_ids(self):
         """Every stack object that is or was a track's car: the cars' `st` and the history's."""
@@ -485,10 +488,10 @@ class Tracks:
         me = (own, "{}:{}".format(track["id"], own)) if own is not None and track is not None else ()
         for r in refs or ():
             if r in me:
-                raise TrackError(f"a car cannot wait for itself ({r})")
+                raise TrackError(i18n.t("tracks.waits_for_itself", ref=r))
             self.ref_state(r, track)
             if me and self.after_ref(r, track) in me:  # its own old ref, from before a move
-                raise TrackError(f"a car cannot wait for itself ({r} is its old ref)")
+                raise TrackError(i18n.t("tracks.waits_for_itself_old", ref=r))
 
     # --- a car: what holds it, where its PR waits ------------------------------------------------
 
@@ -595,7 +598,7 @@ class Tracks:
 
     def _new_track(self, title, est_mtok=None):
         if not (title or "").strip():
-            raise TrackError("a track needs a title")
+            raise TrackError(i18n.t("tracks.track_needs_title"))
         tid = "tr-%04d" % self.data["next"]  # noqa: UP031
         self.data["next"] += 1
         return {
@@ -636,7 +639,7 @@ class Tracks:
             self._place(t, at)
             changed["at"] = self.data["tracks"].index(t) + 1
         if not changed:
-            raise TrackError("nothing to set")
+            raise TrackError(i18n.t("trains.nothing_to_set"))
         self._save("set", tid, **changed)
         return t
 
@@ -717,16 +720,16 @@ class Tracks:
         area=None,
     ):
         if not (title or "").strip():
-            raise TrackError("a car needs a title")
+            raise TrackError(i18n.t("tracks.car_needs_title"))
         if self.closed(t):
             raise TrackError(i18n.t("tracks.closed_no_car", track=t["id"], state=self.closed_text(t)))
         if status not in CAR_STATUSES:
-            raise TrackError("a car's status is one of {}".format(", ".join(CAR_STATUSES)))
+            raise TrackError(i18n.t("tracks.status_one_of", statuses=", ".join(CAR_STATUSES)))
         eff.check_size(size, self.cfg)
         n = self.check_n(t, self.next_n(t) if n is None else n)
         e = eff.parse_mtok(est_mtok)
         if isinstance(e, list):
-            raise TrackError(f"a car's estimate is one number, got the range {est_mtok!r}")
+            raise TrackError(i18n.t("tracks.estimate_range", est=repr(est_mtok)))
         if stage is not None and stage not in stage_lifecycle.STAGES:
             raise TrackError(i18n.t("stages.no_stage", stage=stage))
         c = {
@@ -757,7 +760,7 @@ class Tracks:
     def check_n(self, t, n, car=None):
         n = str(n).strip()
         if not n or ":" in n:
-            raise TrackError("{}: {!r} is not a car's name (a number, or a name like B2a)".format(t["id"], n))
+            raise TrackError(i18n.t("tracks.bad_car_name", track=t["id"], n=repr(n)))
         busy = self.taken(t, n)
         p = self.pointer(t, n)
         if busy and not (car is not None and p is not None and self._leads_to(p, car)):
@@ -947,7 +950,7 @@ class Tracks:
             c["est_mtok"] = changed["est_mtok"] = None
         elif est_mtok is not None:
             if isinstance(est_mtok, list):
-                raise TrackError("a car's estimate is one number")
+                raise TrackError(i18n.t("tracks.estimate_one"))
             c["est_mtok"] = changed["est_mtok"] = float(est_mtok)
         if spent_mtok is not None:
             c["spent_mtok"] = changed["spent_mtok"] = float(spent_mtok)
@@ -984,10 +987,12 @@ class Tracks:
             c["priority"] = changed["priority"] = pri.parse(priority)
         if st is not None:
             if not self.stack._known(st):
-                raise TrackError(f"unknown stack object {st}")
+                raise TrackError(i18n.t("tracks.unknown_stack", id=st))
             other_t, other_c = self.car_by_stack(st)
             if other_c is not None and other_c is not c:
-                raise TrackError("{} is the stack object of {}:{} already".format(st, other_t["id"], other_c["n"]))
+                raise TrackError(
+                    i18n.t("tracks.stack_of_other", id=st, ref="{}:{}".format(other_t["id"], other_c["n"]))
+                )
             c["st"] = changed["st"] = st
             if c["status"] in CAR_OPEN:  # what `stack done --car back` returns it to
                 c["stacked_from"] = c["status"]
@@ -995,7 +1000,7 @@ class Tracks:
                 status = status or "running"
         if status is not None:
             if status not in CAR_STATUSES:
-                raise TrackError("a car's status is one of {}".format(", ".join(CAR_STATUSES)))
+                raise TrackError(i18n.t("tracks.status_one_of", statuses=", ".join(CAR_STATUSES)))
             before = self.stage_of(c)
             self._car_status(c, status)
             changed["status"] = status
@@ -1012,10 +1017,10 @@ class Tracks:
                         i18n.t("tracks.rolling_hint", ref=cref, hint=stage_labels.arrive_hint(cref))
                     )
         if note is not None and note_replace is not None:
-            raise TrackError("give --note (appends) or --note-replace, not both")
+            raise TrackError(i18n.t("tracks.note_both"))
         if note is not None:
             if not note.strip():
-                raise TrackError("an empty --note adds nothing (--note-replace '' clears the notes)")
+                raise TrackError(i18n.t("tracks.note_empty"))
             c["notes"] = [*car_notes(c), f"{now_iso()[:10]}: {note.strip()}"]
             c.pop("note", None)
             changed["note_added"] = note.strip()
@@ -1024,7 +1029,7 @@ class Tracks:
             c.pop("note", None)
             changed["note_replaced"] = note_replace.strip()
         if not changed:
-            raise TrackError("nothing to set")
+            raise TrackError(i18n.t("trains.nothing_to_set"))
         if (
             (priority is not None or st is not None)
             and c.get("st")
@@ -1110,24 +1115,14 @@ class Tracks:
             raise TrackError(i18n.t("tracks.rides_status", ref=ref, lead=c["in"]))
         live = c.get("st") if c.get("st") and self.stack._dep_open(c["st"]) else None
         if status is not None and live and status != c["status"]:
-            raise TrackError(
-                f"{ref}: its stack object {live} is in the stack, the status goes with it: {i18n.command()} stack done {live} "
-                f"--car merged|dropped|back --reason «…», stack start {live} or stack park {live} --reason «…» "
-                "(--status is for a car with no object in the stack)"
-            )
+            raise TrackError(i18n.t("tracks.status_with_stack", ref=ref, id=live))
         if st is not None and st != c.get("st"):
             if live:
-                raise TrackError(
-                    f"{ref} is linked to {live}, which is in the stack: done with it first ({i18n.command()} stack done {live} "
-                    "--car back --reason «…»), then --st"
-                )
+                raise TrackError(i18n.t("tracks.linked_in_stack", ref=ref, id=live))
             ot, oc = self.car_of_stack(st)
             if oc is not None and oc is not c:
                 raise TrackError(
-                    i18n.typed(
-                        "{} is or was the stack object of {}:{}: a car links only to an object of its own "
-                        "(a new one: {depot2} tracks car stack {})"
-                    ).format(st, ot["id"], oc["n"], ref)
+                    i18n.t("tracks.stack_of_other_own", id=st, other="{}:{}".format(ot["id"], oc["n"]), ref=ref)
                 )
 
     def _car_status(self, c, status):
@@ -1179,9 +1174,7 @@ class Tracks:
         else:
             new_n = c["n"]
         if nt is t and new_n == old_n:
-            raise TrackError(
-                f"{old} stays where it is: --to another track, or --n another name (--at alone: its place)"
-            )
+            raise TrackError(i18n.t("tracks.move_nowhere", ref=old))
         blocker = self.move_blocker(t, c, to=nt)
         if blocker:
             raise TrackError(i18n.t("tracks.no_move", old=old, blocker=blocker))
@@ -1305,33 +1298,23 @@ class Tracks:
         if c.get("in"):
             raise TrackError(i18n.t("tracks.rides_stack", ref=ref, lead=c["in"]))
         if self.posted(c):
-            raise TrackError(
-                i18n.typed(
-                    "{} is in the post-stack ({}, PR #{}): `{depot2} stack start {}` brings it back for work"
-                ).format(ref, c["st"], c.get("pr"), c["st"])
-            )
+            raise TrackError(i18n.t("tracks.in_post_stack", ref=ref, id=c["st"], pr=c.get("pr")))
         if c["status"] not in CAR_OPEN and not back:
-            raise TrackError(
-                "{} is {}: only a waiting, a ready or a parked car goes into the stack".format(
-                    ref, CAR_LABELS[c["status"]]
-                )
-            )
+            raise TrackError(i18n.t("tracks.stack_only_open", ref=ref, status=CAR_LABELS[c["status"]]))
         if c.get("st") and stk._dep_open(c["st"]):
             if not start:
-                raise TrackError("{} is in the stack already ({})".format(ref, c["st"]))
+                raise TrackError(i18n.t("tracks.in_stack_already", ref=ref, id=c["st"]))
             obj = stk.get(c["st"])
         else:
             obj = None
         # a parked PR's `after` gates its merge, not the work; with --start the `after` is the DoR's (soft)
         blockers = self.car_blockers(t, c, after=not back and not start)
         if blockers:
-            raise TrackError("{} waits for {}".format(ref, ", ".join(blockers)))
+            raise TrackError(i18n.t("tracks.waits_for", ref=ref, what=", ".join(blockers)))
         if back:
             gate = self.car_blockers(t, c)
             if gate:
-                msgs.append(
-                    "{}: its after ({}) is not met; it gates the merge, not the work".format(ref, ", ".join(gate))
-                )
+                msgs.append(i18n.t("tracks.after_gates_merge", ref=ref, after=", ".join(gate)))
         if start:
             tn = self.train_of(ref)
             if tn is not None:
@@ -1352,7 +1335,7 @@ class Tracks:
                     priority=pri.of(c),
                 )
                 msgs.append(
-                    "{}:{} → {} back in the stack queue (PR #{})".format(t["id"], c["n"], obj["id"], c.get("pr"))
+                    i18n.t("tracks.back_in_queue", ref="{}:{}".format(t["id"], c["n"]), id=obj["id"], pr=c.get("pr"))
                 )
             else:
                 deps = [r for r in c["after"] if r.startswith("st-") and stk._dep_open(r)]
@@ -1370,7 +1353,7 @@ class Tracks:
                     why=i18n.t("tracks.stack_why", ref="{}:{}".format(t["id"], c["n"])),
                     priority=pri.of(c),
                 )
-                msgs.append("{}:{} → {} in the stack queue".format(t["id"], c["n"], obj["id"]))
+                msgs.append(i18n.t("tracks.in_queue", ref="{}:{}".format(t["id"], c["n"]), id=obj["id"]))
             c["st"] = obj["id"]
             if back:
                 self._car_status(c, "ready")
@@ -1737,21 +1720,21 @@ class Tracks:
 
     def import_json(self, path, dry_run=False):
         if self.data["tracks"]:
-            raise TrackError("tracks.json has %d tracks already: the import is one-off" % len(self.data["tracks"]))  # noqa: UP031
+            raise TrackError(i18n.t("tracks.import_once", n=len(self.data["tracks"])))
         with open(os.path.expanduser(path), encoding="utf-8") as f:
             raw = f.read()
         spec = json.loads(raw)
         items = spec["tracks"] if isinstance(spec, dict) else spec
         made = []
         for it in items:
-            _known_keys(it, TRACK_KEYS, "track {!r}".format(it.get("title")))
+            _known_keys(it, TRACK_KEYS, i18n.t("tracks.import_track", title=repr(it.get("title"))))
             t = self._new_track(
                 it["title"], est_mtok=eff.est_from(self.cfg, it.get("est_pct"), it.get("est_mtok"), allow_range=True)
             )
             for n in it.get("notes") or []:
                 t["notes"].append(n)
             for ci in it.get("cars") or []:
-                _known_keys(ci, CAR_KEYS, "track {!r} car {!r}".format(it.get("title"), ci.get("n")))
+                _known_keys(ci, CAR_KEYS, i18n.t("tracks.import_car", title=repr(it.get("title")), n=repr(ci.get("n"))))
                 c = self._new_car(
                     t,
                     ci["title"],
@@ -1777,7 +1760,7 @@ class Tracks:
                 for c in t["cars"]:
                     self.check_refs(c["after"], t, own=c["n"])
                     if c.get("st") and not self.stack._known(c["st"]):
-                        raise TrackError("car {}: unknown stack object {}".format(c["n"], c["st"]))
+                        raise TrackError(i18n.t("tracks.import_unknown_stack", n=c["n"], id=c["st"]))
             except TrackError as e:
                 raise TrackError("{} {}: {}".format(t["id"], t["title"], e))  # noqa: B904
         if not dry_run:
@@ -2111,12 +2094,7 @@ def status_move(before, status, c):
 
 
 def done_needs_car(oid, t, c):
-    return (
-        "{} is the object of {}:{} ({}): say what the car becomes: --car merged (its PR landed), --car dropped "
-        "(the car is off), or --car back (no PR: back to its track as it was, the link cleared)".format(
-            oid, t["id"], c["n"], CAR_LABELS[c["status"]]
-        )
-    )
+    return i18n.t("tracks.done_needs_car", id=oid, ref="{}:{}".format(t["id"], c["n"]), status=CAR_LABELS[c["status"]])
 
 
 def post_line(post, cap, car_by_stack, now=None):

@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 
 from . import bundle as bundle_mod
-from . import characters, effort, extras, i18n, prompts, push, schema
+from . import characters, effort, extras, prompts, push, schema
 from . import stack as stack_mod
 from .executors import CallFailed, CallSpec, FatalError, describe, run_call
 from .i18n import t
@@ -113,19 +113,20 @@ class Guard:
         if self.stopped:
             raise RoundStop(self.stopped)
         if self.calls >= self.max_calls:
-            raise RoundStop("cap: %d calls per round" % self.max_calls)  # noqa: UP031
+            raise RoundStop(t("round.cap_calls", n=self.max_calls))
         if self.spent + call_cap > self.budget + 1e-9:
-            raise RoundStop(f"cap: {f(self.spent)} spent + {f(call_cap)} for this call > {f(self.budget)} per round")
+            raise RoundStop(t("round.cap_budget", spent=f(self.spent), call=f(call_cap), budget=f(self.budget)))
         if self.week is not None:
             ahead = self.week * 100 + (self.since + call_cap) / effort.per_pct(self.cfg)
             if ahead >= self.stop_at * 100:
                 raise RoundStop(
-                    "fuse: the window {} + {} since + {} for this call ≈ {}%UW ≥ the stop at {}".format(
-                        "%.1f%%UW" % (self.week * 100),
-                        f(self.since),
-                        f(call_cap),
-                        f"{ahead:.2f}",
-                        "%.0f%%UW" % (self.stop_at * 100),
+                    t(
+                        "round.fuse",
+                        window=f"{self.week * 100:.1f}%UW",
+                        since=f(self.since),
+                        call=f(call_cap),
+                        ahead=f"{ahead:.2f}",
+                        stop=f"{self.stop_at * 100:.0f}%UW",
                     )
                 )
 
@@ -157,7 +158,7 @@ class Guard:
             self.util_first = u if self.util_first is None else self.util_first
             self.util_last = u
         if u is not None and u >= self.stop_at:
-            self.stopped = f"usage window {u * 100:.0f}% full (stop at {self.stop_at * 100:.0f}%)"
+            self.stopped = t("round.window_full", pct=f"{u * 100:.0f}", stop=f"{self.stop_at * 100:.0f}")
 
 
 def repo_snapshot(cfg, out=print, commit_wanted=None):
@@ -176,11 +177,7 @@ def repo_snapshot(cfg, out=print, commit_wanted=None):
     if r.get("fetch"):
         f = git("fetch", "-q", "origin", commit_wanted or "main")
         if f.returncode != 0:
-            out(
-                "warning: git fetch failed, reading what is already fetched: {}".format(
-                    f.stderr.decode("utf-8", "replace").strip()[:200]
-                )
-            )
+            out(t("round.fetch_failed", error=f.stderr.decode("utf-8", "replace").strip()[:200]))
     rev = git("rev-parse", "--verify", (commit_wanted or r.get("ref", "origin/main")) + "^{commit}")
     if rev.returncode != 0:
         return None, None
@@ -191,7 +188,7 @@ def repo_snapshot(cfg, out=print, commit_wanted=None):
     arch.stdout.close()
     if arch.wait(timeout=60) != 0 or tar.returncode != 0:
         shutil.rmtree(d, ignore_errors=True)
-        raise RuntimeError("git archive {} failed: {}".format(commit, tar.stderr.decode("utf-8", "replace")[:200]))
+        raise RuntimeError(t("round.archive_failed", commit=commit, error=tar.stderr.decode("utf-8", "replace")[:200]))
     return d, commit
 
 
@@ -304,17 +301,17 @@ def run_round(
     holder = {"pr": pr, "only": only}
     if only is not None:
         if only not in characters.IDS:
-            raise ValueError(f"unknown character {only!r}")
+            raise ValueError(t("ledger.unknown_character", id=repr(only)))
         if kind not in SOLO_KINDS:
-            raise ValueError("a solo round is {}; a brainstorm is the whole team's".format("/".join(SOLO_KINDS)))
+            raise ValueError(t("round.solo_kinds", kinds="/".join(SOLO_KINDS)))
     if (kind == "brainstorm") != bool(brainstorm):
-        raise ValueError("--kind brainstorm goes with --brainstorm bs-NNNN, and only it")
+        raise ValueError(t("round.brainstorm_kind"))
     if brainstorm:
         entry = extras.Brainstorms(state).get(brainstorm)
         if entry["status"] != "approved":
-            raise ValueError("{} is {}: only an approved brainstorm runs".format(brainstorm, entry["status"]))
+            raise ValueError(t("round.brainstorm_not_approved", id=brainstorm, status=entry["status"]))
         if input_path:
-            raise ValueError("a brainstorm round reads its own topic file ({}), no --input".format(entry["topic_file"]))
+            raise ValueError(t("round.brainstorm_input", file=entry["topic_file"]))
         input_path = entry["topic_file"]
         holder["brainstorm"] = entry
     try:
@@ -336,30 +333,19 @@ def resumable(state, rid):
     rdir = os.path.join(state.rounds_dir(), rid)
     rec = state.load(os.path.join(rdir, "round.json"))
     if rec is None:
-        raise ValueError(f"no round {rid} in {state.rounds_dir()}")
+        raise ValueError(t("round.no_round", id=rid, dir=state.rounds_dir()))
     status = rec.get("status")
     if status not in ("aborted", "running"):
-        raise ValueError(
-            f"round {rid} is {status}: --resume goes on only with an aborted round (a fatal error in round 1 or 2) or "
-            "one whose process died while it ran"
-        )
+        raise ValueError(t("round.resume_status", id=rid, status=status))
     if rec.get("kind") == "brainstorm" or rec.get("brainstorm_of"):
         raise ValueError(
-            f"round {rid} is a brainstorm: its fee came back when it aborted, so it is not resumed; the "
-            "owner approves it again and it runs anew"
-            if status == "aborted"
-            else f"round {rid} is a brainstorm whose process died: it is not resumed, and its fee has not come back "
-            "(an abort returns it): the owner returns it by hand and approves it again"
+            t("round.resume_brainstorm_aborted" if status == "aborted" else "round.resume_brainstorm_died", id=rid)
         )
     paid = [e["id"] for e in Ledger(state).entries() if e.get("round") == rid] if status == "running" else []
     if paid:  # a pass of before kept its debits before its end: going on would pay them again
-        raise ValueError(
-            "round {} is «running» with its debits in the ledger already ({}): going on would pay them twice".format(
-                rid, ", ".join(paid)
-            )
-        )
+        raise ValueError(t("round.resume_paid", id=rid, paid=", ".join(paid)))
     if not os.path.isfile(os.path.join(rdir, "bundle.md")):
-        raise ValueError(f"round {rid} has no bundle.md: nothing to go on with")
+        raise ValueError(t("round.resume_no_bundle", id=rid))
     return rec
 
 
@@ -450,7 +436,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         _print_resume_plan(out, state, cfg, resume, cast, stk)
         return None
     if dry_run:
-        planned = ["<a snapshot of %s>" % (f"PR #{pr}'s head" if pr else cfg["deep_repo"].get("ref")), *dirs]
+        planned = [t("round.snapshot_of", what=t("round.pr_head", pr=pr) if pr else cfg["deep_repo"].get("ref")), *dirs]
         _print_plan(
             out,
             cfg,
@@ -467,35 +453,32 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         if holder.get("brainstorm"):
             e = holder["brainstorm"]
             out(
-                "brainstorm {}: called by {} in {}; topic file {}".format(
-                    e["id"], characters.name(e["initiator"]), e["round"], e["topic_file"]
+                t(
+                    "round.plan_brainstorm",
+                    id=e["id"],
+                    who=characters.name(e["initiator"]),
+                    round=e["round"],
+                    file=e["topic_file"],
                 )
             )
+        out(t("round.plan_orders", n=len(shown), ids=(": " + ", ".join(o["id"] for o in shown)) if shown else ""))
         out(
-            "results of %d done orders go into the bundle%s"  # noqa: UP031
-            % (
-                len(shown),
-                (": " + ", ".join(o["id"] for o in shown)) if shown else "",
-            )
-        )
-        out(
-            "the stack: %d on lines, %d waiting; the lock pass (round 3): %s"  # noqa: UP031
-            % (
-                len(stk.in_slots()),
-                len(stk.queue()),
-                "skipped, the stack is empty"
+            t(
+                "round.plan_stack",
+                slots=len(stk.in_slots()),
+                queue=len(stk.queue()),
+                lock=t("round.plan_lock_skipped")
                 if stk.empty()
-                else "up to %d call%s, up to %d tool turns each, cap %s, %d tok. a lock"  # noqa: UP031
-                % (
-                    len(cast),
-                    "" if len(cast) == 1 else "s",
-                    cfg["lock"]["max_tool_turns"],
-                    effort.fmt(cfg["lock"]["budget_mtok"], cfg),
-                    cfg["lock"]["price"],
+                else t(
+                    "round.plan_lock" if len(cast) == 1 else "round.plan_lock_n",
+                    n=len(cast),
+                    turns=cfg["lock"]["max_tool_turns"],
+                    cap=effort.fmt(cfg["lock"]["budget_mtok"], cfg),
+                    price=cfg["lock"]["price"],
                 ),
             )
         )
-        out("the ballot queue: %d open" % len(stack_mod.Ballots(state).entries(open_only=True)))  # noqa: UP031
+        out(t("round.plan_ballots", n=len(stack_mod.Ballots(state).entries(open_only=True))))
         return None
 
     settings = {
@@ -812,13 +795,12 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         _wj(state, os.path.join(rdir, "round.json"), rec)
         state.commit(f"team: round {rid} ABORTED: {str(e)[:120]}")
         raise RoundAborted(  # noqa: B904
-            "round {} aborted, no stakes debited{}: {}{}".format(
-                rid,
-                ", the brainstorm's fee returned" if holder.get("brainstorm") else "",
-                e,
-                ""
-                if holder.get("brainstorm")
-                else f"; the answers saved stay: {i18n.command()} round --resume {rid} calls only for the missing ones",
+            t(
+                "round.aborted",
+                id=rid,
+                fee=t("round.aborted_fee") if holder.get("brainstorm") else "",
+                error=e,
+                resume="" if holder.get("brainstorm") else t("round.aborted_resume", id=rid),
             )
         )
 
@@ -888,7 +870,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                 notes.append(t("round.r3_skipped", name=characters.name(cid), error=e))
                 continue
             except FatalError as e:
-                fatal = f"the lock pass stopped: {e}"
+                fatal = t("round.lock_pass_stopped", error=e)
                 notes.append(t("round.r3_stopped", error=e))
                 break
             locks["calls"] += 1
@@ -939,16 +921,16 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
     state.commit("team: round %s (%d calls, %s)" % (rid, summary["calls"], effort.fmt(summary["mtok"], cfg)))  # noqa: UP031
     out("")
     out(
-        "round %s: %d calls, %d tool turns, %d tokens, %.0fs, %s; window %s; report %s"  # noqa: UP031
-        % (
-            rid,
-            summary["calls"],
-            summary["tool_turns"],
-            summary["tokens"]["total"],
-            summary["duration_s"],
-            effort.fmt(summary["mtok"], cfg),
-            _window(summary["utilization"]),
-            os.path.join(rdir, "report.md"),
+        t(
+            "round.done",
+            id=rid,
+            calls=summary["calls"],
+            turns=summary["tool_turns"],
+            tokens=summary["tokens"]["total"],
+            s=f"{summary['duration_s']:.0f}",
+            spend=effort.fmt(summary["mtok"], cfg),
+            window=_window(summary["utilization"]),
+            report=os.path.join(rdir, "report.md"),
         )
     )
     return {"id": rid, "dir": rdir, "report": report, "costs": summary, "fatal": fatal}
@@ -1156,9 +1138,13 @@ def _place_orders(state, cfg, ledger, rid, asks, snap_dir):
     return {"placed": placed, "refused": refused}
 
 
+def _calls(n):
+    return t("round.n_call" if n == 1 else "round.n_calls", n=n)
+
+
 def _window(u):
     if not u or u.get("before") is None:
-        return "n/a"
+        return t("round.window_na")
     return "{:.0f}% → {:.0f}%".format(u["before"] * 100, u["after"] * 100)
 
 
@@ -1216,132 +1202,139 @@ def _print_resume_plan(out, state, cfg, rec, cast, stk):
     def names(ids):
         return ", ".join(characters.name(c) for c in ids)
 
-    out("DRY RUN: no model calls, nothing written.")
+    out(t("round.dry_run"))
     out(
-        "RESUME round {} ({}), its process died while it ran".format(rec["id"], rec["kind"])
+        t("round.resume_died", id=rec["id"], kind=rec["kind"])
         if rec.get("status") == "running"
-        else "RESUME round {} ({}), aborted {}: {}".format(
-            rec["id"], rec["kind"], rec.get("finished") or "?", (rec.get("reason") or "—")[:200]
+        else t(
+            "round.resume_aborted",
+            id=rec["id"],
+            kind=rec["kind"],
+            at=rec.get("finished") or "?",
+            reason=(rec.get("reason") or "—")[:200],
         )
     )
-    out("kept from the aborted pass: %s" % (", ".join("{}-{}".format(*k) for k in sorted(saved)) or "nothing"))
+    out(t("round.resume_kept", calls=", ".join("{}-{}".format(*k) for k in sorted(saved)) or t("round.nothing")))
     r1_closed = any(stage == "r2" for _, stage in saved)
     r1 = [] if r1_closed else [c for c in cast if (c, "r1") not in saved]
     out(
-        "round 1: %s"
-        % (
-            ("calls for " + names(r1))
-            if r1
-            else "no calls" + (" (round 2 had begun: round 1 stays as it was)" if r1_closed else "")
-        )
+        t("round.resume_r1_calls", names=names(r1))
+        if r1
+        else t("round.resume_r1_closed")
+        if r1_closed
+        else t("round.resume_r1_none")
     )
     if rec.get("only"):
-        out("round 2: none (a solo round: nobody to debate with)")
+        out(t("round.resume_r2_solo"))
     else:
         r2 = [c for c in characters.IDS if (c, "r2") not in saved]
-        out("round 2: %s" % (("calls for " + names(r2)) if r2 else "no calls"))
+        out(t("round.resume_r2_calls", names=names(r2)) if r2 else t("round.resume_r2_none"))
     out(
-        "the lock pass (round 3): %s"
-        % (
-            "skipped, the stack is empty"
-            if stk.empty()
-            else "as in any round, cap {} a call".format(effort.fmt(cfg["lock"]["budget_mtok"], cfg))
-        )
+        t("round.resume_lock_skipped")
+        if stk.empty()
+        else t("round.resume_lock", cap=effort.fmt(cfg["lock"]["budget_mtok"], cfg))
     )
     out(
-        "spent so far: %d calls, %s; they count against the round caps now: %s, %d calls"  # noqa: UP031
-        % (
-            len(old.get("items") or []),
-            effort.fmt(old.get("mtok") or 0.0, cfg),
-            effort.fmt(cfg["round"]["budget_mtok"], cfg),
-            cfg["round"]["max_calls"],
+        t(
+            "round.resume_spent",
+            calls=len(old.get("items") or []),
+            spend=effort.fmt(old.get("mtok") or 0.0, cfg),
+            budget=effort.fmt(cfg["round"]["budget_mtok"], cfg),
+            max=cfg["round"]["max_calls"],
         )
     )
 
 
 def _print_plan(out, cfg, kind, b, points, r1_prompts, balances, sch1, readable, only=None, lock_pass=True):
-    out("DRY RUN: no model calls, nothing written.")
+    out(t("round.dry_run"))
     if only:
-        out(f"SOLO round: only {characters.name(only)} answers (round 1 and the lock pass; no debate, no brainstorm)")
-    out(f"kind {kind}; sources:")
+        out(t("round.plan_solo", name=characters.name(only)))
+    out(t("round.plan_kind", kind=kind))
     for s in b.sources:
         out(f"  - {s}")
     for c in b.cuts:
-        out(f"  cut: {c}")
+        out(t("round.plan_cut", cut=c))
     out(
-        "points: %d (%s)"  # noqa: UP031
-        % (
-            len(points),
-            ", ".join(p["id"] for p in points[:20]) + (" …" if len(points) > 20 else ""),
+        t(
+            "round.plan_points",
+            n=len(points),
+            ids=", ".join(p["id"] for p in points[:20]) + (" …" if len(points) > 20 else ""),
         )
     )
-    out("layout %s; schema %d chars" % (cfg["prompt_layout"], len(json.dumps(sch1))))  # noqa: UP031
+    out(t("round.plan_layout", layout=cfg["prompt_layout"], n=len(json.dumps(sch1))))
     sys_sizes = {len(s) for s, _ in r1_prompts.values()}
     for cid, (s, u) in r1_prompts.items():
         out(
-            "  %-17s balance %3d  system %6d chars (~%d tok)  user %6d chars (~%d tok)"  # noqa: UP031
-            % (characters.name(cid), balances[cid], len(s), len(s) // 3, len(u), len(u) // 3)
+            t(
+                "round.plan_prompt",
+                name=f"{characters.name(cid):<17}",
+                balance=f"{balances[cid]:3d}",
+                system=f"{len(s):6d}",
+                system_tok=len(s) // 3,
+                user=f"{len(u):6d}",
+                user_tok=len(u) // 3,
+            )
         )
     if len(sys_sizes) == 1 and cfg["prompt_layout"] == "cache" and not only:
-        out("  the system prompt is identical for every character: the calls after the first read it from the cache")
+        out(t("round.plan_cached"))
     f = cfg["free"]
-    tools = ",".join(cfg["tools"]) or "none"
-    out(
-        "every pass: {}, effort {}, tools {} (read-only, deny rules on top)".format(
-            cfg["model"], cfg["effort"] or "(not passed)", tools
-        )
-    )
-    out("every pass reads the same --add-dir list (round 1 and round 2):")
+    tools = ",".join(cfg["tools"]) or t("round.none")
+    out(t("round.plan_pass", model=cfg["model"], effort=cfg["effort"] or t("round.not_passed"), tools=tools))
+    out(t("round.plan_dirs"))
     for d in readable:
         out(f"  --add-dir {d}")
     missing = [d for d in cfg["read_dirs"] if not os.path.isdir(os.path.expanduser(d))]
     for d in missing:
-        out(f"  (read_dirs: {d} does not exist, left out)")
-    out("  deny rules on top: %d (%s lists them)" % (len(cfg["deny_read"]), i18n.command("config")))  # noqa: UP031
-    out(
-        f"planned calls, one after another (caps in %UW (MTok), 1%UW = {effort.per_pct(cfg):g} MTok; the CLI's --max-budget-usd "
-        f"gets the cap x usage.usd_per_mtok {effort.usd_per_mtok(cfg):g}):"
-    )
+        out(t("round.plan_dir_missing", dir=d))
+    out(t("round.plan_deny", n=len(cfg["deny_read"])))
+    out(t("round.plan_calls", per_pct=f"{effort.per_pct(cfg):g}", usd=f"{effort.usd_per_mtok(cfg):g}"))
     n = len(r1_prompts)
     out(
-        "  round 1: %d call%s, up to %d tool turns each, cap %s, %ds"  # noqa: UP031
-        % (n, "" if n == 1 else "s", f["max_tool_turns_r1"], effort.fmt(f["budget_mtok_r1"], cfg), f["timeout_s"])
+        t(
+            "round.plan_r1",
+            calls=_calls(n),
+            turns=f["max_tool_turns_r1"],
+            cap=effort.fmt(f["budget_mtok_r1"], cfg),
+            s=f["timeout_s"],
+        )
     )
     if only:
-        out("  round 2: none (a solo round: nobody to debate with)")
+        out(t("round.plan_r2_solo"))
     else:
         out(
-            "  round 2: %d call%s, up to %d tool turns each, cap %s, %ds"  # noqa: UP031
-            % (n, "" if n == 1 else "s", f["max_tool_turns_r2"], effort.fmt(f["budget_mtok_r2"], cfg), f["timeout_s"])
+            t(
+                "round.plan_r2",
+                calls=_calls(n),
+                turns=f["max_tool_turns_r2"],
+                cap=effort.fmt(f["budget_mtok_r2"], cfg),
+                s=f["timeout_s"],
+            )
         )
     out(
-        "round caps: %s, %d calls%s"  # noqa: UP031
-        % (
-            effort.fmt(cfg["round"]["budget_mtok"], cfg),
-            cfg["round"]["max_calls"],
-            " (scaled to one character)" if only else "",
+        t(
+            "round.plan_caps",
+            budget=effort.fmt(cfg["round"]["budget_mtok"], cfg),
+            max=cfg["round"]["max_calls"],
+            scaled=t("round.plan_scaled") if only else "",
         )
     )
     out(
-        "the fuse: stop at {:.0f}% of a usage window, and refuse a call when the window's last reading + the "
-        "spend since + its cap would reach {}".format(
-            cfg["round"]["stop_at_utilization"] * 100, effort.share(cfg["round"]["stop_at_utilization"], cfg)
+        t(
+            "round.plan_fuse",
+            pct=f"{cfg['round']['stop_at_utilization'] * 100:.0f}",
+            share=effort.share(cfg["round"]["stop_at_utilization"], cfg),
         )
     )
-    out("stakes: debited when the round ends, then at once returned (auto_refund), before the report")
+    out(t("round.plan_stakes"))
     bc, oc = cfg["brainstorm"], cfg["orders"]
     out(
-        "standing questions: %s"
-        % (", ".join("{} «{}»".format(q["id"], q["title"]) for q in cfg["standing_questions"]) or "none")
+        t(
+            "round.plan_standing",
+            list=", ".join("{} «{}»".format(q["id"], q["title"]) for q in cfg["standing_questions"]) or t("round.none"),
+        )
     )
     if only:
-        out("the team's brainstorm: not in a solo round (it needs the team's quorum)")
+        out(t("round.plan_brainstorm_solo"))
     else:
-        out(
-            "the team's brainstorm: quorum %s, fee %d from the initiator + %d from each other (not returned)"  # noqa: UP031
-            % (bc["quorum"], bc["fee_initiator"], bc["fee_other"])
-        )
-    out(
-        "orders: %d tok. each, one per character per round, hardware %s; the orchestrator runs them"  # noqa: UP031
-        % (oc["price"], "/".join(oc["hardware"]))
-    )
+        out(t("round.plan_brainstorm_team", quorum=bc["quorum"], initiator=bc["fee_initiator"], other=bc["fee_other"]))
+    out(t("round.plan_orders_line", price=oc["price"], hardware="/".join(oc["hardware"])))

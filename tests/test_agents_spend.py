@@ -221,7 +221,7 @@ class IncrementTest(SpendBase):
         self.write(RESUMED, self.lines[9:], finished=True, mode="ab")
         rc, out, err = self.team("agents", "settle")
         self.assertEqual(rc, 0, err)
-        self.assertIn("⚠ ag-0001: 0.0056%UW (0.056 MTok) не записано — вагона tr-0009:1 нет (no track tr-0009)", out)
+        self.assertIn("⚠ ag-0001: 0.0056%UW (0.056 MTok) не записано — вагона tr-0009:1 нет (нет трека tr-0009)", out)
         up = self.agents().get("ag-0001")["booked_upto"]
         self.assertEqual((up["n"], up["unbooked"]["turns"], up["unbooked"]["mtok"]), (3, 1, 0.0562))
         self.assertEqual(len(self.spent_rows()), 1)

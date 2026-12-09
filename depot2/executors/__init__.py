@@ -20,6 +20,7 @@ JSON events on stdout and writes a JSONL log per run; it is one module, and the 
 import importlib
 
 from .. import effort
+from ..i18n import t
 
 DEFAULT = "depot2.executors.cli_agent"
 
@@ -84,7 +85,7 @@ def adapter(cfg):
     try:
         return importlib.import_module(name)
     except ImportError as e:
-        raise FatalError(f"executor {name}: {e}")  # noqa: B904
+        raise FatalError(t("executors.import", name=name, error=e))  # noqa: B904
 
 
 def run_call(spec, cfg, validate=None):
@@ -110,26 +111,23 @@ def describe(res, cfg):
     u = res.get("usage") or {}
     util = res.get("utilization")
     mtok = res.get("mtok") if res.get("mtok") is not None else effort.call_mtok(res, cfg)
-    return (
-        "%-30s %-16s %-6s %6.1fs  %s%s  %s%d tok (in %d, cache r %d w %d, out %d)  turns %s, "  # noqa: UP031
-        "tool turns %d%s  %s%s"
-        % (
-            res.get("call"),
-            res.get("model"),
-            res.get("effort") or "-",
-            res.get("duration_s") or 0,
-            "≈" if res.get("usage_from_stream") or effort.by_cost_only(res) else "",
-            effort.fmt(mtok, cfg),
-            "≈" if res.get("usage_from_stream") else "",
-            total_tokens(u),
-            u.get("input", 0),
-            u.get("cache_read", 0),
-            u.get("cache_write", 0),
-            u.get("output", 0),
-            res.get("num_turns"),
-            res.get("tool_turns", 0),
-            ("  window %.0f%%" % (util * 100)) if util is not None else "",
-            res.get("status"),
-            (": " + res["reason"]) if res.get("reason") else "",
-        )
+    return t(
+        "executors.describe",
+        call=str(res.get("call")),
+        model=str(res.get("model")),
+        effort=res.get("effort") or "-",
+        s=f"{res.get('duration_s') or 0:6.1f}",
+        about="≈" if res.get("usage_from_stream") or effort.by_cost_only(res) else "",
+        spend=effort.fmt(mtok, cfg),
+        about_tok="≈" if res.get("usage_from_stream") else "",
+        tok=total_tokens(u),
+        input=u.get("input", 0),
+        cache_read=u.get("cache_read", 0),
+        cache_write=u.get("cache_write", 0),
+        output=u.get("output", 0),
+        turns=res.get("num_turns"),
+        tool_turns=res.get("tool_turns", 0),
+        window=t("executors.window", pct=f"{util * 100:.0f}") if util is not None else "",
+        status=res.get("status"),
+        reason=(": " + res["reason"]) if res.get("reason") else "",
     )

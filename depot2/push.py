@@ -599,7 +599,7 @@ class Pusher:
         if len(pw) >= 4 and (":" in info or len(info) >= 16):
             self.secrets.add(pw)
 
-    def run_scan(self, argv, what):
+    def run_scan(self, argv, kind):
         """One run of the private scan. Only its verdict is shown: its lines name private things."""
         g = self.g
         if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
@@ -610,38 +610,42 @@ class Pusher:
             raise PushError(t("push.scan_timeout", s=int(g["scan_timeout_s"])), "scan")
         clean = is_clean(out)
         self.say(
-            "scan of %s: %s in %.0f s (exit %d; its output is not shown here)"  # noqa: UP031
-            % (
-                what,
-                "CLEAN" if clean else "NOT CLEAN",
-                time.time() - t0,
-                code,
+            t(
+                "push.scan_line",
+                what=t("push.what_" + kind),
+                verdict="CLEAN" if clean else "NOT CLEAN",
+                s=f"{time.time() - t0:.0f}",
+                code=code,
             )
         )
         if not clean:
             raise PushError(
-                t("push.scan_dirty_push" if what == "the push" else "push.scan_dirty_files"),
+                t("push.scan_dirty_push" if kind == "push" else "push.scan_dirty_files"),
                 "scan",
-                "the scan, by hand: " + " ".join(argv),
+                t("push.scan_by_hand", argv=" ".join(argv)),
                 person=True,
             )
 
     def scan(self, base, head):
         """Both scans of one push: what it carries (base..head, exported to a temp dir), then the files."""
         if self.g.get("scan") is False:  # no scan, by the project's choice
-            self.say("no scan before the push (backup.git.scan is false)")
+            self.say(t("push.no_scan"))
             return
         d = tempfile.mkdtemp(prefix="team-push-scan-")
         try:
             blobs, size = export_range(self.state.root, base, head, d)
             self.say(
-                "the push carries %s: %d blobs, %.1f MB, and the commit messages"  # noqa: UP031
-                % (f"{base[:12]}..{head[:12]}" if base else "all the history up to " + head[:12], blobs, size / 1e6)
+                t(
+                    "push.carries",
+                    range=f"{base[:12]}..{head[:12]}" if base else t("push.all_history", head=head[:12]),
+                    blobs=blobs,
+                    mb=f"{size / 1e6:.1f}",
+                )
             )
-            self.run_scan(scan_argv(self.state, self.g, "scan_pushed_args", d), "the push")
+            self.run_scan(scan_argv(self.state, self.g, "scan_pushed_args", d), "push")
         finally:
             shutil.rmtree(d, ignore_errors=True)
-        self.run_scan(scan_argv(self.state, self.g), "the files")
+        self.run_scan(scan_argv(self.state, self.g), "files")
 
     def git_push(self, remote, branch, sha):
         timeout = int(self.g["timeout_s"])
@@ -694,18 +698,17 @@ class Pusher:
         st["export"] = ex
         save_stamp(self.state, st)
         self.say(
-            "export of the database to %s: %d files, %.1f MB, %d changed, %d writes since the last; %s; in %.1f s "  # noqa: UP031
-            "(written %.1f s, committed %.1f s)"
-            % (
-                ex["folder"],
-                ex["files"],
-                ex["bytes"] / 1e6,
-                ex["changed"],
-                ex["writes"] - before,
-                "commit " + commit[:12] if commit else "no commit (the folder is as HEAD holds it)",
-                ex["seconds"],
-                written - t0,
-                time.time() - written,
+            t(
+                "push.exported",
+                folder=ex["folder"],
+                files=ex["files"],
+                mb=f"{ex['bytes'] / 1e6:.1f}",
+                changed=ex["changed"],
+                writes=ex["writes"] - before,
+                commit=t("push.export_commit", sha=commit[:12]) if commit else t("push.export_no_commit"),
+                s=f"{ex['seconds']:.1f}",
+                written=f"{written - t0:.1f}",
+                committed=f"{time.time() - written:.1f}",
             )
         )
 
@@ -732,18 +735,15 @@ class Pusher:
                 raise PushError(t("push.no_commits"), "config", person=True)
             n = pending(self.state, remote, branch, st)
             n = pending(self.state, remote, branch, st, head)
-            self.say(
-                "push %s → %s (%s), %s:refs/heads/%s; commits the remote lacks (by the local refs): %d"  # noqa: UP031
-                % (self.state.root, remote, url, head[:12], branch, n)
-            )
+            self.say(t("push.start", root=self.state.root, remote=remote, url=url, head=head[:12], branch=branch, n=n))
             if n == 0:
-                self.say(f"nothing to push: {tracking(remote, branch)} already holds HEAD {head}")
+                self.say(t("push.nothing", tracking=tracking(remote, branch), head=head))
             else:
                 # The scans cover base..head, and the push sends exactly head: a commit made
                 # meanwhile waits for the next push.
                 self.scan(base_of(self.state, remote, branch, st), head)
                 rows = self.git_push(remote, branch, head)
-                self.say("git push: {}".format("; ".join(f"{r[1]} {redact(r[2], self.secrets)}" for r in rows)))
+                self.say(t("push.git_push", rows="; ".join(f"{r[1]} {redact(r[2], self.secrets)}" for r in rows)))
             st.update(
                 last_success=backup.utc_iso(),
                 commit=head,
@@ -756,13 +756,13 @@ class Pusher:
                 fails=0,
             )
             save_stamp(self.state, st)
-            self.say("ok: %s/%s at %s, %d commits pushed, in %.1f s" % (remote, branch, head, n, time.time() - t0))  # noqa: UP031
+            self.say(t("push.ok", remote=remote, branch=branch, head=head, n=n, s=f"{time.time() - t0:.1f}"))
             return 0
         except PushError as e:
             st["last_error"] = {"ts": backup.utc_iso(), "reason": e.reason, "step": e.step, "person": e.person}
             st["fails"] = int(st.get("fails") or 0) + 1
             save_stamp(self.state, st)
-            self.say("FAILED ({}): {}{}".format(e.step, e.reason, ("\n" + e.detail) if e.detail else ""))
+            self.say(t("push.failed", step=e.step, reason=e.reason, detail=("\n" + e.detail) if e.detail else ""))
             return 1
         except Exception as e:
             st["last_error"] = {
@@ -786,21 +786,19 @@ def command(state, cfg, a):
             return p.push()
     except backup.Busy:
         if a.auto:
-            p.say(f"another push holds {state.path(backup.DIR, LOCK)}: nothing to do")
+            p.say(t("push.busy_auto", lock=state.path(backup.DIR, LOCK)))
             return 0
-        print(
-            f"error: a push is running already ({state.path(backup.DIR, LOCK)}); see {i18n.command()} backup --status",
-            file=sys.stderr,
-        )
+        print(t("push.busy", lock=state.path(backup.DIR, LOCK)), file=sys.stderr)
         return 1
 
 
 def quarantine_line(g):
     qdir = os.path.expanduser(g["quarantine"])
     n = sum(len(files) for _, _, files in os.walk(qdir))
-    return (
-        "quarantine: {} in {} (outside the depot: the private scan did not say CLEAN; a marker in the depot in its "
-        "place)".format("%d raw stream%s" % (n, "" if n == 1 else "s") if n else "empty", qdir)  # noqa: UP031
+    return t(
+        "push.quarantine",
+        what=t("push.quarantine_one" if n == 1 else "push.quarantine_n", n=n) if n else t("push.quarantine_empty"),
+        dir=qdir,
     )
 
 
@@ -809,7 +807,7 @@ def status(state, cfg):
     try:
         check_cfg(g)
     except PushError as e:
-        print(f"git push: {e.reason}")
+        print(t("push.git_push", rows=e.reason))
         return
     remote = g["remote"]
     url = remote_url(state, remote)
@@ -821,64 +819,75 @@ def status(state, cfg):
     st = load_stamp(state)
     branch = branch_of(state, g)
     print(
-        "git push of %s → remote %s (%s), <the scanned commit>:refs/heads/%s, every %d commits; never a force"  # noqa: UP031
-        % (state.root, remote, redact(url), branch or "? (HEAD is on no branch)", int(g["every_commits"]))
+        t(
+            "push.st_head",
+            root=state.root,
+            remote=remote,
+            url=redact(url),
+            branch=branch or t("push.st_no_branch"),
+            every=int(g["every_commits"]),
+        )
     )
     ls = st.get("last_success")
     if ls:
         print(
-            "last push: {} ({:.1f} h ago): commit {}, {} commits, {} s".format(
-                ls, backup._age_h(now, ls), st.get("commit"), st.get("pushed"), st.get("duration_s")
+            t(
+                "push.st_last",
+                at=ls,
+                h=f"{backup._age_h(now, ls):.1f}",
+                commit=st.get("commit"),
+                n=st.get("pushed"),
+                s=st.get("duration_s"),
             )
         )
     else:
-        print(
-            i18n.typed(
-                "last push: never. The first push is a person's: {depot2} backup --push (no background push starts before it)"
-            )
-        )
+        print(t("push.st_never"))
     n = pending(state, remote, branch, st) if branch else 0
     w = writes_pending(state, g, st)
     folder = export_folder(state, g)
     print(
-        "waiting: %d commits (by the local refs, no network)%s%s"  # noqa: UP031
-        % (
-            n,
-            "; %d writes to the database since its last export to %s/" % (w, os.path.relpath(folder, state.root))  # noqa: UP031
-            if folder
-            else "",
-            "; the next depot2 command starts a push" if branch and due(state, st, g, n + w, now) else "",
+        t(
+            "push.st_waiting",
+            n=n,
+            writes=t("push.st_writes", n=w, folder=os.path.relpath(folder, state.root)) if folder else "",
+            due=t("push.st_due") if branch and due(state, st, g, n + w, now) else "",
         )
     )
     ex = st.get("export")
     if folder and ex:
         print(
-            "last export: {} ({} files, {:.1f} MB, {} changed, commit {}, {} s)".format(
-                ex.get("at"), ex.get("files"), (ex.get("bytes") or 0) / 1e6, ex.get("changed"), ex.get("commit"),
-                ex.get("seconds"),
+            t(
+                "push.st_export",
+                at=ex.get("at"),
+                files=ex.get("files"),
+                mb=f"{(ex.get('bytes') or 0) / 1e6:.1f}",
+                changed=ex.get("changed"),
+                commit=ex.get("commit"),
+                s=ex.get("seconds"),
             )
-        )  # fmt: skip
+        )
     err = st.get("last_error")
     if err and (not ls or err.get("ts", "") >= ls):
         print(
-            "last error: {}, step {}: {}{}".format(
-                err.get("ts"),
-                err.get("step"),
-                err.get("reason"),
-                i18n.typed(" (needs a person: no background push until {depot2} backup --push succeeds)")
-                if err.get("person")
-                else " (retried in the background, at most every %d min)" % wait_min(g, st),  # noqa: UP031
+            t(
+                "push.st_error",
+                at=err.get("ts"),
+                step=err.get("step"),
+                reason=err.get("reason"),
+                then=t("push.st_needs_person") if err.get("person") else t("push.st_retried", min=wait_min(g, st)),
             )
         )
     if st.get("last_attempt"):
-        print("last attempt: {}".format(st["last_attempt"]))
-    print("running now: %s" % ("yes" if backup.is_running(state, LOCK) else "no"))
+        print(t("push.st_attempt", at=st["last_attempt"]))
+    print(t("push.st_running_yes" if backup.is_running(state, LOCK) else "push.st_running_no"))
     print(
-        "the scans before each push: {}; then {}".format(
-            " ".join(scan_argv(state, g, "scan_pushed_args", "<tmp>")), " ".join(scan_argv(state, g))
+        t(
+            "push.st_scans",
+            pushed=" ".join(scan_argv(state, g, "scan_pushed_args", "<tmp>")),
+            files=" ".join(scan_argv(state, g)),
         )
     )
-    print(f"log: {log_path(state)}")
+    print(t("push.st_log", path=log_path(state)))
     print(quarantine_line(g))
     line = warning(state, st, remote, n, now) if branch else t("push.w_no_branch", remote=remote)
     if line:

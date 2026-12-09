@@ -105,7 +105,7 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("pend-0001", self.team("ledger").stdout)
         # A dry run calls nothing and writes nothing.
         out = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md"), "--dry-run").stdout
-        self.assertIn("DRY RUN", out)
+        self.assertIn("ПРОБНЫЙ ПРОГОН", out)
         self.assertEqual(sorted(os.listdir(os.path.join(self.state, "rounds"))), ["old-review"])
         out = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md")).stdout
         self.assertIn("## Пункты по ставкам", out)
@@ -183,7 +183,7 @@ class CliTest(unittest.TestCase):
         p = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md"), ok=False)
         self.assertEqual(p.returncode, 2)
         self.assertIn("ФАТАЛЬНО", p.stderr)
-        self.assertIn("no stakes debited", p.stderr)
+        self.assertIn("ставки не списаны", p.stderr)
         p = self.team("seed", "--portraits", ok=False)
         self.assertEqual(p.returncode, 2)
 
@@ -203,7 +203,7 @@ class CliTest(unittest.TestCase):
         p = self.team("round", "--input", os.path.join(self.dir, "q.md"), ok=False)
         self.assertEqual(p.returncode, 1)
         self.assertIn("round требует --kind (или --resume ROUND_ID", p.stderr)
-        self.assertIn(f"RESUME round {rid}", self.team("round", "--resume", rid, "--dry-run").stdout)
+        self.assertIn(f"ПРОДОЛЖЕНИЕ раунда {rid}", self.team("round", "--resume", rid, "--dry-run").stdout)
         out = self.team("round", "--resume", rid).stdout
         self.assertIn("## Пункты по ставкам", out)
         self.assertIn("раунд продолжен после фатальной ошибки", out)
@@ -215,7 +215,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(st.strip(), "")
         p = self.team("round", "--resume", rid, ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("is done: --resume goes on only with an aborted round", p.stderr)
+        self.assertIn("— done: --resume продолжает только прерванный раунд", p.stderr)
 
     def test_refund_auto_on_an_old_round(self):
         """`refund all --round R --auto`: an older round's open stakes come back as a round's do
@@ -245,10 +245,10 @@ class CliTest(unittest.TestCase):
             self.assertIn(f"{name}: nothing changed", out)  # the gate stays closed
         p = self.team("refund", "all", "--round", "old-review", "--reason", "x", ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("came back by themselves when the round ended", p.stderr)
+        self.assertIn("ставки вернулись сами, когда раунд кончился", p.stderr)
         p = self.team("forfeit", "keeper", "--round", "old-review", "--reason", "x", ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("fine instead: depot2 fine", p.stderr)
+        self.assertIn("штрафуйте: depot2 fine", p.stderr)
         p = self.team("refund", "all", "--round", "old-review", "--auto", ok=False)
         self.assertEqual(p.returncode, 1)
         self.assertIn("его ставки (3) уже вернулись", p.stderr)
@@ -323,7 +323,7 @@ class CliTest(unittest.TestCase):
             text=True,
         )
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn(f"  --add-dir <a snapshot of origin/main>\n  --add-dir {self.dir}\n", p.stdout)
+        self.assertIn(f"  --add-dir <снимок origin/main>\n  --add-dir {self.dir}\n", p.stdout)
         from depot2 import config
 
         warned = []
@@ -338,7 +338,7 @@ class CliTest(unittest.TestCase):
         )
         p = self.team("refund", "builder", "--round", "old-review", "--reason", "x", ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("no open stakes", p.stderr)
+        self.assertIn("нет открытых ставок", p.stderr)
         p = self.team("payout", "nobody", "1", "--reason", "x", ok=False)
         self.assertEqual(p.returncode, 1)
 

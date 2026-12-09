@@ -122,7 +122,7 @@ class WorktreesMixin:
 
         code, out, err = self.git(self.clone, "worktree", "list", "--porcelain")
         if code != 0:
-            raise MergeError(f"git worktree list in {self.clone}: {clip(err or out, 160)}")
+            raise MergeError(t("mergewt.list_failed", clone=self.clone, error=clip(err or out, 160)))
         return {os.path.realpath(w["path"]): w for w in worktree_list(out)[1:]}
 
     def wt_busy(self, branch, but=None):
@@ -222,7 +222,7 @@ class WorktreesMixin:
         if code != 0:
             if target is not None and os.path.isdir(path) and not os.path.lexists(link):
                 os.symlink(target, link)
-            return {"removed": False, "reason": "git worktree remove: %s" % clip(err or out, 240)}  # noqa: UP031
+            return {"removed": False, "reason": t("mergewt.remove_failed", error=clip(err or out, 240))}
         return dict({"removed": True, "freed": size}, **({"forced": "submodules"} if forced else {}))
 
     # --- after the merge (step_merge) ---

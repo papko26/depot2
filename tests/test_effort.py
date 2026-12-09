@@ -209,12 +209,12 @@ class SpendTest(unittest.TestCase):
             res = run_call(spec, executor_bin=FAKE)
             self.assertEqual((res["utilization"], res["week_utilization"]), (0.25, 0.25))
             line = describe(res, self.cfg)
-            self.assertIn("0.000047%UW (0.00047 MTok)  1053 tok", line)
+            self.assertIn("0.000047%UW (0.00047 MTok)  1053 ток.", line)
             self.assertNotIn("$", line)
             os.environ["FAKE_MODE"] = "budget"
             with self.assertRaises(Exception) as cm:
                 run_call(spec, executor_bin=FAKE)
-            self.assertIn("budget cap 0.16 MTok reached (--max-budget-usd 0.40)", str(cm.exception))
+            self.assertIn("достигнут потолок бюджета 0.16 MTok (--max-budget-usd 0.40)", str(cm.exception))
         finally:
             for k in ("FAKE_MODE", "FAKE_STRUCTURED"):
                 os.environ.pop(k, None)
@@ -234,7 +234,7 @@ class GuardTest(unittest.TestCase):
             g.check(0.6)
         self.assertEqual(
             str(cm.exception),
-            "cap: 0.05%UW (0.5 MTok) spent + 0.06%UW (0.6 MTok) for this call > 0.1%UW (1 MTok) per round",
+            "потолок: потрачено 0.05%UW (0.5 MTok) + 0.06%UW (0.6 MTok) на этот вызов > 0.1%UW (1 MTok) на раунд",
         )
 
     def test_the_fuse_is_a_share_of_the_window_at_the_same_calibration(self):
@@ -245,8 +245,8 @@ class GuardTest(unittest.TestCase):
         with self.assertRaises(RoundStop) as cm:
             g.check(0.95)  # 89.9 + 0.068 + 0.095 ≥ 90: the call is refused before it runs
         self.assertIn(
-            "fuse: the window 89.9%UW + 0.068%UW (0.68 MTok) since + 0.095%UW (0.95 MTok) for this "
-            "call ≈ 90.06%UW ≥ the stop at 90%UW",
+            "предохранитель: окно 89.9%UW + 0.068%UW (0.68 MTok) с тех пор + 0.095%UW (0.95 MTok) на этот "
+            "вызов ≈ 90.06%UW ≥ стопа 90%UW",
             str(cm.exception),
         )
         # a new calibration moves the same MTok: at 27.2 MTok per 1 % the call fits
@@ -256,7 +256,7 @@ class GuardTest(unittest.TestCase):
         g.record({"usage": {}, "utilization": 0.91})
         with self.assertRaises(RoundStop) as cm:
             g.check(0.0)
-        self.assertIn("usage window 91% full (stop at 90%)", str(cm.exception))
+        self.assertIn("окно расхода заполнено на 91% (стоп на 90%)", str(cm.exception))
 
     def test_the_first_call_is_checked_against_the_window_read_for_it(self):
         cfg = config.load("/nonexistent", ["round.budget_mtok=10"])
@@ -271,7 +271,7 @@ class GuardTest(unittest.TestCase):
         g.check(0.95)  # 89.9 + 0.095 < 90
         with self.assertRaises(RoundStop) as cm:
             g.check(1.05)  # 89.9 + 0.105 ≥ 90: the first call is refused before it runs
-        self.assertIn("fuse: the window 89.9%UW + 0%UW (0 MTok) since + 0.1", str(cm.exception))
+        self.assertIn("предохранитель: окно 89.9%UW + 0%UW (0 MTok) с тех пор + 0.1", str(cm.exception))
         # no reading: the first call goes unchecked, as before, and the line says why
         g = Guard(cfg, window=lambda: (None, "agents.usage_cmd не задан"))
         self.assertEqual(
@@ -311,14 +311,14 @@ class RoundInMtokTest(unittest.TestCase):
         self.assertEqual(rj["settings"]["usage"], {"mtok_per_pct": 10.0, "usd_per_mtok": 2.5})
         self.assertAlmostEqual(rj["mtok"], 0.04)
         self.assertEqual([l for l in lines if "$" in l], [])  # noqa: E741
-        self.assertIn("0.004%UW (0.04 MTok); window 10% → 10%", lines[-1])
+        self.assertIn("0.004%UW (0.04 MTok); окно 10% → 10%", lines[-1])
         self.assertEqual(
             lines[0],
             "первый вызов не сверен с окном расхода: agents.usage_cmd не задан; предохранитель читает окно из "
             "ответов вызовов",
         )
         self.assertIn("0.0004%UW (0.004 MTok)", lines[1])
-        self.assertEqual(len([x for x in lines if "окн" in x]), 1)  # read once, before the first call
+        self.assertEqual(len([x for x in lines if "окном расхода" in x]), 1)  # read once, before the first call
         self.assertNotIn("$", r["report"])
 
     def test_the_first_call_is_checked_against_the_window_of_agents_usage_cmd(self):
@@ -330,7 +330,7 @@ class RoundInMtokTest(unittest.TestCase):
             lines[0], "окно расхода перед первым вызовом: 95.0%UW (agents.usage_cmd); предохранитель сверяет и его"
         )
         self.assertEqual(runner.calls, [])  # the window is past the stop (90 %): no call runs, the first one neither
-        self.assertIn("раунд 1 пропущен (fuse: the window 95.0%UW + 0%UW (0 MTok) since", r["report"])
+        self.assertIn("раунд 1 пропущен (предохранитель: окно 95.0%UW + 0%UW (0 MTok) с тех пор", r["report"])
         self.t.cfg["agents"]["usage_cmd"] = [sys.executable, "-c", "print('42 %')"]
         r = run_round(self.t.state, self.t.cfg, "ballot", self.input, runner=runner, out=lines.append)
         self.assertEqual(len(runner.calls), 10)  # under the stop: the round runs
@@ -428,14 +428,14 @@ class TeamStackCliTest(unittest.TestCase):
         )
         q = os.path.join(self.dir, "q.md")
         out = self.team("round", "--kind", "ballot", "--input", q, "--dry-run").stdout
-        self.assertIn("  round 1: 5 calls, up to 4 tool turns each, cap 0.016%UW (0.16 MTok), 900s", out)
-        self.assertIn("round caps: 0.18%UW (1.8 MTok), 16 calls", out)
+        self.assertIn("  раунд 1: вызовов: 5, ходов с инструментами до 4 на каждый, потолок 0.016%UW (0.16 MTok), 900 с", out)
+        self.assertIn("потолки раунда: 0.18%UW (1.8 MTok), вызовов 16", out)
         self.assertNotIn("$", out.replace("--max-budget-usd", ""))
         out = self.team("--set", "round.budget_mtok=2.4", "round", "--kind", "ballot", "--input", q).stdout
         self.assertNotIn("$", out)
         self.assertRegex(
             out,
-            r"round [0-9-]+ballot: 10 calls, 0 tool turns, 10530 tokens, \d+s, "
+            r"раунд [0-9-]+ballot: вызовов 10, ходов с инструментами 0, токенов 10530, \d+ с, "
             r"0.00047%UW \(0.0047 MTok\)",
         )
 

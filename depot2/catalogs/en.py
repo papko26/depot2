@@ -9,6 +9,126 @@ MESSAGES = {
     "team.disagree": "disagrees",
     "team.spec_gender": "",
     "in.spec_gender": r"^Grammatical gender:",
+    # --- the ledger (ledger.py) ---
+    "ledger.no_tx": "no transaction {id}",
+    "ledger.unknown_character": "unknown character {id}",
+    "ledger.amount_int": "amount must be an int",
+    "ledger.amount_zero": "{type} has amount 0, got {amount}",
+    "ledger.amount_le0": "{type} needs an amount <= 0, got {amount}",
+    "ledger.amount_ge0": "{type} needs an amount >= 0, got {amount}",
+    "ledger.amount_negative": "{type} needs a negative amount, got {amount}",
+    "ledger.amount_positive": "{type} needs a positive amount, got {amount}",
+    "ledger.unknown_type": "unknown transaction type {type}",
+    "ledger.overdraft": "{name} has {balance}, cannot take {amount} ({type})",
+    "ledger.balance_check": "balance check failed for {id}: {got} != {want}",
+    "ledger.stake_min": "a stake is at least 1",
+    "ledger.payout_min": "a payout is at least 1",
+    "ledger.fine_min": "a fine is at least 1",
+    "ledger.fee_min": "a brainstorm fee is at least 1",
+    "ledger.not_fee": "{id} is not a brainstorm fee",
+    "ledger.refunded_already": "{id} already refunded",
+    "ledger.order_min": "an order costs at least 1",
+    "ledger.not_order": "{id} is not an order",
+    "ledger.settle_as": "an order settles as one of {outcomes}",
+    "ledger.settled_already": "{id} already settled",
+    "ledger.lock_min": "a lock costs at least 1",
+    "ledger.not_lock": "{id} is not a lock",
+    "ledger.anyone": "anyone",
+    "ledger.open_what": "{who} in {round}{point}",
+    "ledger.no_open": "no open stakes for {what}",
+    "ledger.came_back_refund": (
+        "nothing open for {what}: its stakes came back by themselves when the round ended ({n} auto refunds, "
+        "{first} … {last}), so the owner has nothing to refund"
+    ),
+    "ledger.came_back_forfeit": (
+        "nothing open for {what}: its stakes came back by themselves when the round ended ({n} auto refunds, "
+        "{first} … {last}), so the owner has nothing to keep"
+    ),
+    "ledger.fine_instead": (
+        "; to take tokens, fine instead: {depot2} fine <character|all> <n> --round {round}{point} --reason …"
+    ),
+    "ledger.not_pending": "{id} is not an open pending item",
+    # --- the executors (executors/) ---
+    "executors.import": "executor {name}: {error}",
+    "executors.describe": (
+        "{call:<30} {model:<16} {effort:<6} {s}s  {about}{spend}  {about_tok}{tok} tok (in {input}, cache r "
+        "{cache_read} w {cache_write}, out {output})  turns {turns}, tool turns {tool_turns}{window}  "
+        "{status}{reason}"
+    ),
+    "executors.window": "  window {pct}%",
+    "executors.no_bin": "executor_bin is not set: the runner's command (config executor_bin)",
+    "executors.cannot_start": "cannot start {bin}: {error}",
+    "executors.timeout": "timeout after {s}s",
+    "executors.tool_cap": "tool-turn cap {n} reached",
+    "executors.no_result": "the runner exited {code} without a result: {tail}",
+    "executors.usage_limit": "usage limit: {status} ({kind})",
+    "executors.budget_cap": "budget cap {cap} reached (--max-budget-usd {usd})",
+    "executors.of_the_call": "of the call",
+    "executors.api_error": "API error {status}: {text}",
+    "executors.runner_error": "runner error {sub}: {text}",
+    "executors.no_output": "no structured output",
+    "executors.bad_agent_id": "an agentId is letters and digits (the runner's, e.g. a0f1c2d3e4b5a6978), got {id}",
+    "executors.no_projects": (
+        "agents.projects is not set: the dir the runner keeps its runs' logs in (or --transcript PATH)"
+    ),
+    "executors.no_transcript": "no transcript {name} under {root}/*/*/subagents/ (yet?): --transcript PATH",
+    "executors.transcripts": "{n} transcripts named {name}: {paths}; say which with --transcript PATH",
+    # --- the state and its storage (store.py, storage/) ---
+    "store.read_back": "read-back mismatch: {path}",
+    "store.jsonl_newline": "a JSONL record may not contain a newline",
+    "store.path_url_strings": "storage.path and storage.url must be strings",
+    "store.backend": "storage.backend must be auto, sqlite or libsql",
+    "store.libsql_url": "storage.url or DEPOT2_DB_URL is required for libsql",
+    "store.remote_url": "Remote storage needs a libsql://, https:// or http:// URL",
+    "store.timeout": "storage.timeout_s must be positive",
+    "store.not_events": "Not a state event stream: {path}",
+    "store.not_record": "Not a state record: {path}",
+    "store.append_only": "Existing history is append-only",
+    "store.lock_busy": (
+        "another depot2 has held {path} for over {s} s, nothing was written: run the command again in a moment "
+        "(a write of the merge runner or the backup's snapshot holds it for about a second, a team round for its "
+        "whole run)"
+    ),
+    "store.commit_left": "state commit left changes: {left}",
+    "storage.incomplete_statement": "Incomplete database schema statement",
+    "storage.remote_dependency": "Remote storage needs the optional dependency: pip install 'depot2[remote]'",
+    "storage.remote_not_initialized": "Remote database is not initialized for depot2; run: {depot2} init",
+    "storage.remote_schema": "Unsupported remote depot2 database schema",
+    "storage.remote_not_empty": "Remote database must be empty; existing data will not be overwritten",
+    "storage.unsupported_value": "Unsupported state value: {type}",
+    "storage.missing_record": "Missing state record",
+    "storage.duplicate_nested": "Duplicate {table} reference: {identity}",
+    "storage.duplicate_ref": "Duplicate entity reference {ref} in {source}",
+    "storage.duplicate_ref_two": "Duplicate entity reference {ref} in {source} and {other}",
+    "storage.missing_ref": "Missing entity reference in {name}",
+    "storage.embeddings_off": "Embeddings are disabled; use FTS5 search or enable search.embeddings.enabled",
+    "storage.embeddings_provider": "Embeddings require a provider and model",
+    "storage.embeddings_dimensions": "search.embeddings.dimensions must be an integer between 1 and 65536",
+    "storage.embedding_wrong_dimensions": "Embedding provider returned the wrong dimensions",
+    "storage.embedding_finite": "Embedding vectors must be finite and nonzero",
+    "storage.embedding_too_large": "Embedding vector magnitude is too large",
+    "storage.embedding_float32": "Embedding values must fit float32",
+    "storage.embedding_endpoint": "HTTP embeddings require search.embeddings.endpoint",
+    "storage.embedding_http": "Embedding HTTP request failed; check the provider configuration and availability",
+    "storage.embedding_indexes": "Embedding response indexes do not match the inputs",
+    "storage.embedding_count": "Embedding provider returned the wrong number of vectors",
+    "storage.search_empty": "Search query cannot be empty",
+    "storage.search_limit": "Search limit must be 1..100 and offset must be nonnegative",
+    "storage.vector_dependency": "Vector search needs the optional dependency: pip install 'depot2[vector]'",
+    "storage.not_a_database": "Not a depot2 database",
+    "storage.unsupported_schema": "Unsupported depot2 database schema {version}; expected {want}",
+    "storage.older_schema": (
+        "the depot's database is of storage schema {version}, this depot2 writes {want}: run `{depot2} migrate` "
+        "(the old one is kept beside the new)"
+    ),
+    "storage.read_snapshot": "Cannot write during a read snapshot",
+    "storage.still_in_files": (
+        "the depot's state is still in files ({file} …): run `{depot2} migrate` to move it into the database; no "
+        "new database is made beside them"
+    ),
+    "storage.files_into_empty": "files go only into an empty database",
+    "storage.integrity": "Database integrity check failed: {result}",
+    "storage.integrity_snapshot": "Database integrity check failed: {name}: its JSON snapshot is not its rows",
     # --- init (cli.py) ---
     "init.done": "depot initialised at {root}: {n} characters, {balance} tokens each",
     "init.done_no_team": "depot initialised at {root}: no team (set `characters` in config.json to have one)",
@@ -1546,6 +1666,10 @@ MESSAGES = {
     "config.ci_fallback": (
         '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels], "jobs": [job names]}}'
     ),
+    "config.worktree": (
+        'agents.worktree is null (off) or {{"links": [{{"dir": a folder of the main clone, "lockfile": the file '
+        "it is installed from, or null}}]}}, each a path inside the repository"
+    ),
     # === stages, tracks, trains ===
     # --- the railway car stages; a stage's English label is its code ---
     "stage.bogie": "bogie",
@@ -1829,6 +1953,53 @@ MESSAGES = {
     ),
     "tracks.post_item": "{id}{car} PR #{pr} (CI {ci}, waiting {age})",
     "tracks.post_line": "The post-stack — waiting for the owner's merge ({n}/{cap}, they hold no line): {items}.",
+    "tracks.unknown_key": "{where}: unknown key {keys} (allowed: {allowed})",
+    "tracks.unknown_keys": "{where}: unknown keys {keys} (allowed: {allowed})",
+    "tracks.no_track": "no track {id}",
+    "tracks.unknown_stack": "unknown stack object {id}",
+    "tracks.bad_ref": "{ref} is not a track, a car (tr-NNNN:N), a train, a stack object or a PR (#N)",
+    "tracks.waits_for_itself": "a car cannot wait for itself ({ref})",
+    "tracks.waits_for_itself_old": "a car cannot wait for itself ({ref} is its old ref)",
+    "tracks.track_needs_title": "a track needs a title",
+    "tracks.car_needs_title": "a car needs a title",
+    "tracks.status_one_of": "a car's status is one of {statuses}",
+    "tracks.estimate_range": "a car's estimate is one number, got the range {est}",
+    "tracks.estimate_one": "a car's estimate is one number",
+    "tracks.bad_car_name": "{track}: {n} is not a car's name (a number, or a name like B2a)",
+    "tracks.stack_of_other": "{id} is the stack object of {ref} already",
+    "tracks.note_both": "give --note (appends) or --note-replace, not both",
+    "tracks.note_empty": "an empty --note adds nothing (--note-replace '' clears the notes)",
+    "tracks.status_with_stack": (
+        "{ref}: its stack object {id} is in the stack, the status goes with it: {depot2} stack done {id} --car "
+        "merged|dropped|back --reason «…», stack start {id} or stack park {id} --reason «…» (--status is for a "
+        "car with no object in the stack)"
+    ),
+    "tracks.linked_in_stack": (
+        "{ref} is linked to {id}, which is in the stack: done with it first ({depot2} stack done {id} --car back "
+        "--reason «…»), then --st"
+    ),
+    "tracks.stack_of_other_own": (
+        "{id} is or was the stack object of {other}: a car links only to an object of its own (a new one: "
+        "{depot2} tracks car stack {ref})"
+    ),
+    "tracks.move_nowhere": "{ref} stays where it is: --to another track, or --n another name (--at alone: its place)",
+    "tracks.in_post_stack": (
+        "{ref} is in the post-stack ({id}, PR #{pr}): `{depot2} stack start {id}` brings it back for work"
+    ),
+    "tracks.stack_only_open": "{ref} is {status}: only a waiting, a ready or a parked car goes into the stack",
+    "tracks.in_stack_already": "{ref} is in the stack already ({id})",
+    "tracks.waits_for": "{ref} waits for {what}",
+    "tracks.after_gates_merge": "{ref}: its after ({after}) is not met; it gates the merge, not the work",
+    "tracks.back_in_queue": "{ref} → {id} back in the stack queue (PR #{pr})",
+    "tracks.in_queue": "{ref} → {id} in the stack queue",
+    "tracks.import_once": "tracks.json has {n} tracks already: the import is one-off",
+    "tracks.import_track": "track {title}",
+    "tracks.import_car": "track {title} car {n}",
+    "tracks.import_unknown_stack": "car {n}: unknown stack object {id}",
+    "tracks.done_needs_car": (
+        "{id} is the object of {ref} ({status}): say what the car becomes: --car merged (its PR landed), --car "
+        "dropped (the car is off), or --car back (no PR: back to its track as it was, the link cleared)"
+    ),
     # --- the trains (trains.py) ---
     "trains.state.design": "design",
     "trains.state.impl": "implementation",
@@ -1944,6 +2115,32 @@ MESSAGES = {
     "trains.freed_takes": "A free line takes (trains next): {list}",
     "trains.freed_nothing": "A free line (trains next): nothing with autostart to take",
     "trains.freed_nothing_word": "A free line (trains next): nothing with autostart to take; waiting for the owner's word: {ids}",
+    "trains.name_slug": (
+        "a train's name is a slug: lower-case latin letters, digits and hyphens, with a letter, up to {max} "
+        "(e.g. north-wing), and not like an id (tr-0001); got {name}"
+    ),
+    "trains.slots_policy": "a line policy is `max N` (N ≥ 1) or `all-free`, got {text}",
+    "trains.not_a_date": "not a date-time: {text} (want 2031-04-08 or 2031-04-08T15:00)",
+    "trains.no_train": "no train {name}",
+    "trains.waits_for_itself": "a train cannot wait for itself or its own car ({ref})",
+    "trains.car_ref": "a car is named tr-NNNN:<car>, e.g. tr-0001:2; got {ref}",
+    "trains.car_closed": "{ref} is {status}: a closed car joins no train",
+    "trains.car_in_already": "{ref} is in train {name} already",
+    "trains.car_in_other": (
+        "{ref} is in train {name} already: a car rides one train (`{depot2} trains car drop {name} {ref}`)"
+    ),
+    "trains.name_taken": "the name {name} is taken",
+    "trains.needs_title": "a train needs a title",
+    "trains.nothing_to_set": "nothing to set",
+    "trains.state_one_of": "a train's state is one of {states}",
+    "trains.state_already": "{name} is in «{state}» already",
+    "trains.no_move": "{name}: «{was}» → «{to}» is no move (from «{was}»: {moves})",
+    "trains.takes_no_cars": "{name} is {state}: it takes no cars",
+    "trains.cars_stay": "{name} is {state}: its cars stay as they were",
+    "trains.no_car": "{name} has no car {ref}",
+    "trains.repair_item": "{id} «{title}» — `{depot2} stack start {id}`",
+    "trains.stack_item": "{id} «{title}» ({priority}) — `{depot2} stack start {id}`",
+    "trains.stack_item_short": "{id} ({priority}) — `{depot2} stack start {id}`",
     # === the stack, the team stack, gates, queues, extras, push, backup ===
     # --- the gates (gates.py) ---
     "gates.item.brief": "brief",
@@ -2385,6 +2582,56 @@ MESSAGES = {
         "git push: remote {remote} is not set: nothing is pushed and nothing warns. Add it once: "
         "git -C {root} remote add {remote} <url> (README «The state's backup»)"
     ),
+    "push.what_push": "the push",
+    "push.what_files": "the files",
+    "push.scan_line": "scan of {what}: {verdict} in {s} s (exit {code}; its output is not shown here)",
+    "push.scan_by_hand": "the scan, by hand: {argv}",
+    "push.no_scan": "no scan before the push (backup.git.scan is false)",
+    "push.carries": "the push carries {range}: {blobs} blobs, {mb} MB, and the commit messages",
+    "push.all_history": "all the history up to {head}",
+    "push.exported": (
+        "export of the database to {folder}: {files} files, {mb} MB, {changed} changed, {writes} writes since "
+        "the last; {commit}; in {s} s (written {written} s, committed {committed} s)"
+    ),
+    "push.export_commit": "commit {sha}",
+    "push.export_no_commit": "no commit (the folder is as HEAD holds it)",
+    "push.start": (
+        "push {root} → {remote} ({url}), {head}:refs/heads/{branch}; commits the remote lacks (by the local refs): {n}"
+    ),
+    "push.nothing": "nothing to push: {tracking} already holds HEAD {head}",
+    "push.git_push": "git push: {rows}",
+    "push.ok": "ok: {remote}/{branch} at {head}, {n} commits pushed, in {s} s",
+    "push.failed": "FAILED ({step}): {reason}{detail}",
+    "push.busy_auto": "another push holds {lock}: nothing to do",
+    "push.busy": "error: a push is running already ({lock}); see {depot2} backup --status",
+    "push.quarantine": (
+        "quarantine: {what} in {dir} (outside the depot: the private scan did not say CLEAN; a marker in the "
+        "depot in its place)"
+    ),
+    "push.quarantine_one": "{n} raw stream",
+    "push.quarantine_n": "{n} raw streams",
+    "push.quarantine_empty": "empty",
+    "push.st_head": (
+        "git push of {root} → remote {remote} ({url}), <the scanned commit>:refs/heads/{branch}, every {every} "
+        "commits; never a force"
+    ),
+    "push.st_no_branch": "? (HEAD is on no branch)",
+    "push.st_last": "last push: {at} ({h} h ago): commit {commit}, {n} commits, {s} s",
+    "push.st_never": (
+        "last push: never. The first push is a person's: {depot2} backup --push (no background push starts before it)"
+    ),
+    "push.st_waiting": "waiting: {n} commits (by the local refs, no network){writes}{due}",
+    "push.st_writes": "; {n} writes to the database since its last export to {folder}/",
+    "push.st_due": "; the next depot2 command starts a push",
+    "push.st_export": "last export: {at} ({files} files, {mb} MB, {changed} changed, commit {commit}, {s} s)",
+    "push.st_error": "last error: {at}, step {step}: {reason}{then}",
+    "push.st_needs_person": " (needs a person: no background push until {depot2} backup --push succeeds)",
+    "push.st_retried": " (retried in the background, at most every {min} min)",
+    "push.st_attempt": "last attempt: {at}",
+    "push.st_running_yes": "running now: yes",
+    "push.st_running_no": "running now: no",
+    "push.st_scans": "the scans before each push: {pushed}; then {files}",
+    "push.st_log": "log: {path}",
     # --- the cloud backup (backup.py) ---
     "backup.key_in_argv": "the key would get into argv: refused",
     "backup.bad_folder": "backup.folder must be one folder name, not {folder}",
@@ -2436,6 +2683,53 @@ MESSAGES = {
     "backup.push_check_crashed": "⚠ the depot's push: the check crashed: {kind}: {error}",
     "backup.started": "· the depot's backup: the last one {h} h ago, started in the background ({depot2} backup --status)",
     "backup.not_started": "⚠ the depot's backup did not start: {reason}",
+    "backup.r_snapshot": "snapshot: {name}, {mb} MB, the state lock held {held} s (waited {waited} s)",
+    "backup.r_deleted": "retention: deleted {name}",
+    "backup.r_start": "backup {dry}{root} → {dest} (crypt {crypt}:)",
+    "backup.r_dry": "(dry run) ",
+    "backup.r_keys": "keys: 2 pass entries read (never shown)",
+    "backup.r_folder": "folder: {files} files, {archives} archives",
+    "backup.r_archive": "archive: {name}, {size} bytes, sha256 {sha}",
+    "backup.r_uploaded": "uploaded and verified: lsjson size {size}, cryptcheck ok",
+    "backup.r_retention_failed": "retention FAILED: {reason} {detail}",
+    "backup.r_ok": "ok in {s} s",
+    "backup.r_would_write": "would write: {name} (the state is {mb} MB before gzip)",
+    "backup.r_would_upload": (
+        "would upload: rclone copyto --immutable <tmp>/{name} {crypt}:{name}, then lsjson + cryptcheck"
+    ),
+    "backup.r_would_keep": "retention would keep {keep} and delete {drop}{names}",
+    "backup.r_would_delete": "\n  delete {name}",
+    "backup.r_dry_done": "dry run: nothing written, uploaded or deleted",
+    "backup.v_download": "download: {name} ({size} bytes) → {tmp}",
+    "backup.v_verified": "verified: {name}, sha256 {sha}{same}",
+    "backup.v_same": " (= the upload's)",
+    "backup.v_entries": "  {n} entries under {top}/; git fsck --full ok; {commits} commits; HEAD {head}",
+    "backup.v_failed": "VERIFY FAILED ({step}): {reason}{detail}",
+    "backup.v_removed": "temp copy removed: {tmp}",
+    "backup.st_drive_on": "drive: on (backup.drive true): daily, started by any depot2 command",
+    "backup.st_drive_off": (
+        "drive: off (backup.drive false): only by hand, {depot2} backup --drive [--now|--dry-run|--verify]"
+    ),
+    "backup.st_of": "backup of {root} → {remote}{folder}/ (crypt {crypt}:, names and contents encrypted)",
+    "backup.st_keys": "keys: pass {password}, {salt} (never shown)",
+    "backup.st_last": "last success: {at} ({h} h ago): {archive}, {size} bytes, sha256 {sha}, {s} s",
+    "backup.st_next_due": "next: due: the next depot2 command starts it in the background",
+    "backup.st_next_in": "next: in {h} h, started by any depot2 command",
+    "backup.st_never_on": (
+        "last success: never. The first run is a person's: {depot2} backup --drive --now (no background run "
+        "starts before it)"
+    ),
+    "backup.st_never": "last success: never",
+    "backup.st_retention": "retention: kept {kept}, deleted {deleted}",
+    "backup.st_retention_failed": "retention: FAILED: {error}",
+    "backup.st_verify": "last verify: {at}, ok: {archive}, {n} entries, {commits} commits",
+    "backup.st_verify_failed": "last verify: {at}, FAILED: {reason}",
+    "backup.drive_only": (
+        "error: {flag} is for Drive: {depot2} backup --drive {flags} (the git push: {depot2} backup --push)"
+    ),
+    "backup.auto_alone": "error: --auto goes with --push or --drive",
+    "backup.busy_auto": "another backup run holds {lock}: nothing to do",
+    "backup.busy_run": "error: a backup is running already ({lock}); see {depot2} backup --status",
     # === the merge queue, its worktrees and trials, principles, marks ===
     # --- the marks by the principles (marks.py) ---
     "marks.hand": "by hand",
@@ -2624,6 +2918,8 @@ MESSAGES = {
     "mergewt.prune_kept": "kept ({n}):",
     "mergewt.prune_total_dry": "in all: would remove {n}, kept {kept}, {size} to free",
     "mergewt.prune_total_real": "in all: removed {n}, kept {kept}, {size} freed",
+    "mergewt.list_failed": "git worktree list in {clone}: {error}",
+    "mergewt.remove_failed": "git worktree remove: {error}",
     # --- the merge queue's trials (mergetrials.py) ---
     "mergetrials.line_conflict": (
         "{head}: #{n}: conflict {conflicts} — its own turn stops there unless that is resolved first ({reason})"
@@ -2643,6 +2939,67 @@ MESSAGES = {
     "mergetrials.cell.blocked": "the trial is not built",
     "mergetrials.cell.failed": "the trial failed",
     "mergetrials.cell_other": "trial: {status}",
+    "mergetrials.presync_error": "trials: {type}: {error} (the ride goes on)",
+    "mergetrials.no_branch": "no {remote}/{branch}",
+    "mergetrials.merged_already": "PR #{n} is merged on GitHub already",
+    "mergetrials.golden": "{file} takes main's side and is re-recorded at its turn: the trial is not pushed",
+    "mergetrials.scan_not_clean": "the private scan of what {name} carries is not CLEAN: no push",
+    "mergetrials.on_github": "{sha} on GitHub (the branch moved)",
+    "mergetrials.not_on_github": "not on GitHub",
+    "mergetrials.own_moved": "no trial of #{n}: {remote}/{branch} is {where}, not the head {head} its CI tested",
+    "mergetrials.own_no_head": "no trial of #{n}: its head {head} is not in {repo}",
+    "mergetrials.own_same_tree": (
+        "trial {name} ({sha}, built while the one ahead rode) has the tree of #{n}'s head {head} ({tree}): its "
+        "run is the full run of that tree, nothing pushed again"
+    ),
+    "mergetrials.own_not_pushed": (
+        "the trial {name} of #{n}'s head {head} is not pushed ({why}): no merge without the full run of its tree"
+    ),
+    "mergetrials.with_push_failed": (
+        "trial {name} of #{n}'s head {head} not pushed with {branch} ({why}): the CI step pushes it after its own CI"
+    ),
+    "mergetrials.lead_what": "the run of its trial {branch} @ {sha}",
+    "mergetrials.lead_unread": "{what}: not read ({error}): the push of {branch} goes",
+    "mergetrials.lead_goes": (
+        "{what} {doing}: the push of {branch} goes (its CI finds that run and takes the tree mark it writes)"
+    ),
+    "mergetrials.lead_timeout": "{what} is not testing after {s} s (merge.trial_lead_s): the push of {branch} goes",
+    "mergetrials.run_done": "is done ({conclusion})",
+    "mergetrials.run_testing": "is testing (job «{job}»)",
+    "mergetrials.run_testing_past": "is testing (job «{job}», past «{step}»)",
+    "mergetrials.discarded": "trial {branch} of #{n} thrown away: {why}{kept}",
+    "mergetrials.discarded_kept": " (its branch not deleted: {error})",
+    "mergetrials.swept": "trial {name} deleted",
+    "mergetrials.swept_failed": "trial {name}: not deleted ({error})",
+    "mergetrials.wait_run": (
+        "{what} still goes: the push of {branch} ({head}, the same tree) waits for it, one run of a tree at a time"
+    ),
+    "mergetrials.wait_run_green": "{what}: green, {branch} is pushed now",
+    "mergetrials.anew_with_push": ": its head goes to its trial with the push, before it",
+    "mergetrials.anew_at_ci": ": the CI step pushes its head as its trial",
+    "mergetrials.tree_is_trial": (
+        "the tree of {head} ({tree}) is the trial {branch}'s ({sha}): its run there is the full run of it, "
+        "waited for at the CI step"
+    ),
+    "mergetrials.tree_is_head": "the tree of {head} ({tree}) is its trial's, which was its head (nothing pushed){anew}",
+    "mergetrials.tree_other": "the tree of {head} ({tree}) is not the trial {branch}'s ({trial_tree}): CI anew{anew}",
+    "mergetrials.line_head": "trial {name} (#{n} on {on})",
+    "mergetrials.line_auto": "; the queue resolved: {auto}",
+    "mergetrials.line_riding_with_push": (
+        "trial {name} (#{n} riding, its head on {on}): {sha} pushed before the push of {branch} (the same "
+        "commits, after its scan), tree {tree}: the full run of its tree on {name}, waited for before the merge"
+    ),
+    "mergetrials.line_riding": (
+        "trial {name} (#{n} riding, its head on {on}): {sha} pushed as it is (GitHub has it: no scan of its "
+        "own), tree {tree}: the full run of its tree on {name}, waited for before the merge"
+    ),
+    "mergetrials.line_pushed": "{head}: {sha} pushed after the scan, tree {tree}: CI on {name}{auto}",
+    "mergetrials.line_same": "{head}: its head {sha} has them already: the head is the trial (nothing pushed)",
+    "mergetrials.line_other": "{head}: {status}: {reason}",
+    "mergetrials.line.stop": "it would stop",
+    "mergetrials.line.golden": "not pushed",
+    "mergetrials.line.blocked": "not built",
+    "mergetrials.line.failed": "failed",
     # --- the merge queue (merge.py) ---
     "merge.status.waiting": "waiting",
     "merge.status.riding": "riding",
@@ -2788,6 +3145,10 @@ MESSAGES = {
     "merge.report_none": "no PR merged by the queue yet",
     "merge.report_queue": "The queue: {counts}; the runner: {runner}.",
     "merge.report_queue_empty": "empty",
+    "merge.scan_not_set": "merge.scan is not set: a scan command (its last line CLEAN), or false to push without one",
+    "merge.no_scan": "no private scan {scan} (merge.scan): no push",
+    "merge.scan_timeout": "the private scan of {name} took over {s} s: no push",
+    "merge.full_run": "the full run of #{n}'s tree {tree} on its trial {branch} @ {sha}",
     # === the team rounds: prompts, reports, reflection, bundles ===
     # --- the prompts (prompts.py) ---
     "prompts.pos.agree": "yes",
@@ -3077,6 +3438,109 @@ MESSAGES = {
     "round.order_why": "- why: {text}",
     "round.order_result": "- result: {text}",
     "round.order_note": "- the orchestrator's note: {text}",
+    "round.cap_calls": "cap: {n} calls per round",
+    "round.cap_budget": "cap: {spent} spent + {call} for this call > {budget} per round",
+    "round.fuse": "fuse: the window {window} + {since} since + {call} for this call ≈ {ahead}%UW ≥ the stop at {stop}",
+    "round.window_full": "usage window {pct}% full (stop at {stop}%)",
+    "round.fetch_failed": "warning: git fetch failed, reading what is already fetched: {error}",
+    "round.archive_failed": "git archive {commit} failed: {error}",
+    "round.solo_kinds": "a solo round is {kinds}; a brainstorm is the whole team's",
+    "round.brainstorm_kind": "--kind brainstorm goes with --brainstorm bs-NNNN, and only it",
+    "round.brainstorm_not_approved": "{id} is {status}: only an approved brainstorm runs",
+    "round.brainstorm_input": "a brainstorm round reads its own topic file ({file}), no --input",
+    "round.no_round": "no round {id} in {dir}",
+    "round.resume_status": (
+        "round {id} is {status}: --resume goes on only with an aborted round (a fatal error in round 1 or 2) or "
+        "one whose process died while it ran"
+    ),
+    "round.resume_brainstorm_aborted": (
+        "round {id} is a brainstorm: its fee came back when it aborted, so it is not resumed; the owner approves "
+        "it again and it runs anew"
+    ),
+    "round.resume_brainstorm_died": (
+        "round {id} is a brainstorm whose process died: it is not resumed, and its fee has not come back (an "
+        "abort returns it): the owner returns it by hand and approves it again"
+    ),
+    "round.resume_paid": (
+        "round {id} is «running» with its debits in the ledger already ({paid}): going on would pay them twice"
+    ),
+    "round.resume_no_bundle": "round {id} has no bundle.md: nothing to go on with",
+    "round.snapshot_of": "<a snapshot of {what}>",
+    "round.pr_head": "PR #{pr}'s head",
+    "round.plan_brainstorm": "brainstorm {id}: called by {who} in {round}; topic file {file}",
+    "round.plan_orders": "results of {n} done orders go into the bundle{ids}",
+    "round.plan_stack": "the stack: {slots} on lines, {queue} waiting; the lock pass (round 3): {lock}",
+    "round.plan_lock_skipped": "skipped, the stack is empty",
+    "round.plan_lock": "up to {n} call, up to {turns} tool turns each, cap {cap}, {price} tok. a lock",
+    "round.plan_lock_n": "up to {n} calls, up to {turns} tool turns each, cap {cap}, {price} tok. a lock",
+    "round.plan_ballots": "the ballot queue: {n} open",
+    "round.aborted": "round {id} aborted, no stakes debited{fee}: {error}{resume}",
+    "round.aborted_fee": ", the brainstorm's fee returned",
+    "round.aborted_resume": "; the answers saved stay: {depot2} round --resume {id} calls only for the missing ones",
+    "round.lock_pass_stopped": "the lock pass stopped: {error}",
+    "round.done": (
+        "round {id}: {calls} calls, {turns} tool turns, {tokens} tokens, {s}s, {spend}; window {window}; report "
+        "{report}"
+    ),
+    "round.n_call": "{n} call",
+    "round.n_calls": "{n} calls",
+    "round.window_na": "n/a",
+    "round.dry_run": "DRY RUN: no model calls, nothing written.",
+    "round.resume_died": "RESUME round {id} ({kind}), its process died while it ran",
+    "round.resume_aborted": "RESUME round {id} ({kind}), aborted {at}: {reason}",
+    "round.resume_kept": "kept from the aborted pass: {calls}",
+    "round.nothing": "nothing",
+    "round.none": "none",
+    "round.resume_r1_calls": "round 1: calls for {names}",
+    "round.resume_r1_none": "round 1: no calls",
+    "round.resume_r1_closed": "round 1: no calls (round 2 had begun: round 1 stays as it was)",
+    "round.resume_r2_solo": "round 2: none (a solo round: nobody to debate with)",
+    "round.resume_r2_calls": "round 2: calls for {names}",
+    "round.resume_r2_none": "round 2: no calls",
+    "round.resume_lock_skipped": "the lock pass (round 3): skipped, the stack is empty",
+    "round.resume_lock": "the lock pass (round 3): as in any round, cap {cap} a call",
+    "round.resume_spent": (
+        "spent so far: {calls} calls, {spend}; they count against the round caps now: {budget}, {max} calls"
+    ),
+    "round.plan_solo": "SOLO round: only {name} answers (round 1 and the lock pass; no debate, no brainstorm)",
+    "round.plan_kind": "kind {kind}; sources:",
+    "round.plan_cut": "  cut: {cut}",
+    "round.plan_points": "points: {n} ({ids})",
+    "round.plan_layout": "layout {layout}; schema {n} chars",
+    "round.plan_prompt": (
+        "  {name} balance {balance}  system {system} chars (~{system_tok} tok)  user {user} chars (~{user_tok} tok)"
+    ),
+    "round.plan_cached": (
+        "  the system prompt is identical for every character: the calls after the first read it from the cache"
+    ),
+    "round.plan_pass": "every pass: {model}, effort {effort}, tools {tools} (read-only, deny rules on top)",
+    "round.not_passed": "(not passed)",
+    "round.plan_dirs": "every pass reads the same --add-dir list (round 1 and round 2):",
+    "round.plan_dir_missing": "  (read_dirs: {dir} does not exist, left out)",
+    "round.plan_deny": "  deny rules on top: {n} ({depot2} config lists them)",
+    "round.plan_calls": (
+        "planned calls, one after another (caps in %UW (MTok), 1%UW = {per_pct} MTok; the CLI's --max-budget-usd "
+        "gets the cap x usage.usd_per_mtok {usd}):"
+    ),
+    "round.plan_r1": "  round 1: {calls}, up to {turns} tool turns each, cap {cap}, {s}s",
+    "round.plan_r2_solo": "  round 2: none (a solo round: nobody to debate with)",
+    "round.plan_r2": "  round 2: {calls}, up to {turns} tool turns each, cap {cap}, {s}s",
+    "round.plan_caps": "round caps: {budget}, {max} calls{scaled}",
+    "round.plan_scaled": " (scaled to one character)",
+    "round.plan_fuse": (
+        "the fuse: stop at {pct}% of a usage window, and refuse a call when the window's last reading + the "
+        "spend since + its cap would reach {share}"
+    ),
+    "round.plan_stakes": "stakes: debited when the round ends, then at once returned (auto_refund), before the report",
+    "round.plan_standing": "standing questions: {list}",
+    "round.plan_brainstorm_solo": "the team's brainstorm: not in a solo round (it needs the team's quorum)",
+    "round.plan_brainstorm_team": (
+        "the team's brainstorm: quorum {quorum}, fee {initiator} from the initiator + {other} from each other "
+        "(not returned)"
+    ),
+    "round.plan_orders_line": (
+        "orders: {price} tok. each, one per character per round, hardware {hardware}; the orchestrator runs them"
+    ),
     # --- reflection (reflect.py) ---
     "reflect.forfeit": "- {date} stake {stake} NOT returned{where}: {reason}",
     "reflect.fine": "- {date} fine {amount}{where}: {reason}",

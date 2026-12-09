@@ -72,10 +72,7 @@ class TrainError(ValueError):
 def check_name(name):
     n = (name or "").strip()
     if not RE_NAME.match(n) or RE_ID.match(n) or len(n) > NAME_MAX or not re.search(r"[a-z]", n):
-        raise TrainError(
-            "a train's name is a slug: lower-case latin letters, digits and hyphens, with a letter, up to "  # noqa: UP031
-            "%d (e.g. north-wing), and not like an id (tr-0001); got %r" % (NAME_MAX, name)
-        )
+        raise TrainError(i18n.t("trains.name_slug", max=NAME_MAX, name=repr(name)))
     return n
 
 
@@ -90,7 +87,7 @@ def parse_slots(text):
         return {"policy": "all-free", "n": None}
     m = re.match(r"^(?:max\s*)?(\d+)$", t)
     if not m or int(m.group(1)) < 1:
-        raise TrainError("a line policy is `max N` (N ≥ 1) or `all-free`, got %r" % text)  # noqa: UP031
+        raise TrainError(i18n.t("trains.slots_policy", text=repr(text)))
     return {"policy": "max", "n": int(m.group(1))}
 
 
@@ -114,7 +111,7 @@ def parse_when(text):
     try:
         d = datetime.datetime.fromisoformat(t)
     except ValueError:
-        raise TrainError(f"not a date-time: {text!r} (want 2031-04-08 or 2031-04-08T15:00)")  # noqa: B904
+        raise TrainError(i18n.t("trains.not_a_date", text=repr(text)))  # noqa: B904
     if d.tzinfo is None:
         d = d.astimezone()  # local time
     return d
@@ -162,7 +159,7 @@ class Trains:
     def get(self, name):
         t = self.find(name)
         if t is None:
-            raise TrainError(f"no train {name}")
+            raise TrainError(i18n.t("trains.no_train", name=name))
         return t
 
     def of_car(self, ref):
@@ -413,26 +410,22 @@ class Trains:
         """
         for r in refs or ():
             if r == tn["name"] or r in tn["cars"]:
-                raise TrainError(f"a train cannot wait for itself or its own car ({r})")
+                raise TrainError(i18n.t("trains.waits_for_itself", ref=r))
             self.tracks.ref_state(r)
 
     def _check_car(self, tn, ref):
         """A car may join a train: it exists, it is open, it is in no other live train, not in this one yet."""
         if not RE_CAR.match(ref or ""):
-            raise TrainError(f"a car is named tr-NNNN:<car>, e.g. tr-0001:2; got {ref!r}")
+            raise TrainError(i18n.t("trains.car_ref", ref=repr(ref)))
         t, c = self.tracks.car(ref)
         ref = "{}:{}".format(t["id"], c["n"])  # a moved car's old ref: the train keeps its ref now
         if c["status"] in CAR_DONE:
-            raise TrainError("{} is {}: a closed car joins no train".format(ref, CAR_LABELS[c["status"]]))
+            raise TrainError(i18n.t("trains.car_closed", ref=ref, status=CAR_LABELS[c["status"]]))
         if ref in tn["cars"]:
-            raise TrainError("{} is in train {} already".format(ref, tn["name"]))
+            raise TrainError(i18n.t("trains.car_in_already", ref=ref, name=tn["name"]))
         other = self.of_car(ref)
         if other is not None and other is not tn:
-            raise TrainError(
-                i18n.typed(
-                    "{} is in train {} already: a car rides one train (`{depot2} trains car drop {} {}`)"
-                ).format(ref, other["name"], other["name"], ref)
-            )
+            raise TrainError(i18n.t("trains.car_in_other", ref=ref, name=other["name"]))
         return ref
 
     def add(
@@ -452,9 +445,9 @@ class Trains:
     ):
         name = check_name(name)
         if self.find(name) is not None:
-            raise TrainError(f"the name {name} is taken")
+            raise TrainError(i18n.t("trains.name_taken", name=name))
         if not (title or "").strip():
-            raise TrainError("a train needs a title")
+            raise TrainError(i18n.t("trains.needs_title"))
         now = now_iso()
         tn = {
             "name": name,
@@ -513,7 +506,7 @@ class Trains:
         if new_name is not None and new_name != name:
             new_name = check_name(new_name)
             if self.find(new_name) is not None:
-                raise TrainError(f"the name {new_name} is taken")
+                raise TrainError(i18n.t("trains.name_taken", name=new_name))
             tn["name"] = changed["new_name"] = new_name
             for o in self.data["trains"]:
                 o["start"]["after"] = [new_name if r == name else r for r in o["start"].get("after") or []]
@@ -546,7 +539,7 @@ class Trains:
             self._place(tn, at)
             changed["at"] = self.data["trains"].index(tn) + 1
         if not changed:
-            raise TrainError("nothing to set")
+            raise TrainError(i18n.t("trains.nothing_to_set"))
         self._save("set", name, **changed)
         return tn
 
@@ -569,17 +562,17 @@ class Trains:
         tn = self.get(name)
         was = tn["state"]
         if to not in STATES:
-            raise TrainError("a train's state is one of {}".format(", ".join(STATES)))
+            raise TrainError(i18n.t("trains.state_one_of", states=", ".join(STATES)))
         if to == was:
-            raise TrainError(f"{name} is in «{STATE_LABELS[to]}» already")
+            raise TrainError(i18n.t("trains.state_already", name=name, state=STATE_LABELS[to]))
         if to not in MOVES[was]:
             raise TrainError(
-                "{}: «{}» → «{}» is no move (from «{}»: {})".format(
-                    name,
-                    STATE_LABELS[was],
-                    STATE_LABELS[to],
-                    STATE_LABELS[was],
-                    ", ".join(STATE_LABELS[m] for m in MOVES[was]) or "—",
+                i18n.t(
+                    "trains.no_move",
+                    name=name,
+                    was=STATE_LABELS[was],
+                    to=STATE_LABELS[to],
+                    moves=", ".join(STATE_LABELS[m] for m in MOVES[was]) or "—",
                 )
             )
         if to == "scrapped" and not (why or "").strip():
@@ -713,10 +706,10 @@ class Trains:
     def drop(self, name, why):
         return self.set_state(name, "scrapped", by="trains drop", why=why)
 
-    def _live(self, name, what="it takes no cars"):
+    def _live(self, name, what="trains.takes_no_cars"):
         tn = self.get(name)
         if tn["state"] not in LIVE:
-            raise TrainError("{} is {}: {}".format(name, STATE_LABELS[tn["state"]], what))
+            raise TrainError(i18n.t(what, name=name, state=STATE_LABELS[tn["state"]]))
         return tn
 
     def car_add(self, name, ref, at=None):
@@ -739,11 +732,11 @@ class Trains:
             with contextlib.suppress(ValueError):
                 ref = self.tracks.canon(ref)
         if ref not in tn["cars"]:
-            raise TrainError("{} has no car {}".format(tn["name"], ref))
+            raise TrainError(i18n.t("trains.no_car", name=tn["name"], ref=ref))
         return ref
 
     def car_move(self, name, ref, at):
-        tn = self._live(name, "its cars stay as they were")
+        tn = self._live(name, "trains.cars_stay")
         ref = self._of_train(tn, ref)
         self._place_car(tn, ref, at)
         self._save("car_move", name, car=ref, at=tn["cars"].index(ref) + 1)
@@ -751,7 +744,7 @@ class Trains:
 
     def car_drop(self, name, ref, why=None):
         """The car leaves the train (it stays on its track as it is)."""
-        tn = self._live(name, "its cars stay as they were")
+        tn = self._live(name, "trains.cars_stay")
         ref = self._of_train(tn, ref)
         tn["cars"] = [x for x in tn["cars"] if x != ref]
         self._save("car_drop", name, car=ref, why=why)
@@ -955,10 +948,7 @@ class Trains:
             L.append(
                 i18n.t(
                     "trains.repairs",
-                    list="; ".join(
-                        i18n.typed("{} «{}» — `{depot2} stack start {}`").format(o["id"], o["title"], o["id"])
-                        for o in reps
-                    ),
+                    list="; ".join(i18n.t("trains.repair_item", id=o["id"], title=o["title"]) for o in reps),
                 )
             )
         picks = [p for p in nx["picks"] if train is None or p["train"] is train]
@@ -987,9 +977,7 @@ class Trains:
                 i18n.t(
                     "trains.then_stack",
                     list="; ".join(
-                        i18n.typed("{} «{}» ({}) — `{depot2} stack start {}`").format(
-                            o["id"], o["title"], pri.cell(o), o["id"]
-                        )
+                        i18n.t("trains.stack_item", id=o["id"], title=o["title"], priority=pri.cell(o))
                         for o in stack_picks
                     ),
                 )
@@ -1244,7 +1232,7 @@ def freed_slot_lines(state, cfg):
             for p in nx["picks"]
         ]
         + [
-            i18n.typed("{} ({}) — `{depot2} stack start {}`").format(o["id"], pri.cell(o), o["id"])
+            i18n.t("trains.stack_item_short", id=o["id"], priority=pri.cell(o))
             for o in nx["stack"]
             if o not in nx["repairs"]
         ]

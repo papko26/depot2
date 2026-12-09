@@ -344,7 +344,7 @@ class EmbeddingTest(_StorageFixture):
         self.assertNotIn("secret", json.dumps(status))
         self.assertTrue(search(repo, "SQLite")["results"])
         self.cfg["search"]["embeddings"]["enabled"] = False
-        with self.assertRaisesRegex(ValueError, "disabled"):
+        with self.assertRaisesRegex(ValueError, "эмбеддинги выключены"):
             search(repo, "SQLite", vector=True, cfg=self.cfg)
 
     def test_http_provider_matches_response_indexes_and_reads_credentials_from_environment(self):

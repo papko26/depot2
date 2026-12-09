@@ -2,6 +2,7 @@
 
 import hashlib
 
+from ..i18n import t
 from .rows import RowTree, read_stream, snapshot_text
 
 COLLECTIONS = {
@@ -95,7 +96,7 @@ def synchronize(db, source, entities):
     refs = set()
     for ref, kind, stage, title, body, digest, links in entities:
         if (ref, kind) in refs:
-            raise ValueError(f"Duplicate entity reference {ref} in {source}")
+            raise ValueError(t("storage.duplicate_ref", ref=ref, source=source))
         refs.add((ref, kind))
         known = have.get((ref, kind))
         if known is not None:
@@ -104,7 +105,7 @@ def synchronize(db, source, entities):
         else:
             previous = db.execute("SELECT source FROM entities WHERE ref=? AND kind=?", (ref, kind)).fetchone()
             if previous is not None and previous[0] != source:
-                raise ValueError(f"Duplicate entity reference {ref} in {source} and {previous[0]}")
+                raise ValueError(t("storage.duplicate_ref_two", ref=ref, source=source, other=previous[0]))
         db.execute(
             "INSERT INTO entities(ref,source,kind,stage,title,body,content_hash) VALUES(?,?,?,?,?,?,?) "
             "ON CONFLICT(ref,kind) DO UPDATE SET stage=excluded.stage,title=excluded.title,body=excluded.body,"
@@ -135,7 +136,7 @@ def index_document(db, key, value):
         for record in value.get(collection) or []:
             ref = record.get("id") or record.get("name")
             if not ref:
-                raise ValueError(f"Missing entity reference in {key}")
+                raise ValueError(t("storage.missing_ref", name=key))
             rows.append(entity(str(ref), kind, record))
     else:
         return

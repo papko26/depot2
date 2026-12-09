@@ -15,6 +15,8 @@ import json
 import math
 from urllib.parse import quote
 
+from ..i18n import t
+
 # Columns used by the domain. Optional/extension fields retain their type and
 # presence in record_fields; structured extensions use typed attribute rows.
 TEXT_COLUMNS = (
@@ -297,7 +299,7 @@ def kind(value):
         return "list"
     if isinstance(value, dict) and all(isinstance(k, str) for k in value):
         return "dict"
-    raise ValueError(f"Unsupported state value: {type(value).__name__}")
+    raise ValueError(t("storage.unsupported_value", type=type(value).__name__))
 
 
 def equivalent(left, right):
@@ -374,7 +376,7 @@ def _select_row(table):
 def read_record(db, rid):
     record = db.execute("SELECT table_name FROM records WHERE id=?", (rid,)).fetchone()
     if record is None:
-        raise ValueError("Missing state record")
+        raise ValueError(t("storage.missing_record"))
     table = record[0]
     fields = TABLE_COLUMNS[table]
     row = db.execute(_select_row(table), (rid,)).fetchone()
@@ -514,7 +516,7 @@ class RowTree:
     def record(self, rid):
         table = self.tables.get(rid)
         if table is None:
-            raise ValueError("Missing state record")
+            raise ValueError(t("storage.missing_record"))
         row = self.columns[rid]
         index = self.index[table]
         result = {}
@@ -631,7 +633,7 @@ def save_record(db, resource, table, record_key, value, parent=None, field="", p
                     identity = child.get("round", i)
                 key = record_key + "/" + name + "/" + quote(str(identity), safe="")
                 if key in seen:
-                    raise ValueError(f"Duplicate {nested_table} reference: {identity}")
+                    raise ValueError(t("storage.duplicate_nested", table=nested_table, identity=identity))
                 seen.add(key)
                 save_record(db, resource, nested_table, key, child, rid, name, i, olds.get(key), previous.get(key))
             for key, (child_id, _position) in previous.items():

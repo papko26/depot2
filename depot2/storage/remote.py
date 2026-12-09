@@ -5,7 +5,7 @@ import importlib
 import os
 import sqlite3
 
-from .. import i18n
+from ..i18n import t
 from .rows import DOMAIN_TABLES
 from .sqlite import APPLICATION_ID, SCHEMA, SCHEMA_VERSION, SQLiteRepository
 
@@ -18,7 +18,7 @@ def statements(script):
             yield statement
             statement = ""
     if statement.strip():
-        raise ValueError("Incomplete database schema statement")
+        raise ValueError(t("storage.incomplete_statement"))
 
 
 class RemoteRepository(SQLiteRepository):
@@ -33,7 +33,7 @@ class RemoteRepository(SQLiteRepository):
         try:
             libsql = importlib.import_module("libsql")
         except ImportError:
-            raise ValueError("Remote storage needs the optional dependency: pip install 'depot2[remote]'") from None
+            raise ValueError(t("storage.remote_dependency")) from None
         return libsql.connect(
             self.path, auth_token=os.environ.get(self.token_env, ""), timeout=self.timeout, isolation_level=None
         )
@@ -44,10 +44,10 @@ class RemoteRepository(SQLiteRepository):
             db.execute("PRAGMA foreign_keys=ON")
             identity = db.execute("SELECT value FROM metadata WHERE key='application_id'").fetchone()
             if identity is None or identity[0] != str(APPLICATION_ID):
-                raise ValueError(f"Remote database is not initialized for depot2; run: {i18n.command('init')}")
+                raise ValueError(t("storage.remote_not_initialized"))
             version = db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
             if version is None or version[0] != str(SCHEMA_VERSION):
-                raise ValueError("Unsupported remote depot2 database schema")
+                raise ValueError(t("storage.remote_schema"))
         except BaseException:
             db.close()
             raise
@@ -73,7 +73,7 @@ class RemoteRepository(SQLiteRepository):
             db.execute("BEGIN IMMEDIATE")
             try:
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchone():
-                    raise ValueError("Remote database must be empty; existing data will not be overwritten")
+                    raise ValueError(t("storage.remote_not_empty"))
                 for sql in statements(SCHEMA):
                     db.execute(sql)
                 db.execute("INSERT INTO metadata(key,value) VALUES('application_id',?)", (str(APPLICATION_ID),))

@@ -108,7 +108,7 @@ class PostStackTest(PostStackBase):
         rc, _, err = self.team("trains", "done", "reader")
         self.assertIn("cars — tr-0001:R0 (PR открыт)", err)
         rc, _, err = self.team("tracks", "car", "stack", "tr-0001:R0")
-        self.assertIn("is in the post-stack (st-0001, PR #206): `depot2 stack start st-0001` brings it back", err)
+        self.assertIn("в пост-стеке (st-0001, PR #206): `depot2 stack start st-0001` вернёт его в работу", err)
         # a car whose `after` is not met: its PR is blocked, not ready to merge: `stack park`
         self.trains().set("reader", slots="max 2")
         tr.car_set("tr-0001:R1", no_after=True)
@@ -290,8 +290,8 @@ class CarBackTest(PostStackBase):
             rc, _, err = self.team("stack", "done", oid, "--reason", "вернулся в поезд")
             self.assertEqual(rc, 1)
             self.assertIn(
-                f"{oid} is the object of {ref} ({ru}): say what the car becomes: --car merged (its PR landed), "
-                "--car dropped (the car is off), or --car back",
+                f"{oid} — объект вагона {ref} ({ru}): скажите, чем станет вагон: --car merged (его PR влит), "
+                "--car dropped (вагон снят) или --car back",
                 err,
             )
         self.assertEqual([c["status"] for c in self.tracks().get("tr-0001")["cars"]], ["ready", "running"])
@@ -321,7 +321,7 @@ class CarBackTest(PostStackBase):
         # `trains car stack` puts it in again: a new object; the old one still waits for the car
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:3", "--start")
         self.assertEqual(rc, 0, err)
-        self.assertIn("tr-0001:3 → st-0004 in the stack queue", out)
+        self.assertIn("tr-0001:3 → st-0004 в очереди стека", out)
         self.assertFalse(self.tracks().ref_state("st-0001")[0])
         self.assertEqual(self.team("stack", "start", "st-0003")[0], 1)
         self.team("stack", "set", "st-0004", "--pr", "350")
@@ -378,8 +378,8 @@ class PostStackRowsTest(PostStackBase):
         self.team("stack", "park", "st-0001", "--reason", "вливать после 0b")
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:M")  # no --no-after needed
         self.assertEqual(rc, 0, err)
-        self.assertIn("tr-0001:M → st-0001 back in the stack queue (PR #202)", out)
-        self.assertIn("tr-0001:M: its after (0b (готов)) is not met; it gates the merge, not the work", out)
+        self.assertIn("tr-0001:M → st-0001 снова в очереди стека (PR #202)", out)
+        self.assertIn("tr-0001:M: его after (0b (готов)) не выполнено; оно держит мердж, а не работу", out)
         tr = self.tracks()
         self.assertEqual(tr.car("tr-0001:M")[1]["status"], "ready")
         self.assertEqual(

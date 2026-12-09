@@ -166,7 +166,7 @@ class FirstPushTest(PushBase):
         self.assertIsNone(self.spawned())
         self.assertEqual(self.scans(), [])
         out = self.team("backup", "--push").stdout
-        self.assertIn(f"ok: backup/{self.branch} at {self.head()}", out)
+        self.assertIn(f"ок: backup/{self.branch} на {self.head()}", out)
         self.assertEqual(self.remote_head(), self.head())
         # Two scans: what the push carries (all of the history: every blob, the commit messages),
         # then the files on disk, with the owner's arguments.
@@ -187,11 +187,11 @@ class FirstPushTest(PushBase):
         self.assertEqual(git(self.root, "rev-parse", "refs/remotes/backup/" + self.branch).stdout.strip(), self.head())
         self.assertEqual(self.team("ledger").stderr, "")
         out = self.team("backup", "--status").stdout
-        self.assertIn("last push: " + st["last_success"], out)
-        self.assertIn("waiting: 0 commits", out)
-        self.assertIn("running now: no", out)
+        self.assertIn("последний пуш: " + st["last_success"], out)
+        self.assertIn("ждут: коммитов 0", out)
+        self.assertIn("идёт сейчас: нет", out)
         # Nothing new: no scan, no push, still a success.
-        self.assertIn("nothing to push", self.team("backup", "--push").stdout)
+        self.assertIn("пушить нечего", self.team("backup", "--push").stdout)
         self.assertEqual(len(self.scans()), 2)
 
 
@@ -204,7 +204,7 @@ class EveryTenTest(PushBase):
         self.assertEqual(self.team("ledger").stderr, "")
         self.assertIsNone(self.spawned())
         self.assertEqual(self.remote_head(), pushed)
-        self.assertIn("waiting: 9 commits", self.team("backup", "--status").stdout)
+        self.assertIn("ждут: коммитов 9", self.team("backup", "--status").stdout)
         self.commits(1)
         p = self.team("ledger")
         self.assertIn("· пуш депо в backup: коммитов на очереди 10, запущен в фоне", p.stderr)
@@ -218,7 +218,7 @@ class EveryTenTest(PushBase):
         started = self.spawned()
         self.assertEqual(self.team("stack").stderr, "")
         self.assertEqual(self.spawned(), started)
-        self.assertIn("ok: backup/", self.log())
+        self.assertIn("ок: backup/", self.log())
         self.assertEqual(self.stamp()["pushed"], 10)
         # A dry run never starts one.
         self.commits(10)
@@ -232,11 +232,11 @@ class EveryTenTest(PushBase):
         n = len(self.scans())
         with backup.backup_lock(self.t.state, push.LOCK):
             self.assertEqual(self.team("backup", "--push", "--auto").returncode, 0)
-            self.assertIn("another push holds", self.team("backup", "--push", "--auto").stdout)
+            self.assertIn("другой пуш держит", self.team("backup", "--push", "--auto").stdout)
             p = self.team("backup", "--push", ok=False)
             self.assertEqual(p.returncode, 1)
-            self.assertIn("a push is running already", p.stderr)
-            self.assertIn("running now: yes", self.team("backup", "--status").stdout)
+            self.assertIn("пуш уже идёт", p.stderr)
+            self.assertIn("идёт сейчас: да", self.team("backup", "--status").stdout)
         self.assertEqual(len(self.scans()), n)
 
     def test_a_commit_made_during_the_scan_waits_for_the_next_push(self):
@@ -247,7 +247,7 @@ class EveryTenTest(PushBase):
         self.assertNotEqual(self.head(), scanned)  # the fake scan committed while it ran
         self.assertEqual(self.remote_head(), scanned)  # exactly the scanned commit went out
         self.assertEqual(self.stamp()["commit"], scanned)
-        self.assertIn("waiting: 1 commits", self.team("backup", "--status").stdout)
+        self.assertIn("ждут: коммитов 1", self.team("backup", "--status").stdout)
         self.team("backup", "--push")
         self.assertEqual(self.remote_head(), self.head())
         s = self.scans()[2]
@@ -327,7 +327,7 @@ class FailureTest(PushBase):
         self.assertEqual(p.returncode, 1)
         self.assertIn("remote разошёлся, нужен владелец", p.stdout)
         self.assertEqual(self.remote_head(), theirs)
-        self.assertIn("needs a person", self.team("backup", "--status").stdout)
+        self.assertIn("нужен человек", self.team("backup", "--status").stdout)
 
     def test_the_network_and_a_token_in_the_url(self):
         token = "tok3n-" + "q" * 20
@@ -459,7 +459,7 @@ class ExportTest(PushBase):
         self.add_remote()
         self.write()
         out = self.team("backup", "--push").stdout
-        self.assertIn("export of the database to db-export:", out)
+        self.assertIn("выгрузка базы в db-export:", out)
         self.assertEqual(self.remote_head(), self.head())
         files = self.tree()
         self.assertIn("db-export/README", files)
@@ -485,12 +485,12 @@ class ExportTest(PushBase):
         self.assertEqual(st["export"]["folder"], "db-export")
         self.assertGreater(st["export"]["writes"], 0)
         out = self.team("backup", "--status").stdout
-        self.assertIn("waiting: 0 commits (by the local refs, no network); 0 writes to the database", out)
-        self.assertIn("last export: ", out)
+        self.assertIn("ждут: коммитов 0 (по локальным ссылкам, без сети); записей в базу с её последней выгрузки в db-export/: 0", out)
+        self.assertIn("последняя выгрузка: ", out)
         # Nothing written since: the export is the same bytes, no commit, nothing to push.
         out = self.team("backup", "--push").stdout
-        self.assertIn("no commit (the folder is as HEAD holds it)", out)
-        self.assertIn("nothing to push", out)
+        self.assertIn("без коммита (папка такая же, как в HEAD)", out)
+        self.assertIn("пушить нечего", out)
 
     def test_a_write_is_one_small_commit_of_what_it_changed(self):
         self.write()
@@ -499,7 +499,7 @@ class ExportTest(PushBase):
         self.assertIn("db-export/stack.json", self.tree())
         self.write()
         out = self.team("backup", "--status").stdout
-        self.assertIn("waiting: 0 commits", out)
+        self.assertIn("ждут: коммитов 0", out)
         self.assertNotIn("; 0 writes", out)
         self.team("backup", "--push")
         self.assertEqual(self.remote_head(), self.head())
@@ -633,9 +633,9 @@ class RawGateTest(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             push.status(self.t.state, self.t.cfg)
-        self.assertIn(f"quarantine: 2 raw streams in {self.q} (outside the depot", buf.getvalue())
+        self.assertIn(f"карантин: сырых потоков: 2 в {self.q} (вне депо", buf.getvalue())
         shutil.rmtree(self.q)
-        self.assertTrue(push.quarantine_line(self.t.cfg["backup"]["git"]).startswith(f"quarantine: empty in {self.q} "))
+        self.assertTrue(push.quarantine_line(self.t.cfg["backup"]["git"]).startswith(f"карантин: пусто в {self.q} "))
 
     def test_no_scan_means_not_clean(self):
         self.t.cfg["backup"]["git"]["scan"] = os.path.join(self.tmp, "no-such-scan.sh")

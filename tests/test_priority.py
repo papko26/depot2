@@ -147,8 +147,8 @@ class SetTest(PBase):
         self.assertIn("приоритет P6 (был тот же)", self.ok("priority", "tm-0001", "6"))
         self.assertIn("трек (тема)", self.refused("priority", "tr-0001", "5"))
         self.assertIn("priority is 1-10", self.refused("priority", "st-0001", "0"))
-        self.assertIn("no train wl-0001", self.refused("priority", "wl-0001", "5"))  # an id of the queues of before
-        self.assertIn("no train nope", self.refused("priority", "nope", "5"))
+        self.assertIn("нет поезда wl-0001", self.refused("priority", "wl-0001", "5"))  # an id of the queues of before
+        self.assertIn("нет поезда nope", self.refused("priority", "nope", "5"))
         # a car and its object: one car — whichever is named, both get it
         out = self.ok("tracks", "car", "stack", "tr-0001:1")
         self.assertIn("st-0002 in the stack queue", out)

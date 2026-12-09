@@ -357,13 +357,13 @@ class LockPassTest(Base):
         self.t.cfg["round"]["max_calls"] = 12
         r, runner = self.play({})
         self.assertEqual([c[1] for c in runner.calls].count("r3"), 2)
-        self.assertIn("Перо, Летописец: раунд 3 (замки) пропущен (cap: 12 calls per round)", r["report"])
+        self.assertIn("Перо, Летописец: раунд 3 (замки) пропущен (потолок: 12 вызовов на раунд)", r["report"])
 
     def test_a_fatal_error_in_the_lock_pass_keeps_the_round(self):
         r, runner = self.play(
             {("painter", "r3"): FatalError("API error 429: usage limit"), ("builder", "r3"): lock("st-0001")}
         )
-        self.assertIn("lock pass stopped", r["fatal"])
+        self.assertIn("проход замков остановлен", r["fatal"])
         self.assertEqual([c[0] for c in runner.calls if c[1] == "r3"], ["builder", "painter"])
         rj = json.loads(slurp(os.path.join(r["dir"], "round.json")))
         self.assertEqual(rj["status"], "done")

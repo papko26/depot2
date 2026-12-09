@@ -45,10 +45,7 @@ def check(w):
     if not isinstance(links, list) or not all(
         isinstance(x, dict) and rel(x.get("dir")) and (x.get("lockfile") is None or rel(x["lockfile"])) for x in links
     ):
-        raise ValueError(
-            'agents.worktree is null (off) or {"links": [{"dir": a folder of the main clone, "lockfile": the file '
-            "it is installed from, or null}]}, each a path inside the repository"
-        )
+        raise ValueError(t("config.worktree"))
 
 
 def _git(cwd, *args):

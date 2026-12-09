@@ -11,33 +11,35 @@ import struct
 import urllib.error
 import urllib.request
 
+from ..i18n import t
+
 
 def embedding_config(cfg):
     settings = (cfg.get("search") or {}).get("embeddings") or {}
     if not settings.get("enabled"):
-        raise ValueError("Embeddings are disabled; use FTS5 search or enable search.embeddings.enabled")
+        raise ValueError(t("storage.embeddings_off"))
     if not settings.get("provider") or not settings.get("model"):
-        raise ValueError("Embeddings require a provider and model")
+        raise ValueError(t("storage.embeddings_provider"))
     dims = settings.get("dimensions")
     if isinstance(dims, bool) or not isinstance(dims, int) or not 1 <= dims <= 65536:
-        raise ValueError("search.embeddings.dimensions must be an integer between 1 and 65536")
+        raise ValueError(t("storage.embeddings_dimensions"))
     return settings
 
 
 def vector_blob(vector, dimensions):
     if len(vector) != dimensions:
-        raise ValueError("Embedding provider returned the wrong dimensions")
+        raise ValueError(t("storage.embedding_wrong_dimensions"))
     values = [float(v) for v in vector]
     if not all(math.isfinite(v) for v in values) or not any(values):
-        raise ValueError("Embedding vectors must be finite and nonzero")
+        raise ValueError(t("storage.embedding_finite"))
     norm = math.hypot(*values)
     if not math.isfinite(norm):
-        raise ValueError("Embedding vector magnitude is too large")
+        raise ValueError(t("storage.embedding_too_large"))
     values = [v / norm for v in values]
     try:
         return struct.pack(f"<{dimensions}f", *values)
     except (OverflowError, struct.error):
-        raise ValueError("Embedding values must fit float32") from None
+        raise ValueError(t("storage.embedding_float32")) from None
 
 
 def embed(texts, settings):
@@ -45,7 +47,7 @@ def embed(texts, settings):
     if provider == "http":
         endpoint = settings.get("endpoint")
         if not endpoint or not endpoint.startswith(("http://", "https://")):
-            raise ValueError("HTTP embeddings require search.embeddings.endpoint")
+            raise ValueError(t("storage.embedding_endpoint"))
         headers = {"Content-Type": "application/json"}
         token = os.environ.get(settings.get("api_key_env", "DEPOT2_EMBEDDING_API_KEY"))
         if token:
@@ -58,18 +60,16 @@ def embed(texts, settings):
                 result = json.load(response)
         except (urllib.error.URLError, TimeoutError, ValueError):
             # Do not persist provider responses, URLs or credentials in indexing errors.
-            raise ValueError(
-                "Embedding HTTP request failed; check the provider configuration and availability"
-            ) from None
+            raise ValueError(t("storage.embedding_http")) from None
         data = sorted(result["data"], key=lambda row: row["index"])
         if [row["index"] for row in data] != list(range(len(texts))):
-            raise ValueError("Embedding response indexes do not match the inputs")
+            raise ValueError(t("storage.embedding_indexes"))
         vectors = [row["embedding"] for row in data]
     else:
         module = importlib.import_module(provider)
         vectors = module.embed(texts, settings)
     if len(vectors) != len(texts):
-        raise ValueError("Embedding provider returned the wrong number of vectors")
+        raise ValueError(t("storage.embedding_count"))
     return [vector_blob(v, settings["dimensions"]) for v in vectors]
 
 
@@ -84,9 +84,9 @@ def filters(kind, stage):
 
 def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=False, cfg=None):
     if not isinstance(query, str) or not query.strip():
-        raise ValueError("Search query cannot be empty")
+        raise ValueError(t("storage.search_empty"))
     if not 1 <= limit <= 100 or offset < 0:
-        raise ValueError("Search limit must be 1..100 and offset must be nonnegative")
+        raise ValueError(t("storage.search_limit"))
     where, args = filters(kind, stage)
     if vector:
         settings = embedding_config(cfg or {})
@@ -94,7 +94,7 @@ def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=Fal
         try:
             sqlite_vec = importlib.import_module("sqlite_vec")
         except ImportError:
-            raise ValueError("Vector search needs the optional dependency: pip install 'depot2[vector]'") from None
+            raise ValueError(t("storage.vector_dependency")) from None
         with repo.snapshot(), repo.connection() as db:
             candidates = db.execute(
                 "SELECT e.ref,e.kind,e.stage,e.title,e.body,v.vector FROM entities e JOIN embeddings v ON e.id=v.entity_id "
@@ -120,7 +120,7 @@ def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=Fal
     else:
         tokens = shlex.split(query)
         if not tokens:
-            raise ValueError("Search query cannot be empty")
+            raise ValueError(t("storage.search_empty"))
         expression = " AND ".join('"' + token.replace('"', '""') + '"' for token in tokens)
         with repo.snapshot(), repo.connection() as db:
             rows = db.execute(

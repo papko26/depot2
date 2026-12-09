@@ -25,6 +25,7 @@ import time
 from typing import TypedDict
 
 from .. import effort
+from ..i18n import t
 from ..store import read_json
 from . import CallFailed, FatalError
 
@@ -170,7 +171,7 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
     if executor_bin is None:
         executor_bin = (cfg or {}).get("executor_bin") if isinstance(cfg, dict) else cfg
     if not executor_bin:
-        raise FatalError("executor_bin is not set: the runner's command (config executor_bin)")
+        raise FatalError(t("executors.no_bin"))
     argv = build_argv(spec, executor_bin)
     t0 = time.monotonic()
     raw = open(spec.raw_path, "w", encoding="utf-8") if spec.raw_path else None  # noqa: SIM115
@@ -186,7 +187,7 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
                 start_new_session=True,
             )
         except OSError as e:
-            raise FatalError(f"cannot start {executor_bin}: {e}")  # noqa: B904
+            raise FatalError(t("executors.cannot_start", bin=executor_bin, error=e))  # noqa: B904
 
         def feed():
             try:
@@ -210,8 +211,8 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
                     err_chunks.append(chunk)
 
         threads = [threading.Thread(target=f, daemon=True) for f in (feed, read_out, read_err)]
-        for t in threads:
-            t.start()
+        for th in threads:
+            th.start()
 
         result = None
         rate = None
@@ -223,7 +224,7 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
         while True:
             left = deadline - time.monotonic()
             if left <= 0:
-                kill_reason = "timeout after %ds" % spec.timeout_s  # noqa: UP031
+                kill_reason = t("executors.timeout", s=spec.timeout_s)
                 _kill(proc)
                 break
             try:
@@ -255,7 +256,7 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
                     if mid not in tool_msgs:
                         tool_msgs.append(mid)
                     if len(tool_msgs) > spec.max_tool_turns:
-                        kill_reason = "tool-turn cap %d reached" % spec.max_tool_turns  # noqa: UP031
+                        kill_reason = t("executors.tool_cap", n=spec.max_tool_turns)
                         _kill(proc)
                         break
             elif typ == "rate_limit_event":
@@ -266,8 +267,8 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
             proc.wait(timeout=30)
         except subprocess.TimeoutExpired:
             _kill(proc)
-        for t in threads[1:]:
-            t.join(timeout=5)
+        for th in threads[1:]:
+            th.join(timeout=5)
         for f in (proc.stdout, proc.stderr):
             f.close()
     finally:
@@ -305,29 +306,31 @@ def run_call(spec, cfg=None, validate=None, executor_bin=None):
         if kill_reason:
             fail(CallFailed, kill_reason)
         tail = stderr.strip().splitlines()[-3:]
-        fail(FatalError, "the runner exited {} without a result: {}".format(proc.returncode, " | ".join(tail)))
+        fail(FatalError, t("executors.no_result", code=proc.returncode, tail=" | ".join(tail)))
     if kill_reason:
         fail(CallFailed, kill_reason)
     if rate and rate.get("status") not in (None, "allowed", "allowed_warning"):
-        fail(FatalError, "usage limit: {} ({})".format(rate.get("status"), rate.get("rateLimitType")))
+        fail(FatalError, t("executors.usage_limit", status=rate.get("status"), kind=rate.get("rateLimitType")))
     if result.get("is_error"):
         sub = result.get("subtype") or ""
         text = str(result.get("result") or "") + " " + " ".join(map(str, result.get("errors") or []))
         if sub == "error_max_budget_usd":
             fail(
                 CallFailed,
-                "budget cap {} reached (--max-budget-usd {:.2f})".format(
-                    f"{spec.budget_mtok:.4g} MTok" if spec.budget_mtok is not None else "of the call", spec.budget_usd
+                t(
+                    "executors.budget_cap",
+                    cap=f"{spec.budget_mtok:.4g} MTok" if spec.budget_mtok is not None else t("executors.of_the_call"),
+                    usd=f"{spec.budget_usd:.2f}",
                 ),
             )
         if result.get("api_error_status") or result.get("terminal_reason") == "api_error" or FATAL_TEXT.search(text):
-            fail(FatalError, "API error {}: {}".format(result.get("api_error_status"), text.strip()[:300]))
+            fail(FatalError, t("executors.api_error", status=result.get("api_error_status"), text=text.strip()[:300]))
         if sub.startswith("error_max"):
             fail(CallFailed, f"{sub}: {text.strip()[:200]}")
-        fail(FatalError, f"runner error {sub}: {text.strip()[:300]}")
+        fail(FatalError, t("executors.runner_error", sub=sub, text=text.strip()[:300]))
     structured = result.get("structured_output")
     if structured is None:
-        fail(CallFailed, "no structured output")
+        fail(CallFailed, t("executors.no_output"))
     if validate is not None:
         errs = validate(structured, spec.schema)
         if errs:
@@ -609,9 +612,9 @@ def find_transcript(cfg, agent_id):
     """The log of a run by its id (the runner's agent id): one file, or AgentError."""
     m = RE_AGENT_ID.match(str(agent_id or "").strip())
     if not m:
-        raise _error(f"an agentId is letters and digits (the runner's, e.g. a0f1c2d3e4b5a6978), got {agent_id!r}")
+        raise _error(t("executors.bad_agent_id", id=repr(agent_id)))
     if not (cfg.get("agents") or {}).get("projects"):
-        raise _error("agents.projects is not set: the dir the runner keeps its runs' logs in (or --transcript PATH)")
+        raise _error(t("executors.no_projects"))
     root = os.path.expanduser(cfg["agents"]["projects"])
     name = f"agent-{m.group(1)}.jsonl"
     found = sorted(
@@ -621,12 +624,9 @@ def find_transcript(cfg, agent_id):
         )
     )
     if not found:
-        raise _error(f"no transcript {name} under {root}/*/*/subagents/ (yet?): --transcript PATH")
+        raise _error(t("executors.no_transcript", name=name, root=root))
     if len(found) > 1:
-        raise _error(
-            "%d transcripts named %s: %s; say which with --transcript PATH"  # noqa: UP031
-            % (len(found), name, ", ".join(_tilde(p) for p in found))
-        )
+        raise _error(t("executors.transcripts", n=len(found), name=name, paths=", ".join(_tilde(p) for p in found)))
     return found[0]
 
 

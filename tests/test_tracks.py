@@ -147,7 +147,7 @@ class StackLinkTest(TracksBase):
     def test_stack_start_set_and_done_move_the_car(self):
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:0", "--start")
         self.assertEqual(rc, 0, err)
-        self.assertIn("tr-0001:0 → st-0001 in the stack queue", out)
+        self.assertIn("tr-0001:0 → st-0001 в очереди стека", out)
         self.assertIn("tr-0001:0 → в работе (st-0001 на пути)", out)
         o = Stack(self.t.state, self.t.cfg).get("st-0001")
         self.assertEqual((o["where"], o["title"], o["branch"]), ("slot", "tr-0001:0 Поиск — индекс", "search-index"))
@@ -163,7 +163,7 @@ class StackLinkTest(TracksBase):
         self.assertEqual((car["status"], car["pr"]), ("pr", 201))
         rc, out, err = self.team("stack", "done", "st-0001", "--reason", "merged #201")
         self.assertEqual(rc, 1)
-        self.assertIn("st-0001 is the object of tr-0001:0 (PR открыт): say what the car becomes: --car merged", err)
+        self.assertIn("st-0001 — объект вагона tr-0001:0 (PR открыт): скажите, чем станет вагон: --car merged", err)
         self.assertEqual(self.tracks().car("tr-0001:0")[1]["status"], "pr")
         self.assertEqual(Stack(self.t.state, self.t.cfg).get("st-0001")["where"], "slot")
         rc, out, err = self.team("stack", "done", "st-0001", "--reason", "merged #201", "--car", "merged")
@@ -205,8 +205,8 @@ class StackLinkTest(TracksBase):
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:0", "--status", "merged")
         self.assertEqual(rc, 1)
         self.assertIn(
-            "ошибка: tr-0001:0: its stack object st-0001 is in the stack, the status goes with it: depot2 "
-            "stack done st-0001 --car merged|dropped|back --reason «…», stack start st-0001 or stack park "
+            "ошибка: tr-0001:0: его объект st-0001 в стеке, статус идёт вместе с ним: depot2 "
+            "stack done st-0001 --car merged|dropped|back --reason «…», stack start st-0001 или stack park "
             "st-0001 --reason «…»",
             err,
         )
@@ -218,14 +218,14 @@ class StackLinkTest(TracksBase):
         self.assertEqual((o["pr"], o["branch"]), (601, "b601"))
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:0", "--st", "st-0002")
         self.assertEqual(rc, 1)
-        self.assertIn("tr-0001:0 is linked to st-0001, which is in the stack: done with it first", err)
+        self.assertIn("tr-0001:0 связан с st-0001, а тот в стеке: сначала закончите с ним", err)
         self.assertEqual(self.team("stack", "done", "st-0001", "--reason", "слит #201", "--car", "merged")[0], 0)
         tr = self.tracks()
         other = tr.car_add(tr.add("Ещё")["id"], "x", size="S")
         ref = "{}:{}".format(other[0]["id"], other[1]["n"])
         rc, out, err = self.team("tracks", "car", "set", ref, "--st", "st-0001")  # noqa: RUF059
         self.assertEqual(rc, 1)
-        self.assertIn("st-0001 is or was the stack object of tr-0001:0: a car links only to an object of its own", err)
+        self.assertIn("st-0001 — объект стека вагона tr-0001:0 (сейчас или раньше): вагон связывается только со своим", err)
         # a merged car whose object stayed in the queue (the API's write, as the hand's was before): no start, no post
         self.tracks().car_set("tr-0001:1", status="merged")
         finished = self.tracks().car("tr-0001:1")[1]["finished"]
@@ -454,20 +454,20 @@ class ImportTest(TracksBase):
         self.assertEqual(tr.history()[-1]["tracks"], ["tr-0001", "tr-0002", "tr-0003"])
         rc, _, err = self.team("tracks", "import", path)
         self.assertEqual(rc, 1)
-        self.assertIn("the import is one-off", err)
+        self.assertIn("импорт — разовый", err)
 
     def test_a_bad_ref_writes_nothing(self):
         spec = json.loads(json.dumps(self.SPEC))
         spec["tracks"][1]["cars"][1]["after"] = ["R9"]
         rc, _, err = self.team("tracks", "import", self.write(spec))
         self.assertEqual(rc, 1)
-        self.assertIn("tr-0002 Читалка: tr-0002 has no car R9", err)
+        self.assertIn("tr-0002 Читалка: в tr-0002 нет вагона R9", err)
         self.assertFalse(self.t.state.path_exists(self.t.state.path("tracks.json")))
         spec = json.loads(json.dumps(self.SPEC))
         spec["tracks"][0]["status"] = "running"  # a planning key of before is refused, never dropped unseen
         rc, _, err = self.team("tracks", "import", self.write(spec))
         self.assertEqual(rc, 1)
-        self.assertIn("unknown key status", err)
+        self.assertIn("неизвестный ключ status", err)
 
 
 class ParkCarTest(TracksBase):
@@ -536,7 +536,7 @@ class ParkCarTest(TracksBase):
         # work is needed after all: the same object comes back into the stack, its id kept
         rc, out, err = self.team("tracks", "car", "stack", "tr-0001:M")
         self.assertEqual(rc, 0, err)
-        self.assertIn("tr-0001:M → st-0001 back in the stack queue (PR #202)", out)
+        self.assertIn("tr-0001:M → st-0001 снова в очереди стека (PR #202)", out)
         o = Stack(self.t.state, self.t.cfg).get("st-0001")
         self.assertEqual((o["where"], o["pr"], o["branch"]), ("queue", 202, "passwords-0.1"))
         self.assertEqual(self.tracks().car("tr-0001:M")[1]["status"], "ready")
@@ -732,7 +732,7 @@ class CarMoveTest(TracksBase):
         self.assertEqual(rc, 1)
         self.assertIn("номер занят: tr-0002:0 — x (ждёт); свободный номер — --n 1", err)
         rc, out, err = self.team("tracks", "car", "move", "tr-0001:1", "--to", "tr-0001")  # noqa: RUF059
-        self.assertIn("tr-0001:1 stays where it is", err)
+        self.assertIn("tr-0001:1 остаётся на месте", err)
         self.assertEqual(self.team("tracks", "car", "move", "tr-0001:1")[0], 1)  # neither --at nor --to/--n
         from helpers import write_state as write_json
 

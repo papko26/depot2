@@ -333,7 +333,7 @@ class RoleTest(QueueBase):
         self.assertEqual(self.agents().get(aid)["state"], "finished")  # the sketch handed in, nothing more
         self.clock.m = 5
         out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
-        self.assertIn("tr-0001:1 → st-0001 in the stack queue", out)  # the build's slot, as a start of it gives
+        self.assertIn("tr-0001:1 → st-0001 в очереди стека", out)  # the build's slot, as a start of it gives
         self.assertIn("ag-0001: tr-0001:1 — теперь сборка (было: эскиз)", out)
         self.assertIn(
             "tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт." % self.brief,  # noqa: UP031

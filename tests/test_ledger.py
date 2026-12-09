@@ -117,14 +117,14 @@ class LedgerTest(unittest.TestCase):
         self.led.auto_refund_round("r1")
         with self.assertRaises(LedgerError) as e:
             self.led.refund_stakes(None, "r1", reason="x")
-        self.assertIn("came back by themselves when the round ended", str(e.exception))
-        self.assertIn("nothing to refund", str(e.exception))
+        self.assertIn("ставки вернулись сами, когда раунд кончился", str(e.exception))
+        self.assertIn("владельцу нечего возвращать", str(e.exception))
         with self.assertRaises(LedgerError) as e:
             self.led.forfeit_stakes("painter", "r1", point="p1", reason="x")
-        self.assertIn("fine instead: depot2 fine <character|all> <n> --round r1 --point p1", str(e.exception))
+        self.assertIn("штрафуйте: depot2 fine <персонаж|all> <n> --round r1 --point p1", str(e.exception))
         with self.assertRaises(LedgerError) as e:
             self.led.refund_stakes("builder", "r1", reason="x")
-        self.assertEqual(str(e.exception), "no open stakes for Строитель in r1")
+        self.assertEqual(str(e.exception), "нет открытых ставок (Строитель в r1)")
         self.assertEqual(self.led.balance("painter"), 5)
 
     def test_an_auto_refund_is_not_an_owner_action(self):

@@ -995,7 +995,7 @@ class WebTest(WebBase):
             db.execute("PRAGMA user_version=1")
         code, result = self.web.json("/api/board")
         self.assertEqual(code, 503)
-        self.assertIn("Unsupported depot2 database schema", result["error"])
+        self.assertIn("схема базы depot2 1 не поддерживается", result["error"])
         import sqlite3
 
         with sqlite3.connect(self.t.state.database_path) as db:

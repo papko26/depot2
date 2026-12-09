@@ -8,7 +8,7 @@ import sqlite3
 import threading
 from urllib.parse import quote_from_bytes
 
-from .. import i18n
+from ..i18n import t
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
 
 SCHEMA_VERSION = 3
@@ -81,17 +81,14 @@ class SQLiteRepository:
         )
         if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
             db.close()
-            raise ValueError("Not a depot2 database")
+            raise ValueError(t("storage.not_a_database"))
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version not in READABLE:
             db.close()
-            raise ValueError(f"Unsupported depot2 database schema {version}; expected {SCHEMA_VERSION}")
+            raise ValueError(t("storage.unsupported_schema", version=version, want=SCHEMA_VERSION))
         if write and version != SCHEMA_VERSION:
             db.close()
-            raise ValueError(
-                f"the depot's database is of storage schema {version}, this depot2 writes {SCHEMA_VERSION}: "
-                f"run `{i18n.command()} migrate` (the old one is kept beside the new)"
-            )
+            raise ValueError(t("storage.older_schema", version=version, want=SCHEMA_VERSION))
         self._local.schema = version
         return db
 
@@ -131,7 +128,7 @@ class SQLiteRepository:
         current = getattr(self._local, "db", None)
         if current is not None:
             if write and self._local.readonly:
-                raise ValueError("Cannot write during a read snapshot")
+                raise ValueError(t("storage.read_snapshot"))
             if not current.in_transaction:
                 current.execute("BEGIN" if self._local.readonly else "BEGIN IMMEDIATE")
             yield current
@@ -156,7 +153,7 @@ class SQLiteRepository:
             return
         if getattr(self._local, "db", None) is not None:
             if not readonly and self._local.readonly:
-                raise ValueError("Cannot write during a read snapshot")
+                raise ValueError(t("storage.read_snapshot"))
             yield
             return
         with contextlib.closing(self.connect(not readonly)) as db:
@@ -260,10 +257,7 @@ class SQLiteRepository:
 
             files = sorted(n for n in DOCUMENTS | STREAMS if os.path.isfile(os.path.join(root, n)))
             if files:
-                raise ValueError(
-                    f"the depot's state is still in files ({files[0]} …): run `{i18n.command()} migrate` to move it into the "
-                    "database; no new database is made beside them"
-                )
+                raise ValueError(t("storage.still_in_files", file=files[0]))
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
         self.create(self.path)
         self.enable_wal()
@@ -288,7 +282,7 @@ class SQLiteRepository:
                 # compared and diffed in memory, the tree is not read again record by record.
                 found = self._document(db, key)
                 if found is None:
-                    raise ValueError("Missing state record")
+                    raise ValueError(t("storage.missing_record"))
                 old = self._cached(key, *found)
                 if equivalent(old, value):
                     return
@@ -375,7 +369,7 @@ class SQLiteRepository:
 
         with self.connection(write=True) as db:
             if db.execute("SELECT count(*) FROM resources").fetchone()[0]:
-                raise ValueError("files go only into an empty database")
+                raise ValueError(t("storage.files_into_empty"))
             streams = []
             for key, value in items:
                 key = canonical(key)
@@ -426,7 +420,7 @@ class SQLiteRepository:
         with self._reading() as db:
             result = [r[0] for r in db.execute("PRAGMA integrity_check").fetchall()]
             if result != ["ok"] or db.execute("PRAGMA foreign_key_check").fetchall():
-                raise ValueError(f"Database integrity check failed: {result}")
+                raise ValueError(t("storage.integrity", result=result))
             if self._snapshots():
                 # Each snapshot and event body read in place of its rows says what they say (the rows are the state).
                 for name, mode, root, body in db.execute(
@@ -438,7 +432,7 @@ class SQLiteRepository:
                     else:
                         same = body is None or equivalent(json.loads(body), RowTree(db, name).record(root))
                     if not same:
-                        raise ValueError(f"Database integrity check failed: {name}: its JSON snapshot is not its rows")
+                        raise ValueError(t("storage.integrity_snapshot", name=name))
         return "ok"
 
     def backup(self, target):

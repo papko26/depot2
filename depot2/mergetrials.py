@@ -77,7 +77,7 @@ class TrialsMixin:
         except Exception as ex:  # noqa: BLE001
             from .merge import clip
 
-            self.out(f"trials: {type(ex).__name__}: {clip(ex, 200)} (the ride goes on)")
+            self.out(t("mergetrials.presync_error", type=type(ex).__name__, error=clip(ex, 200)))
             return False
 
     def trial_chain(self, q, cur):
@@ -159,10 +159,10 @@ class TrialsMixin:
         }
         try:
             if not own:
-                raise Hold("blocked", f"no {self.remote}/{br}")
+                raise Hold("blocked", t("mergetrials.no_branch", remote=self.remote, branch=br))
             pr = self.pr_view(n)
             if pr["state"] == "MERGED":
-                raise Hold("blocked", "PR #%d is merged on GitHub already" % n)  # noqa: UP031
+                raise Hold("blocked", t("mergetrials.merged_already", n=n))
             try:
                 self.check_pr(e2, pr)
                 self.gates(e2)
@@ -178,9 +178,7 @@ class TrialsMixin:
                 if res.get("golden"):
                     raise Hold(
                         "golden",
-                        "{} takes main's side and is re-recorded at its turn: the trial is not pushed".format(
-                            ((self.m.get("auto") or {}).get("golden") or {}).get("file")
-                        ),
+                        t("mergetrials.golden", file=((self.m.get("auto") or {}).get("golden") or {}).get("file")),
                     )
                 if not res["push"]:  # main and the PRs ahead are in its head already: the head is the trial
                     rec.update(status="same", sha=own, tree=self.tree(tw, own))
@@ -215,18 +213,18 @@ class TrialsMixin:
         if self.m.get("scan") is False:  # the project chose to push without a scan
             return
         if not self.m.get("scan"):
-            raise Stop("merge.scan is not set: a scan command (its last line CLEAN), or false to push without one")
+            raise Stop(t("merge.scan_not_set"))
         d = tempfile.mkdtemp(prefix="merge-trial-scan-")
         try:
             export_range(tw, None, head, d, spec=[head, "--not"] + [p for p in parents if p])
             argv = [os.path.expanduser(self.m["scan"])] + [x.replace("{dir}", d) for x in self.m["trial_scan_args"]]
             if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
-                raise Stop(f"no private scan {argv[0]} (merge.scan): no push")
+                raise Stop(t("merge.no_scan", scan=argv[0]))
             code, out, _ = self.sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=int(self.m["scan_timeout_s"]))
             if code is None:
-                raise Stop("the private scan of %s took over %d s: no push" % (name, int(self.m["scan_timeout_s"])))  # noqa: UP031
+                raise Stop(t("merge.scan_timeout", name=name, s=int(self.m["scan_timeout_s"])))
             if not is_clean(out):  # its lines name private things: only the verdict
-                raise Stop(f"the private scan of what {name} carries is not CLEAN: no push")
+                raise Stop(t("mergetrials.scan_not_clean", name=name))
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
@@ -284,13 +282,13 @@ class TrialsMixin:
         remote = self.remote_head(repo, br)
         if remote != head:  # a trial is pushed only from a head GitHub has
             raise Stop(
-                "no trial of #%d: %s/%s is %s, not the head %s its CI tested"  # noqa: UP031
-                % (
-                    n,
-                    self.remote,
-                    br,
-                    "%s on GitHub (the branch moved)" % remote[:7] if remote else "not on GitHub",  # noqa: UP031
-                    head[:7],
+                t(
+                    "mergetrials.own_moved",
+                    n=n,
+                    remote=self.remote,
+                    branch=br,
+                    where=t("mergetrials.on_github", sha=remote[:7]) if remote else t("mergetrials.not_on_github"),
+                    head=head[:7],
                 )
             )
         tree = self.tree(repo, head)
@@ -298,28 +296,24 @@ class TrialsMixin:
             self.git(repo, "fetch", "-q", self.remote, timeout=300)
             tree = self.tree(repo, head)
         if not tree:
-            raise Stop("no trial of #%d: its head %s is not in %s" % (n, head[:7], repo))  # noqa: UP031
-        t = e.get("trial") or {}
-        if t.get("status") == "pushed" and t.get("tree") == tree and t.get("sha"):
-            if not t.get("riding"):
-                t = self.trial_put(
+            raise Stop(t("mergetrials.own_no_head", n=n, head=head[:7], repo=repo))
+        tr = e.get("trial") or {}
+        if tr.get("status") == "pushed" and tr.get("tree") == tree and tr.get("sha"):
+            if not tr.get("riding"):
+                tr = self.trial_put(
                     e,
-                    dict(t, riding=True),
+                    dict(tr, riding=True),
                     riding=True,
-                    line=(
-                        "trial %s (%s, built while the one ahead rode) has the tree of #%d's head %s (%s): its run is the "  # noqa: UP031
-                        "full run of that tree, nothing pushed again" % (name, t["sha"][:7], n, head[:7], tree[:7])
+                    line=t(
+                        "mergetrials.own_same_tree", name=name, sha=tr["sha"][:7], n=n, head=head[:7], tree=tree[:7]
                     ),
                 )
-            return t
+            return tr
         main_ref = "%s/%s" % (self.remote, self.base)  # noqa: UP031
         main = self.rev(repo, main_ref)
         ok, why = self.push_trial(repo, name, head)
         if not ok:
-            raise Stop(
-                "the trial %s of #%d's head %s is not pushed (%s): no merge without the full run of its tree"  # noqa: UP031
-                % (name, n, head[:7], why)
-            )
+            raise Stop(t("mergetrials.own_not_pushed", name=name, n=n, head=head[:7], why=why))
         rec = {
             "branch": name,
             "own": head,
@@ -349,17 +343,13 @@ class TrialsMixin:
             return None
         e = self.entry(eid)
         tree = self.tree(wt, head)
-        t = e.get("trial") or {}
-        if not tree or (t.get("status") == "pushed" and t.get("tree") == tree and t.get("sha")):
+        tr = e.get("trial") or {}
+        if not tree or (tr.get("status") == "pushed" and tr.get("tree") == tree and tr.get("sha")):
             return None
         name = self.trial_branch(e["pr"])
         ok, why = self.push_trial(wt, name, head)
         if not ok:
-            self.say(
-                eid,
-                f"trial {name} of #{e['pr']}'s head {head[:7]} not pushed with {br} ({why}): the CI step pushes it "
-                "after its own CI",
-            )
+            self.say(eid, t("mergetrials.with_push_failed", name=name, n=e["pr"], head=head[:7], branch=br, why=why))
             return None
         main_ref = f"{self.remote}/{self.base}"
         main = self.rev(wt, main_ref)
@@ -393,7 +383,7 @@ class TrialsMixin:
         if lead <= 0:
             return None
         step = self.m.get("trial_lead_step")
-        what = f"the run of its trial {rec['branch']} @ {rec['sha'][:7]}"
+        what = t("mergetrials.lead_what", branch=rec["branch"], sha=rec["sha"][:7])
         t0 = self.clock()
         while True:
             self.alive(eid)
@@ -404,19 +394,14 @@ class TrialsMixin:
                 )
                 doing = self.run_testing(run, step)
             except MergeError as ex:
-                self.say(eid, f"{what}: not read ({clip(ex, 160)}): the push of {br} goes")
+                self.say(eid, t("mergetrials.lead_unread", what=what, error=clip(ex, 160), branch=br))
                 return None
             if doing:
-                self.say(
-                    eid,
-                    f"{what} {doing}: the push of {br} goes (its CI finds that run and takes the tree mark it writes)",
-                )
+                self.say(eid, t("mergetrials.lead_goes", what=what, doing=doing, branch=br))
                 return doing
             waited = self.clock() - t0
             if waited >= lead:
-                self.say(
-                    eid, f"{what} is not testing after {int(waited)} s (merge.trial_lead_s): the push of {br} goes"
-                )
+                self.say(eid, t("mergetrials.lead_timeout", what=what, s=int(waited), branch=br))
                 return None
             self.sleep(min(self.look_s(), lead - waited))
 
@@ -427,13 +412,17 @@ class TrialsMixin:
         if not run:
             return None
         if run.get("status") == "completed":
-            return f"is done ({run.get('conclusion') or '?'})"
+            return t("mergetrials.run_done", conclusion=run.get("conclusion") or "?")
         for j in self.jobs(run.get("databaseId")) or []:
             if j.get("status") != "in_progress":
                 continue
             if step and not any(s.get("name") == step and s.get("status") == "completed" for s in j.get("steps") or []):
                 continue
-            return "is testing (job «{}»{})".format(j.get("name"), f", past «{step}»" if step else "")
+            return (
+                t("mergetrials.run_testing_past", job=j.get("name"), step=step)
+                if step
+                else t("mergetrials.run_testing", job=j.get("name"))
+            )
         return None
 
     def trial_put(self, e2, rec, riding=False, line=None):
@@ -475,15 +464,16 @@ class TrialsMixin:
         if not os.path.isdir(self.clone):
             return
         for e2 in MergeQueue(self.state).entries(open_only=True):
-            t = e2.get("trial")
-            if not t or e2["id"] == keep:
+            tr = e2.get("trial")
+            if not tr or e2["id"] == keep:
                 continue
-            err = self.delete_trial(t["branch"]) if t.get("status") == "pushed" else None
-            line = "trial %s of #%d thrown away: %s%s" % (  # noqa: UP031
-                t["branch"],
-                e2["pr"],
-                why,
-                "" if not err else f" (its branch not deleted: {err})",
+            err = self.delete_trial(tr["branch"]) if tr.get("status") == "pushed" else None
+            line = t(
+                "mergetrials.discarded",
+                branch=tr["branch"],
+                n=e2["pr"],
+                why=why,
+                kept=t("mergetrials.discarded_kept", error=err) if err else "",
             )
             with self.edit() as q:
                 e = q.get(e2["id"])
@@ -517,7 +507,9 @@ class TrialsMixin:
             name = parts[1][len("refs/heads/") :]
             if name in ours and (name, parts[0]) not in keep:
                 err = self.delete_trial(name)
-                lines.append("trial {} deleted{}".format(name, "" if not err else f": not deleted ({err})"))
+                lines.append(
+                    t("mergetrials.swept_failed", name=name, error=err) if err else t("mergetrials.swept", name=name)
+                )
         return lines
 
     # --- at its own turn ---
@@ -529,24 +521,20 @@ class TrialsMixin:
         queue stops here, as it would at the CI step (the full run of its tree is red). Another tree, no pushed trial,
         or its run done already: nothing waited for, as before. → the runs waited for, or None.
         """
-        t = e.get("trial") or {}
-        if self.depth() <= 0 or t.get("status") != "pushed" or not t.get("tree") or not t.get("sha"):
+        tr = e.get("trial") or {}
+        if self.depth() <= 0 or tr.get("status") != "pushed" or not tr.get("tree") or not tr.get("sha"):
             return None
         tree = self.tree(wt, head)
-        if tree != t["tree"]:
+        if tree != tr["tree"]:
             return None
-        runs = self.runs(t["branch"], t["sha"])
+        runs = self.runs(tr["branch"], tr["sha"])
         newest = max(runs, key=lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0))) if runs else None
         if not newest or newest.get("status") == "completed":
             return None
-        what = "the full run of #%d's tree %s on its trial %s @ %s" % (e["pr"], tree[:7], t["branch"], t["sha"][:7])  # noqa: UP031
-        self.say(
-            e["id"],
-            "%s still goes: the push of %s (%s, the same tree) waits for it, one run of a tree at a time"  # noqa: UP031
-            % (what, e["branch"], head[:7]),
-        )
-        runs = self.wait_runs(e["id"], t["branch"], t["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
-        self.say(e["id"], "%s: green, %s is pushed now" % (what, e["branch"]))  # noqa: UP031
+        what = t("merge.full_run", n=e["pr"], tree=tree[:7], branch=tr["branch"], sha=tr["sha"][:7])
+        self.say(e["id"], t("mergetrials.wait_run", what=what, branch=e["branch"], head=head[:7]))
+        runs = self.wait_runs(e["id"], tr["branch"], tr["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
+        self.say(e["id"], t("mergetrials.wait_run_green", what=what, branch=e["branch"]))
         return runs
 
     def trial_tree_line(self, e, wt, head, with_push=False):
@@ -554,40 +542,30 @@ class TrialsMixin:
         which the CI step waits for (green or red: it says nothing yet); another tree: a new trial there, with the
         sync's push (with_push: trial_with_push) or at the CI step.
         """
-        t = e.get("trial") or {}
-        if t.get("status") not in TRIAL_OK or not t.get("tree"):
+        tr = e.get("trial") or {}
+        if tr.get("status") not in TRIAL_OK or not tr.get("tree"):
             return None
         tree = self.tree(wt, head)
         anew = (
-            ""
-            if self.depth() <= 0
-            else ": its head goes to its trial with the push, before it"
-            if with_push
-            else ": the CI step pushes its head as its trial"
+            "" if self.depth() <= 0 else t("mergetrials.anew_with_push") if with_push else t("mergetrials.anew_at_ci")
         )
-        if tree == t["tree"] and t.get("status") == "pushed":
-            return (
-                "the tree of %s (%s) is the trial %s's (%s): its run there is the full run of it, waited for at "  # noqa: UP031
-                "the CI step" % (head[:7], tree[:7], t["branch"], (t.get("sha") or "?")[:7])
+        if tree == tr["tree"] and tr.get("status") == "pushed":
+            return t(
+                "mergetrials.tree_is_trial",
+                head=head[:7],
+                tree=tree[:7],
+                branch=tr["branch"],
+                sha=(tr.get("sha") or "?")[:7],
             )
-        if tree == t["tree"]:  # "same": nothing was pushed, so no run of the trial's own
-            return (
-                "the tree of %s (%s) is its trial's, which was its head (nothing pushed)%s"  # noqa: UP031
-                % (
-                    head[:7],
-                    tree[:7],
-                    anew,
-                )
-            )
-        return (
-            "the tree of %s (%s) is not the trial %s's (%s): CI anew%s"  # noqa: UP031
-            % (
-                head[:7],
-                (tree or "?")[:7],
-                t["branch"],
-                t["tree"][:7],
-                anew,
-            )
+        if tree == tr["tree"]:  # "same": nothing was pushed, so no run of the trial's own
+            return t("mergetrials.tree_is_head", head=head[:7], tree=tree[:7], anew=anew)
+        return t(
+            "mergetrials.tree_other",
+            head=head[:7],
+            tree=(tree or "?")[:7],
+            branch=tr["branch"],
+            trial_tree=tr["tree"][:7],
+            anew=anew,
         )
 
 
@@ -595,6 +573,7 @@ class TrialsMixin:
 
 TRIAL_BRIEF = i18n.Labels("mergetrials.brief", ("stop", "golden", "blocked", "failed"))
 TRIAL_CELL = i18n.Labels("mergetrials.cell", ("stop", "golden", "blocked", "failed"))
+TRIAL_LINE = i18n.Labels("mergetrials.line", ("stop", "golden", "blocked", "failed"))
 
 
 def conflicts_ru(rec):
@@ -606,36 +585,25 @@ def trial_line(n, rec):
     from .merge import clip
 
     st, name = rec.get("status"), rec.get("branch")
-    head = "trial %s (#%d on %s)" % (name, n, rec.get("on"))  # noqa: UP031
-    auto = "; the queue resolved: %s" % "; ".join(rec["auto"]) if rec.get("auto") else ""  # noqa: UP031
+    head = t("mergetrials.line_head", name=name, n=n, on=rec.get("on"))
+    auto = t("mergetrials.line_auto", auto="; ".join(rec["auto"])) if rec.get("auto") else ""
+    sha, tree = (rec.get("sha") or "?")[:7], (rec.get("tree") or "?")[:7]
     if st == "pushed" and rec.get("riding") and rec.get("with_push"):
-        return (
-            "trial %s (#%d riding, its head on %s): %s pushed before the push of %s (the same commits, after its "  # noqa: UP031
-            "scan), tree %s: the full run of its tree on %s, waited for before the merge"
-            % (
-                name,
-                n,
-                rec.get("on"),
-                (rec.get("sha") or "?")[:7],
-                rec["with_push"],
-                (rec.get("tree") or "?")[:7],
-                name,
-            )
+        return t(
+            "mergetrials.line_riding_with_push",
+            name=name,
+            n=n,
+            on=rec.get("on"),
+            sha=sha,
+            branch=rec["with_push"],
+            tree=tree,
         )
     if st == "pushed" and rec.get("riding"):
-        return (
-            "trial %s (#%d riding, its head on %s): %s pushed as it is (GitHub has it: no scan of its own), tree "  # noqa: UP031
-            "%s: the full run of its tree on %s, waited for before the merge"
-            % (name, n, rec.get("on"), (rec.get("sha") or "?")[:7], (rec.get("tree") or "?")[:7], name)
-        )
+        return t("mergetrials.line_riding", name=name, n=n, on=rec.get("on"), sha=sha, tree=tree)
     if st == "pushed":
-        return "{}: {} pushed after the scan, tree {}: CI on {}{}".format(
-            head, (rec.get("sha") or "?")[:7], (rec.get("tree") or "?")[:7], name, auto
-        )
+        return t("mergetrials.line_pushed", head=head, sha=sha, tree=tree, name=name, auto=auto)
     if st == "same":
-        return "{}: its head {} has them already: the head is the trial (nothing pushed)".format(
-            head, (rec.get("sha") or "?")[:7]
-        )
+        return t("mergetrials.line_same", head=head, sha=sha)
     if st == "stop" and rec.get("conflicts"):
         return t(
             "mergetrials.line_conflict",
@@ -644,11 +612,7 @@ def trial_line(n, rec):
             conflicts=conflicts_ru(rec),
             reason=clip(rec.get("reason"), 240),
         )
-    return "{}: {}: {}".format(
-        head,
-        {"stop": "it would stop", "golden": "not pushed", "blocked": "not built", "failed": "failed"}.get(st, st),
-        clip(rec.get("reason"), 240),
-    )
+    return t("mergetrials.line_other", head=head, status=TRIAL_LINE.get(st, st), reason=clip(rec.get("reason"), 240))
 
 
 def trial_brief(n, rec):

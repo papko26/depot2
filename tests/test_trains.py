@@ -89,7 +89,7 @@ class ModelTest(TracksBase):
         )
         with self.assertRaises(TrainError) as e:
             self.trains().set_state("export", "merge", word="w")
-        self.assertIn("no move", str(e.exception))
+        self.assertIn("такого перехода нет", str(e.exception))
         with self.assertRaises(TrainError) as e:
             self.trains().set_state("export", "impl", now=PAST)
         msg = str(e.exception)
@@ -262,7 +262,7 @@ class ModelTest(TracksBase):
         for argv in (("drop", "export", "tr-0001:0"), ("move", "export", "tr-0001:0", "--at", "1")):
             rc, _out, err = self.team("trains", "car", *argv)
             self.assertEqual(rc, 1, argv)
-            self.assertIn("ошибка: export is списан: its cars stay as they were", err)
+            self.assertIn("ошибка: export — списан: его вагоны остаются как были", err)
         self.assertEqual(self.trains().get("export")["cars"], ["tr-0001:0"])
 
     def test_a_held_state_lock_is_one_line_not_a_traceback(self):
@@ -279,7 +279,7 @@ class ModelTest(TracksBase):
             os.close(fd)
         self.assertEqual(rc, 1)
         self.assertIn(
-            "ошибка: another depot2 has held {} for over 0.3 s, nothing was written: run the command again".format(
+            "ошибка: другой depot2 держит {} дольше 0.3 с, ничего не записано: повторите команду".format(
                 self.t.state.path(".lock")
             ),
             err,

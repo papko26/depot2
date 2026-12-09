@@ -154,7 +154,7 @@ class BackupBase(unittest.TestCase):
 class BackupNowTest(BackupBase):
     def test_now_uploads_verifies_and_stamps(self):
         out = self.team("backup", "--drive", "--now").stdout
-        self.assertIn("uploaded and verified", out)
+        self.assertIn("загружен и проверен", out)
         st = self.stamp()
         name = st["archive"]
         self.assertRegex(name, r"^team-testhost-\d{8}T\d{6}Z\.tar\.gz$")
@@ -183,12 +183,12 @@ class BackupNowTest(BackupBase):
         # The state's git does not see the backup's own files.
         self.assertNotIn(".backup", self.t.state.git("status", "--porcelain", "--ignored=no").stdout)
         out = self.team("backup", "--status").stdout
-        self.assertIn("last success: " + st["last_success"], out)
-        self.assertIn("running now: no", out)
+        self.assertIn("последний успех: " + st["last_success"], out)
+        self.assertIn("идёт сейчас: нет", out)
         # --verify: download, unpack, git fsck, and the temp copy is gone.
         out = self.team("backup", "--drive", "--verify").stdout
-        self.assertIn("git fsck --full ok", out)
-        self.assertIn("(= the upload's)", out)
+        self.assertIn("git fsck --full ок", out)
+        self.assertIn("(= как у загрузки)", out)
         self.assertEqual(os.listdir(self.tmpdir), [])
         self.assertTrue(self.stamp()["last_verify"]["ok"])
         self.assertEqual(len(self.cmds("copyto")), 2)  # the upload, then the download
@@ -197,7 +197,7 @@ class BackupNowTest(BackupBase):
 
     def test_dry_run_writes_nothing(self):
         out = self.team("backup", "--drive", "--dry-run").stdout
-        self.assertIn("would write: team-testhost-", out)
+        self.assertIn("записал бы: team-testhost-", out)
         self.assertEqual(self.cmds("copyto") + self.cmds("deletefile"), [])
         self.assertEqual(self.stamp(), {})
         self.assertEqual(self.folder(), [])
@@ -256,8 +256,8 @@ class DriveFlagTest(BackupBase):
         self.assertIsNone(self.spawned())
         self.assertEqual(self.calls() + self.pass_calls(), [])
         out = self.team("backup", "--status").stdout
-        self.assertIn("drive: off (backup.drive false)", out)
-        self.assertIn("last error: ", out)
+        self.assertIn("drive: выключен (backup.drive false)", out)
+        self.assertIn("последняя ошибка: ", out)
         self.assertNotIn("⚠", out)
         self.assertFalse(json.loads(self.team("config").stdout)["backup"]["drive"])
         # The flag on: the same stamp warns and starts a run.
@@ -272,7 +272,7 @@ class DriveFlagTest(BackupBase):
         for args in (("--now",), ("--verify",), ("--dry-run",), ("--auto",)):
             p = self.team("backup", *args, ok=False)
             self.assertEqual(p.returncode, 1, args)
-        self.assertIn("is for Drive: depot2 backup --drive --now", self.team("backup", "--now", ok=False).stderr)
+        self.assertIn("— для Drive: depot2 backup --drive --now", self.team("backup", "--now", ok=False).stderr)
         self.assertEqual(self.calls() + self.pass_calls(), [])
         self.assertEqual(self.stamp(), {})
         p = self.team("--set", "backup.drive=yes", "ledger", ok=False)
@@ -280,7 +280,7 @@ class DriveFlagTest(BackupBase):
 
     def test_drive_alone_runs_now(self):
         out = self.team("backup", "--drive").stdout
-        self.assertIn("uploaded and verified", out)
+        self.assertIn("загружен и проверен", out)
         self.assertEqual(len(self.cmds("copyto")), 1)
         self.assert_no_secret()
 
@@ -312,7 +312,7 @@ class BackupCheckTest(BackupBase):
         self.assertEqual(self.spawned(), started)
         self.assertEqual(len(self.cmds("copyto")), 1)
         with open(backup.log_path(self.t.state), encoding="utf-8") as f:
-            self.assertIn("ok in", f.read())
+            self.assertIn("ок за", f.read())
         # A dry run never starts one.
         self.set_stamp(last_success=iso_ago(30))
         os.remove(self.t.state.path(backup.DIR, backup.SPAWNED))
@@ -345,14 +345,14 @@ class BackupCheckTest(BackupBase):
 
             def told():
                 with open(backup.log_path(self.t.state), encoding="utf-8") as f:
-                    return "another backup run holds" in f.read()
+                    return "другой прогон бэкапа держит" in f.read()
 
             self.wait_for(told)
             self.assertEqual(self.team("backup", "--drive", "--auto").returncode, 0)
             p = self.team("backup", "--drive", "--now", ok=False)
             self.assertEqual(p.returncode, 1)
-            self.assertIn("a backup is running already", p.stderr)
-            self.assertIn("running now: yes", self.team("backup", "--status").stdout)
+            self.assertIn("бэкап уже идёт", p.stderr)
+            self.assertIn("идёт сейчас: да", self.team("backup", "--status").stdout)
         self.assertEqual(len(self.calls()), n)
 
     def test_a_locked_pass_warns_on_every_command(self):
@@ -454,7 +454,7 @@ class RealRcloneTest(BackupBase):
         with open(os.path.join(drive, "depot2-backup", raw[0]), "rb") as f:
             self.assertEqual(f.read(8), b"RCLONE\x00\x00")  # rclone crypt's file header
         out = self.team("backup", "--drive", "--verify").stdout
-        self.assertIn("git fsck --full ok", out)
+        self.assertIn("git fsck --full ок", out)
         self.assertEqual(os.path.getsize(conf), 0)  # rclone.conf untouched
         self.assert_no_secret()
 
