@@ -2644,10 +2644,10 @@ class Rider(TrialsMixin, WorktreesMixin):
 
 
 def find_object(state, cfg, n, br=None):
-    """The stack object with PR n, or the parked car with it: → (object or None, car ref or None). None has PR n
-    (nobody set it on them): the ones of its branch br — the object whose branch, or whose car's, is br (the car ↔
-    object link `agents start`, `stack add` and `stack set --branch` make), else the one open car on br that rides no
-    locomotive.
+    """The stack object with PR n, or the parked car with it: → (object or None, car ref or None). No object has PR n
+    (nobody set it on one): the object of the open car with PR n; else, with br (the PR's branch), the object whose
+    branch, or whose car's, is br and that names no other PR (the car ↔ object link `agents start`, `stack add` and
+    `stack set --branch` make); else the open car with PR n, or the one open car on br that rides no locomotive.
     """
     from .stack import Stack
     from .tracks import Tracks
@@ -2659,8 +2659,20 @@ def find_object(state, cfg, n, br=None):
         raise MergeError(
             "PR #%d is the PR of %s: one object per PR (stack set … --pr)" % (n, ", ".join(o["id"] for o in objs))  # noqa: UP031
         )
+
+    def open_cars(match):
+        return [(t, c) for t in tr.tracks() for c in t["cars"] if match(c) and c["status"] not in ("merged", "dropped")]
+
+    by_pr = open_cars(lambda c: c.get("pr") == n)
+    if not objs:
+        objs = [o for _, c in by_pr if c.get("st") for o in stk.objects() if o["id"] == c["st"]][:1]
     if not objs and br:
-        objs = [o for o in stk.objects() if br in (o.get("branch"), (tr.car_by_stack(o["id"])[1] or {}).get("branch"))]
+
+        def of_branch(o):
+            c = tr.car_by_stack(o["id"])[1] or {}
+            return not o.get("pr") and c.get("pr") in (None, n) and br in (o.get("branch"), c.get("branch"))
+
+        objs = [o for o in stk.objects() if of_branch(o)]
         if len(objs) > 1:
             raise MergeError(
                 "{} is the branch of {}: one object per branch (stack set … --pr {})".format(
@@ -2670,20 +2682,11 @@ def find_object(state, cfg, n, br=None):
     if objs:
         t, c = tr.car_by_stack(objs[0]["id"])
         return objs[0], ("{}:{}".format(t["id"], c["n"]) if c else None)
-
-    def open_cars(match):
-        return [
-            "{}:{}".format(t["id"], c["n"])
-            for t in tr.tracks()
-            for c in t["cars"]
-            if match(c) and c["status"] not in ("merged", "dropped")
-        ]
-
-    cars = open_cars(lambda c: c.get("pr") == n)
+    cars = by_pr
     if not cars and br:
-        cars = open_cars(lambda c: c.get("branch") == br and not c.get("in"))
+        cars = open_cars(lambda c: c.get("branch") == br and not c.get("pr") and not c.get("in"))
         cars = cars if len(cars) == 1 else []
-    return None, (cars[0] if cars else None)
+    return None, ("{}:{}".format(cars[0][0]["id"], cars[0][1]["n"]) if cars else None)
 
 
 def place(q, e, at):

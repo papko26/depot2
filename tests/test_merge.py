@@ -1301,6 +1301,15 @@ class CarTest(MergeBase):
         self.assertEqual(rc, 0, out + err)
         self.merged_and_line_free(out)
 
+    def test_an_object_that_names_another_pr_is_not_taken_by_its_branch(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"}, stack=False)
+        self.car_on_a_line()
+        self.assertEqual(self.team("stack", "set", "st-0001", "--pr", "299")[0], 0)
+        rc, out, err = self.team("merge", "add", "301", "--word", "мердж")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((self.entry(301)["st"], self.entry(301)["car"]), (None, None))
+        self.assertIn("no stack object with PR #301: no stack done after the merge", out)
+
     def test_a_train_into_the_merge_queue_its_prs_in_its_order_then_it_arrives(self):
         tr = Tracks(self.t.state, self.t.cfg)
         a, b = tr.add("Поиск"), tr.add("Экспорт")
