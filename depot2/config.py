@@ -256,12 +256,23 @@ DEFAULTS = {
         # made, exported to {dir}), as the depot's own push does (backup.git.scan_pushed_args)
         "trial_scan_args": ["{dir}"],
         "trial_retry_min": 10,
+        # the riding PR's sync pushes its head to its trial first; the branch's push then waits until that run tests
+        # (a job of it in progress, past the step trial_lead_step names when set: e.g. the CI's own look for a run
+        # testing the same tree), this many seconds at most (0: no wait), so its CI finds that run and takes its tree
+        # mark rather than testing the tree twice (mergetrials.trial_with_push)
+        "trial_lead_s": 120,
+        "trial_lead_step": None,
         # A transient failure of git fetch/push/ls-remote or gh — the network's, or GitHub's own (a 50x, GraphQL's
         # «Something went wrong», which has lasted a quarter of an hour) — is tried again this many times, this many
         # seconds apart, before the queue stops; `gh pr merge` looks at the PR before each new try. A stop waits for
         # a person, so more tries cost only time. 0 tries: stop at once.
         "net_retries": 15,
         "net_retry_s": 60,
+        # GitHub holding a PR's merge in progress for ever (`gh pr merge` failed transiently, then every try answers
+        # «Merge already in progress»): the runner gives the PR a fresh head (main's sync when main moved, else an
+        # empty commit; the scan, a plain push), CI on it, and merges again — this many times a ride at most, then
+        # it stops (0: stop at once)
+        "merge_nudges": 2,
         # the runner's write waits this long for the state's lock another command holds (a team round: its whole
         # run), with a line in its log, rather than leaving after the 10 s a command waits; past it the runner leaves
         # and `merge run --ensure` goes on from the same step
@@ -676,14 +687,18 @@ def check_merge(m):
         "golden_timeout_s",
         "presync_depth",
         "trial_retry_min",
+        "trial_lead_s",
         "net_retries",
         "net_retry_s",
+        "merge_nudges",
         "ci_net_reruns",
         "lock_wait_s",
     ):
         num(key)
     if not isinstance(m.get("trial_prefix"), str) or not m["trial_prefix"].endswith("/") or len(m["trial_prefix"]) < 2:
         raise ValueError("merge.trial_prefix must be a branch prefix ending in «/» (mq/)")
+    if m.get("trial_lead_step") is not None and (not isinstance(m["trial_lead_step"], str) or not m["trial_lead_step"]):
+        raise ValueError("merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)")
     tsa = m.get("trial_scan_args")
     if not isinstance(tsa, list) or not all(isinstance(x, str) for x in tsa) or not any("{dir}" in x for x in tsa):
         raise ValueError("merge.trial_scan_args must be a list of strings with {dir} (what the trial's push carries)")

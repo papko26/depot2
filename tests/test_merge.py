@@ -1257,6 +1257,59 @@ class CarTest(MergeBase):
         self.assertEqual(c["status"], "merged")
         self.assertIn("tr-0001:1 → слит", out)
 
+    def car_on_a_line(self):
+        """Car tr-0001:1 on branch feat-a, its object st-0001 on a line: no PR set on either (as a builder leaves them)."""
+        tr = Tracks(self.t.state, self.t.cfg)
+        t = tr.add("Трек")
+        tr.car_add(t["id"], "вагон", n="1", branch="feat-a")
+        rc, _, err = self.team("tracks", "car", "stack", "tr-0001:1", "--start")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([o["id"] for o in Stack(self.t.state, self.t.cfg).in_slots()], ["st-0001"])
+
+    def merged_and_line_free(self, out):
+        self.assertIn("stack done st-0001 --car merged", out)
+        self.assertNotIn("no stack object", out)
+        self.assertEqual(Stack(self.t.state, self.t.cfg).in_slots(), [])  # its line is free
+        self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["status"], "merged")
+
+    def test_an_entry_with_no_object_closes_the_one_of_its_branch_and_frees_its_line(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"}, stack=False)
+        rc, _, err = self.team("merge", "add", "301", "--word", "мердж")  # added before its car and object were
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((self.entry(301)["st"], self.entry(301)["car"]), (None, None))
+        self.car_on_a_line()
+        rc, out, err = self.team("merge", "run", "--dry-run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("after: stack done st-0001 --car merged", out)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        self.assertEqual((e["status"], e["st"], e["car"]), ("merged", "st-0001", "tr-0001:1"))
+        self.assertIn(
+            "#301 by its branch feat-a (its entry named none): st-0001 and car tr-0001:1", "\n".join(e["log"])
+        )
+        self.merged_and_line_free(out)
+
+    def test_merge_add_finds_the_object_by_its_branch_when_no_pr_is_set_on_it(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"}, stack=False)
+        self.car_on_a_line()
+        rc, out, err = self.team("merge", "add", "301", "--word", "вагон — мердж")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((self.entry(301)["st"], self.entry(301)["car"]), ("st-0001", "tr-0001:1"))
+        self.assertNotIn("no stack object", out)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.merged_and_line_free(out)
+
+    def test_an_object_that_names_another_pr_is_not_taken_by_its_branch(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"}, stack=False)
+        self.car_on_a_line()
+        self.assertEqual(self.team("stack", "set", "st-0001", "--pr", "299")[0], 0)
+        rc, out, err = self.team("merge", "add", "301", "--word", "мердж")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((self.entry(301)["st"], self.entry(301)["car"]), (None, None))
+        self.assertIn("no stack object with PR #301: no stack done after the merge", out)
+
     def test_a_train_into_the_merge_queue_its_prs_in_its_order_then_it_arrives(self):
         tr = Tracks(self.t.state, self.t.cfg)
         a, b = tr.add("Поиск"), tr.add("Экспорт")

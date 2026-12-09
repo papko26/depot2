@@ -6,7 +6,8 @@ lock) takes the PRs one at a time, in the order they were added, so each PR is t
      worktree and fast-forwarded; conflicts: a prepared resolution (`merge resolve add`) or the queue's own rules
      (mergeauto.py, merge.auto); then merge.after_resolve, the scan, the push;
   2. ci: the PR's run of merge.ci_workflow on its new head, green, and the full run of its tree on its trial
-     (mergetrials.own_trial: one rule, a PR merges only when that run is green), green;
+     (pushed with the sync's push, mergetrials.trial_with_push, or here, mergetrials.own_trial: one rule, a PR merges
+     only when that run is green), green;
   3. merge: `gh pr merge`, the car and its stack object done;
   4. deploy: the base's run of the merge commit, its deploy job (merge.deploy_job, or none), the site
      (merge.site_check, or none);
@@ -18,7 +19,8 @@ offline can be swapped through a repository variable (merge.cd_fallback, merge.c
 or gh — the network's, or GitHub's own (a 50x, GraphQL's «Something went wrong») — is tried again (merge.net_retries,
 merge.net_retry_s; the merge looks at the PR first; past the last try the stop names the tries and the pause); after
 the merge the PR is looked at for its merge commit, and after a push for its new head, by single calls (MERGED_LOOKS,
-HEAD_LOOKS); a CI run that failed only on the network is rerun (merge.ci_net_patterns).
+HEAD_LOOKS); a CI run that failed only on the network is rerun (merge.ci_net_patterns); a merge GitHub holds in progress
+for ever after such a failure gets the PR a fresh head, CI on it and the merge again (Rider.nudge, merge.merge_nudges).
 A write of the runner waits for the state's lock another command holds up to merge.lock_wait_s (Rider.state_lock).
 A failure stops the queue until `merge resume` or `merge drop`, any error of the runner's inside a ride too (it is
 never left «riding» with no runner); GitHub not starting a job is no failure.
@@ -1530,6 +1532,14 @@ class Rider(TrialsMixin, WorktreesMixin):
                 raise Stop(f"{br} and {self.remote}/{br} have diverged ({head[:7]} / {ob[:7]})")
         main_ref = f"{self.remote}/{self.base}"
         res = self.sync(wt, br, main_ref)
+        if e.get("nudge_due") and not (res["push"] or ahead):  # a merge GitHub holds of this head: a fresh head
+            code, _, err = self.git(
+                wt, "commit", "--allow-empty", "-q", "-m", "Empty commit: a fresh head for the merge GitHub holds"
+            )
+            if code != 0:
+                raise Stop(f"the empty commit on {br} failed: {clip(err, 200)}")
+            res = dict(res, head=self.rev(wt, "HEAD"), note="an empty commit on its head: a fresh head for the merge")
+            ahead = [res["head"]]
         for f in res["resolved"]:
             self.say(eid, f"resolved {f} from the prepared resolution")
         if res["auto"]:  # the journal's line: what the queue resolved by itself, and how (one merge commit)
@@ -1539,12 +1549,22 @@ class Rider(TrialsMixin, WorktreesMixin):
                     main_ref, (self.rev(wt, main_ref) or "?")[:7], br, "; ".join(res["auto"])
                 ),
             )
-        line = self.trial_tree_line(e, wt, res["head"])
-        if line:
-            self.say(eid, line)
         if res.get("golden"):  # kept before the push: a stop at the scan or the push re-records it on the resume
             self.update(eid, "golden", golden_pending=res["head"])
-        if res["push"] or ahead:
+        g = (self.m.get("auto") or {}).get("golden") or {}
+        pend = self.entry(eid).get("golden_pending")
+        regolden = bool(pend) and (  # a re-record follows the push: its own push takes the trial
+            bool(res.get("golden"))
+            or (
+                self.is_ancestor(wt, pend, res["head"])
+                and self.git(wt, "diff", "--quiet", pend, res["head"], "--", g.get("file") or ".")[0] == 0
+            )
+        )
+        pushing = bool(res["push"] or ahead)
+        line = self.trial_tree_line(e, wt, res["head"], with_push=pushing and not regolden)
+        if line:
+            self.say(eid, line)
+        if pushing:
             self.wait_trial_run(e, wt, res["head"])  # its trial's run of the same tree, still going: that run first
             self.push(
                 eid,
@@ -1559,26 +1579,21 @@ class Rider(TrialsMixin, WorktreesMixin):
                     if res["push"]
                     else "pushed the local head of {}: {} ({})".format(br, res["head"][:7], res["note"])
                 ),
+                trial=not regolden,
             )
+            if e.get("nudge_due"):  # the fresh head is on GitHub
+                self.update(eid, "nudged", nudge_due=None)
         else:
             self.update(eid, "head", head=res["head"], pushed=False, say=res["note"])
-        g = (self.m.get("auto") or {}).get("golden") or {}
-        pend = self.entry(eid).get("golden_pending")
-        if res.get("golden"):
+        if regolden:
             self.golden(eid, wt, br, res["head"])
         elif pend:
-            if (
-                self.is_ancestor(wt, pend, res["head"])
-                and self.git(wt, "diff", "--quiet", pend, res["head"], "--", g.get("file") or ".")[0] == 0
-            ):
-                self.golden(eid, wt, br, res["head"])
-            else:
-                self.update(
-                    eid,
-                    "golden_done",
-                    golden_pending=None,
-                    say="{} has a {} of its own since {}: no re-record".format(br, g.get("file"), pend[:7]),
-                )
+            self.update(
+                eid,
+                "golden_done",
+                golden_pending=None,
+                say="{} has a {} of its own since {}: no re-record".format(br, g.get("file"), pend[:7]),
+            )
         return "ci"
 
     def golden(self, eid, wt, br, head):
@@ -1623,16 +1638,23 @@ class Rider(TrialsMixin, WorktreesMixin):
                 ):
                     raise Stop("the commit of the re-recorded {} on {} failed".format(g["file"], br))
                 new = self.rev(wt, "HEAD")
-                self.push(eid, wt, br, new, "re-recorded {} on the merge: {}, CI anew".format(g["file"], new[:7]))
+                self.push(
+                    eid, wt, br, new, "re-recorded {} on the merge: {}, CI anew".format(g["file"], new[:7]), trial=True
+                )
             else:
                 self.say(eid, "the re-recorded {} is main's: nothing to commit".format(g["file"]))
             self.update(eid, "golden_done", golden_pending=None)
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
 
-    def push(self, eid, wt, br, head, say):
-        """The scan (CLEAN), then a plain push of the branch (never forced); GitHub then has the head CI runs on."""
+    def push(self, eid, wt, br, head, say, trial=False):
+        """The scan (CLEAN), then a plain push of the branch (never forced); GitHub then has the head CI runs on.
+        trial: the riding PR's own trial goes first, with the same commits (mergetrials.trial_with_push), and the
+        branch's push waits until that run tests.
+        """
         self.scan(wt, br)
+        if trial:
+            self.trial_with_push(eid, wt, br, head)
         code, _, err = self.git(wt, "push", "-q", self.remote, br, timeout=300)
         if code != 0:
             raise Stop(f"git push of {br} failed: {clip(err, 200)}")
@@ -2050,7 +2072,9 @@ class Rider(TrialsMixin, WorktreesMixin):
                 )
             self.gates(e)
             self.alive(eid)
-            code, out, err = self.pr_merge(n, e["head"])
+            code, out, err, stuck = self.pr_merge(n, e["head"])
+            if stuck:
+                return self.nudge(e, clip(err or out, 200))
             if code != 0:
                 raise Stop(
                     self.net_gave_up("the merge of #%d" % n, code, out, err)  # noqa: UP031
@@ -2131,30 +2155,96 @@ class Rider(TrialsMixin, WorktreesMixin):
         """gh pr merge; a transient failure of it (the network's, or GitHub's own: a 50x, GraphQL's «Something went
         wrong») is net_retry's rule with one more step: after the pause the PR is looked at first (merged after all:
         done), then the merge is tried again. The look is one call (no tries of its own): a failed look just tries
-        the merge again, whose --match-head-commit refuses a moved head.
+        the merge again, whose --match-head-commit refuses a moved head. A try again that GitHub answers «Merge
+        already in progress» (mergeauto.STUCK_MERGE_RE) is looked at once more after the pause; not merged, that pair
+        is GitHub holding a merge of the head that never ends: stuck (step_merge's nudge). → (code, out, err, stuck).
         """
         tries, pause = self.net_tries()
+        flaky = False
         for i in range(tries + 1):
             code, out, err = self.gh("pr", "merge", str(n), "-R", self.repo, "--merge", "--match-head-commit", head)
-            if code == 0 or i == tries or not mergeauto.is_net(code, "{}\n{}".format(err or "", out or "")):
-                return code, out, err
+            text = "{}\n{}".format(err or "", out or "")
+            if code != 0 and flaky and mergeauto.STUCK_MERGE_RE.search(text):
+                self.out(f"gh pr merge {n}: {clip(err or out, 160)} after a transient failure: the PR looked at again")
+                self.sleep(pause)
+                if self.merged_look(n):
+                    return 0, "", "", False
+                return code, out, err, True
+            if code == 0 or i == tries or not mergeauto.is_net(code, text):
+                return code, out, err, False
+            flaky = True
             self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=", the PR looked at first")  # noqa: UP031
             self.sleep(pause)
-            looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
-            try:
-                if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
-                    self.out("gh pr merge %d: merged after all (the PR looked at)" % n)  # noqa: UP031
-                    return 0, "", ""
-            except (ValueError, AttributeError):
-                pass
-        return code, out, err
+            if self.merged_look(n):
+                return 0, "", "", False
+        return code, out, err, False
+
+    def merged_look(self, n):
+        """One look at the PR (one call, no tries of its own): merged after all → True, said."""
+        looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
+        try:
+            if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
+                self.out("gh pr merge %d: merged after all (the PR looked at)" % n)  # noqa: UP031
+                return True
+        except (ValueError, AttributeError):
+            pass
+        return False
+
+    def nudge(self, e, why):
+        """GitHub holds a merge of the PR's head that never ends (pr_merge: a transient failure, then «Merge already
+        in progress», the PR not merged): a fresh head clears it. Back to the sync with nudge_due: a sync that pushes
+        (main moved) is that fresh head; else the sync pushes an empty commit on the head (the scan, a plain push).
+        Then CI on it and the merge again — its trial's run stands for the same tree. merge.merge_nudges such heads
+        a ride at most (from its resume), then a stop. → the next step.
+        """
+        n, done, most = e["pr"], int(e.get("nudges") or 0), int(self.m.get("merge_nudges") or 0)
+        if done >= most:
+            raise Stop(
+                f"the merge of #{n} is stuck on GitHub: «{why}» after a transient failure, after {done} fresh "
+                f"head(s) (merge.merge_nudges {most}): look at the PR on GitHub, then `depot2 merge resume {n}`"
+            )
+        self.update(
+            e["id"],
+            "nudge",
+            nudges=done + 1,
+            nudge_due=True,
+            say=f"GitHub holds the merge of #{n} @ {e['head'][:7]} in progress («{why}» after a transient failure): "
+            f"a fresh head, then CI and the merge again ({done + 1} of {most}, merge.merge_nudges)",
+        )
+        return "sync"
+
+    def link(self, e):
+        """An entry with neither a stack object nor a car (its PR was on neither when it was added): the ones of its
+        branch, as `merge add` finds them (find_object), kept on the entry, so its stack done and its stage find them.
+        → the entry.
+        """
+        if e.get("st") or e.get("car"):
+            return e
+        try:
+            o, car = find_object(self.state, self.cfg, e["pr"], e["branch"])
+        except MergeError as ex:
+            self.say(e["id"], f"no stack object by its branch: {ex}")
+            return e
+        if o is None and car is None:
+            return e
+        what = " and ".join(x for x in (o["id"] if o else None, f"car {car}" if car else None) if x)
+        return self.update(
+            e["id"],
+            "linked",
+            st=o["id"] if o else None,
+            car=car,
+            say=f"#{e['pr']} by its branch {e['branch']} (its entry named none): {what}",
+        )
 
     def stack_done(self, e, sha):
-        """`stack done --car merged` by itself, under the state's lock; a parked car is marked merged."""
+        """`stack done --car merged` by itself, under the state's lock; a parked car is marked merged. An entry with
+        neither: the ones of its branch first (link).
+        """
         from .stack import Stack
         from .tracks import Tracks
         from .trains import freed_slot_lines
 
+        e = self.link(e)
         reason = i18n.t("merge.done_reason", pr=e["pr"], sha=sha[:7], id=e["id"], word=clip(e.get("word"), 120))
         out = []
         with self.state_lock():
@@ -2498,15 +2588,20 @@ class Rider(TrialsMixin, WorktreesMixin):
         L += trial
         L.append("  merge: gh pr merge %d --merge --match-head-commit <the head CI tested>" % n)  # noqa: UP031
         after = []
-        if e.get("st") and stk._dep_open(e["st"]):
-            t, c = tr.car_by_stack(e["st"])
+        st, car = e.get("st"), e.get("car")
+        if not st and not car:  # the ones of its branch, as the merge's stack done finds them (link)
+            with contextlib.suppress(MergeError):
+                o, car = find_object(self.state, self.cfg, n, br)
+                st = o["id"] if o else None
+        if st and stk._dep_open(st):
+            t, c = tr.car_by_stack(st)
             after.append(
                 "stack done {} --car merged{}".format(
-                    e["st"], i18n.t("merge.plan_car_merged", car="{}:{}".format(t["id"], c["n"])) if c else ""
+                    st, i18n.t("merge.plan_car_merged", car="{}:{}".format(t["id"], c["n"])) if c else ""
                 )
             )
-        elif e.get("car"):
-            after.append(i18n.t("merge.plan_parked_merged", car=e["car"]))
+        elif car:
+            after.append(i18n.t("merge.plan_parked_merged", car=car))
         after.append(f"CI/CD of the merge commit on {self.base}, the deploy job, the site, smoke; the plugins' lines")
         L.append("  after: " + "; ".join(after))
         # the PR merged on top of the simulated main: what the next PR would see
@@ -2533,9 +2628,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         )
         if not prev:
             return [
-                "  trial: %s = its head after the sync, pushed as it is at its CI step (GitHub has it: no scan of "  # noqa: UP031
-                "its own); it merges only when the full run of its tree there is green, with its own CI; now: %s"
-                % (name, now)
+                "  trial: %s = its head after the sync: pushed with the sync's push and before it, which waits until "  # noqa: UP031
+                "its run tests (merge.trial_lead_s at most), or, when the sync pushes nothing, as it is at its CI step "
+                "(GitHub has it: no scan of its own); it merges only when the full run of its tree there is green, "
+                "with its own CI; now: %s" % (name, now)
             ]
         return [
             "  trial: %s = #%d + (%s), built while %s rides (the merge as above, the private scan of what it "  # noqa: UP031
@@ -2547,8 +2643,12 @@ class Rider(TrialsMixin, WorktreesMixin):
 # --- commands --------------------------------------------------------------------------------------------
 
 
-def find_object(state, cfg, n):
-    """The stack object with PR n, or the parked car with it: → (object or None, car ref or None)."""
+def find_object(state, cfg, n, br=None):
+    """The stack object with PR n, or the parked car with it: → (object or None, car ref or None). No object has PR n
+    (nobody set it on one): the object of the open car with PR n; else, with br (the PR's branch), the object whose
+    branch, or whose car's, is br and that names no other PR (the car ↔ object link `agents start`, `stack add` and
+    `stack set --branch` make); else the open car with PR n, or the one open car on br that rides no locomotive.
+    """
     from .stack import Stack
     from .tracks import Tracks
 
@@ -2559,16 +2659,34 @@ def find_object(state, cfg, n):
         raise MergeError(
             "PR #%d is the PR of %s: one object per PR (stack set … --pr)" % (n, ", ".join(o["id"] for o in objs))  # noqa: UP031
         )
+
+    def open_cars(match):
+        return [(t, c) for t in tr.tracks() for c in t["cars"] if match(c) and c["status"] not in ("merged", "dropped")]
+
+    by_pr = open_cars(lambda c: c.get("pr") == n)
+    if not objs:
+        objs = [o for _, c in by_pr if c.get("st") for o in stk.objects() if o["id"] == c["st"]][:1]
+    if not objs and br:
+
+        def of_branch(o):
+            c = tr.car_by_stack(o["id"])[1] or {}
+            return not o.get("pr") and c.get("pr") in (None, n) and br in (o.get("branch"), c.get("branch"))
+
+        objs = [o for o in stk.objects() if of_branch(o)]
+        if len(objs) > 1:
+            raise MergeError(
+                "{} is the branch of {}: one object per branch (stack set … --pr {})".format(
+                    br, ", ".join(o["id"] for o in objs), n
+                )
+            )
     if objs:
         t, c = tr.car_by_stack(objs[0]["id"])
         return objs[0], ("{}:{}".format(t["id"], c["n"]) if c else None)
-    cars = [
-        "{}:{}".format(t["id"], c["n"])
-        for t in tr.tracks()
-        for c in t["cars"]
-        if c.get("pr") == n and c["status"] not in ("merged", "dropped")
-    ]
-    return None, (cars[0] if cars else None)
+    cars = by_pr
+    if not cars and br:
+        cars = open_cars(lambda c: c.get("branch") == br and not c.get("pr") and not c.get("in"))
+        cars = cars if len(cars) == 1 else []
+    return None, ("{}:{}".format(cars[0][0]["id"], cars[0][1]["n"]) if cars else None)
 
 
 def place(q, e, at):
@@ -2683,7 +2801,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
     if pr.get("baseRefName") != r.base:
         raise MergeError("PR #%d goes into %s, not %s" % (n, pr.get("baseRefName"), r.base))  # noqa: UP031
     br = pr["headRefName"]
-    o, car = find_object(state, cfg, n)
+    o, car = find_object(state, cfg, n, br)
     lines = []
     if o is not None:
         if o.get("branch") and o["branch"] != br:
@@ -2878,7 +2996,7 @@ def resume(state, cfg, ref=None, reason=None):
         raise MergeError("%s #%d is %s, not stopped" % (e["id"], e["pr"], STATUS_RU[e["status"]]))  # noqa: UP031
     stop = e.get("stop") or {}
     step = "deploy" if e.get("merged") else None
-    e.update(status="waiting", stop=None, step=step, step_since=None)
+    e.update(status="waiting", stop=None, step=step, step_since=None, nudges=None, nudge_due=None)
     log_line(
         e,
         "resumed{} (it stopped at {}: {})".format(

@@ -36,6 +36,7 @@ T1 = "2015-11-12T00:03:00Z"
 STATES = {  # state → (run status, run conclusion)
     "queued": ("queued", ""),
     "in_progress": ("in_progress", ""),
+    "testing": ("in_progress", ""),  # in progress, its job past its step «Tested tree» (the CI's own look)
     "stuck": ("in_progress", ""),
     "success": ("completed", "success"),
     "failure": ("completed", "failure"),
@@ -97,6 +98,22 @@ def jobs_for(state, main):
                 "runner_name": "runner-1",
                 "labels": [],
                 "steps": [{"name": "run"}],
+            }
+        ]
+    if state == "testing":
+        return [
+            {
+                "name": "Test and build",
+                "status": "in_progress",
+                "conclusion": None,
+                "started_at": T0,
+                "created_at": now_z(),
+                "runner_name": "runner-1",
+                "labels": [],
+                "steps": [
+                    {"name": "Tested tree", "status": "completed", "conclusion": "success"},
+                    {"name": "run", "status": "in_progress", "conclusion": None},
+                ],
             }
         ]
     if state == "queued":

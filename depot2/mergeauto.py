@@ -159,6 +159,9 @@ NET_RE = re.compile(
 GITHUB_RE = re.compile(
     r"HTTP 50[0234]|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|GraphQL: Something went wrong", re.IGNORECASE
 )
+# GitHub's answer to a merge it holds as started and never ends: after a transient failure of `gh pr merge` (a 502),
+# every try again answers this; a fresh head of the PR clears it (Rider.nudge)
+STUCK_MERGE_RE = re.compile(r"Merge already in progress", re.IGNORECASE)
 NOT_NET_RE = re.compile(
     r"Permission denied|Authentication failed|Bad credentials|could not read Username|HTTP 40[0-9]|non-fast-forward|"
     r"\[rejected\]|protected branch|not found|does not exist|no such pull request",
