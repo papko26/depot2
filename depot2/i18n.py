@@ -59,8 +59,16 @@ def set_command(cmd=None):
     return _command[0]
 
 
-def command():
-    return _command[0]
+def command(line=None):
+    """How the command is typed here; with `line`, that line of it to type (command("stack start st-0001"))."""
+    return _command[0] if line is None else f"{_command[0]} {line}"
+
+
+def typed(text):
+    """A text not in the catalogs yet (its module speaks English alone) with {depot2} where it names a command to type:
+    the run's command put there, as t() does for a catalog message. It takes the template, before its own % or format.
+    """
+    return text.replace("{%s}" % COMMAND_FIELD, _command[0])  # noqa: UP031
 
 
 def language():

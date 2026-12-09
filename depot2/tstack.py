@@ -115,15 +115,15 @@ class TeamStack(Stack):
         k = o["kind"]
         if k in ("review", "review-10", "discuss", "ballot"):
             kind = "review" if k == "review-10" else k
-            return "depot2 round --kind {}{}{} --item {} --dry-run".format(kind, inp, solo, o["id"])
+            return i18n.command("round --kind {}{}{} --item {} --dry-run".format(kind, inp, solo, o["id"]))
         if k == "solo":
-            return "depot2 round --kind discuss{}{} --item {} --dry-run".format(
-                inp, solo or " --only <character>", o["id"]
+            return i18n.command(
+                "round --kind discuss{}{} --item {} --dry-run".format(inp, solo or " --only <character>", o["id"])
             )
         if k == "reflect":
-            return f"depot2 reflect{solo}"
+            return i18n.command(f"reflect{solo}")
         if k == "export":
-            return "depot2 export"
+            return i18n.command("export")
         return None
 
     def md(self, heading=True):

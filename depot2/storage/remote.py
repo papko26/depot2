@@ -5,6 +5,7 @@ import importlib
 import os
 import sqlite3
 
+from .. import i18n
 from .rows import DOMAIN_TABLES
 from .sqlite import APPLICATION_ID, SCHEMA, SCHEMA_VERSION, SQLiteRepository
 
@@ -43,7 +44,7 @@ class RemoteRepository(SQLiteRepository):
             db.execute("PRAGMA foreign_keys=ON")
             identity = db.execute("SELECT value FROM metadata WHERE key='application_id'").fetchone()
             if identity is None or identity[0] != str(APPLICATION_ID):
-                raise ValueError("Remote database is not initialized for depot2; run: depot2 init")
+                raise ValueError(f"Remote database is not initialized for depot2; run: {i18n.command('init')}")
             version = db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
             if version is None or version[0] != str(SCHEMA_VERSION):
                 raise ValueError("Unsupported remote depot2 database schema")

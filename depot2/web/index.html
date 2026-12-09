@@ -798,6 +798,8 @@ function T(key, fields) {
   return m.replace(/\{\{|\}\}|\{([A-Za-z0-9_]+)\}/g, (s, f) => (f === undefined ? s[0]
     : fields && Object.prototype.hasOwnProperty.call(fields, f) ? String(fields[f] === null || fields[f] === undefined ? "" : fields[f]) : s));
 }
+// how the command is typed here (the config's `command`, filled in by webui.py): every command the page names starts with it
+const CMD = T("command");
 const labels = (prefix, keys) => Object.fromEntries(keys.map((k) => [k, T(prefix + "." + k)]));
 // the static texts: data-t is the element's text, data-t-title / -placeholder / -aria-label its attribute; once, at load
 function translatePage() {
@@ -1587,7 +1589,7 @@ function trainInfo(t) {  // a train's help (i): its start, its next gate, its li
   return [T("train.start_k") + " " + esc(t.start_ru || "—"), T("car.next", { stage: esc(LIVE.includes(t.state) ? t.gate_ru || "—" : t.status_ru || "—") }),
     T("train.slots_k") + " " + slots + (t.lines ? " · " + esc(t.lines.text) : ""), T("train.counts", t.counts || {}),
     T("train.effort_k") + " " + esc(t.effort ? t.effort.text : "—") + costNote()].map((x) => '<span class="pcmd">' + x + "</span>").join("") +
-    cmds("depot2 trains", "depot2 trains next");
+    cmds(CMD + " trains", CMD + " trains next");
 }
 function trainHead(t, row) {  // its name, title, (a row: its live cars as marks), state, priority, its lines and cost (a row: its counts), (i)
   const marks = row ? '<span class="mini" aria-hidden="true">' + (t.cars || []).filter((c) => !finStage(c.stage))
@@ -1624,7 +1626,7 @@ function idleNote(r) {
   if (!r) return "";
   return ' — <b class="w">' + T("merge.idle", { n: r.open }) + "</b>" + (r.stopped
     ? ": " + T("merge.idle_stopped", { pr: esc(r.stopped) })
-    : " (<code>depot2 merge run --ensure</code>)");
+    : " (<code>" + esc(CMD) + " merge run --ensure</code>)");
 }
 function wtNote(lm) {
   if (!lm || !lm.wt) return "";
@@ -1915,7 +1917,7 @@ function renderAgents() {
   const info = [T("agents.live", { n: live.length }) + (live.length ? " " + T("agents.live_split", { slots: inSlot.size, out: out.length }) : ""),
     T("agents.ended", { n: ended.length }), j.stop_at != null ? T("agents.stop_at", { pct: Math.round(j.stop_at * 100) }) : "",
     T("agents.legend", { silent: esc(j.silent_min != null ? j.silent_min : 20) })].filter(Boolean).map((x) => '<span class="pcmd">' + x + "</span>").join("") +
-    cmds("depot2 agents", "depot2 stack");
+    cmds(CMD + " agents", CMD + " stack");
   const head = '<h2 class="sec-h hh">' + T("slot.title_h") + (sl ? ' <span class="cnt">' + esc(sl.used) + "/" + esc(sl.max) + "</span>" : "") + help("agents", info) +
     '<span class="r">' + foundLine(find.n.agents) + (j.ctx_max_text && j.ctx_max ? "<span>" + T("lines.ring_note", { cap: esc(j.ctx_max_text) }) + "</span>" : "") + "</span></h2>";
   const side = out.length ? '<h2 class="sec-h">' + T("agents.out") + ' <span class="cnt">' + (find.on ? T("common.n_of", { n: outRows.length, total: out.length }) : out.length) +
@@ -2004,7 +2006,7 @@ function mqRunner(j) {  // the runner rides or not (its pid is not shown), and w
   if (j.runner_pid) return T("mq.runner_rides");
   const r = j.runner_idle;
   if (!r) return T("mq.runner_empty");
-  return T("mq.runner_idle", { n: esc(r.open) }) + (r.stopped ? ": " + T("merge.idle_stopped", { pr: esc(r.stopped) }) : " — <code>depot2 merge run --ensure</code>");
+  return T("mq.runner_idle", { n: esc(r.open) }) + (r.stopped ? ": " + T("merge.idle_stopped", { pr: esc(r.stopped) }) : " — <code>" + esc(CMD) + " merge run --ensure</code>");
 }
 function renderMerge() {
   const j = data.merge || {}, open = j.entries || [], sort = sortOf("merge");
@@ -2024,7 +2026,7 @@ function renderMerge() {
     help("mq:queue", inline(mqMeta().means || "")) + "</h3>" +
     (queue.length ? queue.map(mqCard).join("") : '<p class="muted">' + (find.on ? T("common.not_found") : T("mq.empty")) + "</p>") + "</section>" +
     '<section class="mq-col done" aria-label="' + esc(T("mq.done_h")) + '"><h3 class="hh">' + T("mq.done_h") + " " + cnt(last.length, done.length) +
-    help("mq:done", cmds("depot2 merge report --last " + MERGES_SHOWN)) + "</h3>" +
+    help("mq:done", cmds(CMD + " merge report --last " + MERGES_SHOWN)) + "</h3>" +
     (last.length ? last.map(mdCard).join("") : '<p class="muted">' + (find.on ? T("common.not_found") : T("mq.none_merged")) + "</p>") + "</section></div>";
 }
 async function showEntry(id) {  // an entry named elsewhere (a car's place in the queue): its card marked, in sight
@@ -2372,7 +2374,7 @@ function renderArtifacts() {
     found = find.on ? hits.length : 0;
     cnt = ' <span class="cnt">' + (find.on ? T("common.n_of", { n: hits.length, total: rows.length }) : esc(T("art.n_size", { n: rows.length, size: a.size }))) + "</span>";
     hh = help("art", esc(T("art.line", { dir: a.dir, n: rows.length, files: a.files, size: a.size })) + '<span class="pcmd">' + esc(T("art.only_list")) + " · " + esc(T("art.hint")) +
-      (a.cut ? " · " + esc(T("art.cut")) : "") + "</span>" + cmds("depot2 artifacts"));
+      (a.cut ? " · " + esc(T("art.cut")) : "") + "</span>" + cmds(CMD + " artifacts"));
     // the groups with work in sight; the ones without (all arrived) in one line under them, a click shows them
     const gs = artGroups(hits), busy = gs.filter((g) => g.live.length), idle = gs.filter((g) => !g.live.length);
     const idleOpen = find.on || ui.all || !!ui.more.artidle;
@@ -2406,7 +2408,7 @@ function renderRules() {
   const sorted = arrange(kept.map((x) => Object.assign(x, { s: x.h.s })), sortOf("rules"));
   find.n.rules = find.on ? kept.length : 0;
   const head = '<div class="summary hh"><span>' + esc(T("rules.line", { n: r.n, shown: r.shown })) + "</span>" + foundLine(find.n.rules) +
-    help("rules", cmds("depot2 rules")) + "</div>";
+    help("rules", cmds(CMD + " rules")) + "</div>";
   if (!rows.length) return head + '<p class="muted">' + esc(T("rules.none")) + "</p>";
   return head + '<div class="rules">' + sorted.map((x) => ruleCard(x.f, x.i, x.h)).join("") + "</div>" + (find.on && !kept.length ? nothing() : "");
 }
@@ -2426,7 +2428,7 @@ function renderOverview(empties, found) {
       const tab = OVERVIEW_TAB[r.key], hd = (r.head || []).join("; ");
       const name = tab ? '<a href="#' + esc(tab) + '" class="go" data-go="' + esc(tab) + '">' + esc(r.queue) + "</a>" : esc(r.queue);
       return '<div class="dep"><span class="q">' + name + '</span><span class="o num">' + esc(r.open) + '</span><span class="h" title="' + esc(hd) + '">' +
-        (hd ? linkRefs(hd) : "—") + '</span><span class="hh">' + help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command)) + "</span></div>";
+        (hd ? linkRefs(hd) : "—") + '</span><span class="hh">' + help("ov:" + r.key, inline(r.means || "") + cmds(CMD + " " + r.command)) + "</span></div>";
     }).join("") + (names.length ? '<div class="empt">' + T("q.board_empty", { list: names.join(" · ") }) + "</div>" : "") + "</div></section>";
 }
 
@@ -2733,7 +2735,7 @@ function panelCar(j) {
     " · " + esc(KIND_LABELS[j.kind] || j.kind) + (it && it.since ? " · " + T("board.on_stage", { age: age(it.since) }) : "") + "</p>";
 
   const qa = [];
-  if (j.repair) qa.push([T("qa.repair_k"), j.repair.of ? T("qa.fixes_ref", { ref: named(j.repair.of) }) : '<span class="w">' + T("qa.culprit_none") + "</span> (depot2 repair link " + esc(j.car || j.ref) + " --of …)"],
+  if (j.repair) qa.push([T("qa.repair_k"), j.repair.of ? T("qa.fixes_ref", { ref: named(j.repair.of) }) : '<span class="w">' + T("qa.culprit_none") + "</span> (" + esc(CMD) + " repair link " + esc(j.car || j.ref) + " --of …)"],
                         [T("qa.bug_k"), j.repair.bug ? esc(j.repair.bug) : null]);
   if (j.returns) qa.push([T("qa.returns_k"), esc(j.returns) + '<ul class="plain">' + (j.returns_log || []).map((e) => "<li>" + esc(when(e.at) + ": " + (e.why || "—") + (e.object ? " " + T("qa.before_stages", { object: e.object }) : "")) + "</li>").join("") + "</ul>"]);
   const cls = (j.claim_links || []);
@@ -2797,14 +2799,14 @@ function panelAgent(id) {
     [T("agent.started_k"), esc(when(a.started)) + (a.started ? ' <span class="muted">(' + T("time.ago", { age: age(a.started) }) + ")</span>" : "")],
     end,
     [T("agent.paused_k"), a.paused ? esc(when(a.paused.ts) + " — " + (a.paused.why || "") + " (" + (a.paused.by || "") + ")") +
-      ' <span class="muted">depot2 agents resume ' + esc(a.id) + "</span>" : null],
+      ' <span class="muted">' + esc(CMD) + " agents resume " + esc(a.id) + "</span>" : null],
     [T("agent.hand_from_k"), a.hand_from ? agentLink(a.hand_from.agent) + (a.hand_from.why ? ' <span class="muted">' + esc(a.hand_from.why) + "</span>" : "") : null],
     [T("agent.hand_to_k"), a.stopped && a.stopped.hand_to ? agentLink(a.stopped.hand_to) : null],
     [T("agent.how_long"), esc(agentRuns(a))],
     [T("agent.week_k"), a.usage != null ? esc(T("agent.week", { pct: Math.round(a.usage * 1000) / 10, stop: Math.round((a.stop_at || 0) * 100) })) : null],
     [T("agent.gates_k"), a.forced ? esc(T("agent.gates_forced", { why: a.why || "" }) + (a.gates ? " (" + Object.keys(a.gates).join(", ") + ")" : "")) : null],
     [T("agent.stack_k"), a.slot ? esc((a.slot.n || WHERE_LABELS[a.slot.where] || a.slot.where) + " ") + named(a.slot.object) : null],
-    [T("agent.run_id"), a.agent_id ? named(a.agent_id) + (a.model ? ' <span class="muted">' + esc([a.model, a.effort].filter(Boolean).join(" ")) + "</span>" : "") : '<span class="w">' + T("agent.not_attached") + "</span>: depot2 agents attach " + esc(a.id) + " &lt;agentId&gt;"],
+    [T("agent.run_id"), a.agent_id ? named(a.agent_id) + (a.model ? ' <span class="muted">' + esc([a.model, a.effort].filter(Boolean).join(" ")) + "</span>" : "") : '<span class="w">' + T("agent.not_attached") + "</span>: " + esc(CMD) + " agents attach " + esc(a.id) + " &lt;agentId&gt;"],
     [T("agent.turns_k"), a.turns != null ? esc(a.turns) + (a.actions_n != null ? " · " + T("agent.actions_n", { n: esc(a.actions_n) }) : "") : null],
     [T("agent.spent_k"), a.unbooked_turns ? T("agent.spent_part", { spent: esc(a.spent_text), booked: esc(a.booked_text), left: esc(a.unbooked_text), n: esc(a.unbooked_turns) })
       : a.booked_mtok !== null && a.booked_mtok !== undefined ? T("agent.spent_booked", { spent: esc(a.spent_text) })

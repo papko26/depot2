@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 
+from . import i18n
 from .i18n import t
 
 DIR = ".backup"  # inside the state; its own .gitignore says *, so git never sees it
@@ -787,7 +788,7 @@ def drive_status(state, cfg):
         % (
             "on (backup.drive true): daily, started by any depot2 command"
             if on
-            else "off (backup.drive false): only by hand, depot2 backup --drive [--now|--dry-run|--verify]"
+            else f"off (backup.drive false): only by hand, {i18n.command('backup --drive [--now|--dry-run|--verify]')}"
         )
     )
     print(
@@ -814,7 +815,7 @@ def drive_status(state, cfg):
             )
     elif on:
         print(
-            "last success: never. The first run is a person's: depot2 backup --drive --now "
+            f"last success: never. The first run is a person's: {i18n.command('backup --drive --now')} "
             "(no background run starts before it)"
         )
     else:
@@ -859,8 +860,8 @@ def command(state, cfg, a):
     ]
     if drive_only and not a.drive:
         print(
-            "error: {} is for Drive: depot2 backup --drive {} (the git push: depot2 backup --push)".format(
-                drive_only[0], " ".join(drive_only)
+            "error: {} is for Drive: {} {} (the git push: {})".format(
+                drive_only[0], i18n.command("backup --drive"), " ".join(drive_only), i18n.command("backup --push")
             ),
             file=sys.stderr,
         )
@@ -885,6 +886,7 @@ def command(state, cfg, a):
             r.say(f"another backup run holds {state.path(DIR, LOCK)}: nothing to do")
             return 0
         print(
-            f"error: a backup is running already ({state.path(DIR, LOCK)}); see depot2 backup --status", file=sys.stderr
+            f"error: a backup is running already ({state.path(DIR, LOCK)}); see {i18n.command('backup --status')}",
+            file=sys.stderr,
         )
         return 1

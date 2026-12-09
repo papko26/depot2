@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-from . import backup
+from . import backup, i18n
 from .i18n import t
 from .store import now_iso
 
@@ -41,7 +41,7 @@ EXPORT_SKIP = (backup.DIR + "/",)
 EXPORT_NOTE = "README"
 EXPORT_NOTE_TEXT = (
     "The depot's database as text: written by depot2 before each backup push (backup.git.export), as\n"
-    "`depot2 db export` writes it. Every file here is replaced by the next export: do not edit.\n"
+    "`{depot2} db export` writes it. Every file here is replaced by the next export: do not edit.\n"
 )
 EXPORT_TAKEN = ("rounds", "reflections", "characters", backup.DIR)  # the state's own folders
 
@@ -260,7 +260,7 @@ def write_export(state, folder):
     keep, size, changed = {note}, 0, 0
     with state.repository.snapshot():
         mark = db_writes(state)
-        for key, text in [(EXPORT_NOTE, EXPORT_NOTE_TEXT), *export_texts(state, skip=EXPORT_SKIP)]:
+        for key, text in [(EXPORT_NOTE, i18n.typed(EXPORT_NOTE_TEXT)), *export_texts(state, skip=EXPORT_SKIP)]:
             path = os.path.join(folder, *key.split("/"))
             keep.add(path)
             data = text.encode("utf-8")
@@ -789,7 +789,7 @@ def command(state, cfg, a):
             p.say(f"another push holds {state.path(backup.DIR, LOCK)}: nothing to do")
             return 0
         print(
-            f"error: a push is running already ({state.path(backup.DIR, LOCK)}); see depot2 backup --status",
+            f"error: a push is running already ({state.path(backup.DIR, LOCK)}); see {i18n.command()} backup --status",
             file=sys.stderr,
         )
         return 1
@@ -833,7 +833,9 @@ def status(state, cfg):
         )
     else:
         print(
-            "last push: never. The first push is a person's: depot2 backup --push (no background push starts before it)"
+            i18n.typed(
+                "last push: never. The first push is a person's: {depot2} backup --push (no background push starts before it)"
+            )
         )
     n = pending(state, remote, branch, st) if branch else 0
     w = writes_pending(state, g, st)
@@ -863,7 +865,7 @@ def status(state, cfg):
                 err.get("ts"),
                 err.get("step"),
                 err.get("reason"),
-                " (needs a person: no background push until depot2 backup --push succeeds)"
+                i18n.typed(" (needs a person: no background push until {depot2} backup --push succeeds)")
                 if err.get("person")
                 else " (retried in the background, at most every %d min)" % wait_min(g, st),  # noqa: UP031
             )

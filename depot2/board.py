@@ -295,7 +295,9 @@ class Board:
         nx = self.trains.next()
         reps = [o["id"] for o in nx["repairs"]]
         nxt = [
-            self._next_entry("now", o, why=t("board.why_repair"), command="depot2 stack start {}".format(o["id"]))
+            self._next_entry(
+                "now", o, why=t("board.why_repair"), command=i18n.command("stack start {}".format(o["id"]))
+            )
             for o in nx["repairs"]
         ]
         nxt += [
@@ -305,7 +307,9 @@ class Board:
             for p in nx["picks"]
         ]
         nxt += [
-            self._next_entry("now", o, why=t("board.why_autostart"), command="depot2 stack start {}".format(o["id"]))
+            self._next_entry(
+                "now", o, why=t("board.why_autostart"), command=i18n.command("stack start {}".format(o["id"]))
+            )
             for o in nx["stack"]
             if o["id"] not in reps
         ]

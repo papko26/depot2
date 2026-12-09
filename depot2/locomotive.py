@@ -22,7 +22,7 @@ the pulled cars as its queue, in order.
 import os
 import re
 
-from . import gates
+from . import gates, i18n
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -353,7 +353,7 @@ class Coupling:
             return None
         text = t("loco.branch_own", ref=xref, branch=branch, lead=lref, lead_branch=lb)
         if not force:
-            cmd = "depot2 tracks car set %s --branch %s" % (xref, branch)  # noqa: UP031
+            cmd = i18n.command("tracks car set %s --branch %s" % (xref, branch))  # noqa: UP031
             raise LocomotiveError(text + "\n" + t("loco.branch_force_hint", cmd=cmd))
         if not (why or "").strip():
             raise LocomotiveError(t("gates.force_needs_why", text=text))
@@ -456,7 +456,10 @@ class Coupling:
                 return answers
             raise LocomotiveError(
                 "\n".join(
-                    [*answers, t("loco.force_hint", cmd="depot2 tracks car carry %s %s" % (lref, " ".join(added)))]  # noqa: UP031
+                    [
+                        *answers,
+                        t("loco.force_hint", cmd=i18n.command(f"tracks car carry {lref} {' '.join(added)}")),
+                    ]
                 )
             )
         if missing and not (why or "").strip():

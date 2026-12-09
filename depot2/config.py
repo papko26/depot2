@@ -508,7 +508,7 @@ def load(state_root, sets=None, warn=_warn_once):
 def check(cfg):
     i18n.check_language(cfg.get("language"))
     c = cfg.get("command")
-    if not isinstance(c, str) or not c.strip() or c != c.strip() or any(ch in c for ch in '{}<>&"\n'):
+    if not isinstance(c, str) or not c.strip() or c != c.strip() or any(ch in c for ch in '{}%<>&"\n'):
         raise ValueError(t("config.command"))
     if cfg["effort"] is not None and cfg["effort"] not in EFFORTS:
         raise ValueError(t("config.effort", efforts=", ".join(EFFORTS)))

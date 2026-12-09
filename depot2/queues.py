@@ -101,8 +101,10 @@ class Queue:
         e = self.get(eid)
         if self.OPEN and e["status"] not in self.OPEN and e["status"] not in self.ALSO_FROM.get(status, ()):
             raise QueueError(
-                "{} is «{}»: it is closed and stays so (only an open one — {} — changes); the history keeps "
-                "it, new work is a new entry: depot2 {} add …".format(
+                i18n.typed(
+                    "{} is «{}»: it is closed and stays so (only an open one — {} — changes); the history keeps "
+                    "it, new work is a new entry: {depot2} {} add …"
+                ).format(
                     eid,
                     self.STATUS_LABELS.get(e["status"], e["status"]),
                     ", ".join(self.STATUS_LABELS.get(s, s) for s in self.OPEN),
@@ -434,7 +436,7 @@ def overview(state, cfg, now=None):
     L.append("|---|---|---|---|---|")
     for name, count, head, cmd, prio, _ in rows:
         L.append(
-            "| {} | {} | {} | {} | `depot2 {} --md` |".format(
+            i18n.typed("| {} | {} | {} | {} | `{depot2} {} --md` |").format(
                 name, count, prio_cell(prio) if prio is not None else "—", _cell("; ".join(head) or "—"), cmd
             )
         )

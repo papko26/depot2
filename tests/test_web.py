@@ -1318,12 +1318,12 @@ class WebFrameTest(WebBase):
         self.assertIn('<symbol id="info-i"', self.html)
         for part in (
             'help("col:" + c.stage, esc(c.means))',
-            'help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command))',
+            'help("ov:" + r.key, inline(r.means || "") + cmds(CMD + " " + r.command))',
             'help("q:" + def.name, cmds(def.command))',
             'help("mq:queue", inline(mqMeta().means || ""))',
-            'help("mq:done", cmds("depot2 merge report --last " + MERGES_SHOWN))',
-            'help("rules", cmds("depot2 rules"))',
-            'cmds("depot2 artifacts"))',
+            'help("mq:done", cmds(CMD + " merge report --last " + MERGES_SHOWN))',
+            'help("rules", cmds(CMD + " rules"))',
+            'cmds(CMD + " artifacts"))',
             'help("tracks", T("tracks.hint"))',
             'help("agents", info)',
             'T("agents.legend", { silent:',
@@ -1725,7 +1725,7 @@ class WebLinesTest(WebBase):
             '<div class="dep hd">',
             "r.n !== 0",
             'T("q.board_empty", { list: names.join(" · ") })',
-            'help("ov:" + r.key, inline(r.means || "") + cmds("depot2 " + r.command))',
+            'help("ov:" + r.key, inline(r.means || "") + cmds(CMD + " " + r.command))',
         ):
             self.assertIn(part, q)
         art = self.part("function artRow(f, h)", "// the project's rules for its builders")

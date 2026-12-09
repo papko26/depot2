@@ -199,7 +199,7 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
         why,
         ref or bug,
         t("claims.target"),
-        f"depot2 repair add --of {of}",
+        i18n.command(f"repair add --of {of}"),
         error=ClaimError,
     )
     if not _text(title):
@@ -272,7 +272,7 @@ def link(state, cfg, repair, of, why=None, by="repair link", force=False):
         why,
         xref,
         t("claims.target"),
-        f"depot2 repair link {repair} --of {of}",
+        i18n.command(f"repair link {repair} --of {of}"),
         error=ClaimError,
     )
     L = []

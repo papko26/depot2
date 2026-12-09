@@ -8,6 +8,7 @@ import sqlite3
 import threading
 from urllib.parse import quote_from_bytes
 
+from .. import i18n
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
 
 SCHEMA_VERSION = 3
@@ -89,7 +90,7 @@ class SQLiteRepository:
             db.close()
             raise ValueError(
                 f"the depot's database is of storage schema {version}, this depot2 writes {SCHEMA_VERSION}: "
-                "run `depot2 migrate` (the old one is kept beside the new)"
+                f"run `{i18n.command()} migrate` (the old one is kept beside the new)"
             )
         self._local.schema = version
         return db
@@ -260,7 +261,7 @@ class SQLiteRepository:
             files = sorted(n for n in DOCUMENTS | STREAMS if os.path.isfile(os.path.join(root, n)))
             if files:
                 raise ValueError(
-                    f"the depot's state is still in files ({files[0]} …): run `depot2 migrate` to move it into the "
+                    f"the depot's state is still in files ({files[0]} …): run `{i18n.command()} migrate` to move it into the "
                     "database; no new database is made beside them"
                 )
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)

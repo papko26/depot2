@@ -325,7 +325,7 @@ class Trains:
                 repairs.append(o)
                 left -= 1
             else:
-                repairs_next.append({"stack": o, "command": "depot2 stack start {}".format(o["id"])})
+                repairs_next.append({"stack": o, "command": i18n.command("stack start {}".format(o["id"]))})
         upcoming += repairs_next
         for tn in pri.ordered(self.trains(include_done=False)):
             if tn["state"] != "impl":
@@ -335,7 +335,7 @@ class Trains:
                         {
                             "train": tn,
                             "owner": bool(tn["start"].get("owner")),
-                            "command": "depot2 trains state {} impl".format(tn["name"]),
+                            "command": i18n.command("trains state {} impl".format(tn["name"])),
                         }
                     )
                 continue
@@ -362,7 +362,7 @@ class Trains:
                 continue
             if any(stk.dep_waiting(d) for d in o.get("depends_on") or []):
                 continue
-            cmd = "depot2 stack start {}".format(o["id"])
+            cmd = i18n.command("stack start {}".format(o["id"]))
             dor = stack_dor(o)
             if dor and o.get("autostart"):
                 gated.append({"stack": o, "dor": dor, "command": cmd})
@@ -429,9 +429,9 @@ class Trains:
         other = self.of_car(ref)
         if other is not None and other is not tn:
             raise TrainError(
-                "{} is in train {} already: a car rides one train (`depot2 trains car drop {} {}`)".format(
-                    ref, other["name"], other["name"], ref
-                )
+                i18n.typed(
+                    "{} is in train {} already: a car rides one train (`{depot2} trains car drop {} {}`)"
+                ).format(ref, other["name"], other["name"], ref)
             )
         return ref
 
@@ -592,7 +592,7 @@ class Trains:
                 why,
                 name,
                 STATE_LABELS[to],
-                f"depot2 trains state {name} {to}",
+                i18n.command(f"trains state {name} {to}"),
                 error=TrainError,
             )
         lines = []
@@ -956,7 +956,8 @@ class Trains:
                 i18n.t(
                     "trains.repairs",
                     list="; ".join(
-                        "{} «{}» — `depot2 stack start {}`".format(o["id"], o["title"], o["id"]) for o in reps
+                        i18n.typed("{} «{}» — `{depot2} stack start {}`").format(o["id"], o["title"], o["id"])
+                        for o in reps
                     ),
                 )
             )
@@ -986,7 +987,9 @@ class Trains:
                 i18n.t(
                     "trains.then_stack",
                     list="; ".join(
-                        "{} «{}» ({}) — `depot2 stack start {}`".format(o["id"], o["title"], pri.cell(o), o["id"])
+                        i18n.typed("{} «{}» ({}) — `{depot2} stack start {}`").format(
+                            o["id"], o["title"], pri.cell(o), o["id"]
+                        )
                         for o in stack_picks
                     ),
                 )
@@ -1241,7 +1244,7 @@ def freed_slot_lines(state, cfg):
             for p in nx["picks"]
         ]
         + [
-            "{} ({}) — `depot2 stack start {}`".format(o["id"], pri.cell(o), o["id"])
+            i18n.typed("{} ({}) — `{depot2} stack start {}`").format(o["id"], pri.cell(o), o["id"])
             for o in nx["stack"]
             if o not in nx["repairs"]
         ]

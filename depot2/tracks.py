@@ -561,8 +561,8 @@ class Tracks:
 
     def car_command(self, t, c):
         if c.get("st") and any(o["id"] == c["st"] for o in self.stack.queue()):
-            return "depot2 stack start {}".format(c["st"])
-        return "depot2 tracks car stack {}:{} --start".format(t["id"], c["n"])
+            return i18n.command("stack start {}".format(c["st"]))
+        return i18n.command("tracks car stack {}:{} --start".format(t["id"], c["n"]))
 
     # --- writing ---------------------------------------------------------------------------------
 
@@ -1111,21 +1111,23 @@ class Tracks:
         live = c.get("st") if c.get("st") and self.stack._dep_open(c["st"]) else None
         if status is not None and live and status != c["status"]:
             raise TrackError(
-                f"{ref}: its stack object {live} is in the stack, the status goes with it: depot2 stack done {live} "
+                f"{ref}: its stack object {live} is in the stack, the status goes with it: {i18n.command()} stack done {live} "
                 f"--car merged|dropped|back --reason «…», stack start {live} or stack park {live} --reason «…» "
                 "(--status is for a car with no object in the stack)"
             )
         if st is not None and st != c.get("st"):
             if live:
                 raise TrackError(
-                    f"{ref} is linked to {live}, which is in the stack: done with it first (depot2 stack done {live} "
+                    f"{ref} is linked to {live}, which is in the stack: done with it first ({i18n.command()} stack done {live} "
                     "--car back --reason «…»), then --st"
                 )
             ot, oc = self.car_of_stack(st)
             if oc is not None and oc is not c:
                 raise TrackError(
-                    "{} is or was the stack object of {}:{}: a car links only to an object of its own "
-                    "(a new one: depot2 tracks car stack {})".format(st, ot["id"], oc["n"], ref)
+                    i18n.typed(
+                        "{} is or was the stack object of {}:{}: a car links only to an object of its own "
+                        "(a new one: {depot2} tracks car stack {})"
+                    ).format(st, ot["id"], oc["n"], ref)
                 )
 
     def _car_status(self, c, status):
@@ -1304,9 +1306,9 @@ class Tracks:
             raise TrackError(i18n.t("tracks.rides_stack", ref=ref, lead=c["in"]))
         if self.posted(c):
             raise TrackError(
-                "{} is in the post-stack ({}, PR #{}): `depot2 stack start {}` brings it back for work".format(
-                    ref, c["st"], c.get("pr"), c["st"]
-                )
+                i18n.typed(
+                    "{} is in the post-stack ({}, PR #{}): `{depot2} stack start {}` brings it back for work"
+                ).format(ref, c["st"], c.get("pr"), c["st"])
             )
         if c["status"] not in CAR_OPEN and not back:
             raise TrackError(
@@ -1396,7 +1398,7 @@ class Tracks:
             why,
             ref,
             stage_labels.stage_name("build"),
-            f"depot2 tracks car stack {ref} --start",
+            i18n.command(f"tracks car stack {ref} --start"),
             error=TrackError,
         )
 

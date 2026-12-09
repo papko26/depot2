@@ -164,7 +164,7 @@ def docs_state(recs, stage, ref=None):
         "state": state,
         "word": DOCS_WORD[state],
         "done": state == "now",
-        "cmd": "depot2 car stage %s docs" % (ref or "…"),
+        "cmd": i18n.command("car stage %s docs" % (ref or "…")),
     }
 
 

@@ -493,7 +493,7 @@ class Stack:
             why,
             o["id"],
             stage_labels.stage_name("build"),
-            cmd or "depot2 stack start {}".format(o["id"]),
+            cmd or i18n.command("stack start {}".format(o["id"])),
             error=StackError,
         )
 
@@ -668,7 +668,13 @@ class Stack:
             "limit": gates.post_unmet(self, oid, o["where"]),
         }
         forced = gates.check(
-            unmet, force, why, oid, stage_labels.stage_name("acceptance"), f"depot2 stack post {oid}", error=StackError
+            unmet,
+            force,
+            why,
+            oid,
+            stage_labels.stage_name("acceptance"),
+            i18n.command(f"stack post {oid}"),
+            error=StackError,
         )
         self.last_forced = forced
         was = o["where"]

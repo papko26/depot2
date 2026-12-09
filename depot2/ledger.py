@@ -4,7 +4,7 @@ The code never lets a balance go below zero, and never closes the same stake twi
 (amount unknown) live in pending.jsonl, not in the ledger.
 """
 
-from . import characters
+from . import characters, i18n
 from .store import now_iso
 
 DEBITS = ("stake", "brainstorm_fee", "order", "lock")
@@ -233,8 +233,8 @@ class Ledger:
             % (what, len(back), back[0]["id"], back[-1]["id"], "keep" if forfeit else "refund")
         )
         if forfeit:
-            msg += "; to take tokens, fine instead: depot2 fine <character|all> <n> --round {}{} --reason …".format(
-                round_id, " --point " + point if point else ""
+            msg += "; to take tokens, fine instead: {} fine <character|all> <n> --round {}{} --reason …".format(
+                i18n.command(), round_id, " --point " + point if point else ""
             )
         return LedgerError(msg)
 

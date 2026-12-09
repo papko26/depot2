@@ -12,6 +12,7 @@ import json
 import os
 import pkgutil
 import re
+import shutil
 import string
 import tempfile
 import unittest
@@ -251,6 +252,108 @@ class ThroughTheCatalogTest(unittest.TestCase):
             if env is not None:
                 os.environ[i18n.ENV] = env
             i18n.configure()
+
+
+class CommandTest(unittest.TestCase):
+    """How the command is typed (the config's `command`, depot2 by default): every hint and message that names a command
+    says it, and so do --help and the web view; no text in the code or the catalogs types depot2 itself.
+    """
+
+    CMD = "python3 tools/run.py"
+
+    def tearDown(self):
+        i18n.set_command(None)
+
+    def _depot(self, cfg):
+        d = tempfile.mkdtemp(prefix="team-test-")
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "config.json"), "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        return d
+
+    @staticmethod
+    def _typed():
+        """A command typed as depot2 itself: `depot2 ` and one of its commands (the prose's «depot2» is left alone)."""
+        from depot2 import cli
+
+        sub = next(a for a in cli.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+        words = "|".join(sorted(map(re.escape, sub.choices), key=len, reverse=True))
+        return re.compile(r"(?<![\w/.\-{])depot2 (?=(?:%s)\b|--)" % words)  # noqa: UP031
+
+    def test_the_default_is_depot2(self):
+        config.load(self._depot({}))
+        self.assertEqual(i18n.command(), "depot2")
+        self.assertEqual(i18n.command("stack start st-0001"), "depot2 stack start st-0001")
+        self.assertIn("`depot2 principles render`", i18n.t("principles.banner", lang="en"))
+
+    def test_the_config_names_it_and_the_hints_the_help_and_the_page_say_it(self):
+        from depot2 import cli, webui
+
+        d = self._depot({"command": self.CMD})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(["--state", d, "stack", "--help"])
+        self.assertTrue(out.getvalue().startswith("usage: %s stack" % self.CMD), out.getvalue()[:80])  # noqa: UP031
+        config.load(d)
+        self.assertEqual(i18n.command(), self.CMD)
+        self.assertIn(f"`{self.CMD} principles render`", i18n.t("principles.banner", lang="en"))
+        self.assertEqual(i18n.typed("`{depot2} merge run --ensure`"), f"`{self.CMD} merge run --ensure`")
+        for lang in i18n.LANGS:
+            msgs = i18n.web_messages(lang)
+            self.assertEqual(msgs["command"], self.CMD)
+            self.assertEqual([k for k, v in msgs.items() if "{depot2}" in v], [], lang)
+        self.assertIn(self.CMD, webui.queue_meta()[0]["command"])
+        h = helpers.TempState()
+        self.addCleanup(h.close)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = cli.main(["--state", h.dir, "--set", "command=" + self.CMD, "queues"])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertIn(f"`{self.CMD} stack --md`", out.getvalue())
+        self.assertIsNone(self._typed().search(out.getvalue()), out.getvalue())
+
+    def test_a_command_that_cannot_stand_in_a_message_is_refused(self):
+        for bad in ("", " depot2", "run{x}", "run 50%", "a<b", 'a"b', "a\nb", 5, None):
+            with self.assertRaises(ValueError) as e:
+                config.load(self._depot({"command": bad}))
+            self.assertEqual(str(e.exception), i18n.t("config.command"), repr(bad))
+
+    def test_no_text_types_the_command_itself(self):
+        rx = self._typed()
+        bad = [
+            f"{lang}: {k}"
+            for lang in i18n.LANGS
+            for k, m in i18n.catalog(lang).items()
+            if not k.startswith(i18n.INPUT)
+            for v in variants(m)
+            if rx.search(v)
+        ]
+        # agents.py's own messages (English, not in the catalogs yet) still type it: they move with that file's turn
+        for path in glob.glob(os.path.join(PKG, "**", "*.py"), recursive=True):
+            rel = os.path.relpath(path, ROOT)
+            if os.sep + "catalogs" + os.sep in path or rel == os.path.join("depot2", "agents.py"):
+                continue
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            docs = {
+                id(n.body[0].value)
+                for n in ast.walk(tree)
+                if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and n.body
+                and isinstance(n.body[0], ast.Expr)
+            }
+            bad += [
+                f"{rel}:{n.lineno}"
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and rx.search(n.value)
+            ]
+        with open(os.path.join(PKG, "web", "index.html"), encoding="utf-8") as f:
+            bad += [
+                f"index.html:{i}"
+                for i, line in enumerate(f, 1)
+                if not line.lstrip().startswith("//") and re.search(r"[\"'(>]depot2 ", line)
+            ]
+        self.assertEqual(bad, [])
 
 
 class LanguageTest(unittest.TestCase):

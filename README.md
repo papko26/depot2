@@ -505,6 +505,7 @@ The config is read in layers, each deep-merged over the one before:
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
 | `language` | `en` | the language of every message: `en` or `ru` (`$DEPOT2_LANG` beats it) |
+| `command` | `depot2` | how the command is typed in every hint, in `--help` and in the web view: a project that runs depot2 through its own entry point names that one (`python3 tools/run.py`) |
 | `characters` | null (no team) | the team of the rounds (`examples/demo/config.json` has one) |
 | `deep_repo.clone`, `read_dirs` | null, `[]` | what a team round may read |
 | `repair.bugs` | null | a Markdown bug table whose first column is the bug's id |

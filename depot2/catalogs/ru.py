@@ -1435,7 +1435,7 @@ MESSAGES = {
     # --- проверки и предупреждения конфига (config.py) ---
     "config.command": (
         "command — как набирается команда (depot2 или своя точка входа проекта, например python3 tools/run.py): "
-        "одна строка, без фигурных скобок, <, >, & и кавычек"
+        "одна строка, без фигурных скобок, %, <, >, & и кавычек"
     ),
     "config.models": "models — {{роль: имя модели или null: model}} для ролей {roles}",
     "config.usage_cmd": "agents.usage_cmd — команда, список строк (она печатает долю окна), или null",
@@ -3205,6 +3205,7 @@ MESSAGES = {
     "webui.file_not_served": "файл не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "in.webui.yes": r"да",
     # --- the page (web/index.html): T(key) there names these keys without the `web.` prefix ---
+    "web.command": "{depot2}",  # how the command is typed (the config's command), filled in for the page
     "web.top.ro": "только показ · 127.0.0.1",
     "web.top.tabs": "вид",
     "web.top.all_fin": "прибывшие и списанные",

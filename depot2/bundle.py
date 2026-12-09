@@ -243,7 +243,7 @@ def add_principles(b, state, cfg):
     p = Principles(state, cfg)
     if not p.entries(True):
         return
-    b.sources.append("depot2 principles render ({})".format(state.path("principles.json")))
+    b.sources.append("{} ({})".format(i18n.command("principles render"), state.path("principles.json")))
     b.add(
         t("bundle.principles"),
         p.round_line() + "\n\n" + p.render(banner=False),

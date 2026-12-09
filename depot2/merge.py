@@ -801,8 +801,11 @@ class Rider(TrialsMixin, WorktreesMixin):
         except LockBusy:
             if busy and not got:
                 self.out(
-                    "the state's lock is still held after %d s: the runner leaves; `depot2 merge run --ensure` "  # noqa: UP031
-                    "goes on from the same step" % (time.monotonic() - t0)
+                    i18n.typed(
+                        "the state's lock is still held after %d s: the runner leaves; `{depot2} merge run --ensure` "
+                        "goes on from the same step"
+                    )
+                    % (time.monotonic() - t0)
                 )
             raise
 
@@ -921,7 +924,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     )
                 )
                 self.out(
-                    '  after the fix: depot2 merge resume %d; or: depot2 merge drop %d --reason "…"'  # noqa: UP031
+                    i18n.typed('  after the fix: {depot2} merge resume %d; or: {depot2} merge drop %d --reason "…"')
                     % (st["pr"], st["pr"])
                 )
                 return 1
@@ -968,8 +971,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         except GithubExit:
             g = self.entry(eid).get("github") or {}
             self.out(
-                "waiting for GitHub since %s (%s): the runner leaves %s waiting; `depot2 merge run` goes on, "  # noqa: UP031
-                "`depot2 merge rerun %d` reruns its run"
+                i18n.typed(
+                    "waiting for GitHub since %s (%s): the runner leaves %s waiting; `{depot2} merge run` goes on, "
+                    "`{depot2} merge rerun %d` reruns its run"
+                )
                 % (hhmm(g.get("since")), g.get("reason"), eid, self.entry(eid)["pr"])
             )
             return "github"
@@ -1099,7 +1104,9 @@ class Rider(TrialsMixin, WorktreesMixin):
             say=f"STOP: {reason}",
         )
         self.out(
-            '  the queue is stopped: after the fix `depot2 merge resume %d`, or `depot2 merge drop %d --reason "…"'  # noqa: UP031
+            i18n.typed(
+                '  the queue is stopped: after the fix `{depot2} merge resume %d`, or `{depot2} merge drop %d --reason "…"'
+            )
             % (e["pr"], e["pr"])
         )
         try:  # the trials stood on it: thrown away (mergetrials.py); its own stays for its resume
@@ -1258,10 +1265,10 @@ class Rider(TrialsMixin, WorktreesMixin):
                 stops.append(
                     (
                         f,
-                        "no prepared resolution for {} ({} / {}): depot2 merge resolve add {} --ours {} "
-                        "--theirs {} --from <the resolved file>{}".format(
-                            f, o[:12], t[:12], f, o, t, f" ({why})" if why else ""
-                        ),
+                        i18n.typed(
+                            "no prepared resolution for {} ({} / {}): {depot2} merge resolve add {} --ours {} "
+                            "--theirs {} --from <the resolved file>{}"
+                        ).format(f, o[:12], t[:12], f, o, t, f" ({why})" if why else ""),
                     )
                 )
         if stops:
@@ -1614,9 +1621,11 @@ class Rider(TrialsMixin, WorktreesMixin):
             got = sorted(os.path.join(d, f) for d, _, fs in os.walk(out_dir) for f in fs if f == name)
             if code != 0 or len(got) != 1:
                 raise Stop(
-                    "the re-record of %s on %s @ %s failed (%s, %d %s): %s — main's %s is in the branch: re-record "  # noqa: UP031
-                    "it, commit, push, then `depot2 merge resume %d` (on the resume the queue tries it again "
-                    "while the branch has no %s of its own)"
+                    i18n.typed(
+                        "the re-record of %s on %s @ %s failed (%s, %d %s): %s — main's %s is in the branch: re-record "
+                        "it, commit, push, then `{depot2} merge resume %d` (on the resume the queue tries it again "
+                        "while the branch has no %s of its own)"
+                    )
                     % (
                         g.get("file"),
                         br,
@@ -2201,7 +2210,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         if done >= most:
             raise Stop(
                 f"the merge of #{n} is stuck on GitHub: «{why}» after a transient failure, after {done} fresh "
-                f"head(s) (merge.merge_nudges {most}): look at the PR on GitHub, then `depot2 merge resume {n}`"
+                f"head(s) (merge.merge_nudges {most}): look at the PR on GitHub, then `{i18n.command()} merge resume {n}`"
             )
         self.update(
             e["id"],
@@ -2843,7 +2852,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
                 why,
                 "PR #%d" % n,  # noqa: UP031
                 stage_name("queued"),
-                "depot2 merge add %d --word «…»" % n,  # noqa: UP031
+                i18n.command("merge add %d --word «…»" % n),  # noqa: UP031
                 error=MergeError,
             )
         except MergeError as e:  # what the PR's section gave, under the refusal
@@ -2951,7 +2960,11 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         reading.save("merge add")  # read fresh from the disk: after the stage rows and the object's status wrote
     if not os.path.isdir(wt):
         lines.append(f"warning: no worktree {wt} yet: the ride stops there")
-    lines.append("ride: depot2 merge run (one runner; in the background) — dry run first: depot2 merge run --dry-run")
+    lines.append(
+        i18n.typed(
+            "ride: {depot2} merge run (one runner; in the background) — dry run first: {depot2} merge run --dry-run"
+        )
+    )
     return e, lines
 
 
@@ -3009,7 +3022,7 @@ def resume(state, cfg, ref=None, reason=None):
     return (
         e,
         [
-            "%s #%d waits again, %s; the queue goes on: depot2 merge run"  # noqa: UP031
+            i18n.typed("%s #%d waits again, %s; the queue goes on: {depot2} merge run")
             % (
                 e["id"],
                 e["pr"],
@@ -3072,7 +3085,7 @@ def rerun(state, cfg, ref, sh=None):
             e["id"],
             e["pr"],
             g["reruns"],
-            "" if r.lock_held() else "; the runner is not running: depot2 merge run",
+            "" if r.lock_held() else i18n.typed("; the runner is not running: {depot2} merge run"),
         )
     ]
 
@@ -3134,7 +3147,7 @@ def idle_how(st):
     """(why, what starts it again) when no runner rides the queue: why is None but for a stopped queue."""
     if st is not None:
         return i18n.t("merge.stopped_at", pr=st["pr"]), i18n.t("merge.resume_or_drop", pr=st["pr"])
-    return None, "`depot2 merge run --ensure`"
+    return None, i18n.typed("`{depot2} merge run --ensure`")
 
 
 def runner_cell(state, s=None):

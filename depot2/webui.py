@@ -264,7 +264,7 @@ def queue_meta():
         {
             "name": n,
             "title": i18n.t(title),
-            "command": f"depot2 {c}",
+            "command": i18n.command(c),
             "open": list(q[n][0]),
             "status_ru": plain(q[n][1]),
             "labels": {k: plain(v) for k, v in q[n][2].items()},
@@ -497,7 +497,7 @@ def search_results(state, cfg, q):
     from .storage.search import search
 
     if not state.is_sqlite:
-        raise ValueError("Initialize a SQLite depot with: depot2 init")
+        raise ValueError(i18n.typed("Initialize a SQLite depot with: {depot2} init"))
     return search(
         state.repository,
         (q.get("q") or [""])[0],

@@ -134,9 +134,9 @@ class CarService:
                         "stages.docs_needs_slot",
                         ref=self.ref,
                         obj=self.ref if self.obj is None else self.obj["id"],
-                        cmd=f"depot2 tracks car stack {self.car_ref} --start"
+                        cmd=i18n.command(f"tracks car stack {self.car_ref} --start")
                         if self.car is not None
-                        else f"depot2 stack start {self.ref}",
+                        else i18n.command(f"stack start {self.ref}"),
                     )
                 )
             cmd = None if (cur, stage) == ("docs", "build") and self.in_slot() else self.owned(stage)

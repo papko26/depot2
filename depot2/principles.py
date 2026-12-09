@@ -391,7 +391,9 @@ class Principles(Queue):
         """
         path = os.path.abspath(os.path.expanduser(out)) if out else self.target()
         if not path:
-            raise QueueError("no PRINCIPLES.md yet: `depot2 principles import FILE` first, or `render --out PATH`")
+            raise QueueError(
+                i18n.typed("no PRINCIPLES.md yet: `{depot2} principles import FILE` first, or `render --out PATH`")
+            )
         if path == self.target() and self.live_target():
             return path, None
         text = self.render()

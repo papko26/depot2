@@ -1460,7 +1460,7 @@ MESSAGES = {
     # --- the config's checks and warnings (config.py) ---
     "config.command": (
         "command is how the command is typed (depot2, or a project's own entry point such as python3 tools/run.py): "
-        "one line, without braces, <, >, & or quotes"
+        "one line, without braces, %, <, >, & or quotes"
     ),
     "config.models": "models is {{role: a model's name, or null: model}} for the roles {roles}",
     "config.usage_cmd": "agents.usage_cmd must be a command, a list of strings (it prints the window's share), or null",
@@ -3255,6 +3255,7 @@ MESSAGES = {
     "webui.file_not_served": "the file is not served: {path} (only .md files in the web.docs.dirs folders)",
     "in.webui.yes": r"1|true|yes",
     # --- the page (web/index.html): T(key) there names these keys without the `web.` prefix ---
+    "web.command": "{depot2}",  # how the command is typed (the config's command), filled in for the page
     "web.top.ro": "view only · 127.0.0.1",
     "web.top.tabs": "view",
     "web.top.all_fin": "arrived and scrapped",
@@ -3554,7 +3555,7 @@ MESSAGES = {
     "web.dec.count_found": "found {n} of {total}",
     "web.dec.none": "no decisions yet",
     "web.dec.note": (
-        "Newest on top. <code>{depot2} decide</code> writes them; here they are only shown (<code>depot2 "
+        "Newest on top. <code>{depot2} decide</code> writes them; here they are only shown (<code>{depot2} "
         "decisions</code>)."
     ),
     "web.q.stopped_at": "stopped at {point}",

@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 from . import bundle as bundle_mod
-from . import characters, effort, extras, prompts, push, schema
+from . import characters, effort, extras, i18n, prompts, push, schema
 from . import stack as stack_mod
 from .executors import CallFailed, CallSpec, FatalError, describe, run_call
 from .i18n import t
@@ -753,7 +753,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                 e,
                 ""
                 if holder.get("brainstorm")
-                else f"; the answers saved stay: depot2 round --resume {rid} calls only for the missing ones",
+                else f"; the answers saved stay: {i18n.command()} round --resume {rid} calls only for the missing ones",
             )
         )
 
@@ -1228,7 +1228,7 @@ def _print_plan(out, cfg, kind, b, points, r1_prompts, balances, sch1, readable,
     missing = [d for d in cfg["read_dirs"] if not os.path.isdir(os.path.expanduser(d))]
     for d in missing:
         out(f"  (read_dirs: {d} does not exist, left out)")
-    out("  deny rules on top: %d (depot2 config lists them)" % len(cfg["deny_read"]))  # noqa: UP031
+    out("  deny rules on top: %d (%s lists them)" % (len(cfg["deny_read"]), i18n.command("config")))  # noqa: UP031
     out(
         f"planned calls, one after another (caps in %UW (MTok), 1%UW = {effort.per_pct(cfg):g} MTok; the CLI's --max-budget-usd "
         f"gets the cap x usage.usd_per_mtok {effort.usd_per_mtok(cfg):g}):"
