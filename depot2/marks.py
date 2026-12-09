@@ -5,7 +5,8 @@ principle of the third check (`depot2 principles checks`):
   - 4: ok — how it is done            (the words in.marks.ok)
   - 7: n/a                            (in.marks.na: also «na»)
   - 2: violated — what; instead …     (in.marks.bad: also «bad»)
-read at `stack post`, at `merge add` (when the DoD has its item `principles`) and by `tracks car check REF --from-pr`;
+read at `stack post`, at `merge add` (when the DoD has its item `principles`) and by `tracks car check REF --from-pr`,
+in the repo where the PR is open (`pr_body`: the project's, or one of `pr_repos` whose PR has the car's branch);
 set by hand with `tracks car check REF N ok|n/a|bad [--line «…»]`. A locomotive's PR (locomotive.py) gives its marks to
 every car it pulls: a car's own part of the body (a heading that names its ref) with a section of its own gives that
 car's, and a priority 1 principle it misses holds the PR too; else the PR's section is every car's.
@@ -403,15 +404,34 @@ def of(rec, pl):
     return evaluate((rec or {}).get("marks"), pl)
 
 
-def pr_body(state, cfg, n):
-    """The PR's body (`gh pr view N --json body`), else MarksError."""
+def pr_repos(cfg):
+    """The repos a car's PR may be open in: the project's (`repo`) first, then `pr_repos`."""
+    own = config_repo(cfg)
+    return [own] + [r for r in cfg.get("pr_repos") or () if r != own]
+
+
+def pr_body(state, cfg, n, branch=None):
+    """The body of PR N in the repo where it is open (`gh pr view N -R REPO --json body,headRefName`): the project's,
+    unless its PR N has another head than the car's `branch` — then the first of `pr_repos` whose PR N has that branch
+    (none has it: the project's, as with no branch). MarksError when the project's cannot be read and no other fits.
+    """
     from .merge import MergeError, Rider
 
-    try:
-        d = Rider(state, cfg).gh_json("pr", "view", str(n), "-R", config_repo(cfg), "--json", "body")
-    except MergeError as e:
-        raise MarksError(t("marks.pr_unread", n=n, error=e))  # noqa: B904
-    return str((d or {}).get("body") or "")
+    rider, repos = Rider(state, cfg), pr_repos(cfg)
+    own, error = None, None
+    for repo in repos if branch else repos[:1]:
+        try:
+            d = rider.gh_json("pr", "view", str(n), "-R", repo, "--json", "body,headRefName") or {}
+        except MergeError as e:
+            error = error or e
+            continue
+        if repo == repos[0]:
+            own = d
+        if not branch or d.get("headRefName") == branch:
+            return str(d.get("body") or "")
+    if own is None:
+        raise MarksError(t("marks.pr_unread", n=n, error=error))
+    return str(own.get("body") or "")
 
 
 class Reading:
@@ -430,7 +450,7 @@ class Reading:
         if fetch and self.plist and pr:
             if body is None:
                 try:
-                    body = pr_body(state, cfg, pr)
+                    body = pr_body(state, cfg, pr, self.branch())
                 except MarksError as e:
                     self.error = str(e)
             if body is not None:
@@ -443,6 +463,13 @@ class Reading:
                     "%s: %s" % (x["ref"], u)  # noqa: UP031
                     for u in x["verdict"]["unmet"]
                 ]
+
+    def branch(self):
+        """The car's branch (its record's, else its stack object's): the head its PR has, wherever it is open."""
+        if not self.ref:
+            return None
+        car = holder(self.state, self.cfg, self.ref)[0]
+        return next((r["branch"] for r in car.recs() if r.get("branch")), None)
 
     def _read(self, body):
         """The PR's section into the marks; a locomotive's PR: each car it pulls from its own part of the body when

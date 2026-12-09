@@ -780,7 +780,8 @@ MESSAGES = {
     "cli.arg.round.only": "a solo round: ONE character (id or name); round 1 and the lock pass, no debate",
     "cli.arg.round.item": "the team stack item this round runs: it records the round and its cost",
     "cli.arg.round.resume": (
-        "go on with a round a fatal error aborted: its answers saved stay, only the missing are called"
+        "go on with a round a fatal error aborted, or one whose process died while it ran: its answers saved stay, "
+        "only the missing are called"
     ),
     "cli.arg.round.dry-run": "no model calls: prompt sizes and the plan",
     "cli.cmd.report": "rebuild a round's report.md from its saved data (no model call)",
@@ -1303,7 +1304,7 @@ MESSAGES = {
     "cli.search_embeddings_rebuild": "--embeddings requires --rebuild",
     "cli.search_query": "Provide a search query or --rebuild",
     "cli.round_resume_given": "round --resume {round} goes on with the round's own kind, input and cast: no {given}",
-    "cli.round_kind": "round needs --kind (or --resume ROUND_ID: an aborted round goes on)",
+    "cli.round_kind": "round needs --kind (or --resume ROUND_ID: an aborted round, or one whose process died, goes on)",
     "cli.round_solo_other": "{item} is for {who} alone, not {only}",
     "cli.round_solo": "solo round: {who} (from {item})",
     "cli.fine": "{id} {who} -{taken} → {balance}",
@@ -1338,6 +1339,8 @@ MESSAGES = {
     "cli.order_settle_line": "{id} settled {outcome}: {who} {amount} → {balance}",
     "cli.spent_or_transcript": "give --spent-mtok or --transcript, not both",
     "cli.transcript_mtok": "{path}: {mtok} MTok from the transcript",
+    "cli.transcript_none": "no transcript {path}",
+    "cli.transcript_no_usage": "{path}: no turn with its usage in the transcript",
     "cli.closed_car_object": (
         "{oid} is the object of {car}, which is {status}: no stack {act} — the object is left over, close it: {depot2} "
         "stack done {oid} --car {car_status} --reason «…»; new work is a new car ({depot2} tracks car add)"
@@ -1502,6 +1505,7 @@ MESSAGES = {
     "config.ctx_max": "agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off",
     "config.size": "usage.sizes.{size} must be a number of %UW >= 0",
     "config.archive": "tracks.archive must be a track's id, tr-NNNN, or null (off)",
+    "config.pr_repos": "pr_repos must be a list of repos on GitHub, owner/name (the project's is `repo`)",
     "config.artifacts_dir": "artifacts.dir must be a folder's path from / or ~, or null (off)",
     "config.rules_files": "rules.files must be a list of the rules' Markdown files, each a path from / or ~",
     "config.backup_drive": "backup.drive must be true or false (the daily Drive run)",
@@ -3034,6 +3038,17 @@ MESSAGES = {
     "round.stack_what": "the stack",
     "round.ballots": "The owner's ballot queue (not decided yet)",
     "round.ballots_what": "the ballot queue",
+    "round.window_no_cmd": "agents.usage_cmd is not set",
+    "round.window_read": "the usage window before the first call: {usage} (agents.usage_cmd); the fuse checks it too",
+    "round.window_unread": (
+        "the first call is not checked against the usage window: {why}; the fuse reads the window from the calls' "
+        "answers"
+    ),
+    "round.died": "its process died while it ran",
+    "round.resumed_died": (
+        "the round resumed after its process died while it ran: {n} answer(s) taken from that pass ({kept}), calls "
+        "only for the missing ones; nothing was debited in it"
+    ),
     "round.resumed": (
         "the round resumed after a fatal error ({why}): {n} answer(s) taken from the aborted pass "
         "({kept}), calls only for the missing ones"

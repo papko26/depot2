@@ -6,7 +6,8 @@
   headRefOid (the bare's branch head; none without a "bare": the marks' tests read only the body) and mergeCommit;
   `pr merge --merge --match-head-commit SHA` makes the
   merge commit in the bare (refused when the head moved, or the PR is in "merge_refuse"); `pr list --state all|open|merged`
-  lists them (number, headRefName, state), the newest first;
+  lists them (number, headRefName, state), the newest first; "repos": {"owner/name": {"prs": {…}}}: another repo's
+  PRs, for `pr view N -R owner/name` (any repo not listed there has the top "prs");
 - `run cancel <id>`: the run reads "cancelled" (completed; its queued deploy job cancelled, never run) until `run rerun`,
   after "cancel_lag" more `run list` calls (the cancel lands late); refused for a completed run or when "cancel_refuse";
 - "runners": the repository's self-hosted runners (`api repos/…/actions/runners`), as GitHub gives them;
@@ -226,7 +227,9 @@ def fail(msg, code=1):
 
 
 def pr_view(d, n, argv=()):
-    pr = d["prs"].get(str(n))
+    repos = d.get("repos") or {}
+    repo = opt(list(argv), "-R")
+    pr = (repos[repo]["prs"] if repo in repos else d["prs"]).get(str(n))
     if pr is None:
         return fail(f"no pull requests found for {n}")
     pr = dict(pr)

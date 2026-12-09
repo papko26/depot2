@@ -86,6 +86,32 @@ class ReaderTest(SpendBase):
         self.write(RESUMED, self.lines[7:], finished=True, mode="ab")
         self.assertEqual(read_transcript(self.path(RESUMED))["per_turn"], rd["per_turn"])  # read on: the same turns
 
+    def test_one_log_gives_its_run_and_transcript_one_spend(self):
+        """The log of a finished run, as the runner writes it (a streamed message logged once per block, a request's
+        line, tool results, a hand-back): the run `agents attach` books and `--transcript` on another car read one
+        number, by one reader — the executor's.
+        """
+        self.start("tr-0001:1", "build")
+        rc, out, err = self.team("agents", "attach", "ag-0001", DONE)
+        self.assertEqual(rc, 0, err)
+        booked = self.car("tr-0001:1")["spent_mtok"]
+        read = []
+        with mock_read(cli_agent, read, cli_agent.read_transcript):
+            rc, out, err = self.team("tracks", "car", "set", "tr-0001:2", "--transcript", self.path(DONE))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(read, [self.path(DONE)])  # through the executor named by the config
+        self.assertIn("0.1525 MTok из транскрипта", out)
+        self.assertEqual((self.car("tr-0001:2")["spent_mtok"], booked), (0.1525, 0.1525))
+        # no file, no turn with its usage: refused, nothing written
+        empty = os.path.join(self.projects, "empty.jsonl")
+        with open(empty, "w") as f:
+            f.write(self.lines[0].decode() + "not json\n")
+        for path, said in ((empty, "в транскрипте нет хода с расходом"), (empty + ".none", "нет транскрипта")):
+            rc, _, err = self.team("tracks", "car", "set", "tr-0001:3", "--transcript", path)
+            self.assertEqual(rc, 1)
+            self.assertIn(said, err)
+        self.assertIsNone(self.car("tr-0001:3").get("spent_mtok"))
+
 
 class IncrementTest(SpendBase):
     def test_a_run_resumed_after_its_hand_back_is_booked_by_its_new_turns(self):

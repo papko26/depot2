@@ -1,7 +1,9 @@
 """One team round: prep → round 1 (independent) → round 2 (the debate) → the stakes debited and
 at once returned → the report. Calls run one after another, all on the same model, effort and
 --add-dir list; reading and thinking cost the characters nothing. A round a fatal error aborted goes on with
-`round --resume` (its saved answers stay); every call's raw stream passes the private scan first (push.gate_raw).
+`round --resume` (its saved answers stay), and so does one whose process died while it ran: a pass saves its progress
+call by call through rounds 1 and 2, and from its first debit to its end it is one unit (`keep`); every call's raw
+stream passes the private scan first (push.gate_raw).
 """
 
 import copy
@@ -69,14 +71,28 @@ def last_review_since(state):
     return best
 
 
+def window_now(cfg):
+    """The usage window before a pass's first call, read as `agents start` reads it: by `agents.usage_cmd`
+    (agents.read_usage). → (the share, None), or (None, why it was not read).
+    """
+    cmd = (cfg.get("agents") or {}).get("usage_cmd")
+    if not cmd:
+        return None, t("round.window_no_cmd")
+    from .agents import read_usage
+
+    return read_usage(cmd)
+
+
 class Guard:
     """The fuse stays a share: a call stops the round when any window it saw is round.stop_at_utilization
     full. Before each call it also adds, to the window's last reading, the spend since that reading and
-    call when that would reach the stop.
+    call when that would reach the stop. The first call of a pass has no reading of its own yet: the window is read
+    for it once (`read_window`, by `window`: window_now); without a reading it goes unchecked, and the line says why.
     """
 
-    def __init__(self, cfg) -> None:
+    def __init__(self, cfg, window=None) -> None:
         self.cfg = cfg
+        self.window = window  # () -> (share, None) | (None, why): the window read before the pass's first call
         self.budget = float(cfg["round"]["budget_mtok"])
         self.max_calls = int(cfg["round"]["max_calls"])
         self.stop_at = float(cfg["round"]["stop_at_utilization"])
@@ -112,6 +128,19 @@ class Guard:
                         "%.0f%%UW" % (self.stop_at * 100),
                     )
                 )
+
+    def read_window(self):
+        """Once, before the pass's first call: the window by `window`, so the first call is checked against it too.
+        → the line that says the reading, or why the first call is not checked (None: read already, or no reader).
+        """
+        if self.window is None or self.week is not None:
+            return None
+        got, why = self.window()
+        self.window = None
+        if got is None:
+            return t("round.window_unread", why=why)
+        self.week, self.since = got, 0.0
+        return t("round.window_read", usage=f"{got * 100:.1f}%UW")
 
     def record(self, res):
         self.calls += 1
@@ -296,24 +325,38 @@ def run_round(
 
 
 def resumable(state, rid):
-    """The saved round `round --resume` goes on with: only an aborted one. It stopped on a fatal error in round 1 or 2
-    (a fatal error in the lock pass keeps the round, done), before any stake, order or lock was debited, so going on
-    debits nothing twice. A brainstorm is not resumed: its fee came back when it aborted (`_brainstorm_failed`).
+    """The saved round `round --resume` goes on with: an aborted one, or one still «running» whose process died. Both
+    stopped in round 1 or 2, before any stake, order or lock was debited (a fatal error in the lock pass keeps the
+    round, done; a pass saves nothing from its first debit until its end, `keep`, so a death after it leaves the round
+    as it was before the debits), so going on debits nothing twice. «Running» is a dead pass when the caller holds the
+    state's lock, as `round --resume` does: a round's command holds it for the round's whole run, so no live pass is
+    «running» while another command has it. A brainstorm is not resumed: its fee came back when it aborted
+    (`_brainstorm_failed`).
     """
     rdir = os.path.join(state.rounds_dir(), rid)
     rec = state.load(os.path.join(rdir, "round.json"))
     if rec is None:
         raise ValueError(f"no round {rid} in {state.rounds_dir()}")
-    if rec.get("status") != "aborted":
+    status = rec.get("status")
+    if status not in ("aborted", "running"):
         raise ValueError(
-            "round {} is {}: --resume goes on only with an aborted round (a fatal error in round 1 or 2)".format(
-                rid, rec.get("status")
-            )
+            f"round {rid} is {status}: --resume goes on only with an aborted round (a fatal error in round 1 or 2) or "
+            "one whose process died while it ran"
         )
     if rec.get("kind") == "brainstorm" or rec.get("brainstorm_of"):
         raise ValueError(
             f"round {rid} is a brainstorm: its fee came back when it aborted, so it is not resumed; the "
             "owner approves it again and it runs anew"
+            if status == "aborted"
+            else f"round {rid} is a brainstorm whose process died: it is not resumed, and its fee has not come back "
+            "(an abort returns it): the owner returns it by hand and approves it again"
+        )
+    paid = [e["id"] for e in Ledger(state).entries() if e.get("round") == rid] if status == "running" else []
+    if paid:  # a pass of before kept its debits before its end: going on would pay them again
+        raise ValueError(
+            "round {} is «running» with its debits in the ledger already ({}): going on would pay them twice".format(
+                rid, ", ".join(paid)
+            )
         )
     if not os.path.isfile(os.path.join(rdir, "bundle.md")):
         raise ValueError(f"round {rid} has no bundle.md: nothing to go on with")
@@ -468,7 +511,17 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         "stack": cfg["stack"],
         "usage": {k: cfg["usage"][k] for k in ("mtok_per_pct", "usd_per_mtok")},
     }
-    guard = Guard(cfg)
+    guard = Guard(cfg, window=lambda: window_now(cfg))
+    debited = False  # the first debit is made: nothing of the pass is saved from there until the round is done
+
+    def keep():
+        """The pass's progress saved as it goes, through rounds 1 and 2 (its record, answers, thoughts and costs; the
+        command's one transaction committed so far): a pass whose process dies stays «running» with them, and
+        `round --resume` goes on from there (resumable). From the first debit to the end the round is one unit.
+        """
+        if not debited:
+            state.repository.checkpoint()
+
     costs = []
     notes = []  # what the report should say about the process
     quarantined = []  # the raw streams the private scan sent to the quarantine (push.gate_raw)
@@ -509,6 +562,10 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         rid = resume["id"]
         rdir = os.path.join(state.rounds_dir(), rid)
         os.makedirs(os.path.join(rdir, "raw"), exist_ok=True)
+        for d, _, names in os.walk(rdir):  # a dead pass's files (its bundle, prompts, raw streams): this pass commits
+            for name in names:
+                if ".tmp-" not in name:
+                    state.touch(os.path.join(d, name))
         saved = saved_answers(state, rdir)
         old = state.load(os.path.join(rdir, "costs.json")) or {}
         costs.extend(old.get("items") or [])
@@ -519,6 +576,9 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         notes += [quarantine_note(q) for q in quarantined]
         rec = dict(resume)
         why = rec.pop("reason", None)
+        died = resume.get("status") == "running"  # its process died while it ran (resumable)
+        if died:
+            why = t("round.died")
         rec.setdefault("resumed", []).append(
             {
                 "at": now_iso(),
@@ -531,7 +591,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         rec.update(status="running", points=points, settings=settings)
         notes.append(
             t(
-                "round.resumed",
+                "round.resumed_died" if died else "round.resumed",
                 why=(why or "—")[:200],
                 n=len(saved),
                 kept=", ".join("{}-{}".format(*k) for k in sorted(saved)) or "—",
@@ -541,6 +601,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         commit_wanted = resume.get("repo_commit")
         snap_cfg = dict(cfg, deep_repo=dict(cfg["deep_repo"], fetch=False))
     _wj(state, os.path.join(rdir, "round.json"), rec)
+    keep()
 
     # Every pass reads the same fresh snapshot (origin/main, or the PR's head), made once, and
     # the same read_dirs: round 1 and the debate get one --add-dir list.
@@ -550,6 +611,10 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
     rec["readable"] = readable
 
     def call(cid, stage, system_text, user_text, sch, budget, timeout, max_tool_turns):
+        keep()  # what the calls before gave
+        said = guard.read_window()  # the pass's first call: the window read for it
+        if said:
+            out(said)
         guard.check(budget)
         sys_path = os.path.join(rdir, "prompts", f"system-{sha256_text(system_text)}.md")
         if not os.path.exists(sys_path):
@@ -757,6 +822,8 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             )
         )
 
+    keep()  # rounds 1 and 2 as they ended; from here to the end, one unit
+    debited = True
     stake_txs = []
     for cid in characters.IDS:
         for pid in point_ids:
@@ -1151,7 +1218,9 @@ def _print_resume_plan(out, state, cfg, rec, cast, stk):
 
     out("DRY RUN: no model calls, nothing written.")
     out(
-        "RESUME round {} ({}), aborted {}: {}".format(
+        "RESUME round {} ({}), its process died while it ran".format(rec["id"], rec["kind"])
+        if rec.get("status") == "running"
+        else "RESUME round {} ({}), aborted {}: {}".format(
             rec["id"], rec["kind"], rec.get("finished") or "?", (rec.get("reason") or "—")[:200]
         )
     )

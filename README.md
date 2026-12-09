@@ -216,7 +216,11 @@ Markdown files in the depot. The team comes from the config's `characters`; null
 the rounds, the tokens, the reflection and the brainstorms
 answer «no team configured — set `characters`», and everything else (the stack, the cars, the trains, the gates, the
 merge queue, the backup) works the same. `examples/demo/config.json` has a team of five that shows the shape; a
-depot's `init` seeds the team its config names.
+depot's `init` seeds the team its config names. A round saves its answers and costs call by call through its first two
+rounds; from its first debit (the stakes) to its end it is one unit. `round --resume ID` goes on with a round a fatal
+error aborted, or one whose process died while it ran (still «running» when `--resume` has the state's lock, which a
+round holds for its whole run): the answers kept, only the missing calls, nothing debited twice, and the dead pass's
+files committed with the round.
 
 ## Tracks and trains
 
@@ -480,6 +484,7 @@ The config is read in layers, each deep-merged over the one before:
 |---|---|---|
 | `project.name`, `project.description` | `example` | the project, in a line, for the team rounds |
 | `repo` | null | the project on GitHub, `owner/name` (pull requests, CI, the merge queue) |
+| `pr_repos` | `[]` | other repos on GitHub (`owner/name`) the cars open PRs in too, a tool the project ships with: the principles' marks read a car's PR in the one whose PR N has the car's branch for its head, `repo` first |
 | `merge.clone`, `merge.worktrees` | null | the main clone; where a PR's branch has its worktree |
 | `merge.remote`, `merge.base` | `origin`, `main` | the remote and the base branch |
 | `merge.ci_workflow` | `ci.yml` | the workflow whose runs gate a PR and the merge commit |
@@ -495,7 +500,7 @@ The config is read in layers, each deep-merged over the one before:
 | `agents.projects` | null | where the executor keeps its runs' logs |
 | `agents.bg_max_min` | 240 | how long a run whose turn ended while background work of its own runs (**awaits background**, `background`: alive, never settled) is waited for since its last line; after it the run is over all the same (that work never reported); null: no bound |
 | `agents.worktree` | null (off) | `agents start` of a build or a mergefix makes the car's worktree, linked to the main clone's dependency folders ([The car's worktree](#the-cars-files)) |
-| `agents.usage_cmd` | null (`--usage` only) | a command that prints the usage window's share as its first number (`0.62`, `62`, `62 %`): `agents start`, `next`, `role`, `resume` and `hand` without `--usage` read the window by it; `--usage` beats it |
+| `agents.usage_cmd` | null (`--usage` only) | a command that prints the usage window's share as its first number (`0.62`, `62`, `62 %`): `agents start`, `next`, `role`, `resume` and `hand` without `--usage` read the window by it; `--usage` beats it; a team round reads it before its first call |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
 | `models.sketch`, `models.plan`, `models.build`, `models.docs`, `models.mergefix` | null (each: `model`) | the model a run of that role is started with (`agents start` prints it); a car's own model beats it, a locomotive's run takes `locomotive.model` |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
@@ -697,16 +702,20 @@ with the user prompt on its stdin:
   runs on the runner's own login.
 
 From the event stream depot2 reads the tool uses (for the turn cap), the rate-limit events (the shares of the runner's
-usage windows: a round stops before a call that would take a window past `round.stop_at_utilization`) and the final result (its
-token usage, its cost and the structured answer). A login, quota or API error, a rejected rate limit, or a runner that
-exits without a result is fatal (`FatalError`: the round stops, nothing is retried); the turn cap, the timeout, the
-budget cap and an answer that breaks its schema fail only that call (`CallFailed`: refunded, the round goes on).
+usage windows: a round stops before a call that would take a window past `round.stop_at_utilization`; its first call,
+which no answer has told the window yet, is checked against `agents.usage_cmd`'s reading, or goes unchecked with a
+line that says why) and the final result (its token usage, its cost and the structured answer). A login, quota or API
+error, a rejected rate limit, or a runner that exits without a result is fatal (`FatalError`: the round stops, nothing
+is retried); the turn cap, the timeout, the budget cap and an answer that breaks its schema fail only that call
+(`CallFailed`: refunded, the round goes on).
 
 **Run logs.** `agents.projects` is the folder the runner keeps its sessions in (for Claude Code, `~/.claude/projects`).
 `agents attach ag-N <agentId>` finds `<agents.projects>/*/*/subagents/agent-<agentId>.jsonl` (or takes
 `--transcript PATH`); `agents show|list` read that file and the `.meta.json` beside it on demand, from where the last
 read stopped: the turns (each with its time, its price in MTok and its context), the last tool calls with short
-arguments, the token usage (weighted into MTok), finished or stopped. Nothing else in the log is read.
+arguments, the token usage (weighted into MTok), finished or stopped. Nothing else in the log is read. The spend a
+command takes from a log by hand (`--transcript FILE` of `stack set`, `tstack set`, `tracks car set`) is the same
+reading's: one reader, the executor's, for a run's bookings and for that flag.
 
 **Another runner**, with `tests/fake_executor.py` as the model:
 

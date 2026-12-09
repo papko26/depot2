@@ -758,7 +758,8 @@ MESSAGES = {
     "cli.arg.round.only": "соло-раунд: ОДИН персонаж (id или имя); первый круг и проход ставок, без дебатов",
     "cli.arg.round.item": "запись командного стека, которую проводит раунд: в неё пишутся раунд и его цена",
     "cli.arg.round.resume": (
-        "продолжить раунд, прерванный фатальной ошибкой: сохранённые ответы остаются, зовутся только недостающие"
+        "продолжить раунд, прерванный фатальной ошибкой или чей процесс умер на ходу: сохранённые ответы остаются, "
+        "зовутся только недостающие"
     ),
     "cli.arg.round.dry-run": "без вызовов модели: размеры промптов и план",
     "cli.cmd.report": "пересобрать report.md раунда из сохранённых данных (без вызова модели)",
@@ -1317,6 +1318,8 @@ MESSAGES = {
     "cli.order_settle_line": "{id} закрыт {outcome}: {who} {amount} → {balance}",
     "cli.spent_or_transcript": "укажите --spent-mtok или --transcript, не оба",
     "cli.transcript_mtok": "{path}: {mtok} MTok из транскрипта",
+    "cli.transcript_none": "нет транскрипта {path}",
+    "cli.transcript_no_usage": "{path}: в транскрипте нет хода с расходом",
     "cli.closed_car_object": (
         "{oid} — объект {car}, а он {status}: stack {act} нельзя — объект остался лишним, закройте его: {depot2} stack "
         "done {oid} --car {car_status} --reason «…»; новая работа — новый вагон ({depot2} tracks car add)"
@@ -1477,6 +1480,7 @@ MESSAGES = {
     "config.ctx_max": "agents.ctx_max — потолок контекста в токенах, целое число >= 1 (350000) или null — выключен",
     "config.size": "usage.sizes.{size} должен быть числом %UW >= 0",
     "config.archive": "tracks.archive — id трека, tr-NNNN, или null (выключено)",
+    "config.pr_repos": "pr_repos — список реп на GitHub, owner/name (репа проекта — `repo`)",
     "config.artifacts_dir": "artifacts.dir — путь папки от / или ~, или null (выключено)",
     "config.rules_files": "rules.files — список Markdown-файлов правил, каждый — путь от / или ~",
     "config.backup_drive": "backup.drive — true или false (ежедневная копия в Drive)",
@@ -2976,6 +2980,16 @@ MESSAGES = {
     "round.stack_what": "стек",
     "round.ballots": "Очередь бюллетеней владельца (ещё не решены)",
     "round.ballots_what": "очередь бюллетеней",
+    "round.window_no_cmd": "agents.usage_cmd не задан",
+    "round.window_read": "окно расхода перед первым вызовом: {usage} (agents.usage_cmd); предохранитель сверяет и его",
+    "round.window_unread": (
+        "первый вызов не сверен с окном расхода: {why}; предохранитель читает окно из ответов вызовов"
+    ),
+    "round.died": "его процесс умер на ходу",
+    "round.resumed_died": (
+        "раунд продолжен после смерти его процесса на ходу: {n} ответ(ов) взяты из того прохода ({kept}), вызовы — "
+        "только недостающие; списаний в нём не было"
+    ),
     "round.resumed": (
         "раунд продолжен после фатальной ошибки ({why}): {n} ответ(ов) взяты из прерванного прохода "
         "({kept}), вызовы — только недостающие"

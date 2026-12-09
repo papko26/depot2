@@ -133,7 +133,8 @@ DEFAULTS = {
     # the same — {"links": [{"dir": "node_modules", "lockfile": "package-lock.json"}]}; a run's own install there is
     # removed by `agents settle` when the run is over; null: off, the runs make their own.
     # usage_cmd: a command that prints the usage window's share (0.62, 62 or 62 %) as its first number: `agents start`,
-    # `next`, `role`, `resume` and `hand` without --usage read the window by it (--usage beats it); null: --usage only.
+    # `next`, `role`, `resume` and `hand` without --usage read the window by it (--usage beats it), and a team round
+    # before its first call (round.Guard); null: --usage only, and a round's first call goes unchecked.
     "agents": {
         "projects": None,
         "silent_min": 20,
@@ -199,6 +200,9 @@ DEFAULTS = {
         "timeout_s": 1800,  # per rclone call
     },
     "repo": None,  # the project on GitHub, owner/name (gh -R)
+    # Other repos on GitHub (owner/name) the cars open PRs in too, a tool the project ships with: a car's PR is read in
+    # the one whose PR N has the car's branch for its head (marks.pr_body), `repo` first.
+    "pr_repos": [],
     # The cars' files (artifacts.py): a folder per car, named by its branch, under `dir` (from / or ~; null: off).
     # `agents start` makes the car's folder (and `dir`) when it is not there, 0700; the runs write there; nothing in
     # depot2 deletes or rewrites anything in it: `depot2 artifacts` and the web view's Queues tab only list it.
@@ -321,6 +325,7 @@ DEFAULTS = {
 }
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+RE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")  # a repo on GitHub, owner/name
 QUORUMS = ("unanimous", "majority")
 
 OBSOLETE = {
@@ -617,6 +622,9 @@ def check(cfg):
         raise ValueError(t("config.plugins"))
     if not isinstance(cfg.get("executor"), str) or not cfg["executor"]:
         raise ValueError(t("config.executor"))
+    prs = cfg.get("pr_repos")
+    if not isinstance(prs, list) or not all(isinstance(x, str) and RE_REPO.match(x) for x in prs):
+        raise ValueError(t("config.pr_repos"))
     if not isinstance(cfg.get("project"), dict):
         raise ValueError(t("config.project"))  # noqa: TRY004
     from . import characters
