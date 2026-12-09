@@ -1520,6 +1520,35 @@ class WorktreeTest(MergeBase):
         ev = [h for h in self.q().history() if h["event"] == "worktree"]
         self.assertEqual([(h["entry"], h["wt"]["removed"]) for h in ev], [("mq-0001", True), ("mq-0002", False)])
 
+    def test_the_links_that_do_not_count_are_the_configured_ones(self):
+        """`agents.worktree.links` names the dependency folders a worktree links to the main clone's: those links
+        (here two, .venv and web/node_modules) do not make a worktree dirty and go before its remove; a link it does
+        not name (node_modules, the default without the config) is the worktree's own change, and it stays.
+        """
+        links = [{"dir": ".venv", "lockfile": None}, {"dir": "web/node_modules", "lockfile": "web/package-lock.json"}]
+        self.sets.append("agents.worktree=" + json.dumps({"links": links}))
+        os.makedirs(os.path.join(self.seed, "web"), exist_ok=True)
+        self.pr(301, "feat-a", {"a.txt": "A\n", "web/index.html": "x\n"}, title="Ссылки из конфига")
+        self.pr(302, "feat-b", {"b.txt": "B\n"}, title="Ссылка не из конфига")
+        dep = os.path.join(self.tmp, "dep")
+        os.makedirs(dep)
+        self.write(dep, {"pkg.js": "x\n"})
+        os.symlink(dep, os.path.join(self.wt_of("feat-a"), ".venv"))
+        os.symlink(dep, os.path.join(self.wt_of("feat-a"), "web", "node_modules"))
+        os.symlink(dep, os.path.join(self.wt_of("feat-b"), "node_modules"))
+        for n in (301, 302):
+            self.assertEqual(self.team("merge", "add", str(n), "--word", "мердж")[0], 0)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual([e["status"] for e in self.q().entries()], ["merged", "merged"])
+        self.assertFalse(os.path.lexists(self.wt_of("feat-a")))
+        self.assertTrue(self.entry(301)["wt"]["removed"])
+        self.assertTrue(os.path.exists(os.path.join(dep, "pkg.js")))  # what the links point at stays
+        w = self.entry(302)["wt"]
+        self.assertFalse(w["removed"])
+        self.assertEqual(w["reason"], "грязная: ?? node_modules")
+        self.assertTrue(os.path.islink(os.path.join(self.wt_of("feat-b"), "node_modules")))
+
     def merged_on_github(self, n):
         """Merged as by a person on GitHub (the fake's `pr merge`), not by the queue."""
         sh(self.tmp, "gh", "pr", "merge", str(n), "-R", "x/y", "--merge")

@@ -33,6 +33,21 @@ def links_of(cfg):
     return [{"dir": x["dir"], "lockfile": x.get("lockfile")} for x in w.get("links") or ()]
 
 
+DEFAULT_LINKS = ("node_modules",)  # the links the merge queue knows without `agents.worktree`
+
+
+def link_dirs(cfg):
+    """The folders a worktree holds as links to the main clone's: the dirs of `agents.worktree.links`, or without
+    `agents.worktree` node_modules. In the merge queue such a link is no change of the worktree's own, and it goes
+    (the link alone: what it points at is never touched) before the worktree is removed; a throwaway worktree of the
+    queue gets the same links.
+    """
+    links = links_of(cfg)
+    if links is None:
+        return list(DEFAULT_LINKS)
+    return [x["dir"].rstrip("/") for x in links]
+
+
 def check(w):
     """config.check: `agents.worktree` is null or {"links": [{"dir": a relative path, "lockfile": one or null}]}."""
     if w is None:

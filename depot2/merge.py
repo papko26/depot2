@@ -49,6 +49,7 @@ from .mergetrials import TrialsMixin, trial_brief, trial_cell
 from .mergewt import WorktreesMixin, size_text, wt_text
 from .modules.railway.cars import views as car_views
 from .store import LockBusy
+from .worktree import link_dirs
 
 FILE = "merge-queue.json"
 HISTORY = "merge-history.jsonl"
@@ -1426,22 +1427,19 @@ class Rider(TrialsMixin, WorktreesMixin):
         if code != 0:
             shutil.rmtree(tmp, ignore_errors=True)
             raise Stop(i18n.t("merge.no_scratch", what=what, sha=(sha or "?")[:7], why=clip(err or out, 160)))
-        nm = next(
-            (
-                p
-                for p in (os.path.join(self.clone, "node_modules"), os.path.join(repo, "node_modules"))
-                if os.path.isdir(p)
-            ),
-            None,
-        )
-        link = os.path.join(tw, "node_modules")
-        if nm and not os.path.exists(link):
-            os.symlink(os.path.realpath(nm), link)
+        made = []  # the links to the main clone's dependency folders (worktree.link_dirs), for the generators
+        for d in link_dirs(self.cfg):
+            src = next((p for p in (os.path.join(self.clone, d), os.path.join(repo, d)) if os.path.isdir(p)), None)
+            link = os.path.join(tw, d)
+            if src and not os.path.lexists(link) and os.path.isdir(os.path.dirname(link)):
+                os.symlink(os.path.realpath(src), link)
+                made.append(link)
         try:
             yield tw
         finally:
-            if os.path.islink(link):
-                os.unlink(link)
+            for link in made:
+                if os.path.islink(link):
+                    os.unlink(link)
             self.git(repo, "worktree", "remove", "--force", tw)
             shutil.rmtree(tmp, ignore_errors=True)
 
