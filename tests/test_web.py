@@ -834,20 +834,14 @@ class WebTest(WebBase):
         self.assertEqual(runs, [])
         self.assertEqual(tree_hash(self.t.dir), before)
 
-    def test_a_state_read_mid_write(self):
-        p = os.path.join(self.t.dir, "stack.json")
-        with open(p, encoding="utf-8") as f:
-            good = f.read()
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(good[: len(good) // 2])
-        with mock.patch.object(webui, "RETRY_S", 0.01):
-            code, j = self.web.json("/api/board")
+    def test_sql_read_failure_returns_retry_and_the_server_recovers(self):
+        with (
+            mock.patch.object(self.t.state.repository, "read", side_effect=ValueError("temporary database failure")),
+            mock.patch.object(webui, "RETRY_S", 0.01),
+        ):
+            code, result = self.web.json("/api/board")
         self.assertEqual(code, 503)
-        self.assertTrue(j["retry"])
-        self.assertIn("повторит при следующем обновлении", j["error"])
-        self.assertEqual(self.web.json("/api/meta")[0], 200)  # the server is still up
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(good)
+        self.assertTrue(result["retry"])
         self.assertEqual(self.web.json("/api/board")[0], 200)
 
     def test_meta(self):
@@ -865,29 +859,16 @@ class WebTest(WebBase):
         self.assertEqual((c["stamp"], c["pid"], c["broken"]), (webui.code_stamp(), os.getpid(), None))
         self.assertTrue(c["commit"] is None or len(c["commit"]) >= 7)
 
-    def test_a_depot_waiting_for_its_migration_is_answered_503_and_never_written(self):
-        """The view never writes: a depot from before the tracks and the trains (schema 1) waits for its first command."""
-        from depot2.migrate import SCHEMA
-        from depot2.store import write_json
+    def test_unsupported_sqlite_schema_is_refused_without_rewriting_data(self):
+        with self.t.state.repository.connection() as db:
+            db.execute("PRAGMA user_version=1")
+        code, result = self.web.json("/api/board")
+        self.assertEqual(code, 503)
+        self.assertIn("Unsupported depot2 database schema", result["error"])
+        import sqlite3
 
-        old = {"next": 2, "trains": [{"id": "tr-0001", "title": "Поезд", "status": "running", "cars": []}]}
-        write_json(self.t.state.path("trains.json"), old)
-        before = tree_hash(self.t.dir)
-        for path in (
-            "/api/board",
-            "/api/tracks",
-            "/api/trains",
-            "/api/stack",
-            "/api/car/st-0001",
-            "/api/decisions",
-            "/api/queue/todo",
-        ):
-            code, j = self.web.json(path)
-            self.assertEqual(code, 503, path)
-            self.assertTrue(j["migrate"] and j["retry"], path)
-            self.assertIn("данные депо ждут миграции (схема 1 → %d)" % SCHEMA, j["error"])  # noqa: UP031
-        self.assertEqual(self.web.json("/api/meta")[0], 200)  # the page's constants: so it can say so
-        self.assertEqual(tree_hash(self.t.dir), before)
+        with sqlite3.connect(self.t.state.database_path) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
 
 
 class ReexecTest(unittest.TestCase):

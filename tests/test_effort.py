@@ -5,6 +5,7 @@ import sys
 import unittest
 
 from helpers import FAKE, TempState, slurp
+from helpers import write_state as write_json
 from test_cli import TEAM, CliTest
 from test_round import FakeRunner
 
@@ -13,7 +14,6 @@ from depot2.executors import CallSpec, describe
 from depot2.executors.cli_agent import build_argv, run_call
 from depot2.report import render
 from depot2.round import Guard, RoundStop, run_round
-from depot2.store import write_json
 
 
 def walk(d, path=""):

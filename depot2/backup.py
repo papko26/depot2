@@ -23,7 +23,6 @@ import tempfile
 import time
 
 from .i18n import t
-from .store import read_json, write_json
 
 DIR = ".backup"  # inside the state; its own .gitignore says *, so git never sees it
 STAMP = "backup.json"
@@ -122,12 +121,12 @@ def log_path(state, name=LOG):
 
 
 def load_stamp(state):
-    return read_json(state.path(DIR, STAMP), {}) or {}
+    return state.load(state.path(DIR, STAMP), {}) or {}
 
 
 def save_stamp(state, st):
     bdir(state)
-    write_json(state.path(DIR, STAMP), st)
+    state.save(state.path(DIR, STAMP), st)
 
 
 def rotate_log(state, name=LOG):
@@ -371,6 +370,23 @@ class Runner:
         try:
             with self.state.lock(wait_s=float(self.b["lock_wait_s"])):
                 held = time.time()
+                sqlite_files = []
+                excludes = []
+                if self.state.is_sqlite:
+                    from .storage.repository import DATABASE
+
+                    staged_parent = os.path.join(tmp, "sqlite-snapshot")
+                    staged = os.path.join(staged_parent, base)
+                    os.makedirs(staged)
+                    self.state.repository.backup(os.path.join(staged, DATABASE))
+                    portable_cfg = self.state.load(self.state.path("config.json"), {}) or {}
+                    portable_cfg["storage"] = {"backend": "sqlite", "path": None, "url": None}
+                    self.state.save(os.path.join(staged, "config.json"), portable_cfg)
+                    sqlite_files = [f"{base}/{DATABASE}", f"{base}/config.json"]
+                    excludes = [f"--exclude={base}/{DATABASE}*", f"--exclude={base}/config.json"]
+                    relative = os.path.relpath(self.state.database_path, self.state.root)
+                    if not relative.startswith("../"):
+                        excludes += [f"--exclude={base}/{relative}*"]
                 # Not niced: it is short (~0.4 s for 100 MB) and holds the lock.
                 p = subprocess.run(  # noqa: PLW1510
                     [
@@ -382,12 +398,21 @@ class Runner:
                         f"--exclude={base}/.lock",
                         f"--exclude={base}/{DIR}",
                         "--exclude=*.tmp-*",
+                        *excludes,
                         base,
                     ],
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
                 )
+                if p.returncode == 0 and sqlite_files:
+                    p = subprocess.run(
+                        ["tar", "-C", staged_parent, "-rf", tar_path, *sqlite_files],
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
                 held = time.time() - held
         except RuntimeError:
             w = int(self.b["lock_wait_s"])
@@ -578,6 +603,10 @@ class Runner:
             if p.returncode != 0:
                 raise BackupError(t("backup.v_tar_x", code=p.returncode), "verify", p.stderr.strip()[-500:])
             repo = os.path.join(x, top)
+            from .storage import DATABASE, SQLiteRepository
+
+            if os.path.isfile(os.path.join(repo, DATABASE)):
+                SQLiteRepository(os.path.join(repo, DATABASE)).check()
             p = subprocess.run(  # noqa: PLW1510
                 _nice(["git", "-C", repo, "fsck", "--full", "--no-progress"]),
                 stdin=subprocess.DEVNULL,

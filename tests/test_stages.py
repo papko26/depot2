@@ -3,7 +3,9 @@ import os
 import time
 import unittest
 
+from helpers import read_state as read_json
 from helpers import slurp
+from helpers import write_state as write_json
 from test_extras import Base
 from test_merge import MergeBase
 
@@ -17,7 +19,6 @@ from depot2.modules.railway.cars.errors import StageError
 from depot2.modules.railway.cars.service import CarService
 from depot2.queues import Think, Wishes
 from depot2.stack import Stack
-from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
 
 
@@ -513,126 +514,3 @@ class MergeStagesTest(MergeBase):
         self.assertNotIn("Дальше:", self.team("car", "show", "tr-0001:1")[1])
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:1", "--note", "после выкатки")  # closed now: warned
         self.assertIn("warning: tr-0001:1 «вагон 1» — слит, этап «прибыл»: запись идёт в закрытый вагон", out)
-
-
-class MigrateArrivalsTest(Base):
-    FILES = (
-        "tracks.json",
-        "trains.json",
-        "stack.json",
-        "stack-history.jsonl",
-        "tracks-history.jsonl",
-        "merge-queue.json",
-    )
-
-    def ride(self, n, pr, ts, status="merged", **kw):
-        e = {
-            "id": "mq-%04d" % n,  # noqa: UP031
-            "pr": pr,
-            "branch": "b%d" % pr,  # noqa: UP031
-            "title": "PR %d" % pr,  # noqa: UP031
-            "status": status,
-            "added": ts,
-            "merged": {"sha": "%07d" % pr, "ts": ts} if status == "merged" or kw.get("merged") else None,  # noqa: UP031
-        }
-        e.update(kw)
-        return e
-
-    def depot4(self):
-        """A depot at schema 4: four cars merged by hand at their times, the queue's rides around them."""
-        tr = Tracks(self.t.state, self.t.cfg)
-        t = tr.add("Поезд")
-        at = {"1": "2015-11-16T10:00:00+02:00", "2": "2015-11-17T10:00:00+02:00", "3": "2015-11-19T10:00:00+02:00"}
-        for n in ("1", "2", "3", "4"):
-            tr.car_add(t["id"], "вагон " + n, n=n)
-            if n in at:
-                tr.car_set("tr-0001:" + n, status="merged")
-        d = read_json(self.t.state.path("tracks.json"))
-        for c in d["tracks"][0]["cars"]:
-            if c["n"] in at:
-                c["stages"][-1]["at"] = at[c["n"]]
-        write_json(self.t.state.path("tracks.json"), d)
-        write_json(
-            self.t.state.path("merge-queue.json"),
-            {
-                "next": 5,
-                "entries": [
-                    self.ride(1, 301, "2015-11-16T12:00:00+02:00"),
-                    self.ride(2, 302, "2015-11-18T12:00:00+02:00"),
-                    self.ride(3, 303, "2015-11-18T13:00:00+02:00", status="dropped"),  # dropped: no ride
-                    self.ride(
-                        4,
-                        304,
-                        "2015-11-20T12:00:00+02:00",
-                        handoff={"ts": "2015-11-20T12:00:00+02:00", "reason": "x"},
-                        car=None,
-                    ),  # a handoff: its deploy rides with another, no ride of its own
-                ],
-            },
-        )
-        for f in ("tracks.json", "trains.json"):
-            d = read_json(self.t.state.path(f)) or {"trains": []}
-            d["schema"] = 4
-            write_json(self.t.state.path(f), d)
-
-    def test_the_cars_before_the_last_ride_arrive_once(self):
-        from depot2 import migrate
-
-        self.depot4()
-        self.assertEqual(migrate.version(self.t.state), 4)
-        before = {f: slurp(self.t.state.path(f)) for f in self.FILES if os.path.exists(self.t.state.path(f))}
-        lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
-        self.assertIn(
-            "последняя выкатка мердж-очереди: #302 (mq-0002), слит 2015-11-18 12:00; вагонов «в пути» до "
-            "неё, слитых мимо очереди: 2",
-            lines,
-        )
-        self.assertIn(
-            "- tr-0001:1 «вагон 1» (в пути с 2015-11-16 10:00) → прибыл: выкачен с #301 (mq-0001, "
-            "2015-11-16 12:00): слит руками раньше (миграция)",
-            lines,
-        )
-        self.assertIn(
-            "- tr-0001:2 «вагон 2» (в пути с 2015-11-17 10:00) → прибыл: выкачен с #302 (mq-0002, "
-            "2015-11-18 12:00): слит руками раньше (миграция)",
-            lines,
-        )
-        self.assertTrue(
-            any(x.startswith("остаются «в пути» ") and x.endswith(": 2 — tr-0001:3, #304") for x in lines), lines
-        )
-        self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, before)  # a dry run writes nothing
-        rc, _out, err = self.team("board")  # any command migrates first
-        self.assertEqual(rc, 0, err)
-        self.assertIn("миграция данных депо: схема 4 → 5", err)
-        self.assertEqual(migrate.version(self.t.state), migrate.SCHEMA)
-        self.assertEqual(read_json(self.t.state.path("tracks.json"))["schema"], migrate.SCHEMA)
-        tr = Tracks(self.t.state, self.t.cfg)
-        got = {n: tr.stage_of(tr.car("tr-0001:" + n)[1]) for n in ("1", "2", "3", "4")}
-        self.assertEqual(got, {"1": "arrived", "2": "arrived", "3": "rolling", "4": "bogie"})
-        row = tr.car("tr-0001:2")[1]["stages"][-1]
-        self.assertEqual(
-            (row["from"], row["why"], row["by"]),
-            (
-                "rolling",
-                "выкачен с #302 (mq-0002, 2015-11-18 12:00): слит руками раньше (миграция)",
-                "depot2 migrate (схема 5)",
-            ),
-        )
-        hist = [h for h in read_jsonl(self.t.state.path("tracks-history.jsonl")) if h["event"] == "migrate"]
-        self.assertEqual(
-            [(h["schema"], h["arrived"], h["last_ride"]) for h in hist],
-            [(5, {"tr-0001:1": "mq-0001", "tr-0001:2": "mq-0002"}, "mq-0002")],
-        )
-        snap = {f: slurp(self.t.state.path(f)) for f in before}
-        self.assertEqual(
-            migrate.run(self.t.state, self.t.cfg),
-            (["миграция данных депо: нечего переносить (схема %d)" % migrate.SCHEMA], 0),  # noqa: UP031
-        )
-        self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, snap)
-        lines = migrate.step_arrivals(self.t.state, self.t.cfg, dry_run=True)  # cut short and run again: nothing left
-        self.assertIn(
-            "последняя выкатка мердж-очереди: #302 (mq-0002), слит 2015-11-18 12:00; вагонов «в пути» до "
-            "неё, слитых мимо очереди: 0",
-            lines,
-        )

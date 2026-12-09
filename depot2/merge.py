@@ -40,7 +40,6 @@ from . import hooks, i18n, mergeauto
 from .mergetrials import TrialsMixin, trial_brief, trial_cell
 from .mergewt import WorktreesMixin, size_text, wt_text
 from .modules.railway.cars import views as car_views
-from .store import append_jsonl, read_json, write_json
 
 FILE = "merge-queue.json"
 HISTORY = "merge-history.jsonl"
@@ -169,7 +168,7 @@ class MergeQueue:
         self.state = state
         self.path = state.path(FILE)
         self.history_path = state.path(HISTORY)
-        self.data = read_json(self.path) or {"next": 1, "entries": []}
+        self.data = state.load(self.path) or {"next": 1, "entries": []}
 
     def entries(self, open_only=False):
         return [e for e in self.data["entries"] if not open_only or e["status"] in OPEN]
@@ -208,11 +207,11 @@ class MergeQueue:
         return None
 
     def save(self, event, eid, **fields):
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         rec = {"ts": stamp(), "event": event, "entry": eid}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 
@@ -222,9 +221,8 @@ class MergeQueue:
         return eid
 
     def history(self):
-        from .store import read_jsonl
 
-        return read_jsonl(self.history_path)
+        return self.state.events(self.history_path)
 
 
 def log_line(e, text):
@@ -243,7 +241,7 @@ class Resolutions:
         self.state = state
         self.path = state.path(RES_INDEX)
         self.dir = state.path(RES_DIR)
-        self.data = read_json(self.path) or {"items": []}
+        self.data = state.load(self.path) or {"items": []}
 
     def items(self):
         return list(self.data["items"])
@@ -259,7 +257,7 @@ class Resolutions:
         return os.path.join(self.dir, it["key"])
 
     def _save(self):
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
 
     def add(self, file, ours, theirs, src, note=None, replace=False):
@@ -719,7 +717,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         with self.edit() as q:
             e = q.get(eid)
             log_line(e, line)
-            write_json(q.path, q.data)
+            self.state.save(q.path, q.data)
             self.state.touch(q.path)
         self.out(line)
 

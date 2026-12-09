@@ -15,7 +15,7 @@ import shlex
 
 from . import characters, i18n
 from .i18n import t
-from .store import append_jsonl, now_iso, read_jsonl, today, write_new
+from .store import now_iso, today, write_new
 
 YES, NO = "yes", "no"
 
@@ -44,7 +44,7 @@ class EventLog:
         self.path = state.path(self.filename)
 
     def records(self):
-        return read_jsonl(self.path)
+        return self.state.events(self.path)
 
     def items(self):
         out = {}
@@ -66,7 +66,7 @@ class EventLog:
     def add(self, item_id, status, **fields):
         rec = {"id": item_id, "status": status, "ts": now_iso()}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.path, rec)
+        self.state.append_event(self.path, rec)
         self.state.touch(self.path)
         return rec
 

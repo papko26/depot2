@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import sqlite3
 import sys
 
 from . import (
@@ -23,6 +24,65 @@ from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.service import CarService
 from .persona import Persona
 from .store import LockBusy, State
+
+
+def cmd_db(state, cfg, a):
+    from .storage.remote import RemoteRepository
+    from .storage.search import embedding_status
+
+    repo = state.repository
+    if a.action == "status" and not repo.available():
+        result = {"backend": "sqlite", "initialized": False}
+    elif a.action == "backup":
+        target = os.path.abspath(os.path.expanduser(a.target))
+        repo.backup(target)
+        result = {"backup": target, "integrity": "ok"}
+    elif a.action == "check":
+        result = {"integrity": repo.check()}
+    else:
+        with repo.snapshot(), repo.connection() as db:
+            result = {
+                "backend": "libsql" if isinstance(repo, RemoteRepository) else "sqlite",
+                "initialized": True,
+                "records": db.execute("SELECT count(*) FROM records").fetchone()[0],
+                "events": db.execute("SELECT count(*) FROM history_events").fetchone()[0],
+                "entities": db.execute("SELECT count(*) FROM entities").fetchone()[0],
+                "embeddings": embedding_status(repo, cfg),
+            }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_search(state, cfg, a):
+    from .storage.index import rebuild
+    from .storage.search import refresh_embeddings, search
+
+    if not state.is_sqlite:
+        raise ValueError("Initialize a SQLite depot with: depot2 init")
+    if a.rebuild:
+        if a.query or a.vector:
+            raise ValueError("--rebuild cannot be combined with a query or --vector")
+        with state.lock():
+            result = {"indexed": rebuild(state.repository)}
+        if a.embeddings:
+            result["embeddings"] = refresh_embeddings(state.repository, cfg)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 1 if result.get("embeddings", {}).get("failed") else 0
+    if a.embeddings:
+        raise ValueError("--embeddings requires --rebuild")
+    if not a.query:
+        raise ValueError("Provide a search query or --rebuild")
+    result = search(
+        state.repository, a.query, kind=a.type, stage=a.stage, limit=a.limit, offset=a.offset, vector=a.vector, cfg=cfg
+    )
+    if a.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        for row in result["results"]:
+            print(f"{row['ref']} [{row['type']}] {row['title']}")
+            if row["excerpt"]:
+                print("  " + row["excerpt"].replace("\n", " "))
+    return 0
 
 
 def cmd_round(state, cfg, a):
@@ -97,11 +157,10 @@ def cmd_round(state, cfg, a):
 def cmd_report(state, cfg, a):
     """Rebuild a round's report.md from what the round saved and the ledger. No model call."""
     from .report import render
-    from .store import atomic_write
 
     text = render(state, a.round, cfg)
     path = os.path.join(state.rounds_dir(), a.round, "report.md")
-    atomic_write(path, text)
+    state.atomic_write(path, text)
     state.touch(path)
     print(text, end="")
     state.commit(f"team: report {a.round} rebuilt")
@@ -854,9 +913,8 @@ def cmd_ballots(state, cfg, a):
         return 0
     if act == "add":
         from .round import add_to_ballots
-        from .store import read_json
 
-        rec = read_json(os.path.join(state.rounds_dir(), a.round, "round.json"))
+        rec = state.load(os.path.join(state.rounds_dir(), a.round, "round.json"))
         if not rec or rec.get("status") != "done":
             raise ValueError(f"no finished round {a.round}")
         add_to_ballots(state, rec)
@@ -1452,17 +1510,6 @@ def cmd_train(state, cfg, a):
     return 0
 
 
-def cmd_migrate(state, cfg, a):
-    """The depot's data, brought to today's form once (migrate.py)."""
-    from . import migrate
-
-    lines, n = migrate.run(state, cfg, dry_run=a.dry_run)
-    print("\n".join(lines))
-    if n and not a.dry_run:
-        state.commit("team: migrate the depot to schema %d" % migrate.SCHEMA)  # noqa: UP031
-    return 0
-
-
 def cmd_web(state, cfg, a):
     """Ctrl+C stops it."""
     from . import webui
@@ -1952,21 +1999,6 @@ def _effort_args(q, spent=False):
         )
 
 
-def _migrate_first(state, cfg, a):
-    """The depot's data from before today's form are brought to it once, before any command (migrate.py); the web
-    view never writes (it says the depot waits), `migrate` runs it itself.
-    """
-    from . import migrate
-
-    if a.cmd in ("seed", "init", "web", "migrate") or not migrate.pending(state):
-        return
-    with state.lock():
-        lines, n = migrate.run(state, cfg)
-        if n:
-            state.commit("team: migrate the depot to schema %d" % migrate.SCHEMA)  # noqa: UP031
-    print("\n".join(lines), file=sys.stderr)
-
-
 ID_OF = {
     "stack": "st-NNNN",
     "tstack": "tm-NNNN",
@@ -2074,6 +2106,26 @@ def build_parser():
     )
     sub = ap.add_subparsers(dest="cmd")
     sub.required = True
+
+    p = sub.add_parser("db", help="SQLite storage: inspect and back up")
+    dsub = p.add_subparsers(dest="action", required=True)
+    dsub.add_parser("status", help="storage and indexing status")
+    q = dsub.add_parser("backup", help="write a consistent database snapshot to a new file")
+    q.add_argument("target", help="new backup file")
+    dsub.add_parser("check", help="database integrity and foreign-key checks")
+    p.set_defaults(fn=cmd_db, mutates=False)
+
+    p = sub.add_parser("search", help="FTS5 search, or explicitly enabled vector search")
+    p.add_argument("query", nargs="?", help="words or quoted phrases to find")
+    p.add_argument("--type", help="entity type, e.g. car, track, train, wish, decision")
+    p.add_argument("--stage", help="lifecycle stage or status")
+    p.add_argument("--limit", type=int, default=20, help="results per page, 1..100 (default 20)")
+    p.add_argument("--offset", type=int, default=0, help="number of results to skip (default 0)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--vector", action="store_true", help="use embeddings instead of FTS5")
+    p.add_argument("--rebuild", action="store_true", help="rebuild derived search indexes")
+    p.add_argument("--embeddings", action="store_true", help="with --rebuild: refresh pending embeddings")
+    p.set_defaults(fn=cmd_search, mutates=False)
 
     p = sub.add_parser("round", help="run a team round")
     p.add_argument("--kind", choices=("ballot", "review", "discuss", "brainstorm"), help="required, but with --resume")
@@ -2525,15 +2577,6 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p.add_argument("--md", action="store_true", help="the markdown table (the default)")
     p.set_defaults(fn=cmd_train, mutates=False)
-
-    p = sub.add_parser(
-        "migrate",
-        help="bring the depot's data to today's form, once (schema 1 → 5: tracks and "
-        "trains, the marks by the principles, the priorities, the cars merged by hand "
-        "before the merge queue's last ride → arrived); any command runs it first",
-    )
-    p.add_argument("--dry-run", action="store_true", help="say what it would do, write nothing")
-    p.set_defaults(fn=cmd_migrate, mutates=True)
 
     p = sub.add_parser(
         "priority",
@@ -3100,14 +3143,34 @@ def main(argv=None):
         return 1
     try:
         cfg = config.load(state.root, a.set) if os.path.isdir(state.root) else config.load("/nonexistent", a.set)
+        state.configure_storage(cfg)
         if a.cmd in TEAM_COMMANDS:
             characters.require()
-        _migrate_first(state, cfg, a)
         if a.mutates and not getattr(a, "dry_run", False):
-            with state.lock():
+            with state.lock(database=False):
+                if a.cmd in ("init", "seed"):
+                    state.repository.initialize()
+                with state.transaction():
+                    return a.fn(state, cfg, a)
+        if a.cmd in (
+            "board",
+            "tracks",
+            "trains",
+            "stack",
+            "car",
+            "queues",
+            "wishes",
+            "think",
+            "todo",
+            "principles",
+            "decisions",
+            "ledger",
+            "show",
+        ):
+            with state.snapshot():
                 return a.fn(state, cfg, a)
         return a.fn(state, cfg, a)
-    except (LedgerError, ValueError, LockBusy) as e:  # StackError, TrainError and QueueError are ValueErrors
+    except (LedgerError, ValueError, LockBusy, sqlite3.Error, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     except FatalError as e:

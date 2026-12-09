@@ -21,7 +21,7 @@ from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
 from .stack import _cell
-from .store import append_jsonl, now_iso, read_json, read_jsonl, today, write_json
+from .store import now_iso, read_json, today
 
 if TYPE_CHECKING:
     from .stack import Stack
@@ -66,7 +66,7 @@ class Queue:
             raise TypeError("Queue subclasses must define NAME")
         self.path = state.path(self.NAME + ".json")
         self.history_path = state.path(self.NAME + "-history.jsonl")
-        self.data = read_json(self.path) or {"next": 1, "entries": []}
+        self.data = state.load(self.path) or {"next": 1, "entries": []}
         self.notes: list[str] = []  # the lines a command prints: a stage moved off the route
         self._ctx: dict[
             str, Stack | Tracks
@@ -84,7 +84,7 @@ class Queue:
         raise QueueError(f"no {eid} in {self.NAME}")
 
     def history(self):
-        return read_jsonl(self.history_path)
+        return self.state.events(self.history_path)
 
     def imported(self, path):
         path = os.path.abspath(os.path.expanduser(path))
@@ -136,11 +136,11 @@ class Queue:
     # --- writing ---------------------------------------------------------------------------------
 
     def _save(self, event, eid, **fields):
-        write_json(self.path, self.data)
+        self.state.save(self.path, self.data)
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "entry": eid}
         rec.update({k: v for k, v in fields.items() if v is not None})
-        append_jsonl(self.history_path, rec)
+        self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
 
@@ -571,7 +571,7 @@ class Think(Queue):
 
             if rid not in TeamStack(state, cfg).known_ids():
                 raise QueueError(f"no {rid} in the team stack")
-        elif not os.path.isfile(os.path.join(state.rounds_dir(), rid, "round.json")):
+        elif not state.path_exists(os.path.join(state.rounds_dir(), rid, "round.json")):
             raise QueueError(f"no round {rid}")
         return self.to_status(eid, "in_round", round=rid)
 

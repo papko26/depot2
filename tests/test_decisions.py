@@ -65,8 +65,7 @@ class DecisionsTest(Base):
             },
         )
         self.assertEqual(rows[1]["links"], {k: [] for k in dec.LINK_KINDS})
-        with open(self.t.state.decisions_path, encoding="utf-8") as f:
-            stored = [json.loads(x) for x in f]
+        stored = self.t.state.events(self.t.state.decisions_path)
         for k in ("id", "seq", "ts", "character", "text"):  # the record as it is stored, nothing renamed
             self.assertEqual(rows[2][k], stored[0][k])
 
