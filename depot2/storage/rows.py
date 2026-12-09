@@ -323,13 +323,25 @@ def read_values(db, rid):
     return roots
 
 
+_SELECT_ROW: dict = {}  # table → its row's SELECT: built once, not for every record read
+
+
+def _select_row(table):
+    sql = _SELECT_ROW.get(table)
+    if sql is None:
+        sql = _SELECT_ROW[table] = (
+            f"SELECT {','.join(map(quoted, TABLE_COLUMNS[table]))} FROM {table} WHERE record_id=?"
+        )
+    return sql
+
+
 def read_record(db, rid):
     record = db.execute("SELECT table_name FROM records WHERE id=?", (rid,)).fetchone()
     if record is None:
         raise ValueError("Missing state record")
     table = record[0]
     fields = TABLE_COLUMNS[table]
-    row = db.execute(f"SELECT {','.join(map(quoted, fields))} FROM {table} WHERE record_id=?", (rid,)).fetchone()
+    row = db.execute(_select_row(table), (rid,)).fetchone()
     columns = dict(zip(fields, row, strict=True))
     values = read_values(db, rid)
     result = {}
