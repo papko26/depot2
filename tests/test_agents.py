@@ -636,7 +636,14 @@ class BackgroundTest(AgentsBase):
         self.assertEqual(read_transcript(path)["finished"], True)
         self.write(meta={"finished": True})
         self.assertEqual(read_transcript(path)["waits_bg"], True)
-        self.write(self.use(14, "tu_h1", "SubagentHandback", message="done"))  # its hand-back: its run is over
+        self.write(  # a watch that expires: open until the log goes past its expiry
+            self.use(14, "tu_m2", "Monitor", command="tail -f log2", description="Watch"),
+            self.result(15, "tu_m2", "Monitor started.", {"taskId": "watch02", "timeoutMs": 120000}),
+        )
+        self.assertEqual(read_transcript(path)["background"], 2)
+        self.write(self.line(17, "assistant", [{"type": "text", "text": "Still waiting."}]))
+        self.assertEqual(read_transcript(path)["background"], 1)
+        self.write(self.use(18, "tu_h1", "SubagentHandback", message="done"))  # its hand-back: its run is over
         self.assertEqual(read_transcript(path)["finished"], True)
 
     def test_a_run_that_waits_for_its_background_work_is_live_and_not_settled(self):

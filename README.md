@@ -582,23 +582,22 @@ rules it was given. A paused run has a colour of its own and says why («paused 
 `agents resume`); a run that took over a locomotive's rest says «taken over from ag-N», the one that gave it «handed
 over to ag-M», on its card and in its panel.
 
-**The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows`
-on the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's
-turns after its end — goes to the locomotive. So the start and the tail are the locomotive's, each car of the queue
-gets its own work, and a car's `spent_mtok` is the sum of its windows at every run. A booking takes the turns after
-`booked_upto` as before and splits them by car: a history row per car (`agent_spent`, with `windows` and the whole
-booking `of_mtok` when the run has several cars), and `booked.by_car` on the run. A run that hands a car back with
-more to get — a car in its queue, the locomotive's tail, or a car the depot gave it after that hand-back, its message
-not sent yet — is **waiting** (`waiting`), not finished: its turns so far are booked, its line stays. A car of its
-queue that has arrived meanwhile (with its locomotive, or on its own) is no work to get: `agents next` passes it by and
-it leaves the queue. A locomotive whose coupled cars have all arrived is over only when it can pull no more — its
-context over `agents.ctx_max`, or no room to couple by `locomotive.capacity`; else it waits **on a siding**, ready
-for its next car (`agents carry`). A run whose
-turn ended while background work of its own runs — a command or an agent it started in the background, a watch,
-none of them closed by its notice, its stop or the run's hand-back, by its log — **awaits background**
-(`background`), not finished either: alive on its car and its line, a settle leaves it, and it resumes when that work
-is done (up to `agents.bg_max_min` after its last line). A record from before the windows had its car in its hands
-from its start to its end.
+**The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows` on
+the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's turns
+after its end — goes to the locomotive. So the start and the tail are the locomotive's, each car of the queue gets its
+own work, and a car's `spent_mtok` is the sum of its windows at every run. A booking takes the turns after `booked_upto`
+as before and splits them by car: a history row per car (`agent_spent`, with `windows` and the whole booking `of_mtok`
+when the run has several cars), and `booked.by_car` on the run. A run that hands a car back with more to get — a car in
+its queue, the locomotive's tail, or a car the depot gave it after that hand-back, its message not sent yet — is
+**waiting** (`waiting`), not finished: its turns so far are booked, its line stays. A car of its queue that has arrived
+meanwhile (with its locomotive, or on its own) is no work to get: `agents next` passes it by and it leaves the queue. A
+locomotive whose coupled cars have all arrived is over only when it can pull no more — its context over
+`agents.ctx_max`, or no room to couple by `locomotive.capacity`; else it waits **on a siding**, ready for its next car
+(`agents carry`). A run whose turn ended while background work of its own runs — a command or an agent it started in the
+background, a watch, none of them closed by its notice, its stop, the run's hand-back or (a watch) its expiry, by its
+log — **awaits background** (`background`), not finished either: alive on its car and its line, a settle leaves it, and
+it resumes when that work is done (up to `agents.bg_max_min` after its last line). A record from before the windows had
+its car in its hands from its start to its end.
 
 **One run, one record booking it.** `agents attach` takes the run of a record that is over (finished or stopped) on
 the same car — a sketch and its build by one run, started as two records: the new record books from the turn the old

@@ -45,7 +45,8 @@ ARG_KEYS = (
 NO_ARG = ("SubagentHandback", "SendMessage")
 # A run's own background work (`background`): a call with run_in_background, or a watch (BG_TOOLS), is open from its
 # call until a notice with its task id or call id and a status closes it, a stop tool names its task id (STOP_TOOLS),
-# or the run hands back (HAND_BACK: its run is over, whatever it left running).
+# the run hands back (HAND_BACK: its run is over, whatever it left running), or — a watch that expires (its result's
+# timeoutMs, not persistent) — the log goes past its expiry.
 BG_TOOLS = ("Monitor",)
 STOP_TOOLS = ("TaskStop",)
 HAND_BACK = ("SubagentHandback",)
@@ -406,43 +407,62 @@ def _acc(tail):
         "last": None,
         "turns": [],
         "bg": {},
+        "bg_until": {},
     }
 
 
-def _bg_close(bg, call_id=None, task_id=None):
-    for k, v in list(bg.items()):
+def _bg_close(acc, call_id=None, task_id=None):
+    for k, v in list(acc["bg"].items()):
         if (call_id is not None and k == call_id) or (task_id is not None and v == task_id):
-            del bg[k]
+            del acc["bg"][k]
+            acc["bg_until"].pop(k, None)
 
 
-def _notices(bg, text):
+def _notices(acc, text):
     """The runner's notices in a text it hands the run (`<task-notification>`): one with a status closes its task."""
     if not isinstance(text, str) or "<task-notification>" not in text:
         return
     for m in RE_NOTICE.finditer(text):
         tags = dict(RE_NOTICE_TAG.findall(m.group(1)))
         if tags.get("status"):
-            _bg_close(bg, tags.get("tool-use-id"), tags.get("task-id"))
+            _bg_close(acc, tags.get("tool-use-id"), tags.get("task-id"))
 
 
-def _bg_started(bg, e, b, alone):
+def _bg_started(acc, e, b, alone):
     """A background call's result: the task it started, named by the result's record (alone: the line's only result)
-    or its text; an error, or a result that names no task, started nothing.
+    or its text, and when it expires (a watch's timeoutMs, not persistent); an error, or a result that names no task,
+    started nothing.
     """
-    tid = None
+    tid, rec = None, e.get("toolUseResult") if alone else None
+    rec = rec if isinstance(rec, dict) else {}
     if not b.get("is_error"):
-        rec = e.get("toolUseResult") if alone else None
-        if isinstance(rec, dict):
-            tid = next((rec[k] for k in BG_ID_KEYS if isinstance(rec.get(k), str) and rec[k]), None)
+        tid = next((rec[k] for k in BG_ID_KEYS if isinstance(rec.get(k), str) and rec[k]), None)
         if tid is None:
             c = b.get("content")
             text = c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or () if isinstance(x, dict))
             m = RE_BG_ID.search(text)
             tid = m.group(1) if m else None
+    call = b["tool_use_id"]
     if tid is None:
-        del bg[b["tool_use_id"]]
-    else:
-        bg[b["tool_use_id"]] = tid
+        del acc["bg"][call]
+        return
+    acc["bg"][call] = tid
+    ms, at = rec.get("timeoutMs"), parse_ts(e.get("timestamp"))
+    if (
+        isinstance(ms, (int, float))
+        and not isinstance(ms, bool)
+        and ms > 0
+        and rec.get("persistent") is not True
+        and at
+    ):
+        acc["bg_until"][call] = at + datetime.timedelta(milliseconds=ms)
+
+
+def _bg_open(acc):
+    """The background work still open at the log's end: a watch past its expiry by the log's last time is not."""
+    last = parse_ts(acc["last"])
+    until = acc["bg_until"]
+    return [k for k in acc["bg"] if not (k in until and last is not None and last >= until[k])]
 
 
 def turn(ts, usage):
@@ -467,7 +487,7 @@ def _take(acc, line):
         acc["last"] = ts
     att = e.get("attachment")
     if isinstance(att, dict):  # a notice the runner queued for the run
-        _notices(acc["bg"], att.get("prompt"))
+        _notices(acc, att.get("prompt"))
     msg = e.get("message")
     if not isinstance(msg, dict):
         return
@@ -482,16 +502,16 @@ def _take(acc, line):
     content = msg.get("content")
     if msg.get("role") == "user":  # the runner's notices, and the results of the run's background calls
         if isinstance(content, str):
-            _notices(acc["bg"], content)
+            _notices(acc, content)
         elif isinstance(content, list):
             res = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
             for b in content:
                 if not isinstance(b, dict):
                     continue
                 if b.get("type") == "text":
-                    _notices(acc["bg"], b.get("text"))
+                    _notices(acc, b.get("text"))
                 elif b.get("type") == "tool_result" and acc["bg"].get(b.get("tool_use_id"), 0) is None:
-                    _bg_started(acc["bg"], e, b, len(res) == 1)  # a background call's result, not read yet
+                    _bg_started(acc, e, b, len(res) == 1)  # a background call's result, not read yet
         return
     if msg.get("role") != "assistant" or not isinstance(content, list):
         return
@@ -507,8 +527,9 @@ def _take(acc, line):
         acc["acts"].append({"at": ts, "name": str(name or "?"), "arg": action_arg(name, inp)})
         if name in HAND_BACK:  # its run is over: what it left running holds it no more
             acc["bg"].clear()
+            acc["bg_until"].clear()
         elif name in STOP_TOOLS and inp.get("task_id"):
-            _bg_close(acc["bg"], task_id=str(inp["task_id"]))
+            _bg_close(acc, task_id=str(inp["task_id"]))
         elif bid is not None and (inp.get("run_in_background") is True or name in BG_TOOLS):
             acc["bg"][bid] = None
 
@@ -561,7 +582,7 @@ def read_transcript(path, tail=10):
     meta = read_json(mp) if mkey is not None else None
     meta = meta if isinstance(meta, dict) else {}
     turns = acc["turns"]
-    ended, by_user, bg = meta.get("finished") is True, meta.get("stoppedByUser") is True, len(acc["bg"])
+    ended, by_user, bg = meta.get("finished") is True, meta.get("stoppedByUser") is True, len(_bg_open(acc))
     out = {
         "turns": len(turns),
         "mtok": round(effort.weighted_mtok(acc["tok"]), 4),
