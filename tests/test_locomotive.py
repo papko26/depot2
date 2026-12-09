@@ -448,7 +448,7 @@ class ModelTest(LocoBase):
             show,
         )
         out = self.ok(*(*sets, "agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5"))
-        self.assertIn("tr-0002:1: модель m-small, усилие high (чем его лучше исполнять)", out)
+        self.assertIn("tr-0002:1: модель m-small (своя у вагона), усилие high", out)
         self.assertIn("ag-0001: вагоны, которые тянет его локомотив, — его очередь (2): tr-0002:2, tr-0002:3", out)
         ag = self.agents().get("ag-0001")
         self.assertEqual(
@@ -456,13 +456,40 @@ class ModelTest(LocoBase):
             ("m-small", "high", [("tr-0002:2", "build"), ("tr-0002:3", "build")]),
         )
         h = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "start"][-1]
-        self.assertEqual((h["model"], h["effort"], h["queue"]), ("m-small", "high", ["tr-0002:2", "tr-0002:3"]))
+        self.assertEqual(
+            (h["model"], h["model_from"], h["effort"], h["queue"]),
+            ("m-small", "car", "high", ["tr-0002:2", "tr-0002:3"]),
+        )
         # back to the default: no reason needed, the old one goes
         self.ok(*(*sets, "tracks", "car", "set", "tr-0002:1", "--model", "m-big"))
         self.assertNotIn("model_why", self.car("tr-0002:1"))
-        # a car of its own: the config's default printed, nothing named — nothing printed
+        # a car of its own, no role's model: the config's model
         out = self.ok("agents", "start", "tr-0001:2", "--role", "build", "--usage", "0.5")
-        self.assertNotIn("модель", out)
+        self.assertIn("tr-0001:2: модель model-a (общая, model), усилие xhigh", out)
+        out = self.ok("--set", "model=", "agents", "start", "tr-0001:1", "--role", "sketch", "--usage", "0.5")
+        self.assertNotIn("модель", out)  # nothing named: nothing printed
+
+    def test_a_run_takes_its_roles_model_its_cars_own_beats_it_and_a_locomotive_keeps_its_own(self):
+        models = ("--set", 'models={"sketch": "m-deep", "build": "m-fast"}', "--set", "effort=high")
+        out = self.ok(*models, "agents", "start", "tr-0001:1", "--role", "sketch", "--usage", "0.5")
+        self.assertIn("tr-0001:1: модель m-deep (его роли, models.sketch), усилие high", out)
+        out = self.ok(*models, "agents", "start", "tr-0001:2", "--role", "build", "--usage", "0.5")
+        self.assertIn("tr-0001:2: модель m-fast (его роли, models.build), усилие high", out)
+        h = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "start"][-1]
+        self.assertEqual((h["model"], h["model_from"], h["effort"]), ("m-fast", "role", "high"))
+        out = self.ok(*models, "agents", "start", "tr-0002:7", "--role", "plan", "--usage", "0.5")
+        self.assertIn("tr-0002:7: модель model-a (общая, model), усилие high", out)  # a role not named
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:6", model="m-own")
+        out = self.ok(*models, "agents", "start", "tr-0002:6", "--role", "sketch", "--usage", "0.5")
+        self.assertIn("tr-0002:6: модель m-own (своя у вагона), усилие high", out)
+        # a locomotive: locomotive.model, as before, whatever its role
+        lo = ("--set", "locomotive.model=m-big", "--set", "locomotive.effort=xhigh")
+        self.ok(*(*lo, "tracks", "car", "carry", "tr-0002:1", "tr-0002:2"))
+        out = self.ok(*models, *lo, "agents", "start", "tr-0002:1", "--role", "build", "--usage", "0.5")
+        self.assertIn("tr-0002:1: модель m-big (локомотива, locomotive.model), усилие xhigh", out)
+        for bad in ('{"review": "m"}', '{"build": ""}', '"m"'):
+            err = self.refused("--set", "models=" + bad, "config")
+            self.assertIn("models is {role: a model's name, or null: model} for the roles sketch, plan", err)
 
     def test_a_run_takes_its_cars_one_by_one_and_each_shows_its_sign(self):
         self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3")

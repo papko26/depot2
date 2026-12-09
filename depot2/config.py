@@ -43,6 +43,9 @@ DEFAULTS = {
     "executor_bin": None,
     "model": None,
     "effort": None,
+    # The model a run of each role is started with (`agents start` prints it, its history keeps it): a role not named
+    # (null) takes `model`. A car's own model beats its role's; a locomotive's run takes locomotive.model, as before.
+    "models": {"sketch": None, "plan": None, "build": None, "docs": None, "mergefix": None},
     # Read-only tools on every round pass; the deny rules below come on top.
     "tools": ["Read", "Grep", "Glob"],
     "free": {
@@ -498,6 +501,15 @@ def check(cfg):
     i18n.check_language(cfg.get("language"))
     if cfg["effort"] is not None and cfg["effort"] not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS} or null")
+    ms = cfg.get("models")
+    if (
+        not isinstance(ms, dict)
+        or set(ms) - set(DEFAULTS["models"])
+        or not all(v is None or (isinstance(v, str) and v.strip()) for v in ms.values())
+    ):
+        raise ValueError(
+            "models is {role: a model's name, or null: model} for the roles %s" % ", ".join(DEFAULTS["models"])  # noqa: UP031
+        )
     bad = [t for t in cfg["tools"] if t not in ("Read", "Grep", "Glob")]
     if bad:
         raise ValueError(f"only read-only tools are allowed, got {bad}")

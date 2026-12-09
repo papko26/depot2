@@ -3057,6 +3057,11 @@ MESSAGES = {
         "{ref} is not in the queue: handed in by {by} ({at}); to give it again — depot2 agents carry {id} {ref}"
     ),
     "cli.agent_model": "{car}: model {model}, effort {effort} (what it is best run with)",
+    "cli.agent_model_from": "{car}: model {model} ({src}), effort {effort}",
+    "agents.model_from.car": "the car's own",
+    "agents.model_from.locomotive": "a locomotive's, locomotive.model",
+    "agents.model_from.role": "its role's, models.{role}",
+    "agents.model_from.config": "the config's, model",
     "cli.agent_lead_queue": "{id}: the cars its locomotive pulls are its queue ({n}): {cars}",
     "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",
     "cli.help.car_model": "the model it is best run with as a locomotive ('' clears; not the default: with --why)",

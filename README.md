@@ -284,7 +284,8 @@ names its ref) holding its own «Principles check» takes that one, and a priori
 
 A locomotive keeps what it is best run with: `model` and `effort`, from `locomotive.model` and `locomotive.effort`
 when it first pulls a car; another one only with a reason (`tracks car set REF --model M --effort E --why «…»`, kept
-as `model_why`). `agents start` of a locomotive prints its model and effort, its history keeps them, and the run gets
+as `model_why`). `agents start` of a locomotive prints its model and effort (whatever the run's role: the
+role's model, `models`, is for the other cars), its history keeps them, and the run gets
 the cars it pulls and its earlier runs did not hand in as its queue, in order ([Executors](#executors)). `car show`
 shows a locomotive's model, «pulls k/N» and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting (a car a run
 was stopped on mid-work too: one rule with the next run's queue and `agents show`) — and a pulled car «rides LOCO»,
@@ -485,6 +486,7 @@ The config is read in layers, each deep-merged over the one before:
 | `agents.worktree` | null (off) | `agents start` of a build or a mergefix makes the car's worktree, linked to the main clone's dependency folders ([The car's worktree](#the-cars-files)) |
 | `agents.usage_cmd` | null (`--usage` only) | a command that prints the usage window's share as its first number (`0.62`, `62`, `62 %`): `agents start`, `next`, `role`, `resume` and `hand` without `--usage` read the window by it; `--usage` beats it |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
+| `models.sketch`, `models.plan`, `models.build`, `models.docs`, `models.mergefix` | null (each: `model`) | the model a run of that role is started with (`agents start` prints it); a car's own model beats it, a locomotive's run takes `locomotive.model` |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
 | `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |
 | `locomotive.sizes`, `locomotive.solo` | `["S", "doc"]`, `[]` | the sizes a pulled car may have; what rides alone (tracks, cars, trains) |
@@ -593,8 +595,10 @@ nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tra
 queue, in order, in its role (one another live run works on stays there, said; one an earlier run of the locomotive
 handed in — moved on from it, or handed it back before its `agents stop` — is delivered and stays out, said with the
 `agents carry` that gives it again); a car coupled later goes into the live
-run's queue too, one uncoupled leaves it; `agents start` prints the model and the effort the locomotive is best run
-with, and its history row keeps them (`model`, `effort`). A pulled car gets no build run of its own, and a run gets
+run's queue too, one uncoupled leaves it; `agents start` prints the model the run is started with and where it
+comes from — the car's own; a locomotive's, `locomotive.model`; any other car's role's, `models.<role>`; else the
+config's `model` — and the effort (the car's own, a locomotive's default, else `effort`), and its history row keeps
+them (`model`, `model_from`, `effort`). A pulled car gets no build run of its own, and a run gets
 no car another locomotive pulls (its work lands with that one's PR). The web view's Lines tab shows the same for every
 run: its cars in order (✓ handed in, ▶ in its hands, ○ its queue) with the spend booked on each (`by_car`), its context
 now, its peak and the ceiling, what of its spend is booked on the cars and what is not yet, its files' folder and the

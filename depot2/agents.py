@@ -267,6 +267,7 @@ class Agents:
         self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
         self.hand_done: list = []  # hand: the cars handed in that go over with the rest (hand_text)
         self.usage_read = False  # the window was read by agents.usage_cmd (usage_now): its history row says so
+        self.model_from = None  # start: where the run's model comes from (locomotive.run_model)
         self.usage_why = None  # why agents.usage_cmd gave no reading
 
     @property
@@ -1142,9 +1143,9 @@ class Agents:
         }
         if passed:
             ag.update(forced=True, why=why.strip(), gates=passed)
-        from .locomotive import model_of
+        from .locomotive import run_model
 
-        model, effort = model_of(c, self.cfg)  # what the locomotive is best run with: printed, in the history
+        model, effort, self.model_from = run_model(c, role, self.cfg)  # what it is run with: printed, in the history
         ag.update({k: v for k, v in (("model", model), ("effort", effort)) if v})
         if c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
             ag["queue"] = self.lead_queue(ag, c)
@@ -1171,6 +1172,7 @@ class Agents:
             worktree=ag.get("worktree"),
             rules=ag.get("rules"),
             model=ag.get("model"),
+            model_from=self.model_from if ag.get("model") else None,
             effort=ag.get("effort"),
             queue=[e["car"] for e in ag.get("queue") or ()] or None,
         )

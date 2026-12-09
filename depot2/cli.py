@@ -895,8 +895,9 @@ def cmd_agents(state, cfg, a):
 
             print(t("cli.forced", id=ag["id"], why=ag["why"], gates=gates_text(ag["gates"])))
         print(t("cli.agent_started", id=ag["id"], role=ags.view(ag)["role_ru"], car=ag["car"], by=ag["by"]))
-        if ag.get("model") or ag.get("effort"):  # what the locomotive is best run with (locomotive.py)
-            print(t("cli.agent_model", model=ag.get("model") or "—", effort=ag.get("effort") or "—", car=ag["car"]))
+        if ag.get("model"):  # what it is run with, and why that one (locomotive.run_model)
+            src = t("agents.model_from." + ags.model_from, role=ag["role"])
+            print(t("cli.agent_model_from", model=ag["model"], effort=ag.get("effort") or "—", car=ag["car"], src=src))
         if ag.get("queue"):
             print(
                 t(

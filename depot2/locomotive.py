@@ -53,6 +53,25 @@ def model_of(c, cfg):
     return c.get("model") or m, c.get("effort") or e
 
 
+def run_model(c, role, cfg):
+    """(model, effort, where the model comes from) a run in `role` on car c is started with (`agents start`): a
+    locomotive as model_of gives it — its own, else locomotive.model ("car" or "locomotive"); any other car its own
+    ("car"), else its role's (`models`, "role"), else the config's `model` ("config"). The effort: the car's own, a
+    locomotive's default, else the config's `effort`. Each may be None (none named; the source too).
+    """
+    lm, le = defaults(cfg)
+    effort = c.get("effort") or (le if c.get("carries") else None) or cfg.get("effort")
+    if c.get("carries") and (c.get("model") or lm):
+        own = c.get("model") and c["model"] != lm
+        return c.get("model") or lm, effort, "car" if own else "locomotive"
+    if c.get("model"):
+        return c["model"], effort, "car"
+    m = (cfg.get("models") or {}).get(role)
+    if m:
+        return m, effort, "role"
+    return cfg.get("model"), effort, "config" if cfg.get("model") else None
+
+
 def branch_of(tr, c):
     """(branch, PR) of a car: its own, else its live stack object's. One rule for the coupling (a pulled car rides its
     locomotive's branch) and for the run's gate «one branch per agent» (agents.branch_unmet).

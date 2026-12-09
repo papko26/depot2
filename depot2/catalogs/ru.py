@@ -3018,6 +3018,11 @@ MESSAGES = {
         "{ref} не поставлен в очередь: сдан прогоном {by} ({at}); дать его снова — depot2 agents carry {id} {ref}"
     ),
     "cli.agent_model": "{car}: модель {model}, усилие {effort} (чем его лучше исполнять)",
+    "cli.agent_model_from": "{car}: модель {model} ({src}), усилие {effort}",
+    "agents.model_from.car": "своя у вагона",
+    "agents.model_from.locomotive": "локомотива, locomotive.model",
+    "agents.model_from.role": "его роли, models.{role}",
+    "agents.model_from.config": "общая, model",
     "cli.agent_lead_queue": "{id}: вагоны, которые тянет его локомотив, — его очередь ({n}): {cars}",
     "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",
     "cli.help.car_model": "the model it is best run with as a locomotive ('' clears; not the default: with --why)",
