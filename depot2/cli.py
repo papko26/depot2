@@ -909,6 +909,8 @@ def cmd_agents(state, cfg, a):
         shown, why = ags.files_made
         if shown or why:
             print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        for line in ags.worktree_made:  # a build's or a mergefix's worktree (agents.worktree)
+            print(line)
         rules_shown, rules_not = ags.rules_named  # the builders' rules (rules.files), for the run's brief
         if rules_shown:
             print(t("cli.agent_rules", paths=", ".join(rules_shown)))
@@ -964,6 +966,7 @@ def cmd_agents(state, cfg, a):
         shown, why = ags.files_made
         if shown or why:
             ags.lines.append(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        ags.lines += ags.worktree_made
         _agents_given(ags, ag, say, h if h.get("forced") else None)
         state.commit("team: agents role %s %s %s" % (ag["id"], h["car"], h["role"]))  # noqa: UP031
         return 0

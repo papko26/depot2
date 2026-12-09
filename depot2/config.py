@@ -121,7 +121,11 @@ DEFAULTS = {
     },
     # projects: where the executor keeps the runs' logs. ctx_max: the context ceiling, in tokens, of a run that gets
     # its next car (`agents next|role`): over it the rest goes to a fresh run (a soft gate); null: off.
-    "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None, "bg_max_min": 240},
+    # worktree (worktree.py): `agents start` of a build or a mergefix makes the car's worktree in
+    # merge.worktrees/<branch> from merge.clone, linked to the main clone's dependency folders while their lockfile is
+    # the same — {"links": [{"dir": "node_modules", "lockfile": "package-lock.json"}]}; a run's own install there is
+    # removed by `agents settle` when the run is over; null: off, the runs make their own.
+    "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None, "bg_max_min": 240, "worktree": None},
     # The locomotive (locomotive.py): a car that pulls others in one branch, one slot and one PR. model, effort: what
     # a locomotive is best run with, by default (null: none named; another one on a car only with a reason).
     # capacity: how many cars it pulls, by its model ("*": any other model, or none named); a model missing and no
@@ -541,6 +545,13 @@ def check(cfg):
     cap = ag.get("ctx_max")
     if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
         raise ValueError("agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off")
+    from . import worktree
+
+    worktree.check(ag.get("worktree"))
+    if ag.get("worktree") and not (cfg["merge"].get("clone") and cfg["merge"].get("worktrees")):
+        raise ValueError(
+            "agents.worktree needs merge.clone and merge.worktrees: the main clone and the worktrees' folder"
+        )
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
             raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)  # noqa: UP031

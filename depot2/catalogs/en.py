@@ -420,6 +420,7 @@ MESSAGES = {
     "agents.ctx_part": "{pct}%",
     "agents.show_stack": "- stack: {slot}",
     "agents.show_files": "- the run's files: {folder} (in artifacts.dir)",
+    "agents.show_worktree": "- its worktree: {path}",
     "agents.show_rules": "- rules: {paths} (rules.files)",
     "agents.show_actions": "Last actions ({n} of {total}):",
     "agents.cell": "agent {id} ({role}): {state}",
@@ -491,6 +492,7 @@ MESSAGES = {
     "agents.hand_brief": "Its brief: {path}.",
     "agents.hand_branch": "Branch: {branch}{pr}.",
     "agents.hand_files": "The run's folder: {folder}.",
+    "agents.hand_worktree": "The worktree: {path}.",
     "agents.hand_done": "Handed in (their commits are on the branch, each with its ref in its title): {cars}.",
     "agents.hand_done_none": "Handed in: none yet.",
     "agents.hand_on": (
@@ -526,6 +528,26 @@ MESSAGES = {
         "{id} — {role}, {car} ({by}): now start the agent; its run id — depot2 agents attach {id} <run id>"
     ),
     "cli.agent_files": "the run's files: {path}",
+    "worktree.no_clone": "merge.clone and merge.worktrees name no main clone and no worktrees' folder",
+    "worktree.bad_branch": "«{branch}» is no branch name",
+    "worktree.not_a_worktree": "{path} is there and is no worktree: left as it is",
+    "worktree.failed": "⚠ the worktree is not made: {why}",
+    "worktree.fetch_failed": "⚠ git fetch {remote} {base} failed ({why}): from what the main clone has",
+    "worktree.made": "worktree: {path} — new, branch {branch} from {source}",
+    "worktree.there": "worktree: {path} — there already (on {branch}), left as it is",
+    "worktree.linked": (
+        "{dir} → the main clone's (a link: install nothing through it; a car that changes {lockfile} replaces it "
+        "by an install of its own, removed when its run is over)"
+    ),
+    "worktree.link_there": "{dir}: a link there already, left as it is",
+    "worktree.own_there": "{dir}: there already, no link — an install of its own, removed when its run is over",
+    "worktree.no_target": "{dir}: the main clone has none — no link",
+    "worktree.lockfile_differs": (
+        "{dir}: no link — {lockfile} is not the main clone's: an install of its own, removed when its run is over"
+    ),
+    "worktree.link_failed": "⚠ {dir}: no link ({why})",
+    "worktree.own_removed": "{id} is over: its own install {dirs} in {path} removed (rebuilt from its lockfile)",
+    "worktree.own_kept": "⚠ {id} is over: its own install {dir} in {path} stays ({why})",
     "cli.agent_rules": "rules: {paths}",
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",

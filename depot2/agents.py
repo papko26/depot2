@@ -70,6 +70,7 @@ ROLE_STAGES = {"sketch": ("bogie", "sketch"), "plan": ("sketch", "project"), "me
 STATES = ("working", "silent", "background", "waiting", "paused", "finished", "stopped", "unattached", "lost")
 STATE_RU = i18n.Labels("agents.state", STATES)
 GIVEN = ("next", "role", "attach", "hand")  # the windows the depot opens for a run that rests: it waits for its message
+WORKTREE_ROLES = ("build", "mergefix")  # the roles `agents start` makes the car's worktree for (worktree.py)
 
 
 def state_means():
@@ -229,6 +230,7 @@ class Agents:
         self._tracks = tracks
         self.lines: list[str] = []  # what a command prints besides its table: the spend booked, the stack's lines
         self.files_made = (None, None)  # start: the run's folder for its files, or why it is not there (run_folder)
+        self.worktree_made: list[str] = []  # start, role: what was done for the car's worktree (make_worktree)
         self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
         self.hand_done: list = []  # hand: the cars handed in that go over with the rest (hand_text)
 
@@ -559,7 +561,8 @@ class Agents:
                 ag.pop("paused", None)  # its user stopped it at its pause: it is over (the pause is in the history)
                 self._book(ag, rd, by, key="agents.booked_finished")
                 self._close(ag, ag["finished"])
-                self._save("finish", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"))
+                dropped = self.drop_own(ag)
+                self._save("finish", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"), dropped=dropped or None)
             else:
                 rd = self.grown(ag)
                 if rd is None:
@@ -1091,6 +1094,7 @@ class Agents:
         if c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
             ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
+        self.worktree_made = self.make_worktree(ag, c, role)
         from . import rules
 
         self.rules_named = rules.named(self.cfg)
@@ -1109,6 +1113,7 @@ class Agents:
             why=ag.get("why"),
             gates=ag.get("gates"),
             files=ag.get("files"),
+            worktree=ag.get("worktree"),
             rules=ag.get("rules"),
             model=ag.get("model"),
             effort=ag.get("effort"),
@@ -1182,6 +1187,39 @@ class Agents:
         if shown:
             ag["files"] = name
         return shown, why
+
+    def make_worktree(self, ag, c, role):
+        """A build's or a mergefix's worktree on its locomotive's branch (worktree.py, when agents.worktree is on): made
+        when it is not there, with the links missing; its path into the record (`worktree`). A worktree that could not
+        be made stops nothing: the start is recorded, its answer says why. Returns the lines that say what it did.
+        """
+        from . import worktree
+
+        if role not in WORKTREE_ROLES or worktree.links_of(self.cfg) is None:
+            return []
+        branch, _, _ = self.tracks.coupling.lead_branch(ag["car"], c)
+        lines, shown = worktree.ensure(self.cfg, branch)
+        if shown:
+            ag["worktree"] = shown
+        return lines
+
+    def drop_own(self, ag):
+        """A run that is over: the installs of its own in its worktree removed (worktree.drop_own) — unless another live
+        run holds that worktree (`agents hand` gives it on). Says so in `lines`; returns the folders removed.
+        """
+        from . import worktree
+
+        wt = ag.get("worktree")
+        if not wt or any(
+            o is not ag and o.get("state") == "live" and o.get("worktree") == wt for o in self.data["agents"]
+        ):
+            return []
+        gone, kept = worktree.drop_own(self.cfg, wt)
+        if gone:
+            self.lines.append(t("worktree.own_removed", id=ag["id"], dirs=", ".join(gone), path=wt))
+        for d, why in kept:
+            self.lines.append(t("worktree.own_kept", id=ag["id"], dir=d, path=wt, why=why))
+        return gone
 
     def attach(self, aid, agent_id, transcript=None):
         ag = self.get(aid)
@@ -1533,9 +1571,10 @@ class Agents:
             self.lines += self.tracks.stack.notes + msgs
         self._book(ag, self.reading(ag), "agents role", key="agents.booked_part")
         w = self._open(ag, w0["car"], role, "role", usage, passed, why)
-        if lead:  # its stack object (a build's slot) and its run's folder, as a start of that role gives them
+        if lead:  # its stack object (a build's slot), its run's folder and worktree, as a start of that role gives them
             ag["st"] = c.get("st")
             self.files_made = self.run_folder(ag, c)
+            self.worktree_made = self.make_worktree(ag, c, role)
         reopened = self._reopen(ag)
         self._save(
             "role",
@@ -1547,6 +1586,7 @@ class Agents:
             reopened=reopened,
             st=ag.get("st"),
             files=ag.get("files") if lead else None,
+            worktree=ag.get("worktree") if lead else None,
             booked=ag.get("booked"),
             forced=w.get("forced"),
             why=w.get("why"),
@@ -1713,7 +1753,7 @@ class Agents:
         }
         if passed:
             nag.update(forced=True, why=why, gates=passed)
-        for k in ("model", "effort", "files"):
+        for k in ("model", "effort", "files", "worktree"):
             if ag.get(k):
                 nag[k] = ag[k]
         if nag.get("files"):  # the same run's folder (made again when it is gone)
@@ -1831,6 +1871,8 @@ class Agents:
         L.append(t("agents.hand_branch", branch=b or "—", pr=" · PR #%s" % pr if pr else ""))  # noqa: UP031
         if nag.get("files"):
             L.append(t("agents.hand_files", folder=self.files_made[0] or nag["files"]))
+        if nag.get("worktree"):
+            L.append(t("agents.hand_worktree", path=nag["worktree"]))
         done = []
         for x in nag["windows"][:-1]:
             if x["car"] != lead and (handed or x["car"] != w["car"]) and x["car"] not in [d[0] for d in done]:
@@ -2002,6 +2044,8 @@ class Agents:
             L.append(t("agents.show_stack", slot=slot_text(v["slot"])))
         if v.get("files"):
             L.append(t("agents.show_files", folder=v["files"]))
+        if v.get("worktree"):
+            L.append(t("agents.show_worktree", path=v["worktree"]))
         if v.get("rules"):
             L.append(t("agents.show_rules", paths=", ".join(v["rules"])))
         if v["actions"]:

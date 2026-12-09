@@ -422,6 +422,21 @@ shows names, sizes and dates alone and serves no file; nothing follows a symboli
 a name that starts with a dot is left out, and a folder is opened only as one the listing found in `artifacts.dir`,
 never by a path a request names.
 
+**The car's worktree.** With `agents.worktree` on (null, the default, is off: the runs make their own), `agents
+start` of a build or a mergefix — and `agents role` that makes a locomotive's run one — makes the car's worktree
+where the merge queue looks for it, `merge.worktrees/<branch>` (the locomotive's branch), from the main clone
+`merge.clone`: the branch as the clone has it, else as `merge.remote` has it, else a new one from
+`merge.remote/merge.base` that tracks nothing. In it each dependency folder the config names — `{"links": [{"dir":
+"node_modules", "lockfile": "package-lock.json"}]}` — becomes a link to the main clone's folder while the lockfile
+is the main clone's; where it differs there is no link, and the run makes an install of its own. A run that changes
+the lockfile does the same: it removes the link (the link alone: nothing is ever installed through it, into the main
+clone's folder) and installs its own. The answer says what was done, the agent records the path (`worktree`, in
+`agents show`, `agents --json` and the hand-over), and a worktree that is there is left as it is (only a link that
+is missing is added). One that cannot be made stops nothing: the start is recorded, its answer says why. When the
+run is over, `agents settle` removes its own installs (a folder of `links` that is a folder, not a link; it is
+rebuilt from the lockfile), unless another live run holds the worktree; its finish row says what went
+(`dropped`). Nothing else in a worktree is touched; the merge queue removes the worktree after the merge.
+
 ## Rules for builders
 
 depot2 keeps no rules of its own: a project names the Markdown files its builders follow in the config's
@@ -467,6 +482,7 @@ The config is read in layers, each deep-merged over the one before:
 | `executor`, `executor_bin`, `model`, `effort` | the bundled adapter, null… | the runner of capped calls and runs (below) |
 | `agents.projects` | null | where the executor keeps its runs' logs |
 | `agents.bg_max_min` | 240 | how long a run whose turn ended while background work of its own runs (**awaits background**, `background`: alive, never settled) is waited for since its last line; after it the run is over all the same (that work never reported); null: no bound |
+| `agents.worktree` | null (off) | `agents start` of a build or a mergefix makes the car's worktree, linked to the main clone's dependency folders ([The car's worktree](#the-cars-files)) |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
 | `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |

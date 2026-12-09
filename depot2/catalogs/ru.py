@@ -412,6 +412,7 @@ MESSAGES = {
     "agents.ctx_part": "{pct}%",
     "agents.show_stack": "- стек: {slot}",
     "agents.show_files": "- файлы прогона: {folder} (в artifacts.dir)",
+    "agents.show_worktree": "- рабочая копия: {path}",
     "agents.show_rules": "- правила: {paths} (rules.files)",
     "agents.show_actions": "Последние действия ({n} из {total}):",
     "agents.cell": "агент {id} ({role}): {state}",
@@ -478,6 +479,7 @@ MESSAGES = {
     "agents.hand_brief": "Бриф: {path}.",
     "agents.hand_branch": "Ветка: {branch}{pr}.",
     "agents.hand_files": "Папка прогона: {folder}.",
+    "agents.hand_worktree": "Рабочая копия: {path}.",
     "agents.hand_done": "Сданы (их коммиты на ветке, в заголовке каждого — его номер): {cars}.",
     "agents.hand_done_none": "Сданных вагонов пока нет.",
     "agents.hand_on": (
@@ -512,6 +514,26 @@ MESSAGES = {
         "{id} — {role}, {car} ({by}): теперь запусти агента; его id запуска — depot2 agents attach {id} <run id>"
     ),
     "cli.agent_files": "файлы прогона: {path}",
+    "worktree.no_clone": "merge.clone и merge.worktrees не называют главный клон и папку рабочих копий",
+    "worktree.bad_branch": "«{branch}» — не имя ветки",
+    "worktree.not_a_worktree": "{path} уже есть, и это не рабочая копия: оставлено как есть",
+    "worktree.failed": "⚠ рабочая копия не сделана: {why}",
+    "worktree.fetch_failed": "⚠ git fetch {remote} {base} не прошёл ({why}): от того, что есть в главном клоне",
+    "worktree.made": "рабочая копия: {path} — новая, ветка {branch} от {source}",
+    "worktree.there": "рабочая копия: {path} — уже есть (на {branch}), оставлена как есть",
+    "worktree.linked": (
+        "{dir} → главного клона (ссылка: через неё ничего не ставить; вагон, который меняет {lockfile}, заменяет её "
+        "своей установкой — её уберут, когда прогон закончится)"
+    ),
+    "worktree.link_there": "{dir}: ссылка уже есть, оставлена",
+    "worktree.own_there": "{dir}: уже есть, не ссылка — своя установка; её уберут, когда прогон закончится",
+    "worktree.no_target": "{dir}: в главном клоне его нет — без ссылки",
+    "worktree.lockfile_differs": (
+        "{dir}: без ссылки — {lockfile} не как в главном клоне: своя установка; её уберут, когда прогон закончится"
+    ),
+    "worktree.link_failed": "⚠ {dir}: ссылки нет ({why})",
+    "worktree.own_removed": "{id} закончил: его установка {dirs} в {path} убрана (ставится заново по lockfile)",
+    "worktree.own_kept": "⚠ {id} закончил: его установка {dir} в {path} осталась ({why})",
     "cli.agent_rules": "правила: {paths}",
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
