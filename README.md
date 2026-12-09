@@ -683,6 +683,14 @@ decisions and other events are append-only rows. Extensible structured metadata 
 serialized JSON. The existing application dictionaries are detached views of these rows; saving a changed collection
 updates only changed records and relationships. Record IDs stay stable when unrelated records change.
 
+The rows are the state. For reading, each document also keeps a JSON snapshot and each history event its JSON body,
+written in the same transaction as the rows, so a read is one query: a derived copy, like the search index. Any change
+to a resource's rows, through depot2 or plain SQL, drops its snapshot (triggers), and the resource is read from its rows
+until it is written again or `depot2 search --rebuild` makes the snapshots anew; `depot2 db check` compares each
+snapshot with its rows. A command or a web request reads each resource once and hands every reader its own copy.
+A database of the previous storage schema (2, without the snapshots) is read but never written: `depot2 migrate`, or
+the first command that writes, moves it through its export into a new database and keeps the old one beside it.
+
 Connections enable foreign keys and use a configurable lock timeout. Local SQLite uses WAL; web responses read a
 consistent snapshot. State and history share a transaction. Long-running commands retain their existing checkpoints.
 Unsupported database schema versions are refused rather than silently replaced.
@@ -692,7 +700,7 @@ Unsupported database schema versions are refused rather than silently replaced.
 ```sh
 depot2 init                             # create an empty SQLite depot
 depot2 db status                        # backend, record counts and embedding readiness/errors
-depot2 db check                         # integrity and foreign-key checks
+depot2 db check                         # integrity and foreign-key checks; each JSON snapshot against its rows
 depot2 db backup /safe/new-backup.sqlite3 # consistent, portable database snapshot
 depot2 db export /safe/new-folder        # every document and history as JSON/JSONL files (the way back from SQLite)
 ```
