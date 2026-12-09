@@ -2,7 +2,7 @@
 
 import hashlib
 
-from .rows import read_record
+from .rows import RowTree, read_stream, snapshot_text
 
 COLLECTIONS = {
     "trains.json": ("trains", "train"),
@@ -77,14 +77,34 @@ def entity(ref, kind, record, parent=None):
 
 
 def synchronize(db, source, entities):
+    """The source's entities and links brought to these: an entity whose stage, title, body and links are already
+    so is left as it is (no row and no full-text update), the rest is written, the ones gone are removed.
+    """
+    have = {
+        (r[1], r[2]): (r[0], r[3], r[4], r[5], r[6])
+        for r in db.execute(
+            "SELECT id,ref,kind,stage,title,body,content_hash FROM entities WHERE source=?", (source,)
+        ).fetchall()
+    }
+    have_links: dict = {}
+    for owner, relation, target in db.execute(
+        "SELECT l.owner,l.relation,l.target_ref FROM links l JOIN entities e ON e.id=l.owner WHERE e.source=?",
+        (source,),
+    ).fetchall():
+        have_links.setdefault(owner, set()).add((relation, target))
     refs = set()
     for ref, kind, stage, title, body, digest, links in entities:
         if (ref, kind) in refs:
             raise ValueError(f"Duplicate entity reference {ref} in {source}")
         refs.add((ref, kind))
-        previous = db.execute("SELECT source FROM entities WHERE ref=? AND kind=?", (ref, kind)).fetchone()
-        if previous is not None and previous[0] != source:
-            raise ValueError(f"Duplicate entity reference {ref} in {source} and {previous[0]}")
+        known = have.get((ref, kind))
+        if known is not None:
+            if known[1:] == (stage, title, body, digest) and have_links.get(known[0], set()) == set(links):
+                continue
+        else:
+            previous = db.execute("SELECT source FROM entities WHERE ref=? AND kind=?", (ref, kind)).fetchone()
+            if previous is not None and previous[0] != source:
+                raise ValueError(f"Duplicate entity reference {ref} in {source} and {previous[0]}")
         db.execute(
             "INSERT INTO entities(ref,source,kind,stage,title,body,content_hash) VALUES(?,?,?,?,?,?,?) "
             "ON CONFLICT(ref,kind) DO UPDATE SET stage=excluded.stage,title=excluded.title,body=excluded.body,"
@@ -97,9 +117,9 @@ def synchronize(db, source, entities):
             "INSERT OR IGNORE INTO links(owner,relation,target_ref) VALUES(?,?,?)",
             [(eid, relation, target) for relation, target in links],
         )
-    for row in db.execute("SELECT id,ref,kind FROM entities WHERE source=?", (source,)).fetchall():
-        if (row[1], row[2]) not in refs:
-            db.execute("DELETE FROM entities WHERE id=?", (row[0],))
+    for (ref, kind), known in have.items():
+        if (ref, kind) not in refs:
+            db.execute("DELETE FROM entities WHERE id=?", (known[0],))
 
 
 def index_document(db, key, value):
@@ -122,25 +142,40 @@ def index_document(db, key, value):
     synchronize(db, key, rows)
 
 
-def index_stream(db, key):
+def index_stream(db, key, bodies=False):
     source = key
     key += ".jsonl" if not key.endswith(".jsonl") else ""
     kinds = {"decisions.jsonl": "decision", "brainstorms.jsonl": "brainstorm", "orders.jsonl": "order"}
     if key not in kinds:
         return
     merged = {}
-    for row in db.execute("SELECT record_id FROM history_events WHERE resource=? ORDER BY seq", (source,)).fetchall():
-        record = read_record(db, row[0])
+    for record in read_stream(db, source, bodies):
         if record.get("id"):
             merged.setdefault(record["id"], {}).update(record)
     synchronize(db, key, [entity(ref, kinds[key], record) for ref, record in merged.items()])
 
 
 def rebuild(repo):
+    """The search index, and each resource's JSON snapshot (a document's, a history's event bodies), made anew from
+    the rows.
+    """
     with repo.transaction(), repo.connection(write=True) as db:
         for row in db.execute("SELECT name,root_id FROM resources WHERE mode='object'").fetchall():
-            index_document(db, row[0], read_record(db, row[1]))
+            value = RowTree(db, row[0]).record(row[1])
+            db.execute("INSERT OR REPLACE INTO snapshots(resource,body) VALUES(?,?)", (row[0], snapshot_text(value)))
+            index_document(db, row[0], value)
         for row in db.execute("SELECT name FROM resources WHERE mode='events'").fetchall():
-            index_stream(db, row[0])
+            tree = RowTree(db, row[0])
+            db.executemany(
+                "UPDATE history_events SET body=? WHERE seq=?",
+                [
+                    (snapshot_text(tree.record(e[1])), e[0])
+                    for e in db.execute(
+                        "SELECT seq,record_id FROM history_events WHERE resource=? ORDER BY seq", (row[0],)
+                    ).fetchall()
+                ],
+            )
+            db.execute("INSERT OR REPLACE INTO snapshots(resource,body) VALUES(?,NULL)", (row[0],))
+            index_stream(db, row[0], bodies=True)
         db.execute("INSERT INTO search_fts(search_fts) VALUES('rebuild')")
         return db.execute("SELECT count(*) FROM entities").fetchone()[0]

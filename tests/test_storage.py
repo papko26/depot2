@@ -97,6 +97,72 @@ class StorageTest(_StorageFixture):
                 db.execute("SELECT count(*) FROM attributes WHERE field_name='moved_out'").fetchone()[0], 0
             )
 
+    def test_a_unit_reads_a_document_once_and_a_reader_cannot_change_what_the_next_gets(self):
+        repo = self.state.repository
+        with self.state.snapshot():
+            statements = []
+            repo._local.db.set_trace_callback(statements.append)
+            first = repo.read("tracks")
+            first["tracks"][0]["title"] = "changed by its reader"
+            first["tracks"].append({"id": "tr-0002"})
+            self.assertEqual(repo.read("tracks"), self.record)
+            self.assertEqual(repo.read("tracks"), self.record)
+            self.assertEqual(sum("FROM snapshots WHERE id" in s for s in statements), 1)
+            repo._local.db.set_trace_callback(None)
+        with self.state.lock():  # a write in the unit is what the unit reads next
+            value = repo.read("tracks")
+            value["next"] = 7
+            repo.write("tracks", value)
+            self.assertEqual(repo.read("tracks")["next"], 7)
+        with self.assertRaises(RuntimeError), self.state.lock():  # rolled back: so is what the unit had read
+            value = repo.read("tracks")
+            value["next"] = 8
+            repo.write("tracks", value)
+            self.assertEqual(repo.read("tracks")["next"], 8)
+            raise RuntimeError("rollback")
+        self.assertEqual(repo.read("tracks")["next"], 7)
+
+    def test_a_snapshot_is_its_rows_and_any_change_to_the_rows_drops_it(self):
+        repo = self.state.repository
+        with repo.connection() as db:
+            body = db.execute("SELECT body FROM snapshots WHERE resource='tracks'").fetchone()[0]
+            self.assertEqual(json.loads(body), self.record)
+            event = db.execute("SELECT body FROM history_events WHERE resource='tracks-history'").fetchone()[0]
+            self.assertEqual(json.loads(event), {"event": "add", "track": "tr-0001", "car": "1"})
+        with repo.connection(write=True) as db:  # plain SQL on the rows: they are the state
+            db.execute("UPDATE attributes SET integer_value=0 WHERE kind='bool'")
+            self.assertIsNone(db.execute("SELECT 1 FROM snapshots WHERE resource='tracks'").fetchone())
+            self.assertIsNotNone(db.execute("SELECT 1 FROM snapshots WHERE resource='trains'").fetchone())
+        self.assertIs(repo.read("tracks")["tracks"][0]["cars"][0]["extension"]["x"], False)
+        self.assertEqual(repo.check(), "ok")
+        repo.write("tracks", self.record)  # the next write keeps one again
+        self.assertEqual(repo.read("tracks"), self.record)
+        self.assertEqual(repo.rows("tracks"), self.record)
+        with repo.connection(write=True) as db:
+            db.execute("UPDATE snapshots SET body='{}' WHERE resource='tracks'")
+        with self.assertRaisesRegex(ValueError, "tracks"):
+            repo.check()
+        rebuild(repo)  # made anew from the rows
+        self.assertEqual(repo.read("tracks"), self.record)
+        self.assertEqual(repo.check(), "ok")
+
+    def test_a_history_tampered_with_past_its_guard_is_read_from_its_rows_until_rebuilt(self):
+        repo = self.state.repository
+        repo.append("tracks-history", {"event": "move", "track": "tr-0001", "car": "1"})
+        with repo.connection(write=True) as db:  # an administrator past the append-only guard
+            db.execute("DROP TRIGGER history_records_immutable_update")
+            db.execute("UPDATE history_records SET event='tampered' WHERE event='add'")
+        self.assertEqual(repo.records("tracks-history")[0]["event"], "tampered")
+        repo.append("tracks-history", {"event": "later"})  # an append does not vouch for the bodies again
+        self.assertEqual([e["event"] for e in repo.records("tracks-history")], ["tampered", "move", "later"])
+        self.assertEqual(repo.check(), "ok")
+        rebuild(repo)
+        with repo.connection() as db:
+            self.assertIsNotNone(db.execute("SELECT 1 FROM snapshots WHERE resource='tracks-history'").fetchone())
+            self.assertIn("tampered", db.execute("SELECT body FROM history_events ORDER BY seq").fetchone()[0])
+        self.assertEqual([e["event"] for e in repo.records("tracks-history")], ["tampered", "move", "later"])
+        self.assertEqual(repo.check(), "ok")
+
     def test_remote_url_selects_libsql_with_default_sqlite_settings(self):
         with patch.dict(os.environ, {"DEPOT2_DB_URL": "http://127.0.0.1:19999"}):
             self.state.configure_storage(self.cfg)

@@ -37,7 +37,7 @@ class RemoteRepository(SQLiteRepository):
             self.path, auth_token=os.environ.get(self.token_env, ""), timeout=self.timeout, isolation_level=None
         )
 
-    def connect(self):
+    def connect(self, write=False):
         db = self.raw_connect()
         try:
             db.execute("PRAGMA foreign_keys=ON")
@@ -50,7 +50,11 @@ class RemoteRepository(SQLiteRepository):
         except BaseException:
             db.close()
             raise
+        self._local.schema = SCHEMA_VERSION
         return db
+
+    def stored_schema(self):
+        return SCHEMA_VERSION  # connect() refuses any other: a remote database has no migrate path
 
     def available(self):
         return True
@@ -106,6 +110,7 @@ class RemoteRepository(SQLiteRepository):
                     "embeddings",
                     "embedding_errors",
                     "metadata",
+                    "snapshots",
                 )
                 for table in tables:
                     for row in source.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall():

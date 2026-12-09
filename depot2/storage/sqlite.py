@@ -1,14 +1,18 @@
 """Transactional SQLite state, with a connection per operation or per thread-local unit of work."""
 
 import contextlib
+import json
+import marshal
 import os
 import sqlite3
 import threading
 from pathlib import Path
 
-from .rows import DATA_SCHEMA, STREAM_TABLES, canonical, equivalent, read_record, save_record
+from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+# 2: before the JSON snapshots beside the rows; read only, for `depot2 migrate`, which moves it to today's.
+READABLE = (2, SCHEMA_VERSION)
 APPLICATION_ID = 0x44505432  # DPT2
 SCHEMA = (
     DATA_SCHEMA
@@ -59,7 +63,7 @@ class SQLiteRepository:
         self.timeout = timeout
         self._local = threading.local()
 
-    def connect(self):
+    def connect(self, write=False):
         # mode=rw must never create a fresh database during an ordinary read.
         db = sqlite3.connect(
             Path(self.path).absolute().as_uri() + "?mode=rw", uri=True, timeout=self.timeout, isolation_level=None
@@ -73,10 +77,28 @@ class SQLiteRepository:
             db.close()
             raise ValueError("Not a depot2 database")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version != SCHEMA_VERSION:
+        if version not in READABLE:
             db.close()
             raise ValueError(f"Unsupported depot2 database schema {version}; expected {SCHEMA_VERSION}")
+        if write and version != SCHEMA_VERSION:
+            db.close()
+            raise ValueError(
+                f"the depot's database is of storage schema {version}, this depot2 writes {SCHEMA_VERSION}: "
+                "run `depot2 migrate` (the old one is kept beside the new)"
+            )
+        self._local.schema = version
         return db
+
+    def stored_schema(self):
+        """The database file's storage schema (PRAGMA user_version), None without one; nothing is checked or written."""
+        if not self.available():
+            return None
+        with contextlib.closing(sqlite3.connect(Path(self.path).absolute().as_uri() + "?mode=ro", uri=True)) as db:
+            return db.execute("PRAGMA user_version").fetchone()[0]
+
+    def _snapshots(self):
+        """The open database keeps JSON snapshots and event bodies (storage schema 3 on)."""
+        return getattr(self._local, "schema", SCHEMA_VERSION) >= 3
 
     @classmethod
     def create(cls, path):
@@ -108,7 +130,7 @@ class SQLiteRepository:
                 current.execute("BEGIN" if self._local.readonly else "BEGIN IMMEDIATE")
             yield current
             return
-        with contextlib.closing(self.connect()) as db:
+        with contextlib.closing(self.connect(write)) as db:
             if write:
                 db.execute("BEGIN IMMEDIATE")
             try:
@@ -131,8 +153,8 @@ class SQLiteRepository:
                 raise ValueError("Cannot write during a read snapshot")
             yield
             return
-        with contextlib.closing(self.connect()) as db:
-            self._local.db, self._local.readonly = db, readonly
+        with contextlib.closing(self.connect(not readonly)) as db:
+            self._local.db, self._local.readonly, self._local.cache = db, readonly, {}
             if readonly:
                 db.execute("BEGIN")
             try:
@@ -142,7 +164,7 @@ class SQLiteRepository:
                 db.rollback()
                 raise
             finally:
-                self._local.db = None
+                self._local.db = self._local.cache = None
 
     def transaction(self):
         return self.unit(False)
@@ -154,6 +176,66 @@ class SQLiteRepository:
         db = getattr(self._local, "db", None)
         if db is not None and not self._local.readonly:
             db.commit()
+            self._local.cache = {}  # past the commit other writers may come in: read anew
+
+    def _cached(self, key, token, load):
+        """A resource's value read once per unit of work (a command, a web request): later reads in the same unit
+        get their own copy of it while its token holds (a document's snapshot id, which any change to its rows drops;
+        else the resource's revision). The cache keeps a serialized copy, so a caller that changes the value it got
+        cannot change what the next reader gets; it lives as long as the unit's transaction, which no other writer
+        can change under it (a checkpoint's commit, or a rollback, ends it).
+        """
+        cache = getattr(self._local, "cache", None)
+        if cache is None:
+            return load()
+        hit = cache.get(key)
+        if hit is not None and hit[0] == token:
+            return marshal.loads(hit[1])
+        value = load()
+        cache[key] = (token, marshal.dumps(value))
+        return value
+
+    @contextlib.contextmanager
+    def _reading(self):
+        """A connection inside one read transaction: a value's queries all see the same database, also outside a
+        unit of work (where each statement would otherwise see whatever was committed by then).
+        """
+        with self.connection() as db:
+            if db.in_transaction:
+                yield db
+                return
+            db.execute("BEGIN")
+            try:
+                yield db
+            finally:
+                db.rollback()
+
+    def _document(self, db, key):
+        """(the cache's token, a loader of the value) of a document: its JSON snapshot while the rows are as it was
+        written with them, else its rows. None: no such document.
+        """
+        if self._snapshots():
+            row = db.execute(
+                "SELECT r.revision,r.root_id,s.id FROM resources r "
+                "LEFT JOIN snapshots s ON s.resource=r.name AND s.body IS NOT NULL WHERE r.name=? AND r.mode='object'",
+                (key,),
+            ).fetchone()
+        else:
+            row = db.execute(
+                "SELECT revision,root_id,NULL FROM resources WHERE name=? AND mode='object'", (key,)
+            ).fetchone()
+        if row is None:
+            return None
+        if row[2] is None:
+            return ("rows", row[0]), lambda: RowTree(db, key).record(row[1])
+        return ("snapshot", row[2]), lambda: json.loads(
+            db.execute("SELECT body FROM snapshots WHERE id=?", (row[2],)).fetchone()[0]
+        )
+
+    def _forget(self, key):
+        cache = getattr(self._local, "cache", None)
+        if cache is not None:
+            cache.pop(key, None)
 
     def available(self):
         return os.path.isfile(self.path)
@@ -184,43 +266,75 @@ class SQLiteRepository:
     def read(self, key, default=None):
         if not self.available():
             return default
-        with self.connection() as db:
-            row = db.execute(
-                "SELECT root_id FROM resources WHERE name=? AND mode='object'", (canonical(key),)
-            ).fetchone()
-            return read_record(db, row[0]) if row is not None else default
+        key = canonical(key)
+        with self._reading() as db:
+            found = self._document(db, key)
+            return default if found is None else self._cached(key, *found)
 
     def write(self, key, value):
         from .index import index_document
 
         key = canonical(key)
         with self.connection(write=True) as db:
-            row = db.execute("SELECT root_id FROM resources WHERE name=?", (key,)).fetchone()
-            if row is not None and equivalent(read_record(db, row[0]), value):
-                return
+            old = None
+            if db.execute("SELECT mode FROM resources WHERE name=?", (key,)).fetchone() is not None:
+                # What the rows hold now: this unit's copy while its token holds, else the snapshot, else the rows;
+                # compared and diffed in memory, the tree is not read again record by record.
+                found = self._document(db, key)
+                if found is None:
+                    raise ValueError("Missing state record")
+                old = self._cached(key, *found)
+                if equivalent(old, value):
+                    return
+            self._forget(key)
             db.execute("INSERT OR IGNORE INTO resources(name,mode) VALUES(?,'object')", (key,))
-            rid = save_record(db, key, "collection_heads", "$", value)
+            rid = save_record(db, key, "collection_heads", "$", value, old=old)
             db.execute("UPDATE resources SET root_id=?,revision=revision+1 WHERE name=?", (rid, key))
+            db.execute("INSERT OR REPLACE INTO snapshots(resource,body) VALUES(?,?)", (key, snapshot_text(value)))
             index_document(db, key, value)
 
     def records(self, key):
         if not self.available():
             return []
-        with self.connection() as db:
-            return [
-                read_record(db, row[0])
-                for row in db.execute(
-                    "SELECT record_id FROM history_events WHERE resource=? ORDER BY seq", (canonical(key),)
-                ).fetchall()
-            ]
+        key = canonical(key)
+        with self._reading() as db:
+            if self._snapshots():
+                row = db.execute(
+                    "SELECT r.revision,s.id FROM resources r LEFT JOIN snapshots s ON s.resource=r.name WHERE r.name=?",
+                    (key,),
+                ).fetchone()
+            else:
+                row = db.execute("SELECT revision,NULL FROM resources WHERE name=?", (key,)).fetchone()
+            if row is None:
+                return []
+            # The events' bodies while its snapshot row says they are its rows, else the rows.
+            return self._cached(key, ("events", *row), lambda: read_stream(db, key, row[1] is not None))
+
+    def rows(self, key):
+        """A resource's value read from its rows alone (not its snapshot or bodies): what a check compares with."""
+        key = canonical(key)
+        with self._reading() as db:
+            row = db.execute("SELECT mode,root_id FROM resources WHERE name=?", (key,)).fetchone()
+            if row is None:
+                return None
+            return read_stream(db, key, bodies=False) if row[0] == "events" else RowTree(db, key).record(row[1])
 
     def append(self, key, record):
         from .index import index_stream
 
         key = canonical(key)
         with self.connection(write=True) as db:
+            self._forget(key)
+            # The events' bodies stay its rows by this append only if they were before (none tampered with).
+            valid = db.execute(
+                "SELECT EXISTS(SELECT 1 FROM snapshots WHERE resource=?) "
+                "OR NOT EXISTS(SELECT 1 FROM history_events WHERE resource=?)",
+                (key, key),
+            ).fetchone()[0]
             self._append(db, key, record)
-            index_stream(db, key)
+            if valid:
+                db.execute("INSERT OR REPLACE INTO snapshots(resource,body) VALUES(?,NULL)", (key,))
+            index_stream(db, key, bodies=bool(valid))
         return record
 
     def _append(self, db, key, record):
@@ -235,7 +349,10 @@ class SQLiteRepository:
             else "history_records",
         )
         rid = save_record(db, key, table, str(seq), record, position=seq)
-        db.execute("INSERT INTO history_events(seq,resource,record_id) VALUES(?,?,?)", (seq, key, rid))
+        db.execute(
+            "INSERT INTO history_events(seq,resource,record_id,body) VALUES(?,?,?,?)",
+            (seq, key, rid, snapshot_text(record)),
+        )
         db.execute(
             "WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT r.id FROM records r JOIN tree t ON r.parent_id=t.id) "
             "UPDATE records SET immutable=1 WHERE id IN (SELECT id FROM tree)",
@@ -265,9 +382,11 @@ class SQLiteRepository:
                     db.execute("INSERT INTO resources(name,mode) VALUES(?,'object')", (key,))
                     rid = save_record(db, key, "collection_heads", "$", value)
                     db.execute("UPDATE resources SET root_id=?,revision=revision+1 WHERE name=?", (rid, key))
+                    db.execute("INSERT INTO snapshots(resource,body) VALUES(?,?)", (key, snapshot_text(value)))
                     index_document(db, key, value)
             for key in streams:
-                index_stream(db, key)
+                db.execute("INSERT INTO snapshots(resource,body) VALUES(?,NULL)", (key,))
+                index_stream(db, key, bodies=True)
 
     def exists(self, key):
         if not self.available():
@@ -298,10 +417,22 @@ class SQLiteRepository:
             db.execute("INSERT INTO command_log(at,message) VALUES(?,?)", (at, message))
 
     def check(self):
-        with self.connection() as db:
+        with self._reading() as db:
             result = [r[0] for r in db.execute("PRAGMA integrity_check").fetchall()]
             if result != ["ok"] or db.execute("PRAGMA foreign_key_check").fetchall():
                 raise ValueError(f"Database integrity check failed: {result}")
+            if self._snapshots():
+                # Each snapshot and event body read in place of its rows says what they say (the rows are the state).
+                for name, mode, root, body in db.execute(
+                    "SELECT r.name,r.mode,r.root_id,s.body FROM resources r JOIN snapshots s ON s.resource=r.name "
+                    "ORDER BY r.name"
+                ).fetchall():
+                    if mode == "events":
+                        same = equivalent(read_stream(db, name), read_stream(db, name, bodies=False))
+                    else:
+                        same = body is None or equivalent(json.loads(body), RowTree(db, name).record(root))
+                    if not same:
+                        raise ValueError(f"Database integrity check failed: {name}: its JSON snapshot is not its rows")
         return "ok"
 
     def backup(self, target):

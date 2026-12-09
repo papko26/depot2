@@ -1,9 +1,17 @@
-"""Relational records and typed child attributes. No serialized state or collection payloads.
+"""Relational records and typed child attributes: the authoritative state.
 
 Application dictionaries are detached views. Saves compare individual rows and
 update only changed records; ordered relationships are stored separately.
+Beside the rows each document keeps a JSON snapshot and each history event its
+JSON body, written with them, for reading in one query: a derived copy like the
+search index. A resource's row in snapshots says its JSON is its rows (a
+history's holds no body: its events carry theirs). Any change to a resource's
+rows, through depot2 or plain SQL, drops that row (triggers), so the resource
+is read from its rows until it is written again (a document) or rebuilt.
 """
 
+import contextlib
+import json
 import math
 from urllib.parse import quote
 
@@ -209,11 +217,16 @@ CREATE TABLE record_notes(record_id INTEGER NOT NULL REFERENCES records(id) ON D
     position INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(record_id,position));
 CREATE TABLE train_cars(record_id INTEGER NOT NULL REFERENCES records(id) ON DELETE CASCADE,
     position INTEGER NOT NULL, car_ref TEXT NOT NULL, PRIMARY KEY(record_id,position));
+CREATE INDEX attributes_parent ON attributes(parent_id);
 CREATE TABLE history_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    resource TEXT NOT NULL REFERENCES resources(name), record_id INTEGER NOT NULL UNIQUE REFERENCES records(id));
+    resource TEXT NOT NULL REFERENCES resources(name), record_id INTEGER NOT NULL UNIQUE REFERENCES records(id),
+    body TEXT);
+CREATE TABLE snapshots(id INTEGER PRIMARY KEY AUTOINCREMENT,
+    resource TEXT NOT NULL UNIQUE REFERENCES resources(name), body TEXT);
 CREATE INDEX history_resource ON history_events(resource,seq);
 CREATE TABLE command_log(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, message TEXT NOT NULL);
-CREATE TRIGGER history_no_update BEFORE UPDATE ON history_events BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
+CREATE TRIGGER history_no_update BEFORE UPDATE OF seq,resource,record_id ON history_events
+    BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
 CREATE TRIGGER history_no_delete BEFORE DELETE ON history_events BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
 CREATE TRIGGER records_no_update BEFORE UPDATE ON records WHEN old.immutable=1
     BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
@@ -244,6 +257,29 @@ for _table in ("record_fields", "attributes", "dependencies", "record_notes", "t
             "WHEN (SELECT immutable FROM records WHERE id=old.record_id)=1 "
             "BEGIN SELECT RAISE(ABORT,'history is append-only'); END;\n"
         )
+# Indexes for the foreign keys a delete looks up (an attribute's children; a track's cars and aliases).
+DATA_SCHEMA += (
+    "CREATE INDEX cars_track ON cars(track_record_id);\n"
+    "CREATE INDEX car_aliases_track ON car_aliases(track_record_id);\n"
+)
+# The rows stay authoritative: any change to a resource's rows, through depot2 or plain SQL, drops its snapshot row.
+for _table in ("records", *DOMAIN_TABLES, "record_fields", "attributes", "dependencies", "record_notes", "train_cars"):
+    for _operation, _rows in (("INSERT", ("new",)), ("UPDATE", ("new", "old")), ("DELETE", ("old",))):
+        _of = (
+            (lambda r: f"{r}.resource")
+            if _table == "records"
+            else (lambda r: f"(SELECT resource FROM records WHERE id={r}.record_id)")
+        )
+        DATA_SCHEMA += (
+            f"CREATE TRIGGER {_table}_snapshot_{_operation.lower()} AFTER {_operation} ON {_table} BEGIN "
+            + "".join(f"DELETE FROM snapshots WHERE resource={_of(r)}; " for r in _rows)
+            + "END;\n"
+        )
+
+
+def snapshot_text(value):
+    """A document's or an event's JSON snapshot: compact, every value as it is (kind() admits only JSON's)."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def kind(value):
@@ -384,6 +420,144 @@ def read_record(db, rid):
     return result
 
 
+_ATOM = {"bool": bool, "int": int, "float": float, "str": str}
+
+
+def _tuples(db, sql, args):
+    """The rows as plain tuples: in bulk, a Row object per row costs more than reading it."""
+    cursor = db.cursor()
+    with contextlib.suppress(AttributeError, TypeError):
+        cursor.row_factory = None
+    return cursor.execute(sql, args)
+
+
+def _of_resource(sql, resource, *args):
+    """The rows of a table whose records belong to the resource, by the records' (resource, table_name) index."""
+    return (
+        sql + " WHERE record_id IN (SELECT id FROM records WHERE resource=?" + (" AND table_name=?)" if args else ")")
+    )
+
+
+class RowTree:
+    """A resource's whole tree of rows read at once: a few queries for the resource (its records, each domain table,
+    record_fields, attributes and the ordered lists), the values built in memory. read_record's values, without a query
+    per record and per child list.
+    """
+
+    def __init__(self, db, resource) -> None:
+        self.tables: dict = {}
+        self.children: dict = {}
+        for rid, table, parent, field in _tuples(
+            db,
+            "SELECT id,table_name,parent_id,field_name FROM records WHERE resource=? "
+            "ORDER BY parent_id,field_name,position",
+            (resource,),
+        ):
+            self.tables[rid] = table
+            if parent is not None:
+                self.children.setdefault((parent, field), []).append(rid)
+        self.columns: dict = {}
+        self.index: dict = {}
+        for table in set(self.tables.values()):
+            names = TABLE_COLUMNS[table]
+            self.index[table] = {name: i for i, name in enumerate(names, 1)}
+            sql = _of_resource(f"SELECT record_id,{','.join(map(quoted, names))} FROM {table}", resource, table)
+            for row in _tuples(db, sql, (resource, table)):
+                self.columns[row[0]] = row
+        self.fields: dict = {}
+        for rid, name, value_kind, storage in _tuples(
+            db,
+            _of_resource("SELECT record_id,name,kind,storage FROM record_fields", resource) + " ORDER BY rowid",
+            (resource,),
+        ):
+            self.fields.setdefault(rid, []).append((name, value_kind, storage))
+        self.attributes: dict = {}
+        nodes: dict = {}
+        for rid, node, field, parent, name, value_kind, text, integer, real in _tuples(
+            db,
+            _of_resource(
+                "SELECT record_id,id,field_name,parent_id,name,kind,text_value,integer_value,real_value FROM attributes",
+                resource,
+            )
+            + " ORDER BY id",
+            (resource,),
+        ):
+            if value_kind == "str":
+                value = text
+            elif value_kind == "dict":
+                value = {}
+            elif value_kind == "list":
+                value = []
+            elif value_kind == "null":
+                value = None
+            else:
+                value = atom(value_kind, real if value_kind == "float" else integer)
+            nodes[node] = value
+            if parent is None:
+                self.attributes.setdefault(rid, {})[field] = value
+            elif isinstance(nodes[parent], dict):
+                nodes[parent][name] = value
+            else:
+                nodes[parent].append(value)
+        self.lists: dict = {}
+        for sql in (
+            "SELECT record_id,'dependencies',field_name,target_ref FROM dependencies",
+            "SELECT record_id,'notes','',body FROM record_notes",
+            "SELECT record_id,'train-cars','',car_ref FROM train_cars",
+        ):
+            order = (
+                " ORDER BY record_id,field_name,position" if "dependencies" in sql else " ORDER BY record_id,position"
+            )
+            for rid, storage, field, item in _tuples(db, _of_resource(sql, resource) + order, (resource,)):
+                self.lists.setdefault((rid, storage, field), []).append(item)
+
+    def record(self, rid):
+        table = self.tables.get(rid)
+        if table is None:
+            raise ValueError("Missing state record")
+        row = self.columns[rid]
+        index = self.index[table]
+        result = {}
+        for name, value_kind, storage in self.fields.get(rid, ()):
+            if storage == "column":
+                value = row[index[name]]
+                result[name] = None if value_kind == "null" else _ATOM[value_kind](value)
+            elif storage == "attributes":
+                result[name] = self.attributes[rid][name]
+            elif storage == "children":
+                result[name] = [self.record(child) for child in self.children.get((rid, name), ())]
+            elif storage in ("dependencies", "notes", "train-cars"):
+                result[name] = list(self.lists.get((rid, storage, name if storage == "dependencies" else ""), ()))
+        return result
+
+
+def read_stream(db, resource, bodies=True):
+    """A history's records in order: each event's JSON body, one query for the whole history (bodies=False, or an
+    event without one: from its rows, RowTree's few queries).
+    """
+    if not bodies:
+        tree = RowTree(db, resource)
+        return [
+            tree.record(r[0])
+            for r in db.execute("SELECT record_id FROM history_events WHERE resource=? ORDER BY seq", (resource,))
+        ]
+    rows = _tuples(
+        db, "SELECT record_id,body FROM history_events WHERE resource=? ORDER BY seq", (resource,)
+    ).fetchall()
+    if all(r[1] is not None for r in rows):
+        return json.loads("[" + ",".join(r[1] for r in rows) + "]")
+    tree = None
+    out = []
+    for rid, body in rows:
+        if body is not None:
+            out.append(json.loads(body))
+            continue
+        if tree is None:
+            tree = RowTree(db, resource)
+        out.append(tree.record(rid))
+    return out
+
+
 def child_table(table, resource, field):
     if table == "collection_heads" and resource in DATASETS and field == DATASETS[resource][0]:
         return DATASETS[resource][1]
@@ -394,20 +568,27 @@ def child_table(table, resource, field):
     return None
 
 
-def save_record(db, resource, table, record_key, value, parent=None, field="", position=0):
+def save_record(db, resource, table, record_key, value, parent=None, field="", position=0, old=None, row=None):
+    """The record's rows brought to value, only what differs. old: its value as its rows hold it now, when the caller
+    has it (no read of the record then); row: its (id, position), when the caller has them.
+    """
     if not isinstance(value, dict):
         raise TypeError(f"Expected a record for {table}")
-    old_row = db.execute(
-        "SELECT id,position FROM records WHERE resource=? AND record_key=?", (resource, record_key)
-    ).fetchone()
-    old = read_record(db, old_row[0]) if old_row is not None else {}
+    old_row = row
+    if old_row is None:
+        old_row = db.execute(
+            "SELECT id,position FROM records WHERE resource=? AND record_key=?", (resource, record_key)
+        ).fetchone()
     if old_row is not None:
         rid = old_row[0]
+        if old is None:
+            old = read_record(db, rid)
         if old_row[1] != position:
             db.execute("UPDATE records SET position=? WHERE id=?", (position, rid))
         if equivalent(old, value):
             return rid
     else:
+        old = {}
         rid = db.execute(
             "INSERT INTO records(resource,table_name,record_key,parent_id,field_name,position) VALUES(?,?,?,?,?,?) RETURNING id",
             (resource, table, record_key, parent, field, position),
@@ -430,11 +611,19 @@ def save_record(db, resource, table, record_key, value, parent=None, field="", p
             if previous_storage is not None and previous_storage[0] != "children":
                 clear_field(db, rid, name)
             previous = {
-                r[0]: r[1]
+                r[0]: (r[1], r[2])
                 for r in db.execute(
-                    "SELECT record_key,id FROM records WHERE parent_id=? AND field_name=?", (rid, name)
+                    "SELECT record_key,id,position FROM records WHERE parent_id=? AND field_name=? ORDER BY position",
+                    (rid, name),
                 ).fetchall()
             }
+            # The old list is these children in the same order (read from them): each child's old value, no read.
+            before = old.get(name) if previous_storage is not None and previous_storage[0] == "children" else None
+            olds = (
+                dict(zip(previous, before, strict=True))
+                if isinstance(before, list) and len(before) == len(previous)
+                else {}
+            )
             seen = set()
             for i, child in enumerate(item):
                 identity = child.get("id", child.get("name", child.get("n", child.get("key", i))))
@@ -444,8 +633,8 @@ def save_record(db, resource, table, record_key, value, parent=None, field="", p
                 if key in seen:
                     raise ValueError(f"Duplicate {nested_table} reference: {identity}")
                 seen.add(key)
-                save_record(db, resource, nested_table, key, child, rid, name, i)
-            for key, child_id in previous.items():
+                save_record(db, resource, nested_table, key, child, rid, name, i, olds.get(key), previous.get(key))
+            for key, (child_id, _position) in previous.items():
                 if key not in seen:
                     db.execute("DELETE FROM records WHERE id=?", (child_id,))
             storage = "children"
