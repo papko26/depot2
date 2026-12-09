@@ -717,7 +717,9 @@ class QueuesToTracksGitTest(QBase):
         for argv in self.READINGS:
             rc, out, err = self.team(*argv)
             self.assertEqual((rc, out), (1, ""), argv)
-            self.assertIn("депо ждёт migrate: его данные — схема 5, этот depot2 читает %d" % SCHEMA, err, argv)  # noqa: UP031
+            self.assertIn(
+                f"депо ждёт migrate: его данные — схема 5, в файлах (до SQLite), этот depot2 читает {SCHEMA}", err, argv
+            )
             self.assertNotIn("миграция данных депо", err, argv)
         self.assertTrue(migrate.pending(st))
         self.assertEqual(files(), before)

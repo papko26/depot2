@@ -119,6 +119,12 @@ def version(state):
     return version_of(state)[0]
 
 
+def version_text(state):
+    """The depot's schema as a waiting reading names it: «6, in files» while its state is still in the files of before."""
+    v = version(state)
+    return t("migrate.in_files", v=v) if legacy(state) else v
+
+
 def pending(state):
     if legacy(state):
         return True

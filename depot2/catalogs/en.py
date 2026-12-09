@@ -86,6 +86,7 @@ MESSAGES = {
     "migrate.nothing_no_data": "depot data migration: nothing to move (no trains.json, tracks.json or queue of before: no data with a schema yet)",
     "migrate.import_head": "the state's files → the database ({db}): {docs} documents, {streams} histories ({rows} rows)",
     "migrate.import_checked": "each read back from the database and compared: the same; the files left the depot's tree (its git keeps them)",
+    "migrate.in_files": "{v}, in files (before SQLite)",
     "migrate.db_kept": "the database of before is kept beside the new one as {kept} (out of git)",
     "cli.db_export": "exported {n} resources of the database into {dir} (JSON documents, JSONL histories)",
     "migrate.dry_run": "DRY RUN: nothing written",

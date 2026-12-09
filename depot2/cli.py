@@ -2180,7 +2180,7 @@ def _migrate_first(state, cfg, a):
     if a.cmd in MIGRATE_FREE or not migrate.pending(state):
         return None
     if not _writes(a):
-        print(t("cli.migrate_pending", old=migrate.version(state), new=migrate.SCHEMA), file=sys.stderr)
+        print(t("cli.migrate_pending", old=migrate.version_text(state), new=migrate.SCHEMA), file=sys.stderr)
         return 1
     with state.lock(database=False):
         lines, n = migrate.run(state, cfg)

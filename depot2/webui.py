@@ -774,7 +774,7 @@ class Server(http.server.ThreadingHTTPServer):
             waits = False
         if waits:
             return 503, {
-                "error": i18n.t("webui.migrate_pending", old=migrate.version(self.state), new=migrate.SCHEMA),
+                "error": i18n.t("webui.migrate_pending", old=migrate.version_text(self.state), new=migrate.SCHEMA),
                 "retry": True,
                 "migrate": True,
             }
