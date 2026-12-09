@@ -679,7 +679,7 @@ MESSAGES = {
     ),
     "cli.help.merge_rerun": "gh run rerun --failed for the run GitHub left unstarted («waits for GitHub»)",
     # === stages, tracks, trains ===
-    # --- the stages (stages.py); a stage's English label is its code ---
+    # --- the railway car stages; a stage's English label is its code ---
     "stage.bogie": "bogie",
     "stage.sketch": "sketch",
     "stage.project": "project",
@@ -691,7 +691,7 @@ MESSAGES = {
     "stage.arrived": "arrived",
     "stage.scrapped": "scrapped",
     # a stage's former name, still read when typed (the Russian name of queued changed when the stack's slots became
-    # lines: stages.WAS)
+    # lines: railway labels.WAS)
     "in.stage_was.queued": r"queued",
     "stage_means.bogie": "a wish: the owner's words, no brief yet",
     "stage_means.sketch": "a brief: what, why, the frame, the size, open questions",

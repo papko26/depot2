@@ -12,9 +12,15 @@ ballots.json        the ballot queue: the rounds' points waiting for the owner, 
 import datetime
 import os
 
-from . import characters, effort, i18n, stages
+from . import characters, effort, i18n
 from . import priority as pri
 from .i18n import is_word, t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import queries as car_queries
+from .modules.railway.cars import records as car_records
+from .modules.railway.cars import transitions as car_transitions
+from .modules.railway.cars import views as car_views
 from .store import append_jsonl, now_iso, read_json, read_jsonl, write_json
 
 
@@ -65,7 +71,7 @@ class Stack:
     CFG = "stack"
     RUNNING_KEY = "stack.running"  # the status of an object that starts in a slot (stored in the run's language)
     POST = True  # the agents' stack has a post-stack; the team stack (tstack.py) has none
-    STAGES = True  # the agents' objects are cars with stages (stages.py); a team item is not
+    STAGES = True  # the agents' objects are cars with stages (railway/cars); a team item is not
 
     def __init__(self, state, cfg) -> None:
         self.state = state
@@ -168,7 +174,11 @@ class Stack:
     def stage_cell(self, o, recs=None):
         s = self.stage_of(o)
         d = self.docs_of(o, recs) if s == "build" else None
-        return t("stack.stage_needs_docs", stage=stages.ru(s)) if d and d["need"] else stages.ru(s)
+        return (
+            t("stack.stage_needs_docs", stage=stage_labels.stage_name(s))
+            if d and d["need"]
+            else stage_labels.stage_name(s)
+        )
 
     def car_objects(self):
         """The ids of the objects that are a track's car (tracks.json `st`): they follow their car."""
@@ -229,18 +239,18 @@ class Stack:
                 return h["obj"]
         return None
 
-    # --- stages (stages.py) -------------------------------------------------------------------
+    # --- stages (railway/cars) -------------------------------------------------------------------
 
     def mq_index(self):
         if self._mq is None:
-            self._mq = stages.merge_index(self.state)
+            self._mq = car_queries.merge_index(self.state)
         return self._mq
 
     def stage_default_why(self, o):
         """The stage an object's place says (an object from before the field; `queues migrate` writes it)."""
         e = self.mq_index()["st"].get(o["id"])
-        if e is not None and stages.entry_stage(e):
-            return stages.entry_default(e)
+        if e is not None and car_queries.entry_stage(e):
+            return car_queries.entry_default(e)
         w = o.get("where")
         if w == "slot":
             return "build", t("stack.why_slot")
@@ -280,7 +290,7 @@ class Stack:
         if parked:
             return "build"
         if outcome == "back":
-            return stages.prev_planning(o)
+            return car_records.previous_planning(o)
         if outcome == "dropped" or (outcome is None and (reads_dropped(reason) or NOT_MERGED_RE.search(reason or ""))):
             return "scrapped"
         e = self.mq_index()["st"].get(o["id"])
@@ -292,7 +302,7 @@ class Stack:
         """Move an object's stage in memory (the caller saves); a move off the route is said in `notes`."""
         if not self.STAGES:
             return None
-        row = stages.record(
+        row = car_transitions.record_stage(
             o,
             stage,
             by,
@@ -301,7 +311,7 @@ class Stack:
             forced=forced,
             gates=gates,
         )
-        line = stages.say(o["id"], row)
+        line = car_views.off_route_note(o["id"], row)
         if line:
             self.notes.append(line)
         return row
@@ -311,17 +321,17 @@ class Stack:
         if self._dep_open(oid):
             row = self._stage(self.get(oid), stage, by, why, forced=forced)
             if row:
-                self._save("stage", oid, stage=stages.hist(row), why=why, by=by)
+                self._save("stage", oid, stage=car_views.transition_text(row), why=why, by=by)
             return row
         obj = self.left_obj(oid)
         if obj is None:
             raise StackError(f"no {oid} in the stack")
         obj = dict(obj)
-        row = stages.record(
+        row = car_transitions.record_stage(
             obj, stage, by, why, default=None if obj.get("stage") else self.left_stage(oid), forced=forced
         )
         if row:
-            self._save("stage", oid, stage=stages.hist(row), why=why, by=by, obj=obj, left=True)
+            self._save("stage", oid, stage=car_views.transition_text(row), why=why, by=by, obj=obj, left=True)
         return row
 
     # --- writing ----------------------------------------------------------------------------
@@ -359,7 +369,7 @@ class Stack:
     ):
         if not (title or "").strip():
             raise StackError("a stack object needs a title")
-        if stage is not None and stage not in stages.STAGES:
+        if stage is not None and stage not in stage_lifecycle.STAGES:
             raise StackError(t("stack.no_stage", stage=repr(stage)))
         if check_queue and len(self.queue()) >= self.queue_max:
             raise StackError(t("stack.queue_full", n=self.queue_max))
@@ -388,7 +398,7 @@ class Stack:
         }
         obj.update(extra or {})
         if self.STAGES:
-            stages.start(
+            car_transitions.initialize_stage(
                 obj, stage or ("sketch" if brief else "bogie"), by, why, forced=bool(forced), gates=forced or None
             )
         return self._insert(obj, at)
@@ -446,7 +456,7 @@ class Stack:
             branch=branch,
             unparked=True if parked else None,
             reason=reason,
-            stage=stages.hist(row),
+            stage=car_views.transition_text(row),
             forced=True if forced else None,
             why=why if forced else None,
             gates=forced,
@@ -471,7 +481,7 @@ class Stack:
         tr = Tracks(self.state, self.cfg)
         tr._stack = self
         t, c = tr.car_by_stack(o["id"])
-        if self.stage_of(o) in stages.PLANNING:
+        if self.stage_of(o) in stage_lifecycle.PLANNING:
             dor = gates.dor_unmet(self, tr, obj=o, car=c, track=t)
         else:  # it was in the build before (parked, back for work): its own `depends_on`, as before the gates (a
             # car's `after` gates its merge, not its work)
@@ -482,7 +492,7 @@ class Stack:
             force,
             why,
             o["id"],
-            stages.ru("build"),
+            stage_labels.stage_name("build"),
             cmd or "depot2 stack start {}".format(o["id"]),
             error=StackError,
         )
@@ -501,14 +511,16 @@ class Stack:
         row = self._stage(o, "build", by, reason or t("stack.why_unpost"))
         if free:
             o.update(where="slot", started=now_iso(), status=t(self.RUNNING_KEY))
-            self._save("start", oid, branch=branch, unposted=True, reason=reason, stage=stages.hist(row))
+            self._save("start", oid, branch=branch, unposted=True, reason=reason, stage=car_views.transition_text(row))
         else:
             o.update(where="queue", status=t("stack.waiting"))
             rest = [x for x in self.data["objects"] if x is not o]
             self.data["objects"] = (
                 [x for x in rest if x["where"] != "queue"] + [o] + [x for x in rest if x["where"] == "queue"]
             )
-            self._save("start", oid, branch=branch, unposted=True, reason=reason, at=1, stage=stages.hist(row))
+            self._save(
+                "start", oid, branch=branch, unposted=True, reason=reason, at=1, stage=car_views.transition_text(row)
+            )
         return o
 
     def set(self, oid, clear_est=False, dod=None, note=None, **fields):
@@ -580,7 +592,7 @@ class Stack:
             raise StackError("--car is one of {}".format(", ".join(OUTCOMES)))
         self.data["objects"] = [x for x in self.data["objects"] if x["id"] != oid]
         row = self._stage(o, self._leaving_stage(o, outcome, reason), by, reason) if self.STAGES else None
-        self._save("done", oid, reason=reason, obj=o, outcome=outcome, stage=stages.hist(row))
+        self._save("done", oid, reason=reason, obj=o, outcome=outcome, stage=car_views.transition_text(row))
         return o
 
     def park(self, oid, reason, leave=False, by="stack park"):
@@ -602,7 +614,7 @@ class Stack:
                 )
             self.data["objects"] = [x for x in self.data["objects"] if x["id"] != oid]
             row = self._stage(o, "build", by, reason)  # a parked PR is still in build: it waits, blocked
-            self._save("park", oid, reason=reason, obj=o, left=True, stage=stages.hist(row))
+            self._save("park", oid, reason=reason, obj=o, left=True, stage=car_views.transition_text(row))
             return o
         if len(self.queue()) >= self.queue_max:
             raise StackError(t("stack.park_full_post" if self.POST else "stack.park_full", n=self.queue_max, oid=oid))
@@ -612,7 +624,7 @@ class Stack:
         self.data["objects"] = (
             [x for x in rest if x["where"] != "queue"] + [o] + [x for x in rest if x["where"] == "queue"]
         )
-        self._save("park", oid, reason=reason, at=1, stage=stages.hist(row))
+        self._save("park", oid, reason=reason, at=1, stage=car_views.transition_text(row))
         return o
 
     def post(
@@ -656,7 +668,7 @@ class Stack:
             "limit": gates.post_unmet(self, oid, o["where"]),
         }
         forced = gates.check(
-            unmet, force, why, oid, stages.ru("acceptance"), f"depot2 stack post {oid}", error=StackError
+            unmet, force, why, oid, stage_labels.stage_name("acceptance"), f"depot2 stack post {oid}", error=StackError
         )
         self.last_forced = forced
         was = o["where"]
@@ -682,7 +694,7 @@ class Stack:
             pr=o["pr"],
             ci=o["ci"],
             dod=handed or None,
-            stage=stages.hist(row),
+            stage=car_views.transition_text(row),
             forced=True if forced else None,
             why=why if forced else None,
             gates=forced,
@@ -704,7 +716,7 @@ class Stack:
         o.update({k: v for k, v in fields.items() if v is not None})
         row = self._stage(o, "build", "tracks car stack", t("stack.why_restore"))
         self.data["objects"].append(o)
-        self._save("restore", oid, at=len(self.queue()), stage=stages.hist(row))
+        self._save("restore", oid, at=len(self.queue()), stage=car_views.transition_text(row))
         return o
 
     def lock(self, oid, by, condition, why, round_id, tx, price):

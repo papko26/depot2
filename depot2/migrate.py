@@ -8,9 +8,12 @@ waits for migrate», until a command that writes (or `migrate`) does it.
 
 import os
 
-from . import i18n, stages
+from . import i18n
 from . import priority as pri
 from .i18n import t
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import queries as car_queries
+from .modules.railway.cars import transitions as car_transitions
 from .store import (
     append_jsonl,
     atomic_write,
@@ -138,7 +141,7 @@ def has_build(c):
     return (
         c["status"] in CAR_BUSY
         or bool(c.get("pr"))
-        or (bool(s) and s not in stages.PLANNING and s not in stages.TERMINAL)
+        or (bool(s) and s not in stage_lifecycle.PLANNING and s not in stage_lifecycle.TERMINAL)
     )
 
 
@@ -518,9 +521,9 @@ def step_arrivals(state, cfg, dry_run=False, planned=False):
     if planned:
         L.append(t("migrate.arr_planned"))
         return L
-    rides = stages.rides(state)
+    rides = car_queries.rides(state)
     rolling = [it["ref"] for it in _rolling(state, cfg)]
-    cars = stages.rolled_before(state, cfg, rides[-1][0]) if rides else []
+    cars = car_queries.rolled_before(state, cfg, rides[-1][0]) if rides else []
     if rides:
         last = rides[-1][1]
         L.append(t("migrate.arr_last", pr=last["pr"], id=last["id"], at=hhmm(rides[-1][0]), n=len(cars)))
@@ -660,10 +663,10 @@ def entry_car(tr, trk, name, e, n, by):
     c = tr._new_car(trk, _clip(head, 100), n=n, by=by, src=e["id"], priority=pri.of(e), note=note)
     c["notes"] += [x for x in e.get("notes") or [] if isinstance(x, str) and x.strip()]
     c["added"] = e.get("added") or c["added"]
-    if e.get("stage") in stages.PLANNING and e.get("stages"):
+    if e.get("stage") in stage_lifecycle.PLANNING and e.get("stages"):
         c["stage"], c["stages"] = e["stage"], list(e["stages"])
     else:
-        stages.start(c, "bogie", by, t("migrate.queue_why", id=e["id"]))
+        car_transitions.initialize_stage(c, "bogie", by, t("migrate.queue_why", id=e["id"]))
     for k in ("asks", "needs_project"):
         if e.get(k):
             c[k] = e[k]

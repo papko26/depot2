@@ -11,9 +11,13 @@ cars there, and their files stay as an archive (`<name>-v5.json`, `<name>-histor
 import os
 import re
 
-from . import i18n, stages
+from . import i18n
 from . import priority as pri
 from .i18n import t
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import migrations as car_migrations
+from .modules.railway.cars import queries as car_queries
+from .modules.railway.cars import views as car_views
 from .stack import _cell
 from .store import append_jsonl, now_iso, read_json, read_jsonl, today, write_json
 
@@ -246,7 +250,7 @@ def migrate(state, cfg, dry_run=False):
             list=(": " + ", ".join(o["id"] for o in missing)) if missing else "",
         )
     )
-    lines, n = stages.migrate(state, cfg, dry_run=dry_run)
+    lines, n = car_migrations.migrate(state, cfg, dry_run=dry_run)
     L += lines
     changed += n
     if not changed:
@@ -344,7 +348,7 @@ def overview_rows(state, cfg, now=None):
                 % (
                     tk_["id"],
                     _clip(tk_["title"], 40),
-                    len([c for c in tk_["cars"] if tk.stage_of(c) not in stages.TERMINAL]),
+                    len([c for c in tk_["cars"] if tk.stage_of(c) not in stage_lifecycle.TERMINAL]),
                 )
                 for tk_ in open_tracks[:3]
             ],
@@ -436,11 +440,11 @@ def overview(state, cfg, now=None):
         )
     L.append("")
     L.append(t("queues.ov.priority_legend"))
-    by_stage = stages.summary(state, cfg)
+    by_stage = car_queries.summary(state, cfg)
     L.append(
         t(
             "queues.ov.stages",
-            counts="%d — %s" % (sum(by_stage.values()), stages.counts_cell(by_stage))  # noqa: UP031
+            counts="%d — %s" % (sum(by_stage.values()), car_views.stage_counts_text(by_stage))  # noqa: UP031
             if by_stage
             else "0",
         )

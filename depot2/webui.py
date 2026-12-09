@@ -29,6 +29,10 @@ import urllib.parse
 from collections.abc import Callable
 
 from . import i18n
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars.errors import StageError
+from .modules.railway.cars.service import CarService
 
 NAME = "depot2"
 HOST = "127.0.0.1"
@@ -136,15 +140,15 @@ def train(state, cfg, name):
 
 
 def car_of(state, cfg, ref):
-    from . import stages
+
     from .stack import StackError
     from .tracks import TrackError
 
     if not RE_REF.match(ref):
         raise NotFound(i18n.t("webui.bad_ref", got=repr(ref)))
     try:
-        return stages.Car(state, cfg, ref)
-    except (stages.StageError, TrackError, StackError) as e:
+        return CarService(state, cfg, ref)
+    except (StageError, TrackError, StackError) as e:
         raise NotFound(str(e))  # noqa: B904
 
 
@@ -286,7 +290,7 @@ def merge_meta():
 
 def meta(state, cfg, code=None):
     from . import priority as pri
-    from . import stages, tracks
+    from . import tracks
 
     return {
         "v": 1,
@@ -294,9 +298,12 @@ def meta(state, cfg, code=None):
         "repo": cfg.get("repo"),
         "refresh_s": REFRESH_S,
         "code": code,
-        "stages": [{"stage": s, "ru": stages.ru(s), "means": stages.STAGE_MEANS.get(s, "")} for s in stages.STAGES],
-        "route": [s for s in stages.STAGES if s != "scrapped"],
-        "moves": {s: list(m) for s, m in stages.MOVES.items()},
+        "stages": [
+            {"stage": s, "ru": stage_labels.stage_name(s), "means": stage_labels.STAGE_MEANS.get(s, "")}
+            for s in stage_lifecycle.STAGES
+        ],
+        "route": [s for s in stage_lifecycle.STAGES if s != "scrapped"],
+        "moves": {s: list(m) for s, m in stage_lifecycle.MOVES.items()},
         "queues": queue_meta(),
         "merge": merge_meta(),
         # a car's status words as tracks.py writes its cells: the page reads a cell that starts with `waiting`
@@ -310,21 +317,15 @@ def meta(state, cfg, code=None):
 
 
 def code_files(root=CODE_ROOT):
-    """The files the server's code is, as they are on disk (committed or not): every .py of the package, at any depth
-    (depot2/*.py, executors/, the strings' catalogs/ — what /api/meta and the page's texts come from), and every file
-    of depot2/web/ (sorted). __pycache__ is Python's own, not the code.
-    """
+    """Python sources in every subpackage and the web assets, sorted; no bytecode."""
     out = []
-    pkg = os.path.join(root, "depot2")
-    web = os.path.join(pkg, "web")
-    for d, dirs, names in os.walk(pkg):
-        dirs[:] = sorted(n for n in dirs if n != "__pycache__")
-        out += [
-            os.path.join(d, n)
-            for n in sorted(names)
-            if (n.endswith(".py") or d == web) and os.path.isfile(os.path.join(d, n))
-        ]
-    return out
+    package = os.path.join(root, "depot2")
+    web = os.path.join(package, "web")
+    for directory, dirs, names in os.walk(package):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        assets = directory == web or directory.startswith(web + os.sep)
+        out += [os.path.join(directory, name) for name in names if name.endswith(".py") or assets]
+    return sorted(out)
 
 
 def code_stamp(root=CODE_ROOT):

@@ -1,0 +1,15 @@
+services:
+  depot:
+    build: .
+    image: depot2:local
+    ports:
+      - "${DEPOT2_WEB_BIND:-127.0.0.1}:${DEPOT2_WEB_PORT:-8765}:8765"
+    environment:
+      DEPOT2_LANG: "${DEPOT2_LANG:-ru}"
+      DEPOT2_WEB_HOSTS: "${DEPOT2_WEB_HOSTS:-}"
+    volumes:
+      - depot-data:/data
+    stop_grace_period: 10s
+
+volumes:
+  depot-data:

@@ -24,6 +24,7 @@ License 2.0 ([License](#license)).
 
 - [Install](#install)
 - [Quick start: the demo depot](#quick-start-the-demo-depot)
+- [Docker: try the web view](#docker-try-the-web-view)
 - [How it works](#how-it-works)
 - [Tracks and trains](#tracks-and-trains)
 - [The merge queue](#the-merge-queue)
@@ -69,6 +70,77 @@ python3 -m depot2 web                            # the same, in a browser, on 12
 Everything in the demo is made up: the tracks, the cars, the decisions, the names. The script is a plain list of
 `depot2` commands, so it doubles as a tour of the command line. A new, empty depot of your own starts with
 `depot2 init`.
+
+## Docker: try the web view
+
+With Docker Engine and Docker Compose installed, run from the repository root:
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+Open **http://localhost:8765**. The first start creates the invented demo project from
+`examples/demo/make-demo.sh`: two themes, two trains, cars, queues, principles and a team. The interface shows
+the trains, tracks, board, executor slots and runs, merge queue, principles and other queues. It is read-only:
+you can search and open details; changes are made through the CLI.
+
+The demo state is kept in the `depot-data` named volume at `/data/depot`, including its git history. Rebuilding
+or restarting the container keeps it; the demo is seeded only when that directory does not exist. To try a CLI
+change and see it in the browser after refresh:
+
+```sh
+docker compose exec depot python3 -m depot2 tracks add --title "My first theme"
+docker compose exec depot python3 -m depot2 trains --json
+```
+
+Useful commands:
+
+```sh
+docker compose logs -f depot
+docker compose down                 # stop; keep the demo state
+```
+
+Compose defaults to Russian; set `DEPOT2_LANG=en` for English. If port 8765 is busy, use
+`DEPOT2_WEB_PORT=8877 docker compose up --build -d` and open http://localhost:8877.
+
+To open the view from another computer, copy `.env.example` to `.env` and set the server's IPv4 address or
+DNS name (replace the example address below with your server's address):
+
+```dotenv
+DEPOT2_WEB_BIND=192.168.1.10
+DEPOT2_WEB_PORT=8765
+DEPOT2_WEB_HOSTS=192.168.1.10 depot.local
+```
+
+Run `docker compose up --build -d`, then open `http://192.168.1.10:8765` from another computer. The view has no
+login: anyone who can reach the published port and uses an allowed Host can read the depot. Keep access within
+your trusted network. `DEPOT2_WEB_HOSTS` accepts space-separated IPv4 addresses or DNS names without ports;
+Host headers for localhost and 127.0.0.1 are always allowed, and other Host names are rejected. The address you
+connect to depends on `DEPOT2_WEB_BIND`. `.env` is local and ignored by Git.
+To restrict access to the server again, set `DEPOT2_WEB_BIND=127.0.0.1` and rerun `docker compose up -d`.
+
+To build and run without Compose:
+
+```sh
+docker build -t depot2:local .
+docker run --rm --name depot2-demo -p 127.0.0.1:8765:8765 \
+  -e DEPOT2_LANG=ru -v depot2-demo-data:/data depot2:local
+```
+
+For an empty depot instead of the demo, initialize a separate volume and start it with `web`:
+
+```sh
+docker run --rm -v depot2-empty-data:/data depot2:local init
+docker run --rm -p 127.0.0.1:8765:8765 -v depot2-empty-data:/data depot2:local web
+```
+
+The image runs as user `depot` (UID/GID 10001). A bind-mounted state directory must be writable by that user.
+The application still listens on loopback inside the container; nginx forwards the view from port 8765 to
+127.0.0.1:8766. Compose publishes it on the host's loopback by default; `.env` can enable network access as
+described above. Only the proxy accepts remote connections; the core server remains on loopback.
+The image includes Git for the state history; integrations with GitHub or external executors need their own tools
+and configuration. It runs the current checkout; the planned Car refactor and SQLite migration are separate work.
 
 ## How it works
 
@@ -798,6 +870,15 @@ checks that every command this README names exists, and that the «Commands» bl
 
 CI: `.github/workflows/tests.yml` runs the same suite on GitHub-hosted runners, on Python 3.8 (the floor) and
 3.12, for every pull request into the working branch and every push to it; nothing to install, no secrets.
+The Docker smoke check is separate and opt-in. After `docker build -t depot2:local .`, run:
+
+```sh
+python3 tests/docker_smoke.py depot2:local
+```
+
+It checks the published web view, APIs, read-only access, persistence across a restart and clean shutdown using
+its own temporary container and volume, which it removes afterwards. It requires access to the Docker daemon.
+
 ### Development checks
 
 From the repository root, use uv to create `.venv` and install the project and development tools from `uv.lock`.
@@ -818,6 +899,9 @@ When changing dependencies in `pyproject.toml`, run `uv lock` and commit the upd
 
 ```
 depot2/              the package: cli.py (the command line), one module per command or store
+depot2/modules/      subject-area modules; railway is the first
+depot2/modules/railway/cars/
+                    Car model, lifecycle, record mapping, service, queries, migrations and views
 depot2/executors/    the executor interface; cli_agent.py, the bundled adapter
 depot2/hooks.py      the plugin interface
 depot2/web/          the web view's one page (HTML, CSS and JS, nothing from outside)
@@ -827,6 +911,34 @@ depot2/catalogs/     the message catalogs: en.py (the default) and ru.py; depot2
 tests/               the tests and their stand-ins
 .github/workflows/    tests.yml: the suite in CI
 ```
+
+The railway module currently contains only `Car`. `Track`, `Train`, execution and delivery remain in the
+existing modules until their own extraction. The domain API is independent of files, Git, HTTP and message
+catalogs:
+
+```python
+from depot2.modules.railway import Car
+
+car = Car(ref="tr-0001:0", title="Improve search", stage="sketch")
+car.move("project", by="owner", at="2026-12-02T12:00:00+00:00")
+```
+
+`cars/model.py` owns car state and transition events; `cars/lifecycle.py` owns the route and validation.
+Time and actor are supplied by the caller. A manual `move` validates the route; command-driven
+`record_transition` can record an `off_route` move, and recording the current stage again is a no-op.
+`TransitionError` contains a language-independent code and stage values; application code translates it.
+
+`cars/records.py` maps current JSON records without file access. It preserves unknown fields, missing fields
+and existing history rows; defaults inferred for an old record are not written back on a read. Track, stack,
+wish and think identifiers are kept as they are. A service resolves moved refs and stack aliases to the
+current car ref; relocation continues to belong to the existing track operation.
+
+`cars/service.py` exposes `CarService`, which coordinates the existing stores, slot/command restrictions and
+gates. `cars/transitions.py` supplies timestamps and translates domain errors for store operations;
+`cars/queries.py` resolves cross-store lookups, and `cars/migrations.py` retains upgrades for existing records.
+`cars/labels.py` owns localized names and input parsing; `cars/views.py` retains CLI text and JSON representations.
+CLI and web import the railway module directly. The old Python entry point `depot2.stages` has been removed;
+commands, HTTP APIs and the persisted schema retain their existing formats. SQLite is separate work.
 
 ## License
 

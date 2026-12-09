@@ -18,8 +18,8 @@ import os
 import re
 import time
 
-from . import stages
 from .i18n import t
+from .modules.railway.cars import labels as stage_labels
 from .stack import _cell
 from .store import now_iso, read_json
 
@@ -191,12 +191,12 @@ class Cars:
             "ref": "%s:%s" % (tr["id"], c["n"]),
             "title": c.get("title") or "",
             "stage": s,
-            "stage_ru": stages.ru(s),
+            "stage_ru": stage_labels.stage_name(s),
         }
 
     def _obj(self, o):
         s = self.stk.stage_of(o)
-        return {"ref": o["id"], "title": o.get("title") or "", "stage": s, "stage_ru": stages.ru(s)}
+        return {"ref": o["id"], "title": o.get("title") or "", "stage": s, "stage_ru": stage_labels.stage_name(s)}
 
     def of(self, name):
         if name in self.by_agent:

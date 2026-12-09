@@ -7,7 +7,14 @@ from helpers import slurp
 from test_extras import Base
 from test_merge import MergeBase
 
-from depot2 import merge, stages
+from depot2 import merge
+from depot2.modules.railway import Car
+from depot2.modules.railway.cars import labels as stage_labels
+from depot2.modules.railway.cars import records as car_records
+from depot2.modules.railway.cars import transitions as car_transitions
+from depot2.modules.railway.cars import views as car_views
+from depot2.modules.railway.cars.errors import StageError
+from depot2.modules.railway.cars.service import CarService
 from depot2.stack import Stack
 from depot2.store import read_json, read_jsonl, write_json
 from depot2.tracks import Tracks
@@ -19,15 +26,15 @@ def rows(rec):
 
 class RouteTest(unittest.TestCase):
     def test_the_route(self):
-        stages.check_move("bogie", "sketch", None)
-        stages.check_move("sketch", "project", None)
-        stages.check_move("project", "build", None)
-        stages.check_move("build", "acceptance", None)
-        stages.check_move("acceptance", "queued", None)
-        stages.check_move("queued", "rolling", None)
-        stages.check_move("rolling", "arrived", None)
-        stages.check_move("acceptance", "build", "доработать")
-        stages.check_move("scrapped", "bogie", "вернули")
+        car_transitions.validate_transition(Car(stage="bogie"), "sketch", None)
+        car_transitions.validate_transition(Car(stage="sketch"), "project", None)
+        car_transitions.validate_transition(Car(stage="project"), "build", None)
+        car_transitions.validate_transition(Car(stage="build"), "acceptance", None)
+        car_transitions.validate_transition(Car(stage="acceptance"), "queued", None)
+        car_transitions.validate_transition(Car(stage="queued"), "rolling", None)
+        car_transitions.validate_transition(Car(stage="rolling"), "arrived", None)
+        car_transitions.validate_transition(Car(stage="acceptance"), "build", "доработать")
+        car_transitions.validate_transition(Car(stage="scrapped"), "bogie", "вернули")
         for cur, to, text in (
             ("bogie", "build", "«тележка» → «сборка» не по маршруту; из «тележка» можно: эскиз, списан"),
             ("arrived", "bogie", "из «прибыл» можно: никуда (конечный этап)"),
@@ -36,29 +43,29 @@ class RouteTest(unittest.TestCase):
             ("project", "scrapped", "«проект» → «списан» — списание: нужна причина"),
             ("sketch", "sketch", "уже на этапе «эскиз»"),
         ):
-            with self.assertRaises(stages.StageError) as e:
-                stages.check_move(cur, to, None)
+            with self.assertRaises(StageError) as e:
+                car_transitions.validate_transition(Car(stage=cur), to, None)
             self.assertIn(text, str(e.exception))
 
     def test_names_and_records(self):
-        self.assertEqual(stages.parse("В очереди"), "queued")
-        self.assertEqual(stages.parse("На путях"), "queued")  # its former Russian name is still read
-        self.assertEqual(stages.parse("приемка"), "acceptance")
-        self.assertEqual(stages.parse("build"), "build")
-        with self.assertRaises(stages.StageError):
-            stages.parse("депо")
+        self.assertEqual(stage_labels.parse_stage("В очереди"), "queued")
+        self.assertEqual(stage_labels.parse_stage("На путях"), "queued")  # its former Russian name is still read
+        self.assertEqual(stage_labels.parse_stage("приемка"), "acceptance")
+        self.assertEqual(stage_labels.parse_stage("build"), "build")
+        with self.assertRaises(StageError):
+            stage_labels.parse_stage("депо")
         rec = {}
-        stages.start(rec, "sketch", "stack add")
-        self.assertIsNone(stages.record(rec, "sketch", "x"))  # there already: no row
-        row = stages.record(rec, "acceptance", "stack post", "  PR готов ")
+        car_transitions.initialize_stage(rec, "sketch", "stack add")
+        self.assertIsNone(car_transitions.record_stage(rec, "sketch", "x"))  # there already: no row
+        row = car_transitions.record_stage(rec, "acceptance", "stack post", "  PR готов ")
         self.assertEqual(
             (row["from"], row["stage"], row["by"], row["why"], row["off_route"]),
             ("sketch", "acceptance", "stack post", "PR готов", True),
         )
         self.assertEqual(rows(rec), [(None, "sketch"), ("sketch", "acceptance")])
-        self.assertEqual(stages.hist(row), "sketch→acceptance")
-        self.assertIn("не по маршруту (stack post)", stages.say("st-0001", row))
-        self.assertEqual(stages.prev_planning(rec), "sketch")
+        self.assertEqual(car_views.transition_text(row), "sketch→acceptance")
+        self.assertIn("не по маршруту (stack post)", car_views.off_route_note("st-0001", row))
+        self.assertEqual(car_records.previous_planning(rec), "sketch")
 
 
 class StackStagesTest(Base):
@@ -105,7 +112,7 @@ class StackStagesTest(Base):
         rc, out, _ = self.team("stack", "done", "st-0001", "--reason", "merged #301")
         self.assertEqual(rc, 0)
         self.assertEqual(self.stk().left_stage("st-0001"), "rolling")  # merged by hand: rolls out; arrived by hand
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, "st-0001").stage(), "rolling")
+        self.assertEqual(CarService(self.t.state, self.t.cfg, "st-0001").stage(), "rolling")
         # off the route: a bogie straight into a slot is said, never refused
         rc, out, _ = self.team("stack", "start", "st-0002")
         self.assertEqual(rc, 0)
@@ -399,7 +406,7 @@ class MergeStagesTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(rows(car())[-3:], [("acceptance", "queued"), ("queued", "rolling"), ("rolling", "arrived")])
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, "st-0001").stage(), "arrived")
+        self.assertEqual(CarService(self.t.state, self.t.cfg, "st-0001").stage(), "arrived")
 
     def test_a_car_merged_by_hand_rides_out_with_the_next_ride(self):
         tr = Tracks(self.t.state, self.t.cfg)
@@ -418,7 +425,7 @@ class MergeStagesTest(MergeBase):
         self.team("tracks", "car", "set", "tr-0001:2", "--status", "merged")
         left = self.pr(302, "feat-b", {"b.txt": "B\n"})
         self.assertEqual(self.team("stack", "done", left, "--reason", "слит руками")[0], 0)
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, left).stage(), "rolling")
+        self.assertEqual(CarService(self.t.state, self.t.cfg, left).stage(), "rolling")
         self.assertIn(
             "Дальше: «прибыл» поставит следующая выкатка мердж-очереди", self.team("car", "show", "tr-0001:1")[1]
         )
@@ -439,8 +446,8 @@ class MergeStagesTest(MergeBase):
             (c1["stage"], c1["stages"][-1]["why"], c1["stages"][-1]["by"]),
             ("arrived", "выкачен с #301 (mq-0001): слит руками раньше", "merge run (mq-0001, слит руками)"),
         )
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, left).stage(), "arrived")
-        self.assertEqual(stages.Car(self.t.state, self.t.cfg, "tr-0001:2").stage(), "rolling")  # after the ride
+        self.assertEqual(CarService(self.t.state, self.t.cfg, left).stage(), "arrived")
+        self.assertEqual(CarService(self.t.state, self.t.cfg, "tr-0001:2").stage(), "rolling")  # after the ride
         self.assertIn("Дальше: «прибыл» поставит следующая выкатка", self.team("car", "show", "tr-0001:2")[1])
         self.assertNotIn("Дальше:", self.team("car", "show", "tr-0001:1")[1])
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:1", "--note", "после выкатки")  # closed now: warned

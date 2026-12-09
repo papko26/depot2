@@ -212,7 +212,7 @@ class LinesWordsTest(unittest.TestCase):
                 self.assertEqual(a.slots, "all-free")
 
     def test_the_stage_queued_reads_in_the_queue(self):
-        from depot2 import stages
+        from depot2.modules.railway.cars import labels as stage_labels
 
         self.assertEqual(i18n.t("stage.queued", lang="ru"), "в очереди")
         self.assertEqual(i18n.t("stage.queued", lang="en"), "queued")
@@ -232,7 +232,7 @@ class LinesWordsTest(unittest.TestCase):
             [],
         )
         for typed in ("в очереди", "В очереди", "на путях", "На  путях", "queued"):
-            self.assertEqual(stages.parse(typed), "queued", typed)
+            self.assertEqual(stage_labels.parse_stage(typed), "queued", typed)
 
 
 if __name__ == "__main__":

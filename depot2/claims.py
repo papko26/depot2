@@ -10,8 +10,11 @@ repair  the repair car itself: a free slot takes it out of turn (`trains next`).
 import os
 import re
 
-from . import gates, i18n, stages
+from . import gates, i18n
 from .i18n import t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars.service import CarService
 from .store import now_iso
 
 V = 1
@@ -84,7 +87,7 @@ def ref_of_pr(stk, tr, n):
 
 
 def resolve(state, cfg, text, stk, tr, what="car"):
-    """A stages.Car for st-NNNN, tr-NNNN:N or #PR (the stack and the tracks shared: one write of each file)."""
+    """A CarService for st-NNNN, tr-NNNN:N or #PR (the stack and the tracks shared: one write of each file)."""
     from .tracks import RE_PR
 
     ref = str(text or "").strip()
@@ -94,7 +97,7 @@ def resolve(state, cfg, text, stk, tr, what="car"):
     elif not is_car_ref(ref):
         raise ClaimError(t("claims.bad_ref", what=WHAT[what], text=repr(text)))
     try:
-        return stages.Car(state, cfg, ref, stack=stk, tracks=tr)
+        return CarService(state, cfg, ref, stack=stk, tracks=tr)
     except ValueError as e:
         raise ClaimError(str(e))  # noqa: B904
 
@@ -153,7 +156,7 @@ def _on_prod(car, ref):
     s = car.stage()
     if s in ON_PROD:
         return []
-    return [t("claims.not_on_prod", ref=ref, stage=stages.ru(s))]
+    return [t("claims.not_on_prod", ref=ref, stage=stage_labels.stage_name(s))]
 
 
 # --- repair add, repair link -------------------------------------------------------------------------------------
@@ -351,7 +354,7 @@ def return_events(rec, pre=()):
     ev = [
         {"at": r.get("at"), "from": r.get("from"), "by": r.get("by"), "why": r.get("why")}
         for r in rec.get("stages") or []
-        if r.get("return") or stages.is_return(r.get("from"), r.get("stage"))
+        if r.get("return") or stage_lifecycle.is_return(r.get("from"), r.get("stage"))
     ]
     ev += [
         {
@@ -524,7 +527,7 @@ def report(state, cfg, since=None, until=None):
                     "ref": u["ref"],
                     "title": rec.get("title"),
                     "stage": rec.get("stage"),
-                    "stage_ru": stages.ru(rec.get("stage")),
+                    "stage_ru": stage_labels.stage_name(rec.get("stage")),
                     "of": rec.get("repairs"),
                     "bug": rec.get("bug"),
                     "bug_status": b.get("status"),
@@ -565,7 +568,7 @@ def report(state, cfg, since=None, until=None):
             "claims": sum(len(c["claims"]) for c in cars),
             "cars": len(cars),
             "repairs": len(repairs),
-            "repairs_open": len([r for r in repairs if r["stage"] not in stages.TERMINAL]),
+            "repairs_open": len([r for r in repairs if r["stage"] not in stage_lifecycle.TERMINAL]),
         },
         "tracks": tl,
         "cars": cars,

@@ -18,6 +18,9 @@ from . import priority as pri
 from .executors import FatalError
 from .i18n import t
 from .ledger import Decisions, Ledger, LedgerError, Pending
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars.service import CarService
 from .persona import Persona
 from .store import LockBusy, State, today
 
@@ -655,20 +658,18 @@ def _forced_line(oid, forced, why):
 
 def _planning(a):
     """`--stage` on an add: a planning stage (bogie, sketch, project), by its key or its name in any language."""
-    from . import stages
 
     if getattr(a, "stage", None) is None:
         return None
-    s = stages.parse(a.stage)
-    if s not in stages.PLANNING:
-        raise ValueError(t("cli.stage_on_add", stage=stages.ru(s)))
+    s = stage_labels.parse_stage(a.stage)
+    if s not in stage_lifecycle.PLANNING:
+        raise ValueError(t("cli.stage_on_add", stage=stage_labels.stage_name(s)))
     return s
 
 
 def cmd_car(state, cfg, a):
-    from . import stages
 
-    car = stages.Car(state, cfg, a.id)
+    car = CarService(state, cfg, a.id)
     if a.action == "show":
         if a.json:
             print(json.dumps(car.to_json(), ensure_ascii=False, indent=1))
@@ -691,10 +692,10 @@ def cmd_car(state, cfg, a):
                 else t("cli.project_required_off", car=car.label)
             )
         print()
-        print(stages.Car(state, cfg, a.id).show(), end="")
+        print(CarService(state, cfg, a.id).show(), end="")
         state.commit(f"team: car {a.action} {a.id}")
         return 0
-    stage = stages.parse(a.stage)
+    stage = stage_labels.parse_stage(a.stage)
     warn = [car.tracks.moved_note(a.id), car.tracks.closed_note(car.track, car.car) if car.car is not None else None]
     was, _rows = car.move(stage, why=a.why, by=a.by or "car stage", force=a.force)
     for line in warn:
@@ -703,8 +704,8 @@ def cmd_car(state, cfg, a):
     print(
         "{}: {} → {}{}{}".format(
             car.label,
-            stages.ru(was),
-            stages.ru(stage),
+            stage_labels.stage_name(was),
+            stage_labels.stage_name(stage),
             (f" ({a.why})") if a.why else "",
             " [--force]" if a.force else "",
         )
@@ -712,7 +713,7 @@ def cmd_car(state, cfg, a):
     for line in car.tracks.pop_follow_lines():  # the cars a locomotive pulls followed it
         print(line)
     print()
-    print(stages.Car(state, cfg, a.id).show(), end="")
+    print(CarService(state, cfg, a.id).show(), end="")
     state.commit(f"team: car stage {a.id} {stage}")
     return 0
 

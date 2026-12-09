@@ -21,8 +21,14 @@ import os
 import re
 
 from . import effort as eff
-from . import gates, i18n, stages
+from . import gates, i18n
 from . import priority as pri
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import queries as car_queries
+from .modules.railway.cars import records as car_records
+from .modules.railway.cars import transitions as car_transitions
+from .modules.railway.cars import views as car_views
 from .stack import Stack, _cell
 from .store import append_jsonl, now_iso, read_json, write_json
 
@@ -206,7 +212,7 @@ class Tracks:
         return str(max(nums) + 1 if nums else (0 if not names else len(names)))
 
     def closed_note(self, t, c):
-        if self.stage_of(c) not in stages.TERMINAL:
+        if self.stage_of(c) not in stage_lifecycle.TERMINAL:
             return None
         return i18n.t(
             "tracks.closed_note",
@@ -214,7 +220,7 @@ class Tracks:
             n=c["n"],
             title=clip(c["title"]),
             status=CAR_RU[c["status"]],
-            stage=stages.ru(self.stage_of(c)),
+            stage=stage_labels.stage_name(self.stage_of(c)),
         )
 
     def history(self):
@@ -320,7 +326,7 @@ class Tracks:
             return self.next_n(at)
         return n
 
-    # --- stages (stages.py) ----------------------------------------------------------------------
+    # --- stages (railway/cars) ----------------------------------------------------------------------
 
     def track_of(self, c):
         for t in self.data["tracks"]:
@@ -353,8 +359,8 @@ class Tracks:
         e = mq["car"].get("{}:{}".format(t["id"], c["n"])) if t else None
         if e is None and c.get("pr") and c["status"] in ("pr", "merged"):
             e = mq["pr"].get(c["pr"])
-        if e is not None and stages.entry_stage(e):
-            return stages.entry_default(e)
+        if e is not None and car_queries.entry_stage(e):
+            return car_queries.entry_default(e)
         return self.status_stage(c)
 
     def stage_of(self, c):
@@ -364,15 +370,17 @@ class Tracks:
         """Move a car's stage in memory (the caller saves). Returns (row, the line to print or None)."""
         if not c.get("stage") and default is None:
             default = self.status_stage(c)[0]
-        row = stages.record(c, stage, by, why, default=None if c.get("stage") else default, forced=forced, gates=gates)
-        return row, stages.say("{}:{}".format(t["id"], c["n"]), row)
+        row = car_transitions.record_stage(
+            c, stage, by, why, default=None if c.get("stage") else default, forced=forced, gates=gates
+        )
+        return row, car_views.off_route_note("{}:{}".format(t["id"], c["n"]), row)
 
     def car_stage(self, ref, stage, by, why=None, forced=False):
         """`car stage` and the merge queue: one car's stage, saved."""
         t, c = self.car(ref)
         row, _ = self._car_stage(t, c, stage, by, why, default=self.stage_default_why(t, c)[0], forced=forced)
         if row:
-            self._save("car_stage", t["id"], car=c["n"], stage=stages.hist(row), why=why, by=by)
+            self._save("car_stage", t["id"], car=c["n"], stage=car_views.transition_text(row), why=why, by=by)
         return row
 
     def object_stage(self, oid):
@@ -717,7 +725,7 @@ class Tracks:
         e = eff.parse_mtok(est_mtok)
         if isinstance(e, list):
             raise TrackError(f"a car's estimate is one number, got the range {est_mtok!r}")
-        if stage is not None and stage not in stages.STAGES:
+        if stage is not None and stage not in stage_lifecycle.STAGES:
             raise TrackError(i18n.t("stages.no_stage", stage=stage))
         c = {
             "n": n,
@@ -741,7 +749,7 @@ class Tracks:
             c["area"] = area.strip()
         if src:
             c["from"] = [src]
-        stages.start(c, stage or self.status_stage(c)[0], by)
+        car_transitions.initialize_stage(c, stage or self.status_stage(c)[0], by)
         return c
 
     def check_n(self, t, n, car=None):
@@ -830,7 +838,15 @@ class Tracks:
             return (
                 nt,
                 c,
-                [i18n.t("tracks.taken_team", oid=oid, ref=ref, title=clip(c["title"]), stage=stages.ru(c["stage"]))],
+                [
+                    i18n.t(
+                        "tracks.taken_team",
+                        oid=oid,
+                        ref=ref,
+                        title=clip(c["title"]),
+                        stage=stage_labels.stage_name(c["stage"]),
+                    )
+                ],
             )
         ot, oc = self.car_of_stack(oid)
         if oc is not None:
@@ -859,7 +875,7 @@ class Tracks:
                     ref=ref,
                     title=clip(c["title"]),
                     status=CAR_RU[c["status"]],
-                    stage=stages.ru(c["stage"]),
+                    stage=stage_labels.stage_name(c["stage"]),
                     name=name,
                 )
             ],
@@ -982,12 +998,14 @@ class Tracks:
             if target:
                 row, line = self._car_stage(t, c, target, by, note or note_replace, default=before)
                 if row:
-                    changed["stage"] = stages.hist(row)
+                    changed["stage"] = car_views.transition_text(row)
                 if line:
                     self.stage_lines.append(line)
                 if row and target == "rolling" and by_hand:
                     cref = "{}:{}".format(t["id"], c["n"])
-                    self.stage_lines.append(i18n.t("tracks.rolling_hint", ref=cref, hint=stages.arrive_hint(cref)))
+                    self.stage_lines.append(
+                        i18n.t("tracks.rolling_hint", ref=cref, hint=stage_labels.arrive_hint(cref))
+                    )
         if note is not None and note_replace is not None:
             raise TrackError("give --note (appends) or --note-replace, not both")
         if note is not None:
@@ -1366,7 +1384,13 @@ class Tracks:
         unmet = self.build_unmet(t, c, obj, back)
         ref = ref or "{}:{}".format(t["id"], c["n"])
         return gates.check(
-            unmet, force, why, ref, stages.ru("build"), f"depot2 tracks car stack {ref} --start", error=TrackError
+            unmet,
+            force,
+            why,
+            ref,
+            stage_labels.stage_name("build"),
+            f"depot2 tracks car stack {ref} --start",
+            error=TrackError,
         )
 
     def build_unmet(self, t, c, obj, back):
@@ -1377,7 +1401,9 @@ class Tracks:
         items = gates.dor_items(self.cfg)
         if back:
             items = ()
-        elif self.stage_of(c) not in stages.PLANNING:  # in the build before: only its `after`, as before the gates
+        elif (
+            self.stage_of(c) not in stage_lifecycle.PLANNING
+        ):  # in the build before: only its `after`, as before the gates
             items = tuple(i for i in items if i == "after")
         return {
             "DoR": gates.dor_unmet(stk, self, obj=obj, car=c, track=t, items=items),
@@ -1386,7 +1412,7 @@ class Tracks:
 
     def dor_of(self, t, c):
         """What the DoR misses for a car that may start now (its `after` aside: `startable` checks it)."""
-        if self.stage_of(c) not in stages.PLANNING:
+        if self.stage_of(c) not in stage_lifecycle.PLANNING:
             return []
         if c.get("in"):  # a pulled car: its coupling's DoR (locomotive.py)
             return self.coupling.dor(t, c)
@@ -1504,7 +1530,7 @@ class Tracks:
             spent_mtok=spent_mtok,
             priority=priority,
             car_status=car_status if event == "done" else None,
-            stage=stages.hist(row),
+            stage=car_views.transition_text(row),
             branch=branch or None,
             branch_was=branch_was,
         )
@@ -1615,7 +1641,14 @@ class Tracks:
                     (
                         "car_uncarried",
                         xt["id"],
-                        dict(car=x["n"], lead=lead, why=why, by=by, status=x["status"], stage=stages.hist(row)),
+                        dict(
+                            car=x["n"],
+                            lead=lead,
+                            why=why,
+                            by=by,
+                            status=x["status"],
+                            stage=car_views.transition_text(row),
+                        ),
                     )
                 )
                 self.follow_lines.append(
@@ -1624,7 +1657,7 @@ class Tracks:
                         ref=xref,
                         lead=lead,
                         status=CAR_RU[x["status"]],
-                        stage=stages.ru(self.stage_of(x)),
+                        stage=stage_labels.stage_name(self.stage_of(x)),
                     )
                 )
                 continue
@@ -1636,7 +1669,11 @@ class Tracks:
                     self._car_status(x, status)
             elif was not in CAR_OPEN:
                 self._car_status(x, x["stacked_from"] if x.get("stacked_from") in CAR_OPEN else "ready")
-            target = s if s not in stages.PLANNING else (own if own in stages.PLANNING else stages.prev_planning(x))
+            target = (
+                s
+                if s not in stage_lifecycle.PLANNING
+                else (own if own in stage_lifecycle.PLANNING else car_records.previous_planning(x))
+            )
             row, _ = self._car_stage(xt, x, target, by, i18n.t("tracks.follows_why", lead=lead))
             if row is None and x["status"] == was:
                 continue
@@ -1649,7 +1686,7 @@ class Tracks:
                         lead=lead,
                         by=by,
                         status=x["status"] if x["status"] != was else None,
-                        stage=stages.hist(row),
+                        stage=car_views.transition_text(row),
                     ),
                 )
             )
@@ -1659,7 +1696,7 @@ class Tracks:
                     ref=xref,
                     lead=lead,
                     status=CAR_RU[x["status"]],
-                    stage=stages.ru(self.stage_of(x)),
+                    stage=stage_labels.stage_name(self.stage_of(x)),
                 )
             )
             if x["status"] in CAR_DONE and was not in CAR_DONE:
@@ -1680,9 +1717,9 @@ class Tracks:
         if x["status"] not in CAR_OPEN + CAR_DONE:
             self._car_status(x, x["stacked_from"] if x.get("stacked_from") in CAR_OPEN else "ready")
         s = self.stage_of(x)
-        if s in stages.PLANNING or s in stages.TERMINAL:
+        if s in stage_lifecycle.PLANNING or s in stage_lifecycle.TERMINAL:
             return None
-        return self._car_stage(xt, x, stages.prev_planning(x), by, why)[0]
+        return self._car_stage(xt, x, car_records.previous_planning(x), by, why)[0]
 
     def pop_follow_lines(self):
         out, self.follow_lines = self.follow_lines, []
@@ -1796,7 +1833,7 @@ class Tracks:
                     self.counts_cell(t),
                     self.effort_cell(t),
                     _cell(self.status_cell(t)),
-                    stages.counts_cell(stages.counts(self.stage_of(c) for c in t["cars"])),
+                    car_views.stage_counts_text(stage_lifecycle.count_stages(self.stage_of(c) for c in t["cars"])),
                 )
             )
         if not rows:
@@ -1889,8 +1926,8 @@ class Tracks:
     def stage_cell(self, c):
         s = self.stage_of(c)
         if s == "build" and self.docs_need(c):
-            return i18n.t("tracks.stage_docs_needed", stage=stages.ru(s))
-        return stages.ru(s)
+            return i18n.t("tracks.stage_docs_needed", stage=stage_labels.stage_name(s))
+        return stage_labels.stage_name(s)
 
     def docs_need(self, c):
         """Why the car's docs are needed (gates.docs_need: its flag, else its sketch's line; its live object's
@@ -2057,12 +2094,12 @@ def status_move(before, status, c):
     if status == "merged":
         return None if before in ("rolling", "arrived") else "rolling"
     if status == "running":
-        return None if before in stages.WORK else "build"
+        return None if before in stage_lifecycle.WORK else "build"
     if status == "pr":
-        return None if before in (*stages.WORK, "acceptance", "queued") else "build"
-    if before in stages.PLANNING:  # waiting, ready
+        return None if before in (*stage_lifecycle.WORK, "acceptance", "queued") else "build"
+    if before in stage_lifecycle.PLANNING:  # waiting, ready
         return None
-    return stages.prev_planning(c)
+    return car_records.previous_planning(c)
 
 
 def done_needs_car(oid, t, c):

@@ -663,7 +663,7 @@ MESSAGES = {
     ),
     "cli.help.merge_rerun": "gh run rerun --failed for the run GitHub left unstarted («ждёт GitHub»)",
     # === этапы, треки, поезда ===
-    # --- этапы (stages.py) ---
+    # --- этапы вагонов railway ---
     "stage.bogie": "тележка",
     "stage.sketch": "эскиз",
     "stage.project": "проект",

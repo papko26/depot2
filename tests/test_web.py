@@ -1760,7 +1760,8 @@ class WebLangTest(WebBase):
     """
 
     def test_the_page_and_its_api_in_the_language_asked(self):
-        from depot2 import stages
+        from depot2.modules.railway.cars import labels as stage_labels
+        from depot2.modules.railway.cars import lifecycle as stage_lifecycle
 
         for lang in i18n.LANGS:
             html = self.web.get("/?lang=" + lang)[2].decode("utf-8")
@@ -1769,7 +1770,7 @@ class WebLangTest(WebBase):
             code, m = self.web.json("/api/meta?lang=" + lang)
             self.assertEqual(code, 200, m)
             with i18n.using(lang):
-                want = [stages.ru(s) for s in stages.STAGES]
+                want = [stage_labels.stage_name(s) for s in stage_lifecycle.STAGES]
             self.assertEqual([x["ru"] for x in m["stages"]], want)
         self.assertEqual(
             [x["ru"] for x in self.web.json("/api/meta?lang=en")[1]["stages"] if x["stage"] == "build"], ["build"]

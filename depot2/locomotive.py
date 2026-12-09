@@ -22,8 +22,11 @@ the pulled cars as its queue, in order.
 import os
 import re
 
-from . import gates, stages
+from . import gates
 from .i18n import t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
+from .modules.railway.cars import views as car_views
 from .store import now_iso, read_text
 
 # What `car show`, `train` and the JSON say of a pulled car: handed in, in the run's hands now, waiting.
@@ -114,7 +117,7 @@ def status_word(c):
 
 
 def is_terminal(tracks, c):
-    return c["status"] in ("merged", "dropped") or tracks.stage_of(c) in stages.TERMINAL
+    return c["status"] in ("merged", "dropped") or tracks.stage_of(c) in stage_lifecycle.TERMINAL
 
 
 class Coupling:
@@ -499,7 +502,7 @@ class Coupling:
             why=why.strip(),
             by=by,
             status=x["status"],
-            stage=stages.hist(row),
+            stage=car_views.transition_text(row),
         )
         lines = [
             t(
@@ -507,7 +510,7 @@ class Coupling:
                 ref=xref,
                 lead=lref,
                 status=status_word(x),
-                stage=stages.ru(tr.stage_of(x)),
+                stage=stage_labels.stage_name(tr.stage_of(x)),
                 n=len(lc.get("carries") or []),
                 cap=self.cap_text(lc),
             )
