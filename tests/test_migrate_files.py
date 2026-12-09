@@ -3,9 +3,11 @@ command that writes. The files leave the tree only after every one of them is re
 same; a reading never moves them, and no command makes an empty database beside them.
 """
 
+import contextlib
 import glob
 import json
 import os
+import sqlite3
 import tempfile
 from unittest import mock
 
@@ -140,3 +142,46 @@ class OlderDatabaseTest(Base):
         self.assertTrue(os.path.exists(t.state.path("todo-v5.json")))  # the archive: a file, in git
         self.assertIn("todo-v5.json", t.state.git("ls-files").stdout.split())
         self.assertEqual(Tracks(State(t.dir), t.cfg).car("tr-0001:1")[1]["title"], "хвост")
+
+
+class OlderStorageTest(Base):
+    def team(self, *argv):
+        return super().team("--set", "deep_repo.clone=", "--set", "executor_bin=/nonexistent", *argv)
+
+    @staticmethod
+    def both(st):
+        """(each resource from its rows, each as a reading gets it)."""
+        repo = st.repository
+        with repo.connection() as db:
+            modes = dict(db.execute("SELECT name,mode FROM resources").fetchall())
+        rows = {k: repo.rows(k) for k in modes}
+        return rows, {k: repo.records(k) if m == "events" else repo.read(k) for k, m in modes.items()}
+
+    def test_a_database_of_storage_schema_2_is_read_never_written_and_moves_through_its_export(self):
+        """Storage schema 2 (before the JSON snapshots beside the rows): a reading waits for migrate and nothing writes
+        into it; migrate takes it the way of an older database (its export, a new database read back both ways) and
+        keeps it beside.
+        """
+        st = self.t.state
+        Tracks(st, self.t.cfg).add("одна тема")
+        Stack(st, self.t.cfg).add("объект стека")
+        at_schema(st, SCHEMA)
+        before, _ = self.both(st)
+        with contextlib.closing(sqlite3.connect(st.database_path)) as db, db:
+            db.execute("DROP TABLE snapshots")
+            db.execute("PRAGMA user_version=2")
+        st = State(self.t.dir)
+        self.assertTrue(migrate.pending(st))
+        self.assertEqual(self.both(st), (before, before))  # read from its rows
+        self.assertEqual(self.team("tracks")[0], 1)  # a reading waits
+        with self.assertRaisesRegex(ValueError, "migrate"):
+            st.repository.write("tracks", {"tracks": []})
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("2 → 3", out)
+        self.assertTrue(os.path.exists(st.database_path + f"-schema-{SCHEMA}-storage-2"))
+        st = State(self.t.dir)
+        self.assertFalse(migrate.pending(st))
+        self.assertEqual(st.repository.stored_schema(), 3)
+        self.assertEqual(self.both(st), (before, before))
+        self.assertEqual(st.repository.check(), "ok")

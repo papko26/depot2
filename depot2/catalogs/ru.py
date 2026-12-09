@@ -90,6 +90,11 @@ MESSAGES = {
     "migrate.import_checked": "каждый прочитан из базы и сверен: то же; файлы ушли из дерева депо (их хранит его git)",
     "migrate.in_files": "{v}, в файлах (до SQLite)",
     "migrate.db_kept": "прежняя база лежит рядом с новой как {kept} (вне git)",
+    "migrate.in_old_db": "{v}, в базе схемы хранения {db} (этот depot2 пишет {now})",
+    "migrate.db_schema": (
+        "база ({db}): схема хранения {old} → {new}, снимок JSON каждого документа и тело каждого события "
+        "рядом с его строками: документов {docs}, историй {streams} ({rows} строк)"
+    ),
     "cli.db_export": "выгружено ресурсов базы: {n}, в {dir} (документы JSON, истории JSONL)",
     "migrate.dry_run": "DRY RUN: ничего не записано",
     "migrate.history": (

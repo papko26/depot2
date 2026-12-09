@@ -88,6 +88,11 @@ MESSAGES = {
     "migrate.import_checked": "each read back from the database and compared: the same; the files left the depot's tree (its git keeps them)",
     "migrate.in_files": "{v}, in files (before SQLite)",
     "migrate.db_kept": "the database of before is kept beside the new one as {kept} (out of git)",
+    "migrate.in_old_db": "{v}, in a database of storage schema {db} (this depot2 writes {now})",
+    "migrate.db_schema": (
+        "the database ({db}): storage schema {old} → {new}, each document's JSON snapshot and each event's body "
+        "beside its rows: {docs} documents, {streams} histories ({rows} rows)"
+    ),
     "cli.db_export": "exported {n} resources of the database into {dir} (JSON documents, JSONL histories)",
     "migrate.dry_run": "DRY RUN: nothing written",
     "migrate.history": (

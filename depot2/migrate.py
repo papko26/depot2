@@ -22,6 +22,8 @@ from .i18n import t
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import transitions as car_transitions
+from .storage.sqlite import READABLE as STORAGE_READABLE
+from .storage.sqlite import SCHEMA_VERSION as STORAGE_SCHEMA
 from .store import (
     FileState,
     append_jsonl,
@@ -120,16 +122,32 @@ def version(state):
 
 
 def version_text(state):
-    """The depot's schema as a waiting reading names it: «6, in files» while its state is still in the files of before."""
+    """The depot's schema as a waiting reading names it: «6, in files» while its state is still in the files of before;
+    «6, in a database of storage schema 2» while its database is of an older storage schema.
+    """
     v = version(state)
-    return t("migrate.in_files", v=v) if legacy(state) else v
+    if legacy(state):
+        return t("migrate.in_files", v=v)
+    old = db_behind(state)
+    return t("migrate.in_old_db", v=v, db=old, now=STORAGE_SCHEMA) if old else v
+
+
+def db_behind(state):
+    """The storage schema of the depot's database when it is older than this depot2's (it reads it, writes only
+    today's: migrate moves it), else None.
+    """
+    if not state.is_sqlite:
+        return None
+    stored = state.repository.stored_schema()
+    return stored if stored in STORAGE_READABLE and stored < STORAGE_SCHEMA else None
 
 
 def pending(state):
-    if legacy(state):
-        return True
-    v = version(state)
-    return v is not None and v < SCHEMA
+    with state.snapshot():  # its checks in one read transaction: one connection, not one per check
+        if legacy(state) or db_behind(state):
+            return True
+        v = version(state)
+        return v is not None and v < SCHEMA
 
 
 def _exists(state, name):
@@ -173,19 +191,27 @@ def legacy(state):
         return out
     for name in sorted(os.listdir(root)):
         p = os.path.join(root, name)
-        if os.path.isfile(p) and managed(name):
+        if managed(name) and os.path.isfile(p):
             out[name] = p
     for top in STATE_DIRS:
         base = os.path.join(root, top)
         if not os.path.isdir(base):
             continue
         for d, dirs, names in os.walk(base):
+            prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
+            # Every command asks this: the folders managed() never takes are not walked (a round's raw/, anything
+            # below characters/<id>/), each folder's key prefix made once.
+            if top in ("rounds", "reflections"):
+                dirs[:] = [x for x in dirs if x != "raw"]
+            elif top == "characters" and prefix.count("/") > 1:
+                dirs[:] = []
             dirs.sort()
             for n in sorted(names):
-                p = os.path.join(d, n)
-                key = os.path.relpath(p, root).replace(os.sep, "/")
-                if managed(key) and os.path.isfile(p):
-                    out[key] = p
+                key = prefix + n
+                if managed(key):
+                    p = os.path.join(d, n)
+                    if os.path.isfile(p):
+                        out[key] = p
     return out
 
 
@@ -211,7 +237,8 @@ def _load_checked(items, db_path):
         repo.load_files(items)
         for key, value in items:
             back = repo.records(key) if key.endswith(".jsonl") else repo.read(key)
-            if not equivalent(back, value):
+            # Both ways of reading: the JSON snapshot (or event bodies) and the rows themselves.
+            if not equivalent(back, value) or not equivalent(repo.rows(key), value):
                 raise MigrateError(f"{key}: the database reads back other data than the file; nothing moved")
         repo.check()
         repo.enable_wal()
@@ -434,7 +461,8 @@ def run(state, cfg, dry_run=False, names=None):
     """
     files = legacy(state)
     v, by = version_of(state)
-    if not files and (v is None or v >= SCHEMA):
+    behind = db_behind(state)
+    if not files and (v is None or v >= SCHEMA) and not behind:
         return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data")], 0
     if not state.is_sqlite:
         raise MigrateError("migrate moves the state into the SQLite database; this depot's storage is another")
@@ -468,7 +496,7 @@ def run(state, cfg, dry_run=False, names=None):
             _commit_files(state, sorted(left.values()), "team: migrate: the files the database holds left the tree")
         files = {k: p for k, p in files.items() if k not in left}
         v, by = version_of(state)
-        if not files and (v is None or v >= SCHEMA):
+        if not files and (v is None or v >= SCHEMA) and not behind:
             return [t("migrate.nothing", v=v, file=by)], 1 if left else 0
     v_db = version_of(_DatabaseOnly(state))[0] if has_db else None
     work = tempfile.mkdtemp(prefix="depot2-migrate-")
@@ -491,6 +519,8 @@ def run(state, cfg, dry_run=False, names=None):
         db = os.path.relpath(state.database_path, state.root)
         if files:
             L.append(t("migrate.import_head", db=db, **_counts(items)))
+        if behind:
+            L.append(t("migrate.db_schema", db=db, old=behind, new=STORAGE_SCHEMA, **_counts(items)))
         if dry_run:
             return [t("migrate.dry_run"), *L], 1
         tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
@@ -506,7 +536,7 @@ def run(state, cfg, dry_run=False, names=None):
                 shutil.copy2(p, state.path(rel))
                 state.touch(state.path(rel))
         if has_db:
-            kept = state.database_path + "-schema-%s" % (v_db or 0)
+            kept = state.database_path + "-schema-%s" % (v_db or 0) + ("-storage-%d" % behind if behind else "")  # noqa: UP031
             _quiet(state.database_path)
             os.replace(state.database_path, kept)
             L.append(t("migrate.db_kept", kept=os.path.basename(kept)))
