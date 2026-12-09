@@ -298,7 +298,7 @@ class AddTest(MergeBase):
                 (e["pr"], e["status"], e["status_ru"])
                 for e in json.loads(self.team("merge", "--json", "--all")[1])["entries"]
             ],
-            [(301, "dropped", merge.STATUS_RU["dropped"])],
+            [(301, "dropped", merge.STATUS_LABELS["dropped"])],
         )  # the page's words for it
 
     def test_a_second_runner_is_refused(self):
@@ -1148,7 +1148,7 @@ class ConflictTest(MergeBase):
             "both lines kept",
         )
         self.assertEqual(rc, 0, err)
-        self.assertIn("added a prepared resolution for a.txt", out)
+        self.assertIn("добавлено заготовленное разрешение для a.txt", out)
         self.assertTrue(os.path.isfile(self.t.state.path(merge.RES_DIR, f"{self.ours}-{self.theirs}")))
         self.assertIn("a.txt", self.team("merge", "resolve", "list")[1])
         rc, out, err = self.team("merge", "run")

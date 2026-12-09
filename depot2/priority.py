@@ -63,7 +63,7 @@ def add_arg(parser):
         dest="priority",
         type=arg,
         metavar="N",
-        help="priority %d-%d, 10 — the most important (default %d)" % (MIN, MAX, DEFAULT),  # noqa: UP031
+        help=t("cli.arg.priority_flag", min=MIN, max=MAX, default=DEFAULT),
     )
 
 

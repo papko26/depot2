@@ -45,7 +45,7 @@ class Queue:
 
     NAME: str | None = None  # the file's name: <NAME>.json, <NAME>-history.jsonl
     PREFIX: str | None = None  # the id's prefix
-    STATUS_RU: dict[str, str] | i18n.Labels[str] = {}  # status -> its word (an i18n.Labels)  # noqa: RUF012
+    STATUS_LABELS: dict[str, str] | i18n.Labels[str] = {}  # status -> its word (an i18n.Labels)  # noqa: RUF012
     OPEN: tuple[str, ...] = ()  # the statuses of an open entry
     ALSO_FROM: dict[str, tuple[str, ...]] = {}  # a status a closed entry may still take, -> from which  # noqa: RUF012
 
@@ -94,8 +94,8 @@ class Queue:
         return rec
 
     def check(self, e):
-        if e["status"] not in self.STATUS_RU:
-            raise QueueError("{}: status must be one of {}".format(e["id"], ", ".join(self.STATUS_RU)))
+        if e["status"] not in self.STATUS_LABELS:
+            raise QueueError("{}: status must be one of {}".format(e["id"], ", ".join(self.STATUS_LABELS)))
 
     def closable(self, eid, status):
         e = self.get(eid)
@@ -104,8 +104,8 @@ class Queue:
                 "{} is «{}»: it is closed and stays so (only an open one — {} — changes); the history keeps "
                 "it, new work is a new entry: depot2 {} add …".format(
                     eid,
-                    self.STATUS_RU.get(e["status"], e["status"]),
-                    ", ".join(self.STATUS_RU.get(s, s) for s in self.OPEN),
+                    self.STATUS_LABELS.get(e["status"], e["status"]),
+                    ", ".join(self.STATUS_LABELS.get(s, s) for s in self.OPEN),
                     self.NAME,
                 )
             )
@@ -166,7 +166,7 @@ def archived(state, ref):
 
 
 SOURCE_KIND = {"wl": "wish", "th": "think", "td": "todo", "st": "stack", "tm": "tstack"}
-SOURCE_RU = i18n.Labels("queues.source", ("wish", "think", "todo", "stack", "tstack"))
+SOURCE_LABELS = i18n.Labels("queues.source", ("wish", "think", "todo", "stack", "tstack"))
 
 
 def source(state, cfg, ref):
@@ -174,7 +174,7 @@ def source(state, cfg, ref):
     nothing the depot keeps). A ref of the queues of before reads their archive.
     """
     kind = SOURCE_KIND.get((ref or "")[:2])
-    kind_ru = SOURCE_RU.get(kind)
+    kind_ru = SOURCE_LABELS.get(kind)
     out = {"ref": ref, "kind": kind, "kind_ru": kind_ru, "title": None, "status_ru": None}
     try:
         if kind in ("wish", "think", "todo"):
@@ -278,7 +278,7 @@ def overview_rows(state, cfg, now=None):
     from .decisions import listing
     from .principles import Principles
     from .stack import Ballots, Stack
-    from .trains import STATE_RU, Trains
+    from .trains import STATE_LABELS, Trains
     from .tstack import TeamStack
 
     stk, tst, tr = Stack(state, cfg), TeamStack(state, cfg), Trains(state, cfg)
@@ -333,8 +333,8 @@ def overview_rows(state, cfg, now=None):
     )
     ready = ["{}:{}".format(tn["id"], c["n"]) for tn, c, b in nx["parked"] if not b]
     head += [t("queues.ov.to_merge", list=", ".join(ready))] if ready else []
-    head += ["%s (%s)" % (tn["name"], STATE_RU[tn["state"]]) for tn in live[:3]]  # noqa: UP031
-    states = ", ".join("%s %d" % (STATE_RU[k], by[k]) for k in ("design", "impl", "merge") if k in by)  # noqa: UP031
+    head += ["%s (%s)" % (tn["name"], STATE_LABELS[tn["state"]]) for tn in live[:3]]  # noqa: UP031
+    states = ", ".join("%s %d" % (STATE_LABELS[k], by[k]) for k in ("design", "impl", "merge") if k in by)  # noqa: UP031
     rows.append(
         (t("queues.ov.trains"), "%d (%s)" % (len(live), states) if live else "0", head, "trains", None, len(live))  # noqa: UP031
     )

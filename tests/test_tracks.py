@@ -205,7 +205,7 @@ class StackLinkTest(TracksBase):
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:0", "--status", "merged")
         self.assertEqual(rc, 1)
         self.assertIn(
-            "error: tr-0001:0: its stack object st-0001 is in the stack, the status goes with it: depot2 "
+            "ошибка: tr-0001:0: its stack object st-0001 is in the stack, the status goes with it: depot2 "
             "stack done st-0001 --car merged|dropped|back --reason «…», stack start st-0001 or stack park "
             "st-0001 --reason «…»",
             err,
@@ -233,8 +233,8 @@ class StackLinkTest(TracksBase):
             rc, _out, err = self.team("stack", *act)
             self.assertEqual(rc, 1, act)
             self.assertIn(
-                f"st-0002 is the object of tr-0001:1, which is слит: no stack {act[0]} — the object is left over, "
-                "close it: depot2 stack done st-0002 --car merged --reason «…»",
+                f"st-0002 — объект tr-0001:1, а он слит: stack {act[0]} нельзя — объект остался лишним, "
+                "закройте его: depot2 stack done st-0002 --car merged --reason «…»",
                 err,
             )
         self.assertEqual(self.tracks().car("tr-0001:1")[1]["status"], "merged")
@@ -443,7 +443,7 @@ class ImportTest(TracksBase):
         path = self.write(self.SPEC)
         rc, out, err = self.team("tracks", "import", path, "--dry-run")
         self.assertEqual(rc, 0, err)
-        self.assertIn("DRY RUN: would import 3 tracks, 6 cars", out)
+        self.assertIn("ПРОБНЫЙ ПРОГОН: импортировал бы треков: 3, вагонов: 6", out)
         self.assertIn("## Трек tr-0002 Читалка", out)
         self.assertFalse(self.t.state.path_exists(self.t.state.path("tracks.json")))
         rc, out, err = self.team("tracks", "import", path)
@@ -498,7 +498,7 @@ class ParkCarTest(TracksBase):
         self.assertEqual(self.trains().next(PAST)["picks"], [])  # max 1: M holds the train's slot
         rc, out, err = self.team("stack", "park", "st-0001", "--reason", "блокирован: вливать после 0b")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 parked: it left the stack, the line is free (0/4)", out)
+        self.assertIn("st-0001 отложен: ушёл из стека, путь свободен (0/4)", out)
         self.assertIn("tr-0001:M → PR #202 открыт, запаркован на треке (st-0001 вышел из стека, путь свободен)", out)
         tr = self.trains()
         c = tr.tracks.car("tr-0001:M")[1]
@@ -561,7 +561,7 @@ class ParkCarTest(TracksBase):
         self.tracks().car_stack("tr-0001:X", start=True)
         rc, _, err = self.team("stack", "park", "st-0003", "--reason", "x")
         self.assertEqual(rc, 1)
-        self.assertIn("has no PR: a car is parked with its PR", err)
+        self.assertIn("и у него нет PR: вагон откладывается со своим PR", err)
 
 
 class PrRefTest(TracksBase):
@@ -683,7 +683,7 @@ class CarMoveTest(TracksBase):
         self.assertEqual((tj["moved_out"][0]["to"], tj["moved_out"][0]["now"]), ("tr-0002:1", "tr-0002:1"))
         # the old name is never given again: the next car is 3, and --n 1 is refused with what holds it
         rc, out, err = self.team("tracks", "car", "add", "tr-0001", "--title", "d")
-        self.assertIn("tr-0001:3 added", out)
+        self.assertIn("tr-0001:3 добавлен", out)
         rc, out, err = self.team("tracks", "car", "add", "tr-0001", "--title", "e", "--n", "1")
         self.assertEqual(rc, 1)
         self.assertIn("номер занят: tr-0001:1 — вагон «b» перенесён в tr-0002:1; свободный номер — --n 4", err)
@@ -955,7 +955,7 @@ class ArchiveCloseTest(TracksBase):
         rc, out, err = self.team("--set", "tracks.archive=tr-0009", "tracks", "close", "tr-0001", "--archive")
         self.assertIn("tracks.archive называет tr-0009, а такого трека нет", err)
         rc, out, err = self.team("--set", "tracks.archive=archive", "tracks")
-        self.assertIn("tracks.archive must be a track's id, tr-NNNN, or null (off)", err)
+        self.assertIn("tracks.archive — id трека, tr-NNNN, или null (выключено)", err)
         rc, out, err = self.team(*((*self.ARCH, "tracks", "close", "tr-0003")))
         self.assertIn("tr-0003 — трек-архив (tracks.archive): он не закрывается", err)
         # one car that does not move: nothing moves, the track stays open

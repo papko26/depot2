@@ -34,7 +34,7 @@ from .store import now_iso
 
 SCHEMA = 6
 CAR_STATUSES = ("waiting", "ready", "running", "pr", "merged", "dropped")
-CAR_RU = i18n.Labels("tracks.car", CAR_STATUSES)  # a car's status in words, in the run's language
+CAR_LABELS = i18n.Labels("tracks.car", CAR_STATUSES)  # a car's status in words, in the run's language
 CAR_BUSY = ("running", "pr")  # holds an agent's slot
 CAR_DONE = ("merged", "dropped")  # an `after` on it is met
 CAR_OPEN = ("waiting", "ready")  # may still start
@@ -198,7 +198,7 @@ class Tracks:
         for c in t["cars"]:
             if c["n"] == n:
                 return i18n.t(
-                    "tracks.taken_car", track=t["id"], n=n, title=clip(c["title"]), status=CAR_RU[c["status"]]
+                    "tracks.taken_car", track=t["id"], n=n, title=clip(c["title"]), status=CAR_LABELS[c["status"]]
                 )
         p = self.pointer(t, n)
         if p is not None:
@@ -219,7 +219,7 @@ class Tracks:
             track=t["id"],
             n=c["n"],
             title=clip(c["title"]),
-            status=CAR_RU[c["status"]],
+            status=CAR_LABELS[c["status"]],
             stage=stage_labels.stage_name(self.stage_of(c)),
         )
 
@@ -414,7 +414,7 @@ class Tracks:
             t, c = self.car(ref)
             now = "{}:{}".format(t["id"], c["n"])
             return c["status"] in CAR_DONE, "{} ({})".format(
-                ref if now == ref else f"{ref} → {now}", CAR_RU[c["status"]]
+                ref if now == ref else f"{ref} → {now}", CAR_LABELS[c["status"]]
             )
         if RE_STACK.match(ref):
             stk = self.stack if ref.startswith("st-") else self.tstack
@@ -425,7 +425,7 @@ class Tracks:
                 t, c = self.car_of_stack(ref)
                 if c is not None and c["status"] not in CAR_DONE:
                     return False, i18n.t(
-                        "tracks.ref_out_of_stack", ref=ref, track=t["id"], n=c["n"], status=CAR_RU[c["status"]]
+                        "tracks.ref_out_of_stack", ref=ref, track=t["id"], n=c["n"], status=CAR_LABELS[c["status"]]
                     )
             if open_ and ref.startswith("st-") and stk.get(ref)["where"] == "post":
                 return False, i18n.t("tracks.ref_in_post", ref=ref)
@@ -443,16 +443,18 @@ class Tracks:
         if track is not None:
             for c in track["cars"]:
                 if c["n"] == ref:
-                    return c["status"] in CAR_DONE, "{} ({})".format(ref, CAR_RU[c["status"]])
+                    return c["status"] in CAR_DONE, "{} ({})".format(ref, CAR_LABELS[c["status"]])
             if self.pointer(track, ref) is not None:  # a car moved away: where it stands now
                 t, c = self.car("{}:{}".format(track["id"], ref))
-                return c["status"] in CAR_DONE, "{} → {}:{} ({})".format(ref, t["id"], c["n"], CAR_RU[c["status"]])
+                return c["status"] in CAR_DONE, "{} → {}:{} ({})".format(ref, t["id"], c["n"], CAR_LABELS[c["status"]])
             raise TrackError("{} has no car {}".format(track["id"], ref))
         tn = self.trains.find(ref)  # a train's start rules only: a car's bare name is a car of its track
         if tn is not None:
-            from .trains import STATE_RU
+            from .trains import STATE_LABELS
 
-            return tn["state"] == "arrived", i18n.t("tracks.ref_train", name=tn["name"], state=STATE_RU[tn["state"]])
+            return tn["state"] == "arrived", i18n.t(
+                "tracks.ref_train", name=tn["name"], state=STATE_LABELS[tn["state"]]
+            )
         raise TrackError(f"{ref!r} is not a track, a car (tr-NNNN:N), a train, a stack object or a PR (#N)")
 
     def car_stack_ids(self):
@@ -656,7 +658,7 @@ class Tracks:
                     "tracks.close_live",
                     track=tid,
                     cars="; ".join(
-                        "%s:%s «%s» (%s)" % (tid, c["n"], clip(c["title"]), CAR_RU[c["status"]])  # noqa: UP031
+                        "%s:%s «%s» (%s)" % (tid, c["n"], clip(c["title"]), CAR_LABELS[c["status"]])  # noqa: UP031
                         for c in live
                     ),
                 )
@@ -874,7 +876,7 @@ class Tracks:
                     oid=oid,
                     ref=ref,
                     title=clip(c["title"]),
-                    status=CAR_RU[c["status"]],
+                    status=CAR_LABELS[c["status"]],
                     stage=stage_labels.stage_name(c["stage"]),
                     name=name,
                 )
@@ -1308,7 +1310,9 @@ class Tracks:
             )
         if c["status"] not in CAR_OPEN and not back:
             raise TrackError(
-                "{} is {}: only a waiting, a ready or a parked car goes into the stack".format(ref, CAR_RU[c["status"]])
+                "{} is {}: only a waiting, a ready or a parked car goes into the stack".format(
+                    ref, CAR_LABELS[c["status"]]
+                )
             )
         if c.get("st") and stk._dep_open(c["st"]):
             if not start:
@@ -1499,10 +1503,10 @@ class Tracks:
                 c["st"] = None
                 c.pop("parked", None)
                 c["returned"] = {"ts": now_iso(), "st": oid, "reason": reason}
-                out.append(i18n.t("tracks.on_back", ref=ref, status=CAR_RU[status], oid=oid))
+                out.append(i18n.t("tracks.on_back", ref=ref, status=CAR_LABELS[status], oid=oid))
             else:
                 self._car_status(c, car_status)
-                out.append("{} → {} ({})".format(ref, CAR_RU[car_status], reason or ""))
+                out.append("{} → {} ({})".format(ref, CAR_LABELS[car_status], reason or ""))
         else:
             return []
         branch_was = c.get("branch") if branch and c.get("branch") != branch else None
@@ -1658,7 +1662,7 @@ class Tracks:
                         "tracks.lead_scrapped_left",
                         ref=xref,
                         lead=lead,
-                        status=CAR_RU[x["status"]],
+                        status=CAR_LABELS[x["status"]],
                         stage=stage_labels.stage_name(self.stage_of(x)),
                     )
                 )
@@ -1697,7 +1701,7 @@ class Tracks:
                     "tracks.follows_line",
                     ref=xref,
                     lead=lead,
-                    status=CAR_RU[x["status"]],
+                    status=CAR_LABELS[x["status"]],
                     stage=stage_labels.stage_name(self.stage_of(x)),
                 )
             )
@@ -1962,7 +1966,7 @@ class Tracks:
 
     def car_status_cell(self, t, c):
         if c.get("in") and c["status"] not in CAR_DONE:  # it follows its locomotive
-            return i18n.t("tracks.status_rides", lead=c["in"], status=CAR_RU[c["status"]])
+            return i18n.t("tracks.status_rides", lead=c["in"], status=CAR_LABELS[c["status"]])
         if c["status"] in CAR_OPEN:
             b = self.car_blockers(t, c)
             if b:
@@ -1977,7 +1981,7 @@ class Tracks:
             return i18n.t("tracks.status_parked_ready")
         if self.posted(c):
             return i18n.t("tracks.status_posted")
-        return CAR_RU[c["status"]]
+        return CAR_LABELS[c["status"]]
 
     def car_json(self, t, c):
         """A car as data: its stage (a car from before the field: the default) and history, its status and effort
@@ -2031,10 +2035,10 @@ def object_note(o, team=False):
     """A car's note line from the stack object it came from (`take_object`): its words, its place, its date."""
     where = i18n.t("stages.where." + (o.get("where") if o.get("where") in ("slot", "post") else "queue"))
     if team:
-        from .tstack import KIND_RU, who_ru
+        from .tstack import KIND_LABELS, who_ru
 
         bits = [
-            i18n.t("tracks.note_kind", kind=KIND_RU.get(o.get("kind"), o.get("kind"))),
+            i18n.t("tracks.note_kind", kind=KIND_LABELS.get(o.get("kind"), o.get("kind"))),
             i18n.t("tracks.note_who", who=who_ru(o.get("who"))),
         ]
         bits += [i18n.t("tracks.note_input", input=o["input"])] if o.get("input") else []
@@ -2108,7 +2112,7 @@ def done_needs_car(oid, t, c):
     return (
         "{} is the object of {}:{} ({}): say what the car becomes: --car merged (its PR landed), --car dropped "
         "(the car is off), or --car back (no PR: back to its track as it was, the link cleared)".format(
-            oid, t["id"], c["n"], CAR_RU[c["status"]]
+            oid, t["id"], c["n"], CAR_LABELS[c["status"]]
         )
     )
 

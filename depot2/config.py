@@ -11,7 +11,8 @@ import os
 import re
 import sys
 
-from . import effort
+from . import effort, i18n
+from .i18n import t
 
 DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 
@@ -323,7 +324,7 @@ def repo(cfg):
     """The project on GitHub (config `repo`, owner/name), or a ValueError that says how to set it."""
     r = cfg.get("repo")
     if not isinstance(r, str) or "/" not in r:
-        raise ValueError('repo is not set: the project on GitHub, owner/name (config.json "repo", or --set repo=…)')
+        raise ValueError(t("config.repo_unset"))
     return r
 
 
@@ -341,7 +342,7 @@ def parse_set(items):
     over = {}
     for item in items or []:
         if "=" not in item:
-            raise ValueError(f"--set wants key=value, got {item!r}")
+            raise ValueError(t("config.set_bad", item=repr(item)))
         key, raw = item.split("=", 1)
         try:
             val = json.loads(raw)
@@ -365,12 +366,12 @@ def drop_obsolete(over, where, warn=None):
             continue
         val = over.pop(key)
         if new is None:
-            msgs.append(f"{where}: {key} is obsolete (the paid passes are gone) and ignored; remove it")
+            msgs.append(t("config.obsolete", where=where, name=key))
         elif new in over:
-            msgs.append(f"{where}: {key} is the old name of {new}, which is set too; {key} ignored; remove it")
+            msgs.append(t("config.old_name_both", where=where, name=key, new=new))
         else:
             over[new] = val
-            msgs.append(f"{where}: {key} is the old name of {new}; used as {new}; rename it")
+            msgs.append(t("config.old_name", where=where, name=key, new=new))
     for m in msgs:
         if warn is not None:
             warn(m)
@@ -381,7 +382,7 @@ def _rate(usage):
     for key in ("usd_per_mtok", "mtok_per_pct"):
         v = usage.get(key)
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
-            raise ValueError(f"usage.{key} must be a number > 0")
+            raise ValueError(t("config.usage_rate", name=key))
     return float(usage["usd_per_mtok"]), float(usage["mtok_per_pct"])
 
 
@@ -398,30 +399,26 @@ def convert_usd(over, where, usage, warn=None):
             continue
         val = node.pop(old)
         if new in node:
-            msgs.append(
-                f"{where}: {sect}.{old} is deprecated and {sect}.{new} is set too; {sect}.{old} ignored; remove it"
-            )
+            msgs.append(t("config.usd_both", where=where, old=f"{sect}.{old}", new=f"{sect}.{new}"))
             continue
         if val is None:
             node[new] = None
-            msgs.append(f"{where}: {sect}.{old} is deprecated; read as {sect}.{new} = null; rename it")
+            msgs.append(t("config.usd_null", where=where, old=f"{sect}.{old}", new=f"{sect}.{new}"))
             continue
         if isinstance(val, bool) or not isinstance(val, (int, float)):
-            raise ValueError(f"{where}: {sect}.{old} must be a number")  # noqa: TRY004
+            raise ValueError(t("config.usd_number", where=where, old=f"{sect}.{old}"))  # noqa: TRY004
         mtok = round(float(val) / rate, 6)
         node[new] = mtok
         msgs.append(
-            "{}: {}.{} is deprecated (the limits are in MTok now); read as {}.{} = {}: {} "
-            "({:g} / usage.usd_per_mtok {:g}); rename it".format(
-                where,
-                sect,
-                old,
-                sect,
-                new,
-                f"{mtok:.6g}",
-                effort.fmt(mtok, {"usage": {"mtok_per_pct": per_pct}}),
-                val,
-                rate,
+            t(
+                "config.usd_read",
+                where=where,
+                old=f"{sect}.{old}",
+                new=f"{sect}.{new}",
+                mtok=f"{mtok:.6g}",
+                share=effort.fmt(mtok, {"usage": {"mtok_per_pct": per_pct}}),
+                val=f"{val:g}",
+                rate=f"{rate:g}",
             )
         )
     for m in msgs:
@@ -433,7 +430,7 @@ def convert_usd(over, where, usage, warn=None):
 def _warn_once(msg):
     if msg not in _warned:
         _warned.add(msg)
-        print("warning: " + msg, file=sys.stderr)
+        print(t("config.warning", msg=msg), file=sys.stderr)
 
 
 def load(state_root, sets=None, warn=_warn_once):
@@ -445,7 +442,7 @@ def load(state_root, sets=None, warn=_warn_once):
     if project:
         project = os.path.expanduser(project)
         if not os.path.isfile(project):
-            raise ValueError(f"DEPOT2_CONFIG={project}: no such file")
+            raise ValueError(t("config.project_missing", path=project))
         with open(project, encoding="utf-8") as f:
             over = json.load(f)
         drop_obsolete(over, project, warn)
@@ -464,7 +461,7 @@ def load(state_root, sets=None, warn=_warn_once):
     for _, over in layers:
         probe = deep_merge(probe, over)
     if not isinstance(probe.get("usage"), dict):
-        raise ValueError("usage must be an object")  # noqa: TRY004
+        raise ValueError(t("config.usage_object"))  # noqa: TRY004
     cfg = copy.deepcopy(DEFAULTS)
     for where, over in layers:
         convert_usd(over, where, probe["usage"], warn)
@@ -475,11 +472,9 @@ def load(state_root, sets=None, warn=_warn_once):
             # a share above 1 can only be meant as percent: the fuse would never fire
             cfg[sect][key] = u / 100.0
             if warn is not None:
-                warn(f"{sect}.{key} {u:g} is a share of a window (0.9 = 90 %); read as {u / 100.0:g}")
+                warn(t("config.share_pct", name=f"{sect}.{key}", u=f"{u:g}", share=f"{u / 100.0:g}"))
+    i18n.configure(cfg.get("language"))  # first: the checks speak the depot's language
     check(cfg)
-    from . import i18n
-
-    i18n.configure(cfg["language"])
     for sect, key, sub in (("brainstorm", "topics_dir", "topics"), ("orders", "results_dir", "orders")):
         if not cfg[sect].get(key):  # null: a folder of the depot itself
             cfg[sect][key] = os.path.join(state_root, sub)
@@ -490,105 +485,101 @@ def load(state_root, sets=None, warn=_warn_once):
 
 
 def check(cfg):
-    from . import i18n
-
     i18n.check_language(cfg.get("language"))
     if cfg["effort"] is not None and cfg["effort"] not in EFFORTS:
-        raise ValueError(f"effort must be one of {EFFORTS} or null")
-    bad = [t for t in cfg["tools"] if t not in ("Read", "Grep", "Glob")]
+        raise ValueError(t("config.effort", efforts=", ".join(EFFORTS)))
+    bad = [x for x in cfg["tools"] if x not in ("Read", "Grep", "Glob")]
     if bad:
-        raise ValueError(f"only read-only tools are allowed, got {bad}")
+        raise ValueError(t("config.tools", bad=", ".join(map(str, bad))))
     if cfg["prompt_layout"] not in ("cache", "brief"):
-        raise ValueError("prompt_layout must be cache or brief")
+        raise ValueError(t("config.prompt_layout"))
     if cfg["brainstorm"]["quorum"] not in QUORUMS:
-        raise ValueError(f"brainstorm.quorum must be one of {QUORUMS}")
+        raise ValueError(t("config.quorum", quorums=", ".join(QUORUMS)))
     for k in ("fee_initiator", "fee_other"):
         if int(cfg["brainstorm"][k]) < 0:
-            raise ValueError(f"brainstorm.{k} must be >= 0")
+            raise ValueError(t("config.not_negative", name=f"brainstorm.{k}"))
     for key in ("stack", "team_stack"):
         if int(cfg[key]["slots"]) < 0 or int(cfg[key]["queue_max"]) < 0:
-            raise ValueError(f"{key}.slots and {key}.queue_max must be >= 0")
+            raise ValueError(t("config.slots", name=key))
     if int(cfg["stack"].get("post_max", 0)) < 0:
-        raise ValueError("stack.post_max must be >= 0")
+        raise ValueError(t("config.not_negative", name="stack.post_max"))
     from .gates import DOD, DOR
 
     for key, known in (("dor", DOR), ("dod", DOD)):
         bad = [i for i in cfg["gates"].get(key) or [] if i not in known]
         if bad:
-            raise ValueError("gates.{}: unknown {} (known: {})".format(key, ", ".join(map(str, bad)), ", ".join(known)))
+            raise ValueError(t("config.gates", name=key, bad=", ".join(map(str, bad)), known=", ".join(known)))
     since = cfg["gates"].get("checks_since")
     if since is not None and not (isinstance(since, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", since)):
-        raise ValueError(f"gates.checks_since must be a day, YYYY-MM-DD (got {since!r})")
+        raise ValueError(t("config.checks_since", got=repr(since)))
     if not isinstance(cfg["usage"]["mtok_per_pct"], (int, float)) or cfg["usage"]["mtok_per_pct"] <= 0:
-        raise ValueError("usage.mtok_per_pct must be a number > 0 (MTok in 1%% of the usage window)")
+        raise ValueError(t("config.mtok_per_pct"))
     if not isinstance(cfg["usage"]["usd_per_mtok"], (int, float)) or cfg["usage"]["usd_per_mtok"] <= 0:
-        raise ValueError("usage.usd_per_mtok must be a number > 0 (the CLI's ≈$ per MTok)")
+        raise ValueError(t("config.usd_per_mtok"))
     for sect, key in MTOK_KEYS:
         v = cfg[sect].get(key)
         if v is None and sect == "solo":
             continue
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
-            raise ValueError(
-                "{}.{} must be a number of MTok > 0{}".format(sect, key, " or null" if sect == "solo" else "")
-            )
+            raise ValueError(t("config.mtok_or_null" if sect == "solo" else "config.mtok", name=f"{sect}.{key}"))
     u = cfg["round"]["stop_at_utilization"]
     if isinstance(u, bool) or not isinstance(u, (int, float)) or not 0 < u <= 1:
-        raise ValueError("round.stop_at_utilization is a share of a window, 0 < x <= 1 (0.9 = 90 %)")
+        raise ValueError(t("config.stop_at_utilization"))
     u = cfg["usage"].get("stop_at")
     if isinstance(u, bool) or not isinstance(u, (int, float)) or not 0 < u <= 1:
-        raise ValueError("usage.stop_at is a share of the usage window, 0 < x <= 1 (0.99 = 99 %)")
+        raise ValueError(t("config.stop_at"))
     ag = cfg["agents"]
     if (
         isinstance(ag.get("silent_min"), bool)
         or not isinstance(ag.get("silent_min"), (int, float))
         or ag["silent_min"] <= 0
     ):
-        raise ValueError("agents.silent_min must be a number of minutes > 0")
+        raise ValueError(t("config.silent_min"))
     if isinstance(ag.get("tail"), bool) or not isinstance(ag.get("tail"), int) or ag["tail"] < 1:
-        raise ValueError("agents.tail must be a whole number >= 1")
+        raise ValueError(t("config.tail"))
     bgm = ag.get("bg_max_min")
     if bgm is not None and (isinstance(bgm, bool) or not isinstance(bgm, (int, float)) or bgm <= 0):
-        raise ValueError("agents.bg_max_min must be a number of minutes > 0, or null: no bound")
+        raise ValueError(t("config.bg_max_min"))
     cap = ag.get("ctx_max")
     if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
-        raise ValueError("agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off")
+        raise ValueError(t("config.ctx_max"))
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
-            raise ValueError("usage.sizes.%s must be a number of %%UW >= 0" % size)  # noqa: UP031
+            raise ValueError(t("config.size", size=size))
     check_locomotive(cfg)
     tk = cfg.get("tracks")
     if not isinstance(tk, dict) or (
         tk.get("archive") not in (None, "")
         and not (isinstance(tk.get("archive"), str) and re.match(r"^tr-\d{4}$", tk["archive"]))
     ):
-        raise ValueError("tracks.archive must be a track's id, tr-NNNN, or null (off)")
+        raise ValueError(t("config.archive"))
     a = cfg.get("artifacts")
     d = a.get("dir") if isinstance(a, dict) else 0
     if not isinstance(a, dict) or (
         d not in (None, "") and not (isinstance(d, str) and "\0" not in d and os.path.isabs(os.path.expanduser(d)))
     ):
-        raise ValueError("artifacts.dir must be a folder's path from / or ~, or null (off)")
+        raise ValueError(t("config.artifacts_dir"))
     r = cfg.get("rules")
     fs = r.get("files") if isinstance(r, dict) else None
     if not isinstance(fs, list) or not all(
         isinstance(f, str) and f and "\0" not in f and os.path.isabs(os.path.expanduser(f)) for f in fs
     ):
-        raise ValueError("rules.files must be a list of the rules' Markdown files, each a path from / or ~")
+        raise ValueError(t("config.rules_files"))
     if not isinstance(cfg["backup"].get("drive"), bool):
-        raise ValueError("backup.drive must be true or false (the daily Drive run)")  # noqa: TRY004
+        raise ValueError(t("config.backup_drive"))  # noqa: TRY004
     if int(cfg["lock"]["price"]) < 1:
-        raise ValueError("lock.price must be >= 1")
+        raise ValueError(t("config.at_least_one", name="lock.price"))
     if int(cfg["orders"]["price"]) < 1:
-        raise ValueError("orders.price must be >= 1")
+        raise ValueError(t("config.at_least_one", name="orders.price"))
     ids = [q["id"] for q in cfg["standing_questions"]]
     if len(set(ids)) != len(ids):
-        raise ValueError(f"standing_questions: duplicate ids {ids}")
+        raise ValueError(t("config.standing_questions", ids=", ".join(map(str, ids))))
     if not isinstance(cfg.get("plugins"), list) or not all(isinstance(x, str) and x for x in cfg["plugins"]):
-        raise ValueError("plugins must be a list of module names or .py paths")
+        raise ValueError(t("config.plugins"))
     if not isinstance(cfg.get("executor"), str) or not cfg["executor"]:
-        raise ValueError("executor must be a module name (depot2.executors.cli_agent)")
+        raise ValueError(t("config.executor"))
     if not isinstance(cfg.get("project"), dict):
-        raise ValueError('project must be an object: {"name": ..., "description": ...}')  # noqa: TRY004
+        raise ValueError(t("config.project"))  # noqa: TRY004
     from . import characters
 
     characters.check_config(cfg.get("characters"))
@@ -599,11 +590,11 @@ def check_locomotive(cfg):
     """The locomotive's settings (locomotive.py): names where names go, whole numbers in the capacity."""
     lo = cfg.get("locomotive")
     if not isinstance(lo, dict):
-        raise ValueError("locomotive must be an object: {model, effort, capacity, sizes, solo}")  # noqa: TRY004
+        raise ValueError(t("config.locomotive"))  # noqa: TRY004
     for key in ("model", "effort"):
         v = lo.get(key)
         if v is not None and not (isinstance(v, str) and v.strip()):
-            raise ValueError("locomotive.%s is a name (a string) or null: none named" % key)  # noqa: UP031
+            raise ValueError(t("config.locomotive_name", name=f"locomotive.{key}"))
     cap = lo.get("capacity")
     if cap is not None and not (
         isinstance(cap, dict)
@@ -612,16 +603,13 @@ def check_locomotive(cfg):
             for k, v in cap.items()
         )
     ):
-        raise ValueError('locomotive.capacity is {model: cars, "*": cars} (whole numbers >= 1), or null: no limit')
+        raise ValueError(t("config.locomotive_capacity"))
     sizes = lo.get("sizes")
     if not isinstance(sizes, list) or not all(s in cfg["usage"]["sizes"] for s in sizes):
-        raise ValueError(
-            "locomotive.sizes is a list of the sizes a pulled car may have, of usage.sizes (%s)"  # noqa: UP031
-            % ", ".join(sorted(cfg["usage"]["sizes"]))
-        )
+        raise ValueError(t("config.locomotive_sizes", sizes=", ".join(sorted(cfg["usage"]["sizes"]))))
     solo = lo.get("solo")
     if not isinstance(solo, list) or not all(isinstance(x, str) and x.strip() for x in solo):
-        raise ValueError("locomotive.solo is a list of what rides alone: tracks tr-NNNN, cars tr-NNNN:N, trains")
+        raise ValueError(t("config.locomotive_solo"))
 
 
 def check_merge(m):
@@ -632,7 +620,7 @@ def check_merge(m):
         if v is None and nullable:
             return
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-            raise ValueError("merge.{} must be a number >= 0{}".format(key, " or null" if nullable else ""))
+            raise ValueError(t("config.merge_num_or_null" if nullable else "config.merge_num", name=f"merge.{key}"))
 
     for key in (
         "poll_s",
@@ -658,19 +646,19 @@ def check_merge(m):
     ):
         num(key)
     if not isinstance(m.get("trial_prefix"), str) or not m["trial_prefix"].endswith("/") or len(m["trial_prefix"]) < 2:
-        raise ValueError("merge.trial_prefix must be a branch prefix ending in «/» (mq/)")
+        raise ValueError(t("config.trial_prefix"))
     if m.get("trial_lead_step") is not None and (not isinstance(m["trial_lead_step"], str) or not m["trial_lead_step"]):
-        raise ValueError("merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)")
+        raise ValueError(t("config.trial_lead_step"))
     tsa = m.get("trial_scan_args")
     if not isinstance(tsa, list) or not all(isinstance(x, str) for x in tsa) or not any("{dir}" in x for x in tsa):
-        raise ValueError("merge.trial_scan_args must be a list of strings with {dir} (what the trial's push carries)")
+        raise ValueError(t("config.trial_scan_args"))
     pats = m.get("ci_net_patterns")
     if not isinstance(pats, list) or not all(isinstance(x, str) and x for x in pats):
-        raise ValueError("merge.ci_net_patterns must be a list of strings")
+        raise ValueError(t("config.strings", name="merge.ci_net_patterns"))
     auto = m.get("auto")
     if auto is not None:
         if not isinstance(auto, dict):
-            raise ValueError("merge.auto must be an object (or null: no rule)")
+            raise ValueError(t("config.merge_auto"))
         for rule, key in (("generated", "file"), ("snapshots", "glob"), ("golden", "file")):
             r = auto.get(rule)
             if r is None:
@@ -683,39 +671,37 @@ def check_merge(m):
                 or not r["cmd"]
                 or not all(isinstance(x, str) for x in r["cmd"])
             ):
-                raise ValueError(f'merge.auto.{rule} must be null or {{"{key}": a path, "cmd": [a command]}}')
+                raise ValueError(t("config.merge_auto_rule", name=f"merge.auto.{rule}", field=key))
         if not isinstance(auto.get("union") or [], list) or not all(
             isinstance(x, str) and x for x in auto.get("union") or []
         ):
-            raise ValueError("merge.auto.union must be a list of path patterns")
+            raise ValueError(t("config.merge_auto_union"))
     num("github_rerun_after_min", nullable=True)
 
     def cmd(key, value):
         if value is None:
             return
         if not isinstance(value, list) or not value or not all(isinstance(x, str) for x in value):
-            raise ValueError(
-                "merge.{} must be a command: a list of strings{}".format(key, ", or null" if key != "scan_args" else "")
-            )
+            raise ValueError(t("config.merge_cmd", name=f"merge.{key}"))
 
     for key in ("githubstatus", "site_check", "smoke"):
         cmd(key, m.get(key))
     if not isinstance(m.get("scan_args"), list) or not all(isinstance(x, str) for x in m["scan_args"]):
-        raise ValueError("merge.scan_args must be a list of strings")
+        raise ValueError(t("config.strings", name="merge.scan_args"))
     if not isinstance(m.get("after_resolve"), list):
-        raise ValueError("merge.after_resolve must be a list of commands")  # noqa: TRY004
+        raise ValueError(t("config.after_resolve"))  # noqa: TRY004
     for c in m["after_resolve"]:
         cmd("after_resolve", c)
     for key in ("remote", "base", "ci_workflow"):
         if not isinstance(m.get(key), str) or not m[key]:
-            raise ValueError(f"merge.{key} must be a non-empty string")
+            raise ValueError(t("config.merge_str", name=f"merge.{key}"))
     for key in ("clone", "worktrees", "deploy_job"):
         if m.get(key) is not None and (not isinstance(m[key], str) or not m[key]):
-            raise ValueError(f"merge.{key} must be a non-empty string or null")
+            raise ValueError(t("config.merge_str_or_null", name=f"merge.{key}"))
     if m.get("scan") not in (None, False) and (not isinstance(m["scan"], str) or not m["scan"]):
-        raise ValueError("merge.scan must be a command's path, null (not set: no push) or false (push without a scan)")
+        raise ValueError(t("config.merge_scan"))
     if not isinstance(m.get("site_ok"), list) or not m["site_ok"]:
-        raise ValueError("merge.site_ok must be a list of HTTP codes")
+        raise ValueError(t("config.site_ok"))
     for key in ("cd_fallback", "ci_fallback"):  # the runners' fallbacks (merge.py FALLBACKS)
         fb = m.get(key)
         if fb is None:
@@ -730,7 +716,5 @@ def check_merge(m):
             )
         ):
             raise ValueError(
-                'merge.{} must be null or {{"var": a name, "main": [labels], "fallback": [labels]{}}}'.format(
-                    key, ', "jobs": [job names]' if key == "ci_fallback" else ""
-                )
+                t("config.ci_fallback" if key == "ci_fallback" else "config.cd_fallback", name=f"merge.{key}")
             )

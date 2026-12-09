@@ -76,10 +76,10 @@ class SetTest(PBase):
 
     def test_every_add_and_set_takes_it_and_every_table_shows_it(self):
         self.assertIn(
-            "tr-0001:1 added, P7",
+            "tr-0001:1 добавлен, P7",
             self.ok("tracks", "car", "add", "tr-0001", "--title", "приоритет", "--n", "1", "--priority", "7"),
         )
-        self.assertIn("tr-0001:2 added, P5", self.ok("tracks", "car", "add", "tr-0001", "--title", "без"))
+        self.assertIn("tr-0001:2 добавлен, P5", self.ok("tracks", "car", "add", "tr-0001", "--title", "без"))
         self.assertIn(
             "katalog added (position 1, «дизайн», P9)",
             self.ok(
@@ -87,11 +87,11 @@ class SetTest(PBase):
             ),
         )
         self.assertIn(
-            "st-0001 added to the queue (1/10), autostart no, P3",
+            "st-0001 добавлен в очередь (1/10), autostart нет, P3",
             self.ok("stack", "add", "--title", "чужой", "--priority", "P3"),
         )
         self.assertIn(
-            "tm-0001 added to the team queue (1/4), P6",
+            "tm-0001 добавлен в командную очередь (1/4), P6",
             self.ok("tstack", "add", "--kind", "question", "--priority", "6"),
         )
         # set, on every kind

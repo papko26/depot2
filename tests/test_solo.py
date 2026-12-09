@@ -177,14 +177,14 @@ class SoloCliTest(unittest.TestCase):
         )
         q = os.path.join(self.dir, "q.md")
         out = self.team("tstack", "add", "--kind", "ballot", "--input", q, "--who", "Копилка").stdout
-        self.assertIn("tm-0001 added to the team queue (1/4)", out)
+        self.assertIn("tm-0001 добавлен в командную очередь (1/4)", out)
         out = self.team("tstack", "start", "tm-0001").stdout
-        self.assertIn(f"run: depot2 round --kind ballot --input {q} --only keeper --item tm-0001 --dry-run", out)
+        self.assertIn(f"запуск: depot2 round --kind ballot --input {q} --only keeper --item tm-0001 --dry-run", out)
         p = self.team("round", "--kind", "ballot", "--input", q, "--item", "tm-0001", "--only", "builder", ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("tm-0001 is for Копилка alone, not Строитель", p.stderr)
+        self.assertIn("tm-0001 — только для персонажа Копилка, не Строитель", p.stderr)
         out = self.team("round", "--kind", "ballot", "--input", q, "--item", "tm-0001", "--dry-run").stdout
-        self.assertIn("solo round: Копилка (from tm-0001)", out)
+        self.assertIn("соло-раунд: Копилка (из tm-0001)", out)
         self.assertIn("SOLO round: only Копилка", out)
         out = self.team("round", "--kind", "ballot", "--input", q, "--item", "tm-0001").stdout
         self.assertIn("# Команда: бюллетень, сольный раунд (Копилка)", out)
@@ -194,8 +194,8 @@ class SoloCliTest(unittest.TestCase):
         self.assertGreater(item["cost_usd"], 0)  # the CLI's ≈$, kept as data
         # from the round's own tokens (costs.json): 3 + 100 x 1.25 + 900 x 0.1 + 50 x 5 = 468 tokens
         self.assertEqual(item["spent_mtok"], 0.000468)
-        self.assertIn(f"tm-0001: round {rid}, 0.000047%UW (0.00047 MTok)", out)
+        self.assertIn(f"tm-0001: раунд {rid}, 0.000047%UW (0.00047 MTok)", out)
         self.assertNotIn("≈$", out)
-        self.assertIn(f"tm-0001: round {rid}", out)
+        self.assertIn(f"tm-0001: раунд {rid}", out)
         costs = json.loads(slurp(os.path.join(self.state, "rounds", rid, "costs.json")))
         self.assertEqual(costs["calls"], 1)  # round 1 only: the stack of agents is empty, no lock pass

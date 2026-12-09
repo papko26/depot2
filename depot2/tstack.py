@@ -15,7 +15,7 @@ from .i18n import is_word, t
 from .stack import WHERE, Stack, StackError, _cell
 
 KINDS = ("review", "review-10", "discuss", "ballot", "brainstorm", "solo", "question", "reflect", "export", "other")
-KIND_RU = i18n.Labels("tstack.kind", KINDS)
+KIND_LABELS = i18n.Labels("tstack.kind", KINDS)
 
 
 class TeamStack(Stack):
@@ -65,7 +65,7 @@ class TeamStack(Stack):
         effort.check_size(size, self.cfg)
         path = os.path.abspath(os.path.expanduser(input_path)) if input_path else None
         if not (title or "").strip():
-            title = KIND_RU[kind] + (": " + os.path.basename(path) if path else "")
+            title = KIND_LABELS[kind] + (": " + os.path.basename(path) if path else "")
         obj = {
             "id": self._new_id(),
             "kind": kind,
@@ -150,7 +150,7 @@ class TeamStack(Stack):
                         o["id"],
                         _cell(o["title"]),
                         pri.cell(o),
-                        KIND_RU.get(o["kind"], o["kind"]),
+                        KIND_LABELS.get(o["kind"], o["kind"]),
                         who_ru(o.get("who")),
                         _cell(os.path.basename(o["input"]) if o.get("input") else None),
                         _cell(o.get("round") or "—"),

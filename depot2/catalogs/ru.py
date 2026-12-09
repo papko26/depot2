@@ -553,8 +553,8 @@ MESSAGES = {
     "cli.web_resumed": "{name}: перезапущен на новом коде ({code})",
     "cli.web_restart": "{name}: код изменился — перезапускаюсь",
     "cli.import_dry": (
-        "DRY RUN: would import {n} principles from {file}; the render equals the file line for line "
-        "({lines} lines), but the banner «Собран из депо» and the sections' headings in today's words"
+        "ПРОБНЫЙ ПРОГОН: импортировал бы принципов: {n} из {file}; сборка совпадает с файлом строка в строку "
+        "(строк: {lines}), но баннер «Собран из депо» и заголовки разделов — сегодняшними словами"
     ),
     "cli.principle_replaced": "{id} → заменён by {by}",
     "cli.principle_dropped": "{id} → снят",
@@ -570,123 +570,904 @@ MESSAGES = {
         "сначала приводят данные к сегодняшнему виду"
     ),
     "cli.train_state_arrived": (
-        "arrived (прибыл) is not reached by trains state: depot2 trains done NAME (every car "
-        "merged or dropped; past the gate: --force --why «…»)"
+        "arrived (прибыл) не достигается через trains state: depot2 trains done NAME (каждый вагон влит или снят; "
+        "мимо ворот — --force --why «…»)"
     ),
-    "cli.train_state_scrapped": "scrapped (списан) is not reached by trains state: depot2 trains drop NAME --why «…»",
+    "cli.train_state_scrapped": (
+        "scrapped (списан) не достигается через trains state: depot2 trains drop NAME --why «…»"
+    ),
     "cli.train_state_bad": (
-        "a train moves to design, impl or merge (дизайн, имплементация, мердж-очередь), got "
-        "{text}; it arrives by depot2 trains done NAME, is scrapped by trains drop NAME --why «…»"
+        "поезд переходит в design, impl или merge (дизайн, имплементация, мердж-очередь), получено {text}; прибывает "
+        "по depot2 trains done NAME, списывается по trains drop NAME --why «…»"
     ),
-    # --- the command line's help (cli.py; the parser is built before the config is read: $DEPOT2_LANG or en) ---
-    "cli.help.queues_json": "the entries as data (the web's «Очереди»)",
+    # --- справка командной строки (cli.py; язык конфига читается до сборки парсера) ---
+    "cli.help.queues_json": "записи как данные (вкладка веба «Очереди»)",
     "cli.help.car_docs": (
-        "its docs are needed: with yes it goes into the acceptance only through the stage "
-        "«документация» (car stage REF docs); it wins over its sketch's line «Документация: нужна»"
+        "нужна документация: с yes он идёт в приёмку только через этап «документация» (car stage REF docs); главнее "
+        "строки эскиза «Документация: нужна»"
     ),
     "cli.help.car_stack": (
-        "put the car into the agents' stack (linked); --start: onto a free line now (a car of a "
-        "live train: its train in «имплементация», within its lines)"
+        "поставить вагон в стек агентов (связанно); --start: сразу на свободный путь (вагон живого поезда — его "
+        "поезд в «имплементации», в пределах его путей)"
     ),
     "cli.help.car_check": (
-        "its marks by the principles: print them; --from-pr reads its PR's «Проверка по "
-        "принципам»; N MARK sets one by hand (it wins over the PR's line)"
+        "его отметки по принципам: напечатать; --from-pr читает «Проверку по принципам» его PR; N MARK ставит одну "
+        "вручную (главнее строки PR)"
     ),
-    "cli.help.check_rest": "a principle's number and ок | не касается | нарушен (ok, n/a, bad)",
+    "cli.help.check_rest": "номер принципа и ок | не касается | нарушен (ok, n/a, bad)",
     "cli.help.trains": (
-        "the trains (trains.json): named runs of cars — дизайн, имплементация, мердж-очередь; no action: print them"
+        "поезда (trains.json): именованные составы вагонов — дизайн, имплементация, мердж-очередь; без действия — "
+        "напечатать"
     ),
-    "cli.help.trains_add": "a new train, in «дизайн»",
-    "cli.help.owner_word": "its way into «имплементация» is the owner's word",
-    "cli.help.owner_word_set": (
-        "yes (the flag alone, as on add) or no: its way into «имплементация» is the owner's word"
-    ),
+    "cli.help.trains_add": "новый поезд, в «дизайне»",
+    "cli.help.owner_word": "его путь в «имплементацию» — слово владельца",
+    "cli.help.owner_word_set": "yes (как флаг на add) или no: его путь в «имплементацию» — слово владельца",
     "cli.help.trains_next": (
-        "what a free line takes now: a repair out of turn, then the trains in «имплементация» by "
-        "priority (their cars past the DoR), then the stack's autostart queue"
+        "что свободный путь берёт сейчас: ремонт вне очереди, затем поезда в «имплементации» по приоритету (их "
+        "вагоны, прошедшие DoR), затем очередь стека с autostart"
     ),
-    "cli.help.car": (
-        "one car (tr-NNNN:N or st-NNNN): its stage, show, its open questions, the stage «проект» required"
-    ),
-    "cli.help.stage_by": "who (default: car stage), e.g. «владелец»",
-    "cli.help.answer_by": "whose answer, e.g. «владелец»",
+    "cli.help.car": "один вагон (tr-NNNN:N или st-NNNN): его этап, show, открытые вопросы, обязательный этап «проект»",
+    "cli.help.stage_by": "кто (по умолчанию car stage), например «владелец»",
+    "cli.help.answer_by": "чей ответ, например «владелец»",
     "cli.help.needs_project": (
-        "the stage «проект» is required (the data model, the server, privacy and policy; size "
-        "L is by itself): the DoR asks for it"
+        "этап «проект» обязателен (модель данных, сервер, приватность и политика; размер L — сам по себе): его "
+        "требует DoR"
     ),
-    "cli.help.needs_why": "why, e.g. «схема данных»",
-    "cli.help.board_view": "stack: the stack's view (сборка, приёмка, в очереди, the queue): stack --md",
+    "cli.help.needs_why": "почему, например «схема данных»",
+    "cli.help.board_view": "stack: вид стека (сборка, приёмка, в очереди, очередь): stack --md",
     "cli.help.repair": (
-        "брак и рекламации: a claim on a car on production and its repair car (repair add --of …), "
-        "its culprit found later (repair link)"
+        "брак и рекламации: рекламация на вагон в продакшене и его вагон ремонта (repair add --of …), виновник, "
+        "найденный позже (repair link)"
     ),
-    "cli.help.repair_title": "default: «ремонт: <the culprit or the bug>»",
-    "cli.help.repair_by": "who (default: repair add), e.g. «владелец»",
-    "cli.help.claims": "брак и рекламации: which tracks and cars gave them, for a period",
+    "cli.help.repair_title": "по умолчанию «ремонт: <виновник или баг>»",
+    "cli.help.repair_by": "кто (по умолчанию repair add), например «владелец»",
+    "cli.help.claims": "брак и рекламации: какие треки и вагоны их дали, за период",
     "cli.help.agents_settle": (
-        "book the runs that are over (their log says they finished) and the resumed ones that "
-        "rest on their cars, and commit; a reading (agents, agents show) writes nothing"
+        "записать на вагоны прогоны, что кончились (журнал говорит, что они закончили), и отдыхающие возобновлённые, "
+        "и закоммитить; чтение (agents, agents show) ничего не пишет"
     ),
     "cli.help.agents_start": (
-        "the gates (the role and the car's stage, the usage window's stop, one live agent per "
-        "car; a build: its line or the DoR, then onto a line; docs: the stage «документация», "
-        "on the build's line), then ag-NNNN: its id, the first line; then the run's "
-        "folder (artifacts.dir) and the builders' rules (rules.files) to hand to the run"
+        "ворота (роль и этап вагона, стоп окна расхода, один живой агент на вагон; сборка — её путь или DoR, затем "
+        "на путь; документация — этап «документация», на пути сборки), затем ag-NNNN: id, первая строка; затем папка "
+        "прогона (artifacts.dir) и правила сборщиков (rules.files), чтобы отдать прогону"
     ),
     "cli.help.agents_role": (
-        "the stages it takes: sketch — тележка, эскиз; plan — эскиз, проект; build — its car on "
-        "a line, or onto one through the DoR; docs — документация (on the build's line: car "
-        "stage REF docs first); mergefix — приёмка, в очереди"
+        "этапы, которые она берёт: sketch — тележка, эскиз; plan — эскиз, проект; build — свой вагон на пути или на "
+        "путь через DoR; docs — документация (на пути сборки: сначала car stage REF docs); mergefix — приёмка, в "
+        "очереди"
     ),
-    "cli.help.agents_by": "who starts it (default: оркестратор)",
-    "cli.help.agents_stop_by": "who stops it (default: оркестратор)",
+    "cli.help.agents_by": "кто запускает (по умолчанию orchestrator)",
+    "cli.help.agents_stop_by": "кто останавливает (по умолчанию orchestrator)",
     "cli.help.agents_next": (
-        "the car in its hands handed in (its window closed, its turns booked), the next one given: "
-        "the first of its queue, after the queue its локомотив again (its tail); the gates of a "
-        "start (the window, the context ceiling agents.ctx_max; a car of the queue: its role and "
-        "DoR, a second agent, one branch); prints the message for the run"
+        "вагон в руках сдан (его окно закрыто, ходы записаны), выдаётся следующий: первый из очереди, после очереди "
+        "— снова его локомотив (хвост); ворота старта (окно, потолок контекста agents.ctx_max; вагон из очереди — "
+        "его роль и DoR, второй агент, одна ветка); печатает сообщение для прогона"
     ),
     "cli.help.agents_carry": (
-        "a car into the agent's queue (a car another live agent has only in its queue moves "
-        "here); its own gates come at agents next"
+        "вагон в очередь агента (вагон, который у другого живого агента только в очереди, переходит сюда); его "
+        "собственные ворота — на agents next"
     ),
-    "cli.help.agents_carry_role": "its role (default: the agent's role now)",
-    "cli.help.agents_uncarry": "a car not started out of the agent's queue, with why",
+    "cli.help.agents_carry_role": "его роль (по умолчанию — нынешняя роль агента)",
+    "cli.help.agents_uncarry": "не начатый вагон — из очереди агента, с причиной",
     "cli.help.agents_role_cmd": (
-        "the same agent, the same car (the one in its hands), a new role — эскиз, then its "
-        "сборка — through that role's gates; prints the message for the run"
+        "тот же агент, тот же вагон (тот, что в руках), новая роль — эскиз, затем его сборка — через ворота этой "
+        "роли; печатает сообщение для прогона"
     ),
-    "cli.help.agents_give_by": "who gives it (default: оркестратор)",
+    "cli.help.agents_give_by": "кто выдаёт (по умолчанию orchestrator)",
     "cli.help.agents_pause": (
-        "the agent gets nothing until agents resume, its line kept: it brings the car in its "
-        "hands to a commit, pushes and hands back; prints the message for the run when it works"
+        "агент ничего не получает до agents resume, путь за ним: вагон в руках он доводит до коммита, пушит и сдаёт; "
+        "печатает сообщение для прогона, когда тот работает"
     ),
-    "cli.help.agents_pause_by": "who pauses it (default: оркестратор)",
+    "cli.help.agents_pause_by": "кто ставит на паузу (по умолчанию orchestrator)",
     "cli.help.agents_resume": (
-        "a paused agent gets the car in its hands again, through the gates of agents next (the "
-        "window, the context ceiling; a car of the queue: its role and DoR); prints the message "
-        "for the run"
+        "агент с паузы снова получает вагон в руках, через ворота agents next (окно, потолок контекста; вагон из "
+        "очереди — его роль и DoR); печатает сообщение для прогона"
     ),
     "cli.help.agents_hand": (
-        "the rest of its локомотив, whole, to another agent: a new record on the same "
-        "локомотив, branch and run folder with the cars handed in, the car in its hands and the "
-        "rest of its queue; the old one stopped, its spend booked; prints the hand-over"
+        "остаток его локомотива, целиком, другому агенту: новая запись на том же локомотиве, ветке и папке прогона, "
+        "со сданными вагонами, вагоном в руках и остатком очереди; старая остановлена, её расход записан; печатает "
+        "передачу"
     ),
     "cli.help.agents_hand_to": (
-        "the record whose run takes it (over: finished or stopped; resting); default: a fresh agent, attached later"
+        "запись, чей прогон берёт его (закончена или остановлена; отдыхает); по умолчанию — свежий агент, "
+        "связывается позже"
     ),
-    "cli.help.agents_hand_next": (
-        "the car in its hands was handed in (as agents next takes it): the new record gets the next one"
-    ),
-    "cli.help.agents_hand_why": "why it is handed over (kept in the history; with --force, why past the gates too)",
-    "cli.help.principles_checks": "the three checks: the owner's words, «Сверка с кодом», the check principles",
-    "cli.help.merge_word": "the owner's words, verbatim (e.g. «мердж»)",
-    "cli.help.merge_force": "the DoD's principles (its PR's «Проверка по принципам»: priority 1 are gates)",
+    "cli.help.agents_hand_next": "вагон в руках сдан (как его берёт agents next): новая запись получает следующий",
+    "cli.help.agents_hand_why": "почему передаётся (хранится в истории; с --force — и почему мимо ворот)",
+    "cli.help.principles_checks": "три проверки: слова владельца, «Сверка с кодом», принципы с check",
+    "cli.help.merge_word": "слова владельца, дословно (например «мердж»)",
     "cli.help.merge_handoff": (
-        "a merged PR whose ride did not end stops being watched: its deploy rides with the "
-        "next merge (it stays «в пути» until that one arrives)"
+        "влитый PR, чья поездка не кончилась, больше не наблюдается: его деплой едет со следующим мерджем (он "
+        "остаётся «в пути», пока тот не прибудет)"
     ),
-    "cli.help.merge_rerun": "gh run rerun --failed for the run GitHub left unstarted («ждёт GitHub»)",
+    "cli.help.merge_rerun": "gh run rerun --failed для прогона, который GitHub не запустил («ждёт GitHub»)",
+    # --- справка командной строки по командам (cli.py: cli.cmd.<команда>, cli.arg.<команда>.<опция>; argparse читает в них %% и %(default)s) ---
+    "cli.arg.force.why": "почему мимо ворот (с --force)",
+    "cli.arg.dod.heavy": "Heavy (полный прогон тестов на другой машине): green, red, local, n/a или словами",
+    "cli.arg.dod.scan": "скан приватности: clean (последняя строка CLEAN), dirty или словами",
+    "cli.arg.dod.shots": "скриншоты: yes (просмотрены), n/a (смотреть нечего) или словами",
+    "cli.arg.take.n": "имя нового вагона (по умолчанию — следующий свободный номер; занятое отклоняется)",
+    "cli.arg.take.size": "размер нового вагона, ключ usage.sizes (doc S M L)",
+    "cli.arg.take.title": "заголовок нового вагона (по умолчанию — заголовок записи)",
+    "cli.arg.effort.size": "ключ usage.sizes (doc S M L), в %%UW",
+    "cli.arg.effort.est-pct": "ожидаемые затраты в %%UW (вместо размера)",
+    "cli.arg.effort.est-mtok": "… или в MTok",
+    "cli.arg.effort.spent-mtok": "расход в MTok (входной эквивалент, взвешенный по цене)",
+    "cli.arg.effort.transcript": "… или сумма по транскрипту агента (.jsonl или .output задачи)",
+    "cli.arg.state": "папка состояния (по умолчанию %(default)s)",
+    "cli.arg.set": "переопределить значение конфига на этот запуск, например stack.slots=6",
+    "cli.cmd.db": "хранилище SQLite: осмотр и резервная копия",
+    "cli.cmd.db.status": "состояние хранилища и индексов",
+    "cli.cmd.db.backup": "записать согласованный снимок базы в новый файл",
+    "cli.arg.db.backup.target": "новый файл копии",
+    "cli.cmd.db.check": "проверка целостности базы и внешних ключей",
+    "cli.cmd.db.export": "каждый ресурс базы — в новую папку файлами прежнего вида (JSON, JSONL)",
+    "cli.arg.db.export.target": "новая папка (её не должно быть)",
+    "cli.cmd.search": "поиск FTS5 или, если явно включён, векторный",
+    "cli.arg.search.query": "слова или фразы в кавычках",
+    "cli.arg.search.type": "тип сущности, например car, track, train, wish, decision",
+    "cli.arg.search.stage": "этап жизненного цикла или статус",
+    "cli.arg.search.limit": "результатов на страницу, 1..100 (по умолчанию 20)",
+    "cli.arg.search.offset": "сколько результатов пропустить (по умолчанию 0)",
+    "cli.arg.search.vector": "искать по эмбеддингам, а не FTS5",
+    "cli.arg.search.rebuild": "пересобрать производные поисковые индексы",
+    "cli.arg.search.embeddings": "с --rebuild: обновить ожидающие эмбеддинги",
+    "cli.cmd.round": "провести раунд команды",
+    "cli.arg.round.kind": "обязателен, кроме --resume",
+    "cli.arg.round.brainstorm": "brainstorm: одобренная запись, которую провести (bs-NNNN)",
+    "cli.arg.round.input": "файл вопросов (ballot), темы (discuss), заметок (review)",
+    "cli.arg.round.context": "ещё один файл в пакет (можно несколько раз)",
+    "cli.arg.round.since": "review: PR, влитые после этого времени ISO (по умолчанию — после прошлого ревью)",
+    "cli.arg.round.pr": "review: ОДИН PR (gh pr view: тело и файлы) вместо мерджей",
+    "cli.arg.round.only": "соло-раунд: ОДИН персонаж (id или имя); первый круг и проход ставок, без дебатов",
+    "cli.arg.round.item": "запись командного стека, которую проводит раунд: в неё пишутся раунд и его цена",
+    "cli.arg.round.resume": (
+        "продолжить раунд, прерванный фатальной ошибкой: сохранённые ответы остаются, зовутся только недостающие"
+    ),
+    "cli.arg.round.dry-run": "без вызовов модели: размеры промптов и план",
+    "cli.cmd.report": "пересобрать report.md раунда из сохранённых данных (без вызова модели)",
+    "cli.arg.report.round": "например 2031-04-02-discuss-2",
+    "cli.cmd.payout": "записать выплату владельца",
+    "cli.arg.payout.settles": "закрыть ожидающую запись (pend-NNNN) этой выплатой",
+    "cli.cmd.fine": "штраф владельца: снять n токенов (не ниже нуля)",
+    "cli.arg.fine.character": "персонаж или 'all'",
+    "cli.cmd.refund": (
+        "вернуть открытые ставки старого раунда (решение владельца); --auto: вернуть их так, как это делает раунд в "
+        "конце"
+    ),
+    "cli.arg.refund.reason": "обязательна, кроме --auto",
+    "cli.arg.refund.auto": (
+        "только all: auto_refund каждой открытой ставки раунда (не действие владельца, без рефлексии)"
+    ),
+    "cli.cmd.forfeit": "закрыть открытые ставки старого раунда, которые владелец НЕ возвращает",
+    "cli.cmd.brainstorm": "брейншторм команды: список или отмена того, что не проводился",
+    "cli.cmd.brainstorm.list": "одобренные (--all: и проведённые, проваленные, отменённые)",
+    "cli.cmd.brainstorm.cancel": "не проводился: каждый взнос возвращается (brainstorm_refund)",
+    "cli.cmd.orders": "очередь заказов на замеры и прогоны",
+    "cli.arg.orders.all": "и закрытые",
+    "cli.cmd.order": "заказ: done (оркестратор выполнил) или settle (решает владелец)",
+    "cli.cmd.order.done": "записать результаты (копируются в orders.results_dir/<id>/)",
+    "cli.cmd.order.settle": "moved = цена назад + 1; burn = ничего; refund = цена назад",
+    "cli.cmd.stack": "пути агентов, пост-стек и очередь (stack.json); без действия — напечатать",
+    "cli.arg.stack.md": "таблица markdown (по умолчанию)",
+    "cli.cmd.stack.add": "в очередь",
+    "cli.arg.stack.add.at": "место в очереди, с 1",
+    "cli.arg.stack.add.autostart": (
+        "освободившийся путь берёт его сам (trains next); по умолчанию no — слово владельца, stack start"
+    ),
+    "cli.arg.stack.add.stage": "первый этап: bogie, sketch или project (по умолчанию sketch с --brief, иначе bogie)",
+    "cli.cmd.stack.start": (
+        "очередь → путь (что бы ни говорил autostart; отложенный объект возвращается); пост-стек → путь или голова "
+        "очереди (назад в работу); отклоняется для объекта влитого или снятого вагона"
+    ),
+    "cli.arg.stack.start.reason": "почему возвращается (из пост-стека — слово владельца)",
+    "cli.cmd.stack.post": (
+        "путь → пост-стек: PR готов (CI зелёный) и ждёт только мерджа владельца; путь свободен (stack.post_max, 4); "
+        "отклоняется для объекта влитого или снятого вагона"
+    ),
+    "cli.arg.stack.post.ci": "CI PR, каким его видели последним (по умолчанию записанный, иначе green)",
+    "cli.cmd.stack.set": "изменить поля объекта",
+    "cli.arg.stack.set.ci": "CI PR, каким его видели последним: green, red, pending или словами (с отметкой времени)",
+    "cli.arg.stack.set.note": "дописать датированную строку в заметки объекта (их показывает веб)",
+    "cli.cmd.stack.move": "переставить в очереди",
+    "cli.cmd.stack.take": (
+        "объект, который не вагон, становится новым вагоном трека и остаётся на месте как объект вагона (его этап, "
+        "бриф, PR, размер; откуда: st-NNNN)"
+    ),
+    "cli.arg.stack.take.to": "tr-NNNN",
+    "cli.cmd.stack.done": "влит, закрыт или снят: уходит из стека (объект вагона трека — обязательно --car)",
+    "cli.arg.stack.done.car": (
+        "чем он становится; обязательно для объекта вагона трека (никогда не угадывается): merged, dropped или back "
+        "(вагон без PR возвращается на трек как был, связь со стеком снята)"
+    ),
+    "cli.cmd.stack.park": (
+        "ждущий PR освобождает путь: объект вагона возвращается на трек (статус pr, PR сохранён); любой другой "
+        "объект → голова очереди"
+    ),
+    "cli.cmd.stack.unlock": "снять блокировку: --met (условие выполнено) или --owner",
+    "cli.cmd.ballots": "очередь бюллетеней владельца (ballots.json); без действия — напечатать",
+    "cli.arg.ballots.all": "и отвеченные, и снятые",
+    "cli.cmd.ballots.add": "раунд, который уже есть",
+    "cli.cmd.ballots.done": "владелец ответил",
+    "cli.cmd.ballots.drop": "снят без ответа",
+    "cli.cmd.tstack": "командный стек (team-stack.json): каждое обращение к команде; без действия — напечатать",
+    "cli.cmd.tstack.add": "в командную очередь",
+    "cli.arg.tstack.add.input": "файл темы, вопросов или заметок",
+    "cli.arg.tstack.add.who": "all (по умолчанию) или один персонаж: соло-раунд",
+    "cli.cmd.tstack.start": "очередь → командный путь (печатает команду запуска)",
+    "cli.cmd.tstack.set": "изменить поля записи",
+    "cli.arg.tstack.set.cost": "устарело: ≈$ раунда, читается как --spent-mtok по usage.usd_per_mtok",
+    "cli.cmd.tstack.move": "переставить в командной очереди",
+    "cli.cmd.tstack.done": "уходит из командного стека",
+    "cli.cmd.tstack.take": (
+        "запись командной очереди становится новым вагоном трека (тележка, откуда: tm-NNNN) и уходит из командного "
+        "стека; запись на командном пути отклоняется (её раунд идёт)"
+    ),
+    "cli.cmd.tracks": "треки (tracks.json): темы и их вагоны; без действия — напечатать",
+    "cli.arg.tracks.all": "и готовые треки (все вагоны закрыты), и закрытые",
+    "cli.cmd.tracks.add": "новый трек (тема)",
+    "cli.arg.tracks.add.est-pct": "собственная оценка трека в %%UW (число или диапазон вроде 8-11)",
+    "cli.arg.tracks.add.est-mtok": "… или в MTok (число или диапазон вроде 100-130)",
+    "cli.arg.tracks.add.at": "место в списке, с 1",
+    "cli.cmd.tracks.set": "изменить трек",
+    "cli.arg.tracks.set.est-pct": "%%UW, число или диапазон; 'none' очищает",
+    "cli.arg.tracks.set.est-mtok": "MTok, число или диапазон; 'none' очищает",
+    "cli.arg.tracks.set.at": "передвинуть в списке",
+    "cli.cmd.tracks.close": (
+        "закрыть трек без открытых вагонов: уходит из списков (--all его показывает), новых вагонов не берёт; "
+        "--archive сначала переносит его вагоны в архивный трек"
+    ),
+    "cli.arg.tracks.close.why": "причина, хранится на треке и в истории",
+    "cli.arg.tracks.close.archive": (
+        "сначала перенести вагоны в архивный трек (tracks.archive), каждый со своей историей, старая ссылка его "
+        "находит: все или ни одного"
+    ),
+    "cli.cmd.tracks.reopen": "снова открыть закрытый трек: возвращается в списки, берёт новые вагоны",
+    "cli.arg.tracks.reopen.why": "причина, хранится в истории",
+    "cli.cmd.tracks.import": "разово: треки из JSON, который пишет оркестратор",
+    "cli.arg.tracks.import.dry-run": "напечатать таблицы, ничего не писать",
+    "cli.cmd.tracks.car": "вагоны трека: add, set, move, stack, carry, uncarry, check",
+    "cli.cmd.tracks.car.add": "новый вагон в конец (или --at N)",
+    "cli.arg.tracks.car.add.n": "его имя на треке (по умолчанию — следующий номер)",
+    "cli.arg.tracks.car.add.after": "вагон этого трека (2, B2a), tr-NNNN:car, tr-NNNN, st-/tm-, #PR",
+    "cli.arg.tracks.car.add.spent-mtok": "фактический расход, в MTok",
+    "cli.arg.tracks.car.add.status": "первый статус (по умолчанию waiting)",
+    "cli.arg.tracks.car.add.stage": "первый этап: bogie, sketch или project (по умолчанию — по статусу и брифу)",
+    "cli.arg.tracks.car.add.note": "первая заметка, датированная строка (где найден, версия, кем)",
+    "cli.cmd.tracks.car.set": "изменить вагон (tr-NNNN:N)",
+    "cli.arg.tracks.car.set.note": "дописать датированную строку в заметки вагона",
+    "cli.arg.tracks.car.set.note-replace": "заменить все строки заметок этой ('' очищает)",
+    "cli.arg.tracks.car.set.status": (
+        "вручную, для вагона без объекта в стеке; отклоняется, пока объект там (команды стека двигают оба: stack "
+        "done --car, stack start, stack park)"
+    ),
+    "cli.arg.tracks.car.set.st": (
+        "связать вагон с объектом стека: только когда его собственный ушёл из стека, и никогда — с объектом другого "
+        "вагона"
+    ),
+    "cli.cmd.tracks.car.move": (
+        "его место на треке (--at K); или на другой трек (--to tr-NNNN) или под другое имя (--n NEW), со всей "
+        "историей, старая ссылка его находит"
+    ),
+    "cli.arg.tracks.car.move.at": "место в списке трека (с --to — в списке нового)",
+    "cli.arg.tracks.car.move.to": (
+        "трек, куда он идёт, tr-NNNN; отклоняется для вагона в пути или с PR в мердж-очереди, и для прибывшего — "
+        "кроме архивного трека (tracks.archive)"
+    ),
+    "cli.arg.tracks.car.move.n": (
+        "новое имя (по умолчанию с --to — прежнее, если там свободно; в архив — номер старого трека и имя, 0007-5)"
+    ),
+    "cli.arg.tracks.car.move.why": "причина, хранится на вагоне, на старом месте и в истории",
+    "cli.arg.tracks.car.carry.ref": "локомотив, tr-NNNN:N",
+    "cli.arg.tracks.car.carry.cars": "вагоны, которые он тянет, tr-NNNN:N, по порядку",
+    "cli.arg.tracks.car.carry.at": "их место в сцепке, 1 = первый (по умолчанию — в конец)",
+    "cli.arg.tracks.car.carry.dry-run": "только ответ («тянет» или «не потянет: почему»), ничего не пишется",
+    "cli.arg.tracks.car.carry.by": "кто сцепляет (история это хранит)",
+    "cli.arg.tracks.car.uncarry.car": "вагон, который он тянет",
+    "cli.arg.tracks.car.uncarry.by": "кто расцепляет (история это хранит)",
+    "cli.arg.tracks.car.check.ref": "tr-NNNN:N или объект стека st-NNNN (вагона, иначе его собственный)",
+    "cli.arg.tracks.car.check.line": "слова отметки (как сделано; что нарушено и что взамен)",
+    "cli.arg.tracks.car.check.from-pr": "прочитать раздел PR в отметки",
+    "cli.arg.tracks.car.check.pr": "с --from-pr: этот PR вместо PR вагона",
+    "cli.cmd.track": "один трек: его вагоны",
+    "cli.arg.trains.all": "и прибывшие, и списанные",
+    "cli.arg.trains.add.name": "имя: slug, например search-v1",
+    "cli.arg.trains.add.car": "вагон tr-NNNN:N, по порядку (можно несколько раз)",
+    "cli.arg.trains.add.after": "трек tr-NNNN, вагон tr-NNNN:N, имя поезда, st-/tm-NNNN или #PR (можно несколько раз)",
+    "cli.arg.trains.add.not-before": "например 2031-04-08T15:00 (местное время)",
+    "cli.arg.trains.add.when": "условие старта словами (показывается, не проверяется)",
+    "cli.arg.trains.add.lines": "max N (по умолчанию trains.default_slots) или all-free",
+    "cli.arg.trains.add.est-pct": "собственная оценка поезда в %%UW (число или диапазон вроде 8-11)",
+    "cli.cmd.trains.set": "изменить поезд",
+    "cli.arg.trains.set.name": "переименовать (правила старта, что его называют, следуют за ним)",
+    "cli.arg.trains.set.no-after": "очистить список after (до любого --after)",
+    "cli.arg.trains.set.not-before": "'none' очищает",
+    "cli.arg.trains.set.at": "передвинуть в очереди",
+    "cli.cmd.trains.state": (
+        "перевести: design|impl|merge — вперёд через ворота, назад (merge → impl → design) без ворот; прибывает по "
+        "`trains done`, списывается по `trains drop`"
+    ),
+    "cli.arg.trains.state.to": "design, impl или merge",
+    "cli.arg.trains.state.word": (
+        "merge: слова владельца (дословно): PR каждого открытого вагона идёт в мердж-очередь, все или ни один "
+        "(каждый вагон сначала проверяется, как проверяет `merge add`)"
+    ),
+    "cli.cmd.trains.done": "каждый вагон влит или снят: поезд прибыл",
+    "cli.cmd.trains.drop": "списать: открытые вагоны остаются на своих треках",
+    "cli.arg.trains.next.json": "данные в JSON (и `trains --json next`; README «Tracks and trains»)",
+    "cli.cmd.trains.car": "вагоны поезда: add, move, drop (вагон остаётся на треке)",
+    "cli.cmd.trains.car.add": "вагон tr-NNNN:N в конец (или --at N)",
+    "cli.cmd.trains.car.move": "его место в поезде",
+    "cli.cmd.trains.car.drop": "из поезда",
+    "cli.cmd.train": "один поезд: его вагоны по порядку",
+    "cli.cmd.migrate": (
+        "привести данные депо к сегодняшнему виду, один раз (схема 1 → 6: треки и поезда, отметки по принципам, "
+        "приоритеты, вагоны, влитые вручную до последней поездки мердж-очереди → прибыл, очереди пожеланий, подумать "
+        "и todo → треки с этими именами; любая команда сначала делает это); затем, только здесь: расход транскриптов "
+        "прогонов, пропущенный прежними записями, записывается на вагоны один раз (с пометкой «дочитано из "
+        "транскрипта»)"
+    ),
+    "cli.arg.migrate.dry-run": "сказать, что сделала бы, ничего не писать",
+    "cli.cmd.priority": (
+        "приоритет 1-10 (10 — самый важный, по умолчанию 5) поезда или вагона в любом виде: напечатать или задать "
+        "(то же, что --priority N на его set). Свободный путь берёт поезда по нему, затем вагоны (trains next)"
+    ),
+    "cli.arg.priority.id": (
+        "имя поезда, tr-NNNN:N, st-/tm-NNNN (вагон и его живой объект стека — один вагон: получают оба)"
+    ),
+    "cli.arg.priority.n": "1-10 (и P7; high|normal|later = 8 / 5 / 2); без него — напечатать",
+    "cli.cmd.car.stage": "сменить этап по маршруту; переходы, которые делает команда, отклоняются — с её именем",
+    "cli.arg.car.stage.id": "st-NNNN или tr-NNNN:N",
+    "cli.arg.car.stage.stage": (
+        "bogie sketch project build docs acceptance queued rolling arrived scrapped (или русское имя); build ⇄ docs "
+        "— собственный переход car stage, на пути"
+    ),
+    "cli.arg.car.stage.why": "причина; обязательна для шага назад и для scrapped",
+    "cli.arg.car.stage.force": "поправка мимо маршрута и переходов команд (с --why; записывается как forced)",
+    "cli.cmd.car.show": "его этап, куда можно, следующие ворота, история",
+    "cli.arg.car.show.json": "стабильный формат (README «JSON formats»)",
+    "cli.cmd.car.ask": "открытый вопрос: DoR ждёт ответа",
+    "cli.arg.car.ask.text": "вопрос, словами",
+    "cli.arg.car.ask.by": "кто спрашивает (по умолчанию car ask)",
+    "cli.cmd.car.answer": "закрыть открытый вопрос ответом",
+    "cli.arg.car.answer.n": "номер вопроса",
+    "cli.arg.car.needs-project.off": "больше не обязателен",
+    "cli.cmd.board": (
+        "доска: каждый живой вагон в колонке своего этапа (Канбан), лимиты колонок и следующие ворота; --view stack "
+        "— таблица стека"
+    ),
+    "cli.arg.board.md": "markdown (по умолчанию)",
+    "cli.arg.board.all": "и прибывшие, и списанные вагоны",
+    "cli.arg.board.limit": "сколько вагонов показывать в колонке в --md (0 — все)",
+    "cli.cmd.repair.add": (
+        "рекламация: новый вагон ремонта (kind repair) в голову очереди стека, autostart, вне очереди; рекламаций "
+        "виновника += 1"
+    ),
+    "cli.arg.repair.add.of": (
+        "виновник: st-NNNN, tr-NNNN:N или #PR; или id бага в BUGS.md, когда виновник ещё не известен"
+    ),
+    "cli.arg.repair.add.bug": "id бага в BUGS.md, с виновником в --of",
+    "cli.arg.repair.add.brief": "бриф ремонта (без него DoR ждёт)",
+    "cli.arg.repair.add.size": "S, M или L",
+    "cli.arg.repair.add.why": "в чём брак (причина рекламации); с --force — почему мимо проверок",
+    "cli.arg.repair.add.force": (
+        "мимо проверок (виновник не в продакшене, бага нет в BUGS.md): только с --why, записывается как forced"
+    ),
+    "cli.cmd.repair.link": (
+        "виновник ремонта, найденный позже; или брак, починенный внутри другого вагона (--why: что это было): "
+        "рекламаций виновника += 1"
+    ),
+    "cli.arg.repair.link.repair": "ремонт: st-NNNN, tr-NNNN:N или #PR",
+    "cli.arg.repair.link.of": "виновник: st-NNNN, tr-NNNN:N или #PR",
+    "cli.arg.repair.link.why": "в чём был брак (обязательно, когда ремонт — не вагон ремонта)",
+    "cli.arg.repair.link.by": "кто (по умолчанию repair link)",
+    "cli.arg.repair.link.force": (
+        "мимо проверок (виновник не в продакшене, ремонт переходит к другому виновнику): только с --why, записывается"
+    ),
+    "cli.arg.claims.since": "с этого дня, YYYY-MM-DD (включительно)",
+    "cli.arg.claims.until": "по этот день, YYYY-MM-DD (включительно)",
+    "cli.cmd.agents": (
+        "прогоны агентов (agents.json): ворота перед тем, как оркестратор запустит прогон, его транскрипт, что он "
+        "делает сейчас; без действия — живые"
+    ),
+    "cli.arg.agents.all": "и законченные, и остановленные",
+    "cli.arg.agents.start.ref": "вагон, tr-NNNN:N (или его объект стека st-NNNN)",
+    "cli.arg.agents.start.usage": (
+        "окно расхода сейчас, как его прочёл оркестратор: 0.62, 62 или 62%% (стоп на usage.stop_at, 0.99)"
+    ),
+    "cli.cmd.agents.attach": (
+        "связать с транскриптом: ищется по id прогона под agents.projects (папка журналов исполнителя, agents.projects)"
+    ),
+    "cli.arg.agents.attach.agent_id": "id прогона у исполнителя",
+    "cli.arg.agents.attach.transcript": "сам .jsonl, когда поиск его не находит",
+    "cli.cmd.agents.show": "один агент: его поля и последние действия",
+    "cli.cmd.agents.stop": "записать остановку (процесс останавливает оркестратор): расход до сих пор — на вагон",
+    "cli.arg.agents.carry.at": "место в очереди, 1 = следующий (по умолчанию — последний)",
+    "cli.arg.agents.uncarry.ref": "вагон в его очереди, tr-NNNN:N",
+    "cli.arg.agents.hand.force": (
+        "мимо ворот (окно, потолок контекста у --to, старый прогон ещё работает; вагон из очереди: его роль и DoR, "
+        "второй агент, одна ветка) (мягкие): записывается как forced"
+    ),
+    "cli.cmd.web": (
+        "веб-вид depot2, восемь вкладок: треки, поезда, доска, мердж-очередь, пути (агенты), решения и принципы, "
+        "очереди, правила; сверху линия станций и тревоги, поиск, чипы id, панель и бриф вагона; только 127.0.0.1, "
+        "без авторизации, только чтение (Ctrl+C останавливает)"
+    ),
+    "cli.arg.web.port": "порт (по умолчанию 8765; 0 — любой свободный)",
+    "cli.arg.web.verbose": "писать каждый запрос в stderr",
+    "cli.cmd.principles": (
+        "принципы дизайна (principles.json): из них собирается PRINCIPLES.md, три проверки; без действия — напечатать"
+    ),
+    "cli.arg.principles.all": "и заменённые, и снятые",
+    "cli.arg.principles.limit": "первые N строк",
+    "cli.arg.principles.add_set.title": "жирная часть",
+    "cli.arg.principles.add_set.text": "тело, одна строка, дословно",
+    "cli.arg.principles.add_set.words": (
+        'слова владельца, дословно; "YYYY-MM-DD: …" для даты (по умолчанию --date, иначе сегодня); можно несколько раз'
+    ),
+    "cli.arg.principles.add_set.sub": "подпункт в конец (ведущие пробелы вкладывают его); можно несколько раз",
+    "cli.arg.principles.add_set.date": "YYYY-MM-DD (по умолчанию сегодня)",
+    "cli.arg.principles.add_set.order": "место в разделе (по умолчанию — в конец)",
+    "cli.arg.principles.add_set.check": "часть третьей проверки (`principles checks`)",
+    "cli.arg.principles.add_set.link": "dec-…, tr-…:…",
+    "cli.arg.principles.add_set.sub-set": "подпункт N (с 1) становится TEXT",
+    "cli.arg.principles.add_set.sub-drop": "подпункт N (с 1) уходит",
+    "cli.arg.principles.add_set.gap": "пустые строки после него в файле",
+    "cli.arg.principles.add_set.overwrite": "файл правили руками: собрать поверх",
+    "cli.cmd.principles.show": "все поля одного принципа и его строки в файле",
+    "cli.cmd.principles.replace": "заменён другим (из файла уходит, в --all есть)",
+    "cli.arg.principles.replace.by": "принцип, который его заменяет",
+    "cli.cmd.principles.drop": "больше не принцип (из файла уходит, в --all есть)",
+    "cli.cmd.principles.head": (
+        "шапка файла (до первого раздела); --text заменяет её текст под заголовком, история хранит прежний, файл "
+        "собирается заново"
+    ),
+    "cli.arg.principles.head.text": (
+        "новый текст, дословно (можно несколько строк; первая строка «# …» заменяет и заголовок); без него — "
+        "напечатать шапку"
+    ),
+    "cli.cmd.principles.import": (
+        "разово: сегодняшний PRINCIPLES.md, без потерь (затем он собирается, только для чтения)"
+    ),
+    "cli.arg.principles.import.dry-run": "проверить круговой путь и напечатать, что получится",
+    "cli.cmd.principles.render": "записать PRINCIPLES.md из депо (между сборками — только для чтения)",
+    "cli.arg.principles.render.out": "другой файл (- печатает); по умолчанию — импортированный",
+    "cli.cmd.merge": "мердж-очередь: слово владельца, по одному PR (merge-queue.json); без действия — напечатать",
+    "cli.arg.merge.all": "и влитые, и снятые",
+    "cli.cmd.merge.add": "PR в очередь по слову владельца (дословно; без него отклоняется)",
+    "cli.arg.merge.add.at": "место среди открытых записей, с 1 (по умолчанию — в конец); никогда не перед едущей",
+    "cli.cmd.merge.move": "ждущую или остановленную запись — на другое место (починка едет первой)",
+    "cli.arg.merge.move.ref": "mq-NNNN или PR",
+    "cli.cmd.merge.run": (
+        "единственный исполнитель: PR по одному, по порядку (выход 0 — пусто, 1 — остановлена, 3 — осталось ждать "
+        "GitHub)"
+    ),
+    "cli.arg.merge.run.dry-run": "план: ни пуша, ни мерджа, ничего не пишется",
+    "cli.arg.merge.run.once": "провезти один PR и выйти",
+    "cli.arg.merge.run.ensure": (
+        "исполнитель едет (его блокировка взята) — сказать об этом; в очереди есть PR, а никто не едет — запустить "
+        "отдельно (журнал .merge/run.log)"
+    ),
+    "cli.cmd.merge.resume": "остановленный PR снова ждёт (после починки): с начала или с деплоя, если он влит",
+    "cli.arg.merge.resume.ref": "mq-NNNN или PR (по умолчанию — остановленный)",
+    "cli.cmd.merge.drop": "из очереди (остановленный — очередь идёт дальше)",
+    "cli.cmd.merge.prune-worktrees": (
+        "рабочие копии влитых веток под merge.worktrees удаляются по правилам уборки после мерджа (чистая, HEAD в "
+        "origin/main): что ушло, что осталось и почему, сколько места освобождено"
+    ),
+    "cli.arg.merge.prune-worktrees.dry-run": "сказать, что ушло бы: ничего не удаляется и не пишется",
+    "cli.cmd.merge.report": (
+        "коротко, для владельца: последние мерджи, их деплой, смоук, минуты и хранилище Actions, очередь"
+    ),
+    "cli.arg.merge.report.last": "столько мерджей (по умолчанию 1)",
+    "cli.cmd.merge.resolve": "заготовленные разрешения конфликтов, по блобам двух сторон",
+    "cli.cmd.merge.resolve.add": "разрешённый файл одного конфликта (ours — блоб ветки, theirs — main)",
+    "cli.arg.merge.resolve.add.file": "путь конфликта в репозитории",
+    "cli.arg.merge.resolve.add.ours": "git rev-parse :2:<file> (сторона ветки)",
+    "cli.arg.merge.resolve.add.theirs": "git rev-parse :3:<file> (сторона main)",
+    "cli.arg.merge.resolve.add.from": "разрешённый файл, сделанный и проверенный заранее",
+    "cli.arg.merge.resolve.add.replace": "изменить существующее",
+    "cli.cmd.merge.resolve.list": "заготовленные разрешения с их ключами",
+    "cli.cmd.merge.resolve.drop": "убрать одно (история его хранит)",
+    "cli.arg.merge.resolve.drop.key": "<ours>-<theirs> (или его первые 12+ символов)",
+    "cli.cmd.queues": (
+        "головы всех очередей со счётчиками (стек, мердж-очередь, командный стек, поезда, треки, агенты, бюллетени, "
+        "решения, принципы)"
+    ),
+    "cli.cmd.queues.migrate": (
+        "разово, повторно безопасно: autostart = no в стеке записывается явно, этап каждого вагона (приоритеты и "
+        "прежние очереди — `depot2 migrate`)"
+    ),
+    "cli.arg.queues.migrate.dry-run": "напечатать, что перенесла бы, ничего не писать",
+    "cli.cmd.artifacts": (
+        "файлы вагонов: папка на вагон под artifacts.dir, по имени ветки — его вагон, этап, файлы, размер, самый "
+        "новый файл; только чтение (папку делает agents start)"
+    ),
+    "cli.arg.artifacts.md": "таблица (по умолчанию)",
+    "cli.arg.artifacts.car": (
+        "файлы одной папки: её имя или вагон (tr-NNNN:N, st-NNNN) — каждая папка этого вагона; новые первыми"
+    ),
+    "cli.cmd.rules": (
+        "правила проекта для сборщиков: Markdown-файлы rules.files, у каждого заголовок, размер и дата (или почему "
+        "он не показан); только чтение"
+    ),
+    "cli.arg.rules.json": "стабильный формат с текстом каждого файла (README «JSON formats»)",
+    "cli.cmd.gender": "задать грамматический род персонажа (meta.json + spec.md)",
+    "cli.cmd.decide": "записать решение владельца о персонаже (или обо всех)",
+    "cli.arg.decide.text": "слова решения (пустое отклоняется)",
+    "cli.cmd.decisions": "решения владельца (decisions.jsonl), новые сверху; только чтение (пишет decide)",
+    "cli.arg.decisions.md": "список (по умолчанию)",
+    "cli.arg.decisions.grep": (
+        "только те, где есть каждое слово TEXT, в любом регистре, в id, тексте, авторе, раунде или пункте"
+    ),
+    "cli.arg.decisions.limit": "новые N (после --grep)",
+    "cli.cmd.reflect": "переписать портреты, которых коснулись действия владельца",
+    "cli.cmd.backup": "резервная копия состояния: git push каждые 10 коммитов, Drive — по флагу (без опции — --status)",
+    "cli.arg.backup.status": "последний успех и ошибка пуша и Drive (без сети)",
+    "cli.arg.backup.push": "сканы приватности, затем git push <remote> <проверенный sha>:<branch>, сейчас",
+    "cli.arg.backup.drive": "зашифрованная копия в Drive вручную (сама по себе — --now)",
+    "cli.arg.backup.now": "--drive: запустить сейчас, на переднем плане",
+    "cli.arg.backup.verify": "--drive: скачать новейший архив, распаковать, git fsck",
+    "cli.arg.backup.dry-run": "--drive: прочитать ключи, показать папку; ничего не писать",
+    "cli.arg.backup.archive": "--drive --verify: этот архив вместо новейшего",
+    "cli.cmd.config": "напечатать действующий конфиг (умолчания + config.json + --set)",
+    "cli.cmd.ledger": "балансы, открытые ставки, ожидающие награды",
+    "cli.arg.ledger.all": 'и каждую транзакцию (с --json: "transactions")',
+    "cli.cmd.show": "портрет персонажа, его мысли и ставки",
+    "cli.cmd.init": "новое пустое депо в --state: его git, config.json, спеки и балансы команды",
+    "cli.arg.init.balance": "стартовые токены каждого персонажа (по умолчанию 5)",
+    "cli.cmd.seed": "разово: состояние, спеки, журнал, первые портреты",
+    "cli.arg.seed.specs": "создать состояние и записать спеки",
+    "cli.arg.seed.ledger": "засеять журнал (один раз)",
+    "cli.arg.seed.portraits": "записать первые портреты (вызовы модели)",
+    "cli.arg.seed.ballot-dir": "папка прошлых бюллетеней, которую читают первые портреты (none — без прошлых позиций)",
+    "cli.arg.seed.review-dir": "папка прошлых ревью, которую читают первые портреты (none — без прошлых позиций)",
+    "cli.cmd.ballots.point": "отметить пункт отвеченным",
+    "cli.cmd.ballots.at": "где остановился показ",
+    "cli.arg.agents.usage": (
+        "окно расхода сейчас, как его прочёл оркестратор: 0.62, 62 или 62%% (стоп на usage.stop_at)"
+    ),
+    "cli.cmd.principles.add": "новый принцип: следующий номер (номера не переиспользуются)",
+    "cli.cmd.principles.set": (
+        "изменить принцип: поля заменяются (история хранит прежние), --words и --sub дописываются"
+    ),
+    "cli.arg.principles.section": "один из {sections} (или его заголовок)",
+    "cli.help.car_area_set": (
+        "его область (локомотив тянет вагоны одной области; по умолчанию — id его трека) ('' очищает)"
+    ),
+    "cli.arg.priority_flag": "приоритет {min}-{max}, 10 — самый важный (по умолчанию {default})",
+    # --- --force каждой команды, строкой целиком (cli.py _force_args) ---
+    "cli.force.stack_start": "мимо ворот в сборку: DoR, пути (мягкие): только с --why, записывается как forced",
+    "cli.force.stack_post": (
+        "мимо ворот в приёмку: DoD, места пост-стека (мягкие): только с --why, записывается как forced"
+    ),
+    "cli.force.car_stack": (
+        "мимо ворот в сборку (с --start): DoR, пути (мягкие): только с --why, записывается как forced"
+    ),
+    "cli.force.car_carry": (
+        "мимо ворот сцепки (подходит ли, DoR вагона, вместимость, потолок контекста) (мягкие): только с --why, "
+        "записывается как forced"
+    ),
+    "cli.force.trains_state": (
+        "мимо ворот пути вперёд: impl — правила старта и DoR каждого вагона; merge — каждый PR зелёный (мягкие): "
+        "только с --why, записывается как forced"
+    ),
+    "cli.force.trains_done": "мимо ворот: каждый вагон закрыт (мягкие): только с --why, записывается как forced",
+    "cli.force.agents_start": (
+        "мимо ворот (роль, окно, второй агент, DoR и пути) (мягкие): только с --why, записывается как forced"
+    ),
+    "cli.force.agents_next": (
+        "мимо ворот (окно, потолок контекста; вагон из очереди: его роль и DoR, второй агент, одна ветка) (мягкие): "
+        "только с --why, записывается как forced"
+    ),
+    "cli.force.agents_carry": "мимо ворот (второй агент, одна ветка) (мягкие): только с --why, записывается как forced",
+    "cli.force.agents_resume": (
+        "мимо ворот (окно, потолок контекста; вагон из очереди у него в руках: его роль и DoR, второй агент, одна "
+        "ветка) (мягкие): только с --why, записывается как forced"
+    ),
+    "cli.force.agents_role": (
+        "мимо ворот (роль и этап вагона, окно, потолок контекста; сборка локомотива: его DoR и пути) (мягкие): "
+        "только с --why, записывается как forced"
+    ),
+    "cli.force.merge_add": (
+        "мимо принципов DoD («Проверка по принципам» его PR: приоритет 1 — ворота) (мягкие): только с --why, "
+        "записывается как forced"
+    ),
+    # --- общие строки справки аргументов (cli.py ARG_HELP: cli.argdef.<dest>; {id} — id команды) ---
+    "cli.id_its": "его id",
+    "cli.id_car": "вагон: tr-NNNN:N или st-NNNN",
+    "cli.argdef.id": "{id}",
+    "cli.argdef.ids": "один или несколько: {id}",
+    "cli.argdef.ref": "вагон, tr-NNNN:N (старая ссылка перенесённого вагона его находит)",
+    "cli.argdef.track": "трек, tr-NNNN",
+    "cli.argdef.name": "имя поезда (slug, например search-v1)",
+    "cli.argdef.pr": "номер PR",
+    "cli.argdef.file": "файл, который она читает",
+    "cli.argdef.text": "что это, словами",
+    "cli.argdef.character": "персонаж: builder, painter, counter, chronicler, keeper или русское имя",
+    "cli.argdef.n": "сколько токенов (целое число, 1 или больше)",
+    "cli.argdef.outcome": "moved: цена назад + 1; burn: ничего назад; refund: цена назад",
+    "cli.argdef.gender": "f (женский) или m (мужской)",
+    "cli.argdef.round": "id раунда (его папка под rounds/)",
+    "cli.argdef.point": "id пункта в этом раунде: B1, Q2, N3 …",
+    "cli.argdef.json": "данные в JSON (README «JSON formats»)",
+    "cli.argdef.all": "и закрытые",
+    "cli.argdef.reason": "почему, словами (хранится в истории)",
+    "cli.argdef.why": "почему, словами (хранится в истории)",
+    "cli.argdef.note": "заметка, хранится в его заметках",
+    "cli.argdef.title": "его заголовок",
+    "cli.argdef.brief": "его бриф: путь файла",
+    "cli.argdef.branch": "его ветка git",
+    "cli.argdef.status": "его статус, словами",
+    "cli.argdef.at": "его место в списке, с 1",
+    "cli.argdef.depends": "объект, которого он ждёт, st-/tm-NNNN (можно несколько раз)",
+    "cli.argdef.autostart": (
+        "yes или no: освободившийся путь берёт его сам (trains next); no — слово владельца, stack start"
+    ),
+    "cli.argdef.after": (
+        "чего он ждёт (можно несколько раз): вагон своего трека (3, B2a), tr-NNNN:N, трек tr-NNNN, имя поезда, "
+        "st-/tm-NNNN, #PR"
+    ),
+    "cli.argdef.no_after": "ничего не ждёт (очищает --after)",
+    "cli.argdef.start": "сразу на свободный путь: ворота в сборку (DoR, пути, его поезд)",
+    "cli.argdef.when": "условие старта словами (показывается, никогда не проверяется)",
+    "cli.argdef.slots": '"max N" или all-free: сколько путей его вагоны могут занять сразу',
+    "cli.argdef.met": "условие выполнено (причина несёт доказательство)",
+    "cli.argdef.owner": "снимает владелец (записывается как его решение о том, кто поставил блокировку)",
+    "cli.argdef.kind": "его вид",
+    "cli.argdef.input": "входной файл, который читает раунд",
+    "cli.argdef.who": "all или один персонаж",
+    "cli.argdef.answer": "ответ, словами",
+    "cli.argdef.by": "кто (хранится в истории)",
+    "cli.argdef.link": "ссылка: dec-…, tr-…:…, #PR или URL (можно несколько раз)",
+    "cli.argdef.date": "YYYY-MM-DD (по умолчанию сегодня)",
+    "cli.argdef.words": "слова владельца, дословно",
+    "cli.argdef.result": "файл результата (можно несколько раз; копируется в orders.results_dir/<id>/)",
+    "cli.argdef.only": "только один персонаж",
+    "cli.argdef.spec": "и его спеку",
+    "cli.argdef.dry_run": "сказать, что сделала бы, ничего не писать",
+    "cli.argdef.ballot_dir": "где лежат файлы бюллетеней",
+    "cli.argdef.review_dir": "где лежат файлы ревью",
+    "cli.argdef.to": "tr-NNNN (новый вагон), tr-NNNN:N (существующий вагон), st-/tm-NNNN (объект, только связь)",
+    # --- сообщения командной строки (cli.py) ---
+    "cli.description": (
+        "depot2 — командная строка: треки и их вагоны по этапам (доска и её ворота), поезда, стек и прогоны "
+        "исполнителей, мердж-очередь, очереди, принципы и раунды команды. См. README.md (раздел «Commands» — все "
+        "команды) или --help любой команды."
+    ),
+    "cli.error": "ошибка: {error}",
+    "cli.fatal": "ФАТАЛЬНО: {error}",
+    "cli.no_state": "нет состояния в {root} (запустите: depot2 init)",
+    "cli.exists_new_folder": "{path} уже есть: назовите новую папку",
+    "cli.db_uninitialized": "Создайте депо SQLite: depot2 init",
+    "cli.search_rebuild_alone": "--rebuild нельзя сочетать с запросом или --vector",
+    "cli.search_embeddings_rebuild": "--embeddings требует --rebuild",
+    "cli.search_query": "Нужен поисковый запрос или --rebuild",
+    "cli.round_resume_given": (
+        "round --resume {round} продолжает раунд с его собственными видом, входом и составом: без {given}"
+    ),
+    "cli.round_kind": "round требует --kind (или --resume ROUND_ID: прерванный раунд продолжается)",
+    "cli.round_solo_other": "{item} — только для персонажа {who}, не {only}",
+    "cli.round_solo": "соло-раунд: {who} (из {item})",
+    "cli.fine": "{id} {who} -{taken} → {balance}",
+    "cli.fine_short": "{id} {who} -{taken} (штраф {n}; на балансе было только {taken}) → {balance}",
+    "cli.refund_reason": "refund требует --reason (свою пишет только --auto)",
+    "cli.refund_auto_all": "--auto возвращает все открытые ставки раунда: `refund all --round R --auto`, без --point",
+    "cli.refund_nothing": "в {round} ничего не открыто",
+    "cli.refund_nothing_back": "в {round} ничего не открыто: его ставки ({n}) уже вернулись ({first} … {last})",
+    "cli.refund_auto_done": (
+        "ставок {n}, токенов {tokens} вернулось в {round} (auto_refund: не действие владельца, без рефлексии). "
+        "Пересоберите отчёт: depot2 report --round {round}"
+    ),
+    "cli.not_run": "не проводился",
+    "cli.brainstorm_line": "{id} {status} {who} ({round}, {ran}): {topic}",
+    "cli.brainstorm_run": "    запуск: depot2 round --kind brainstorm --brainstorm {id}   (тема {file})",
+    "cli.brainstorms_none": "одобренных брейнштормов нет",
+    "cli.brainstorms_none_all": "брейнштормов нет",
+    "cli.brainstorm_not_cancellable": "{id} — {status}: отменяется только одобренный брейншторм, который не проводился",
+    "cli.brainstorm_cancelled": "{id} отменён; взнос вернулся ({refunds})",
+    "cli.order_line": "    сиды {seeds}; {hardware}; порог: {threshold}; прогноз: {forecast}; почему: {why}",
+    "cli.order_result": "    результат: {result}",
+    "cli.order_settled": "    закрыт: {outcome} ({tx}): {reason}",
+    "cli.orders_none": "открытых заказов нет",
+    "cli.orders_none_all": "заказов нет",
+    "cli.order_not_queued": "{id} — {status}: выполненным отмечается только заказ в очереди",
+    "cli.order_no_result": "нет такого файла результата: {files}",
+    "cli.order_result_exists": "{path} уже есть; результаты никогда не перезаписываются",
+    "cli.order_done": "{id} выполнен: {files}",
+    "cli.order_not_done": "{id} — {status}: закрывается только выполненный заказ",
+    "cli.order_settle_line": "{id} закрыт {outcome}: {who} {amount} → {balance}",
+    "cli.spent_or_transcript": "укажите --spent-mtok или --transcript, не оба",
+    "cli.transcript_mtok": "{path}: {mtok} MTok из транскрипта",
+    "cli.closed_car_object": (
+        "{oid} — объект {car}, а он {status}: stack {act} нельзя — объект остался лишним, закройте его: depot2 stack "
+        "done {oid} --car {car_status} --reason «…»; новая работа — новый вагон (depot2 tracks car add)"
+    ),
+    "cli.stack_added": "{id} добавлен в очередь ({n}/{max}), autostart {autostart}, {priority}",
+    "cli.stack_back_queue": "{id} ← пост-стек, назад в работу: свободного пути нет ({used}/{slots}), в голову очереди",
+    "cli.stack_to_line": "{id} → путь ({used}/{slots})",
+    "cli.stack_to_line_back": "{id} → путь ({used}/{slots}), из пост-стека назад в работу",
+    "cli.stack_post_blocked": (
+        "{id} — объект {car}, который ждёт {gates}: его PR заблокирован, к мерджу не готов; stack park {id} "
+        "освобождает путь и оставляет PR на треке"
+    ),
+    "cli.stack_posted_line": (
+        "{id} → пост-стек ({n}/{max}): PR #{pr} ждёт мерджа владельца; путь свободен ({used}/{slots})"
+    ),
+    "cli.stack_posted_queue": "{id} → пост-стек ({n}/{max}): PR #{pr} ждёт мерджа владельца; ушёл из очереди",
+    "cli.stack_moved": "{id} → место в очереди {at}",
+    "cli.stack_back_not_car": "{id} — не объект вагона трека: --car back возвращает на трек вагон",
+    "cli.stack_back_has_pr": (
+        "у {id} есть PR #{pr}: вагон с PR возвращается на трек через `stack park {id}` (PR ждёт там) или ждёт мерджа "
+        "через `stack post {id}`"
+    ),
+    "cli.stack_left": "{id} ушёл из стека ({reason})",
+    "cli.stack_park_no_pr": (
+        "{id} — объект {car}, и у него нет PR: вагон откладывается со своим PR (сначала stack set {id} --pr N); "
+        "вагон без PR возвращается на трек через stack done {id} --car back"
+    ),
+    "cli.stack_parked_free": "{id} отложен: ушёл из стека, путь свободен ({used}/{slots})",
+    "cli.stack_parked_queue": (
+        "{id} отложен: путь → голова очереди, ветка, PR и статус сохранены ({used}/{slots}); освободившийся путь сам "
+        "его не берёт: depot2 stack start {id}"
+    ),
+    "cli.unlock_met": "{id}: {lock} снята (условие выполнено)",
+    "cli.unlock_owner": "{id}: {lock} снята (владелец)",
+    "cli.decision_recorded": "{id} записано ({who})",
+    "cli.lock_price_back": "{id} {who} +{n} (цена блокировки назад)",
+    "cli.no_finished_round": "нет законченного раунда {round}",
+    "cli.gender_set": "{who}: род {old} → {new} (meta.json и spec.md)",
+    "cli.decide_words": "решению нужны его слова: --text «…» (ничего не записано)",
+    "cli.ballot_answered": "бюллетень {round}: {point} отвечен; пунктов осталось {n} ({status})",
+    "cli.ballot_no_point": "бюллетень {round}: нет открытого пункта {point} (открыты: {left}): бюллетень как был",
+    "cli.ledger_balance": "баланс",
+    "cli.ledger_stakes": "открытые ставки",
+    "cli.ledger_total": "итого",
+    "cli.ledger_pending": "ожидающие (не в балансах):",
+    "cli.show_head": "# {who} ({id})  баланс {balance}  род {gram}",
+    "cli.show_portrait": "портрет v{v}, версий в истории: {n} (проверено)",
+    "cli.show_thoughts": "последние мысли",
+    "cli.show_stakes": "открытые ставки",
+    "cli.show_spec": "спека",
+    "cli.seed_specs": "состояние создано в {root}; спеки записаны",
+    "cli.seed_ledger": "журнал засеян: {got}",
+    "cli.tstack_added": "{id} добавлен в командную очередь ({n}/{max}), {priority}",
+    "cli.tstack_to_line": "{id} → командный путь ({used}/{slots})",
+    "cli.tstack_run": "запуск: {cmd}   (затем без --dry-run)",
+    "cli.tstack_cost_both": "укажите --spent-mtok (или --transcript), без --cost",
+    "cli.tstack_cost_read": (
+        "предупреждение: --cost устарел (расход теперь в MTok): прочитан как --spent-mtok {spent}, {share} ({cost} / "
+        "usage.usd_per_mtok {rate})"
+    ),
+    "cli.tstack_moved": "{id} → место в командной очереди {at}",
+    "cli.tstack_left": "{id} ушёл из командного стека ({reason})",
+    "cli.tracks_imported": "импортировано треков: {tracks}, вагонов: {cars} из {file}",
+    "cli.tracks_import_dry": "ПРОБНЫЙ ПРОГОН: импортировал бы треков: {tracks}, вагонов: {cars} из {file}",
+    "cli.check_no_pr": "у {ref} нет PR: --pr N или сначала задайте его (stack set … --pr N / tracks car set … --pr N)",
+    "cli.car_move_how": "tracks car move: --at K (его место) или --to tr-NNNN / --n NEW (другой трек или имя)",
+    "cli.car_move_why": "--why идёт с --to или --n",
+    "cli.principles_counts": "слова: {words}, подпункты: {subs}, проверка: {check}",
+    "cli.principles_imported": (
+        "импортировано принципов: {n} из {file}; сборка совпадает с ним строка в строку, кроме баннера и заголовков "
+        "разделов"
+    ),
+    "cli.principles_read_only": (
+        "{path} теперь собирается из депо и только для чтения (chmod a-w): меняйте через depot2 principles"
+    ),
+    "cli.principles_drift_render": (
+        "{path} правили руками ({drift}): перенесите правку через depot2 principles set|add или запишите сборку депо "
+        "поверх: principles render --overwrite"
+    ),
+    "cli.principles_drift_set": (
+        "{path} правили руками ({drift}): ничего не изменено. Перенесите правку этой командой, затем --overwrite "
+        "(сборка пишет поверх ручной правки)"
+    ),
+    "cli.rendered_from_depot": "собран из депо",
+    "cli.rendered_same": "уже такой, как в депо",
+    "cli.rendered_again": "собран заново",
+    "cli.rendered_unchanged": "без изменений",
+    "cli.rendered_not": (
+        "не собран: он принадлежит живому депо, а это депо ({root}) — другое; копия не пишет живой файл; principles "
+        "render --out PATH соберёт его в другое место"
+    ),
+    "cli.principles_head_replaced": "шапка PRINCIPLES.md заменена (история хранит прежнюю)",
+    "cli.merge_ensure_alone": "merge run --ensure запускает весь исполнитель: не с --dry-run и не с --once",
+    "cli.resolutions_none": "заготовленных разрешений нет",
+    "cli.resolution_added": (
+        "добавлено заготовленное разрешение для {file}: ours {ours}, theirs {theirs} ({bytes} байт, sha256 {sha})"
+    ),
+    "cli.resolution_replaced": (
+        "заменено заготовленное разрешение для {file}: ours {ours}, theirs {theirs} ({bytes} байт, sha256 {sha})"
+    ),
+    "cli.resolution_dropped": "убрано заготовленное разрешение для {file} ({name}): {reason}",
+    "cli.refund_line": "{id} {who} +{n} ({round} {point}, ссылка {ref}) → {balance}",
+    "cli.refund_auto_line": "{id} {who} +{n} авто ({round} {point}, ссылка {ref}) → {balance}",
+    "cli.forfeit_line": "{id} {who}: ставка {n} сгорела ({round} {point}, ссылка {ref}) → {balance}",
+    "cli.ledger_pending_line": "  {id} {who} сумма={amount}: {condition}",
+    "cli.resolution_line": "{added}  {file}  ours {ours}  theirs {theirs}  {bytes} байт  {sha}{note}",
+    "cli.updated": "{id} изменён",
+    "cli.track_added": "{id} добавлен (место {at})",
+    "cli.car_added": "{ref} добавлен, {priority}",
+    "cli.car_moved": "{ref} → место {at}",
+    "cli.principle_added": "{id} добавлен (принцип {n})",
+    "cli.no_portrait": "(портрета нет)",
+    "cli.round_item": "{item}: раунд {round}, {spent}",
+    "cli.unrecognized": "неизвестные аргументы: {args}",
+    "cli.unrecognized_quote": '{msg} — если «{value}» относится к {opt}, значение — в кавычках: {opt} "{words}"',
+    # --- проверки и предупреждения конфига (config.py) ---
+    "config.repo_unset": 'repo не задан: проект на GitHub, owner/name (config.json "repo" или --set repo=…)',
+    "config.set_bad": "--set ждёт key=value, получено {item}",
+    "config.obsolete": "{where}: {name} устарел (платных проходов больше нет) и не читается; уберите его",
+    "config.old_name_both": "{where}: {name} — старое имя {new}, а он тоже задан; {name} не читается; уберите его",
+    "config.old_name": "{where}: {name} — старое имя {new}; прочитан как {new}; переименуйте",
+    "config.usage_rate": "usage.{name} должен быть числом > 0",
+    "config.usd_both": "{where}: {old} устарел, а {new} тоже задан; {old} не читается; уберите его",
+    "config.usd_null": "{where}: {old} устарел; прочитан как {new} = null; переименуйте",
+    "config.usd_number": "{where}: {old} должен быть числом",
+    "config.usd_read": (
+        "{where}: {old} устарел (лимиты теперь в MTok); прочитан как {new} = {mtok}: {share} ({val} / "
+        "usage.usd_per_mtok {rate}); переименуйте"
+    ),
+    "config.warning": "предупреждение: {msg}",
+    "config.project_missing": "DEPOT2_CONFIG={path}: такого файла нет",
+    "config.usage_object": "usage должен быть объектом",
+    "config.share_pct": "{name} {u} — доля окна (0.9 = 90 %); прочитано как {share}",
+    "config.effort": "effort — одно из {efforts} или null",
+    "config.tools": "разрешены только инструменты чтения, получено {bad}",
+    "config.prompt_layout": "prompt_layout — cache или brief",
+    "config.quorum": "brainstorm.quorum — одно из {quorums}",
+    "config.not_negative": "{name} должен быть >= 0",
+    "config.slots": "{name}.slots и {name}.queue_max должны быть >= 0",
+    "config.gates": "gates.{name}: неизвестные {bad} (известные: {known})",
+    "config.checks_since": "gates.checks_since — день, YYYY-MM-DD (получено {got})",
+    "config.mtok_per_pct": "usage.mtok_per_pct должен быть числом > 0 (MTok в 1% окна расхода)",
+    "config.usd_per_mtok": "usage.usd_per_mtok должен быть числом > 0 (≈$ CLI за MTok)",
+    "config.mtok": "{name} должен быть числом MTok > 0",
+    "config.mtok_or_null": "{name} должен быть числом MTok > 0 или null",
+    "config.stop_at_utilization": "round.stop_at_utilization — доля окна, 0 < x <= 1 (0.9 = 90 %)",
+    "config.stop_at": "usage.stop_at — доля окна расхода, 0 < x <= 1 (0.99 = 99 %)",
+    "config.silent_min": "agents.silent_min должен быть числом минут > 0",
+    "config.tail": "agents.tail должен быть целым числом >= 1",
+    "config.bg_max_min": "agents.bg_max_min должен быть числом минут > 0 или null — без предела",
+    "config.ctx_max": "agents.ctx_max — потолок контекста в токенах, целое число >= 1 (350000) или null — выключен",
+    "config.size": "usage.sizes.{size} должен быть числом %UW >= 0",
+    "config.archive": "tracks.archive — id трека, tr-NNNN, или null (выключено)",
+    "config.artifacts_dir": "artifacts.dir — путь папки от / или ~, или null (выключено)",
+    "config.rules_files": "rules.files — список Markdown-файлов правил, каждый — путь от / или ~",
+    "config.backup_drive": "backup.drive — true или false (ежедневная копия в Drive)",
+    "config.at_least_one": "{name} должен быть >= 1",
+    "config.standing_questions": "standing_questions: повторяющиеся id {ids}",
+    "config.plugins": "plugins — список имён модулей или путей .py",
+    "config.executor": "executor — имя модуля (depot2.executors.cli_agent)",
+    "config.project": 'project должен быть объектом: {{"name": ..., "description": ...}}',
+    "config.locomotive": "locomotive должен быть объектом: {{model, effort, capacity, sizes, solo}}",
+    "config.locomotive_name": "{name} — имя (строка) или null — не названо",
+    "config.locomotive_capacity": (
+        'locomotive.capacity — {{model: cars, "*": cars}} (целые числа >= 1) или null — без предела'
+    ),
+    "config.locomotive_sizes": (
+        "locomotive.sizes — список размеров, которые может иметь прицепной вагон, из usage.sizes ({sizes})"
+    ),
+    "config.locomotive_solo": "locomotive.solo — список того, что едет одно: треки tr-NNNN, вагоны tr-NNNN:N, поезда",
+    "config.merge_num": "{name} должен быть числом >= 0",
+    "config.merge_num_or_null": "{name} должен быть числом >= 0 или null",
+    "config.trial_prefix": "merge.trial_prefix — префикс ветки, кончающийся на «/» (mq/)",
+    "config.trial_lead_step": "merge.trial_lead_step — имя шага задачи CI или null (достаточно идущей задачи)",
+    "config.trial_scan_args": "merge.trial_scan_args — список строк с {{dir}} (что несёт пуш пробы)",
+    "config.strings": "{name} должен быть списком строк",
+    "config.merge_auto": "merge.auto должен быть объектом (или null — без правила)",
+    "config.merge_auto_rule": '{name} — null или {{"{field}": путь, "cmd": [команда]}}',
+    "config.merge_auto_union": "merge.auto.union — список шаблонов путей",
+    "config.merge_cmd": "{name} должен быть командой: список строк, или null",
+    "config.after_resolve": "merge.after_resolve — список команд",
+    "config.merge_str": "{name} должен быть непустой строкой",
+    "config.merge_str_or_null": "{name} должен быть непустой строкой или null",
+    "config.merge_scan": "merge.scan — путь команды, null (не задан: без пуша) или false (пуш без скана)",
+    "config.site_ok": "merge.site_ok — список HTTP-кодов",
+    "config.cd_fallback": '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки]}}',
+    "config.ci_fallback": (
+        '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки], "jobs": [имена задач]}}'
+    ),
     # === этапы, треки, поезда ===
     # --- этапы вагонов railway ---
     "stage.bogie": "тележка",
@@ -1130,12 +1911,12 @@ MESSAGES = {
     "gates.after_unmet": "after не выполнен: {blockers}",
     "gates.project_required": "проект обязателен ({need}), этапа «проект» не было (depot2 car stage … project)",
     "gates.post_full_slot": (
-        "пост-стек полон ({used}/{cap}): {oid} stays on its line; the owner merges one first "
-        "(stack done), or one goes back for work (stack start)"
+        "пост-стек полон ({used}/{cap}): {oid} остаётся на пути; сначала владелец вливает один (stack done) или один "
+        "уходит назад в работу (stack start)"
     ),
     "gates.post_full_queue": (
-        "пост-стек полон ({used}/{cap}): {oid} stays in the queue; the owner merges one first "
-        "(stack done), or one goes back for work (stack start)"
+        "пост-стек полон ({used}/{cap}): {oid} остаётся в очереди; сначала владелец вливает один (stack done) или "
+        "один уходит назад в работу (stack start)"
     ),
     "gates.limit_slots": "пути",
     "gates.limit_post": "пост-стек",
@@ -1182,13 +1963,12 @@ MESSAGES = {
     "stack.why_restore": "запаркованный PR снова в работу",
     "stack.no_stage": "нет этапа {stage}",
     "stack.park_full": (
-        "очередь полна ({n}): a parked object goes to the head of the queue; {oid} stays on its line "
-        "(stack done one of the queue first)"
+        "очередь полна ({n}): отложенный объект идёт в голову очереди; {oid} остаётся на пути (сначала stack done "
+        "одного из очереди)"
     ),
     "stack.park_full_post": (
-        "очередь полна ({n}): a parked object goes to the head of the queue; {oid} stays on its "
-        "line (stack done one of the queue first, or stack post {oid} if its PR waits only for the "
-        "merge)"
+        "очередь полна ({n}): отложенный объект идёт в голову очереди; {oid} остаётся на пути (сначала stack done "
+        "одного из очереди или stack post {oid}, если его PR ждёт только мерджа)"
     ),
     "stack.num_slot": "П{n}",
     "stack.num_slot_over": "П+",
@@ -1499,8 +2279,8 @@ MESSAGES = {
     "push.no_commits": "в состоянии нет коммитов",
     "push.crash": "сбой: {error}",
     "push.status_no_remote": (
-        "git push: remote {remote} не задан: nothing is pushed and nothing warns. Add it once: "
-        "git -C {root} remote add {remote} <url> (README «The state's backup»)"
+        "git push: remote {remote} не задан: ничего не пушится и ничего не предупреждает. Добавьте его один раз: git "
+        "-C {root} remote add {remote} <url> (README «The state's backup»)"
     ),
     # --- облачный бэкап (backup.py) ---
     "backup.key_in_argv": "ключ попал бы в argv: отказ",
@@ -1740,7 +2520,8 @@ MESSAGES = {
     "mergewt.prune_total_real": "итого: удалены {n}, не тронуто {kept}, освобождено {size}",
     # --- пробы мердж-очереди (mergetrials.py) ---
     "mergetrials.line_conflict": (
-        "{head}: #{n}: конфликт {conflicts} — its own turn stops there unless that is resolved first ({reason})"
+        "{head}: #{n}: конфликт {conflicts} — его собственная очередь останавливается там, если его не разрешить "
+        "раньше ({reason})"
     ),
     "mergetrials.brief_pushed": "#{n} — {branch} {sha} поверх {on} (CI на {branch})",
     "mergetrials.brief_same": "#{n} — голова {sha} уже содержит {on}: она и есть проба",
@@ -2984,23 +3765,25 @@ MESSAGES = {
     ),
     "cli.agent_model": "{car}: модель {model}, усилие {effort} (чем его лучше исполнять)",
     "cli.agent_lead_queue": "{id}: вагоны, которые тянет его локомотив, — его очередь ({n}): {cars}",
-    "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",
-    "cli.help.car_model": "the model it is best run with as a locomotive ('' clears; not the default: with --why)",
-    "cli.help.car_effort": "the effort it is best run with as a locomotive ('' clears; not the default: with --why)",
+    "cli.help.car_area": "его область (локомотив тянет вагоны одной области; по умолчанию — id его трека)",
+    "cli.help.car_model": "модель, с которой его лучше запускать как локомотив ('' очищает; не по умолчанию — с --why)",
+    "cli.help.car_effort": (
+        "усилие, с которым его лучше запускать как локомотив ('' очищает; не по умолчанию — с --why)"
+    ),
     "cli.help.car_model_why": (
-        "why another model or effort than the default (locomotive.model, locomotive.effort), "
-        "or, with --force, why a pulled car's branch is not its locomotive's"
+        "почему не модель или усилие по умолчанию (locomotive.model, locomotive.effort) или, с --force, почему ветка "
+        "прицепного вагона не ветка его локомотива"
     ),
     "cli.help.car_branch_force": (
-        "with --branch and --why: a pulled car's own branch, other than its locomotive's "
-        "(a soft gate, recorded as forced)"
+        "с --branch и --why: своя ветка прицепного вагона, не ветка его локомотива (мягкие ворота, записывается как "
+        "forced)"
     ),
-    "cli.help.car_pr": "its PR (its live stack object's too); none clears it, the old one kept in pr_was",
+    "cli.help.car_pr": "его PR (и его живого объекта стека); none очищает, прежний хранится в pr_was",
     "cli.help.car_carry": (
-        "couple cars to a locomotive: it pulls them in one branch, one line and one PR; the answer "
-        "«pulls» or «won't pull: why» (the fit, the pulled car's DoR, the capacity), soft gates"
+        "прицепить вагоны к локомотиву: он тянет их в одной ветке, на одном пути и в одном PR; ответ «тянет» или «не "
+        "потянет: почему» (подходит ли, DoR вагона, вместимость), мягкие ворота"
     ),
-    "cli.help.car_uncarry": "a car off its locomotive, with why: back on its track, its own status and stage",
+    "cli.help.car_uncarry": "вагон — с локомотива, с причиной: назад на трек, со своим статусом и этапом",
     "marks.read_carried": "{ref} (прицеплен): раздел PR — {text}",
     "marks.read_carried_own": "{ref} (прицеплен): свой раздел — {text}",
     "web.lines.k": "путь",

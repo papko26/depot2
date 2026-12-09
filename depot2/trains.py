@@ -23,7 +23,7 @@ from .stack import _cell
 from .store import now_iso
 from .tracks import (
     CAR_DONE,
-    CAR_RU,
+    CAR_LABELS,
     RE_CAR,
     SCHEMA,
     Tracks,
@@ -37,7 +37,7 @@ from .tracks import (
 STATES = ("design", "impl", "merge", "arrived", "scrapped")
 LIVE = ("design", "impl", "merge")
 # A train's state and what it means, in the run's language (trains.state.<code>, trains.state_means.<code>).
-STATE_RU = i18n.Labels("trains.state", STATES)
+STATE_LABELS = i18n.Labels("trains.state", STATES)
 STATE_MEANS = i18n.Labels("trains.state_means", STATES)
 # The moves a train makes; the forward ones pass their gate (`unmet`), the way back has none.
 MOVES = {
@@ -62,7 +62,7 @@ RE_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 RE_ID = re.compile(r"^[a-z]{2}-\d{4}$")
 NAME_MAX = 40
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-WEEKDAY_RU = i18n.Labels("trains.weekday", WEEKDAYS)  # by name: WEEKDAY_RU[WEEKDAYS[d.weekday()]]
+WEEKDAY_LABELS = i18n.Labels("trains.weekday", WEEKDAYS)  # by name: WEEKDAY_LABELS[WEEKDAYS[d.weekday()]]
 
 
 class TrainError(ValueError):
@@ -126,7 +126,7 @@ def when_iso(text):
 
 def fmt_when(iso):
     d = parse_when(iso)
-    s = "{} {}".format(WEEKDAY_RU[WEEKDAYS[d.weekday()]], d.strftime("%Y-%m-%d"))
+    s = "{} {}".format(WEEKDAY_LABELS[WEEKDAYS[d.weekday()]], d.strftime("%Y-%m-%d"))
     return s + (d.strftime(" %H:%M") if (d.hour, d.minute) != (0, 0) else "")
 
 
@@ -234,7 +234,7 @@ class Trains:
                     out.append(i18n.t("trains.no_pr", ref=ref))
             return {"PR": out}
         if to == "arrived":
-            return {"cars": ["{} ({})".format(ref, CAR_RU[c["status"]]) for ref, t, c in open_]}
+            return {"cars": ["{} ({})".format(ref, CAR_LABELS[c["status"]]) for ref, t, c in open_]}
         return {}
 
     def next_state(self, tn):
@@ -247,7 +247,7 @@ class Trains:
         if to is None:
             return "—"
         miss = ["{}: {}".format(g, "; ".join(v)) for g, v in self.unmet(tn, to, now).items() if v]
-        state = STATE_RU[to]
+        state = STATE_LABELS[to]
         if not miss:
             if to == "arrived":
                 return i18n.t("trains.gate_all_closed", state=state)
@@ -270,7 +270,7 @@ class Trains:
 
     def may_take_slot(self, tn):
         if tn["state"] != "impl":
-            raise TrainError(i18n.t("trains.slot_only_impl", name=tn["name"], state=STATE_RU[tn["state"]]))
+            raise TrainError(i18n.t("trains.slot_only_impl", name=tn["name"], state=STATE_LABELS[tn["state"]]))
         if self.room(tn, 10**6) < 1:
             raise TrainError(
                 i18n.t(
@@ -329,7 +329,7 @@ class Trains:
         upcoming += repairs_next
         for tn in pri.ordered(self.trains(include_done=False)):
             if tn["state"] != "impl":
-                waiting.append((tn, [STATE_RU[tn["state"]] + ": " + self.gate_line(tn, now)]))
+                waiting.append((tn, [STATE_LABELS[tn["state"]] + ": " + self.gate_line(tn, now)]))
                 if tn["state"] == "design" and not any(self.unmet(tn, "impl", now).values()):
                     ready.append(
                         {
@@ -423,7 +423,7 @@ class Trains:
         t, c = self.tracks.car(ref)
         ref = "{}:{}".format(t["id"], c["n"])  # a moved car's old ref: the train keeps its ref now
         if c["status"] in CAR_DONE:
-            raise TrainError("{} is {}: a closed car joins no train".format(ref, CAR_RU[c["status"]]))
+            raise TrainError("{} is {}: a closed car joins no train".format(ref, CAR_LABELS[c["status"]]))
         if ref in tn["cars"]:
             raise TrainError("{} is in train {} already".format(ref, tn["name"]))
         other = self.of_car(ref)
@@ -571,11 +571,15 @@ class Trains:
         if to not in STATES:
             raise TrainError("a train's state is one of {}".format(", ".join(STATES)))
         if to == was:
-            raise TrainError(f"{name} is in «{STATE_RU[to]}» already")
+            raise TrainError(f"{name} is in «{STATE_LABELS[to]}» already")
         if to not in MOVES[was]:
             raise TrainError(
                 "{}: «{}» → «{}» is no move (from «{}»: {})".format(
-                    name, STATE_RU[was], STATE_RU[to], STATE_RU[was], ", ".join(STATE_RU[m] for m in MOVES[was]) or "—"
+                    name,
+                    STATE_LABELS[was],
+                    STATE_LABELS[to],
+                    STATE_LABELS[was],
+                    ", ".join(STATE_LABELS[m] for m in MOVES[was]) or "—",
                 )
             )
         if to == "scrapped" and not (why or "").strip():
@@ -587,7 +591,7 @@ class Trains:
                 force,
                 why,
                 name,
-                STATE_RU[to],
+                STATE_LABELS[to],
                 f"depot2 trains state {name} {to}",
                 error=TrainError,
             )
@@ -603,13 +607,13 @@ class Trains:
                 i18n.t(
                     "trains.state_moved_forced",
                     name=tn["name"],
-                    was=STATE_RU[was],
-                    to=STATE_RU[to],
+                    was=STATE_LABELS[was],
+                    to=STATE_LABELS[to],
                     gates=gates.gates_text(forced),
                 )
             )
         else:
-            lines.append(i18n.t("trains.state_moved", name=tn["name"], was=STATE_RU[was], to=STATE_RU[to]))
+            lines.append(i18n.t("trains.state_moved", name=tn["name"], was=STATE_LABELS[was], to=STATE_LABELS[to]))
         return lines
 
     def _enqueue(self, tn, word, sh=None):
@@ -639,7 +643,7 @@ class Trains:
                             ref=ref,
                             said=_pr_said(n, x),
                             back="\n".join(back),
-                            state=STATE_RU[tn["state"]],
+                            state=STATE_LABELS[tn["state"]],
                         )
                     )
                 added.append((ref, e))
@@ -712,7 +716,7 @@ class Trains:
     def _live(self, name, what="it takes no cars"):
         tn = self.get(name)
         if tn["state"] not in LIVE:
-            raise TrainError("{} is {}: {}".format(name, STATE_RU[tn["state"]], what))
+            raise TrainError("{} is {}: {}".format(name, STATE_LABELS[tn["state"]], what))
         return tn
 
     def car_add(self, name, ref, at=None):
@@ -786,7 +790,7 @@ class Trains:
                 i18n.t(
                     "trains.taken_with_lead" if lead else "trains.taken_by_hand",
                     name=tn["name"],
-                    state=STATE_RU[tn["state"]],
+                    state=STATE_LABELS[tn["state"]],
                     ref=ref,
                     lead=lead,
                 )
@@ -808,7 +812,7 @@ class Trains:
         why = i18n.t("trains.last_car_closed", ref=ref)
         self._state_row(tn, to, by, why)
         self._save("state", tn["name"], was=was, state=to, why=why)
-        return [i18n.t("trains.closed_line", name=tn["name"], state=STATE_RU[to], why=why)]
+        return [i18n.t("trains.closed_line", name=tn["name"], state=STATE_LABELS[to], why=why)]
 
     # --- the tables ------------------------------------------------------------------------------
 
@@ -872,7 +876,7 @@ class Trains:
         if tn["state"] in ("impl", "merge"):
             parts.append(i18n.t("trains.since", date=(tn.get("started") or "?")[:10]))
         elif tn["state"] in ("arrived", "scrapped"):
-            parts.append("{} {}".format(STATE_RU[tn["state"]], (tn.get("finished") or "?")[:10]))
+            parts.append("{} {}".format(STATE_LABELS[tn["state"]], (tn.get("finished") or "?")[:10]))
         else:
             if st.get("not_before"):
                 parts.append(i18n.t("trains.not_before", when=fmt_when(st["not_before"])))
@@ -886,7 +890,7 @@ class Trains:
         return s
 
     def status_cell(self, tn, now=None):
-        s = STATE_RU[tn["state"]]
+        s = STATE_LABELS[tn["state"]]
         if tn["state"] == "impl":
             busy = self.busy(tn)
             if busy:
@@ -1131,7 +1135,7 @@ class Trains:
         to = self.next_state(tn)
         return dict(
             tn,
-            state_ru=STATE_RU[tn["state"]],
+            state_ru=STATE_LABELS[tn["state"]],
             status_ru=self.status_cell(tn, now),
             start_ru=self.start_cell(tn, now),
             next_state=to,
@@ -1151,7 +1155,7 @@ class Trains:
 
         return {
             "v": 1,
-            "states": [{"state": s, "ru": STATE_RU[s], "means": STATE_MEANS[s]} for s in STATES],
+            "states": [{"state": s, "ru": STATE_LABELS[s], "means": STATE_MEANS[s]} for s in STATES],
             "trains": [self.train_json(t, now) for t in self.data["trains"]],
             "effort": dict(self.effort_groups(), note=effort_note()),
             "next": {

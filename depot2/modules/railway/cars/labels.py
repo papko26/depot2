@@ -4,7 +4,7 @@ from .... import i18n
 from .errors import StageError
 from .lifecycle import MOVES, STAGES
 
-STAGE_RU = i18n.Labels("stage", STAGES)
+STAGE_LABELS = i18n.Labels("stage", STAGES)
 STAGE_MEANS = i18n.Labels("stage_means", STAGES)
 # A stage renamed in a catalog is still read by its former name (catalog key in.stage_was.<code>): the Russian
 # name of queued meant «on the lines» until the stack's slots became lines, so it changed.
@@ -21,7 +21,7 @@ MOVE_NOTES = {
 
 
 def stage_name(stage):
-    return STAGE_RU.get(stage, stage or "—")
+    return STAGE_LABELS.get(stage, stage or "—")
 
 
 def allowed_text(stage):
@@ -43,7 +43,7 @@ def parse_stage(text):
         i18n.t(
             "stages.no_stage_list",
             text=text,
-            stages=", ".join((f"{s} ({STAGE_RU[s]})") if STAGE_RU[s] != s else s for s in STAGES),
+            stages=", ".join((f"{s} ({STAGE_LABELS[s]})") if STAGE_LABELS[s] != s else s for s in STAGES),
         )
     )
 

@@ -3,12 +3,17 @@ is in them, no Russian text is left outside the Russian catalog, and the languag
 """
 
 import argparse
+import ast
+import contextlib
 import glob
 import importlib
+import io
+import json
 import os
 import pkgutil
 import re
 import string
+import tempfile
 import unittest
 
 import helpers
@@ -101,6 +106,151 @@ class CatalogTest(unittest.TestCase):
                     if CYRILLIC.search(line):
                         bad.append("%s:%d" % (os.path.relpath(path, ROOT), n))  # noqa: UP031
         self.assertEqual(bad, [], "%d lines with Russian outside ru.py" % len(bad))  # noqa: UP031
+
+
+# t(key, gender=None, lang=None, **fields): a field of one of these names would never reach the message
+T_OWN = ("key", "gender", "lang")
+# argparse reads these in a help line: each language's line holds the same
+ARGPARSE_RX = re.compile(r"%\(\w+\)s|%%")
+LATIN_WORDS = re.compile(r"[A-Za-z]{3,}")  # a word; a format string alone (%s, {}: {}) holds none
+
+
+def _english(node):
+    """A text written in the code itself: a string, an f-string, a %-format or a .format() of one, with words."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return bool(LATIN_WORDS.search(node.value))
+    if isinstance(node, ast.JoinedStr):
+        return any(_english(v) for v in node.values)
+    if isinstance(node, ast.BinOp):
+        return _english(node.left)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+        return _english(node.func.value)
+    return False
+
+
+def _is_t(node):
+    f = node.func if isinstance(node, ast.Call) else None
+    return (isinstance(f, ast.Name) and f.id == "t") or (isinstance(f, ast.Attribute) and f.attr == "t")
+
+
+class ThroughTheCatalogTest(unittest.TestCase):
+    """The command line's help and messages and the config's checks come from the catalogs, English and Russian; no
+    text of them is left in the code, and --help speaks the depot's language.
+    """
+
+    def _tree(self, name):
+        with open(os.path.join(PKG, name), encoding="utf-8") as f:
+            return ast.parse(f.read())
+
+    def test_no_message_field_is_named_as_a_parameter_of_t(self):
+        bad = [
+            f"{lang}: {k}"
+            for lang in i18n.LANGS
+            for k, m in i18n.catalog(lang).items()
+            if not k.startswith(i18n.INPUT)
+            for v in variants(m)
+            if set(fields(v)) & set(T_OWN)
+        ]
+        self.assertEqual(bad, [])
+
+    def test_the_help_lines_hold_the_same_argparse_fields(self):
+        en, ru = i18n.catalog("en"), i18n.catalog("ru")
+        for k in en:
+            if k.startswith("cli."):
+                self.assertEqual(ARGPARSE_RX.findall(en[k]), ARGPARSE_RX.findall(ru[k]), k)
+
+    def test_every_help_line_comes_from_the_catalog(self):
+        bad = []
+        for name in ("cli.py", "priority.py"):
+            for node in ast.walk(self._tree(name)):
+                if isinstance(node, ast.Call):
+                    for kw in node.keywords:
+                        v = kw.value
+                        if kw.arg in ("help", "description", "epilog") and not (
+                            _is_t(v)
+                            or isinstance(v, ast.Name)
+                            or (isinstance(v, ast.Attribute) and v.attr == "SUPPRESS")
+                        ):
+                            bad.append(f"{name}:{node.lineno}")
+        self.assertEqual(bad, [])
+
+    def test_no_message_of_the_command_line_or_the_config_is_written_in_the_code(self):
+        bad = []
+        for name in ("cli.py", "config.py"):
+            for node in ast.walk(self._tree(name)):
+                said = []
+                if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                    said = node.exc.args[:1]
+                elif isinstance(node, ast.Call):
+                    f = node.func
+                    fn = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+                    if fn in ("print", "warn", "append", "ArgumentTypeError", "error"):
+                        said = node.args[:1]
+                bad += [f"{name}:{node.lineno}" for a in said if _english(a)]
+        self.assertEqual(bad, [])
+
+    def test_no_function_that_binds_a_local_t_calls_t(self):
+        """A local `t` (a track) hides the catalog's t() in its whole function: there it is i18n.t()."""
+        bad = []
+        for path in glob.glob(os.path.join(PKG, "**", "*.py"), recursive=True):
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for fn in ast.walk(tree):
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                in_comp = {
+                    id(x)
+                    for n in ast.walk(fn)
+                    if isinstance(n, (ast.GeneratorExp, ast.ListComp, ast.SetComp, ast.DictComp))
+                    for g in n.generators
+                    for x in ast.walk(g.target)
+                }
+                binds = any(
+                    isinstance(n, ast.Name) and n.id == "t" and isinstance(n.ctx, ast.Store) and id(n) not in in_comp
+                    for n in ast.walk(fn)
+                )
+                calls = [
+                    n.lineno
+                    for n in ast.walk(fn)
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "t"
+                ]
+                if binds and calls:
+                    bad.append(f"{os.path.relpath(path, ROOT)}:{fn.name}: {calls}")
+        self.assertEqual(bad, [])
+
+    def test_help_speaks_the_depots_language(self):
+        from depot2 import cli
+
+        env = os.environ.pop(i18n.ENV, None)
+        try:
+            for lang in i18n.LANGS:
+                with tempfile.TemporaryDirectory() as d:
+                    with open(os.path.join(d, "config.json"), "w", encoding="utf-8") as f:
+                        json.dump({"language": lang}, f)
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as e:
+                        cli.main(["--state", d, "db", "--help"])
+                    self.assertEqual(e.exception.code, 0)
+                    self.assertIn(i18n.t("cli.cmd.db.status", lang=lang), out.getvalue(), lang)
+                    self.assertIn(i18n.t("cli.cmd.db.check", lang=lang), out.getvalue(), lang)
+        finally:
+            if env is not None:
+                os.environ[i18n.ENV] = env
+            i18n.configure()
+
+    def test_a_config_check_speaks_the_depots_language(self):
+        env = os.environ.pop(i18n.ENV, None)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "config.json"), "w", encoding="utf-8") as f:
+                    json.dump({"language": "ru", "lock": {"price": 0}}, f)
+                with self.assertRaises(ValueError) as e:
+                    config.load(d)
+                self.assertEqual(str(e.exception), i18n.t("config.at_least_one", name="lock.price", lang="ru"))
+        finally:
+            if env is not None:
+                os.environ[i18n.ENV] = env
+            i18n.configure()
 
 
 class LanguageTest(unittest.TestCase):

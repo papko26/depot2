@@ -79,13 +79,13 @@ def checks_frame():
 FRAME = re.compile(r"(?i)^\*\*[^*]*{}".format(rx("in.principles.frame")))
 RE_THIRD = re.compile(rx("in.principles.third_check"), re.IGNORECASE)
 
-STATUS_RU = i18n.Labels("principles.status", ("active", "replaced", "dropped"))
+STATUS_LABELS = i18n.Labels("principles.status", ("active", "replaced", "dropped"))
 
 
 class Principles(Queue):
     NAME = "principles"
     PREFIX = "pc"
-    STATUS_RU = STATUS_RU
+    STATUS_LABELS = STATUS_LABELS
     OPEN = ("active",)
     FIELDS = ("date", "section", "title", "text", "order", "gap", "check")
     LIST_FIELDS = ("links", "notes")
@@ -221,7 +221,7 @@ class Principles(Queue):
         """
         e = self.get(eid)
         if e["status"] != "active":
-            raise QueueError("{} is {}: only an active principle changes".format(eid, STATUS_RU[e["status"]]))
+            raise QueueError("{} is {}: only an active principle changes".format(eid, STATUS_LABELS[e["status"]]))
         changed, before = {}, {}
         fields = {k: v for k, v in fields.items() if v is not None}
         if "section" in fields:
@@ -277,7 +277,7 @@ class Principles(Queue):
             raise QueueError(f"{eid} cannot replace itself")
         for x in (e, b):
             if x["status"] != "active":
-                raise QueueError("{} is {}".format(x["id"], STATUS_RU[x["status"]]))
+                raise QueueError("{} is {}".format(x["id"], STATUS_LABELS[x["status"]]))
         if eid not in b["replaces"]:
             b["replaces"].append(eid)
         return self.to_status(eid, "replaced", reason=reason, by=by)
@@ -285,7 +285,7 @@ class Principles(Queue):
     def drop(self, eid, reason):
         e = self.get(eid)
         if e["status"] != "active":
-            raise QueueError("{} is {}".format(eid, STATUS_RU[e["status"]]))
+            raise QueueError("{} is {}".format(eid, STATUS_LABELS[e["status"]]))
         if not (reason or "").strip():
             raise QueueError("drop needs --reason")
         e["reason"] = reason
@@ -416,7 +416,7 @@ class Principles(Queue):
             w = ("«{}» ({})".format(_clip(words[0]["text"], 60), words[0].get("date") or "—")) if words else "—"
             if len(words) > 1:
                 w += " (+%d)" % (len(words) - 1)  # noqa: UP031
-            st = STATUS_RU[e["status"]] + (" → {}".format(e["by"]) if e.get("by") else "")
+            st = STATUS_LABELS[e["status"]] + (" → {}".format(e["by"]) if e.get("by") else "")
             L.append(
                 "| {} | {} | {} | {} | {} | {} |".format(
                     *tuple(
@@ -453,12 +453,14 @@ class Principles(Queue):
         sections = []
         for key, title in SECTIONS:
             items = [
-                dict(e, label=label(e), status_ru=STATUS_RU[e["status"]], lines=render_item(e), priority=priority(e))
+                dict(
+                    e, label=label(e), status_ru=STATUS_LABELS[e["status"]], lines=render_item(e), priority=priority(e)
+                )
                 for e in rows
                 if e["section"] == key
             ]
             sections.append({"key": key, "title": title, "count": len(items), "items": items})
-        counts = dict.fromkeys(STATUS_RU, 0)
+        counts = dict.fromkeys(STATUS_LABELS, 0)
         for e in self.data["entries"]:
             counts[e["status"]] = counts.get(e["status"], 0) + 1
         return {
@@ -473,7 +475,7 @@ class Principles(Queue):
 
     def show(self, eid):
         e = self.get(eid)
-        L = [t("principles.show_heading", id=e["id"], label=label(e), status=STATUS_RU[e["status"]]), ""]
+        L = [t("principles.show_heading", id=e["id"], label=label(e), status=STATUS_LABELS[e["status"]]), ""]
         L += render_item(e)
         L.append("")
         L.append(

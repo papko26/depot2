@@ -300,15 +300,15 @@ class BrainstormTest(Base):
     def test_cancel_a_brainstorm_that_never_ran(self):
         self.unanimous()
         rc, out, _ = self.team("brainstorm", "list")
-        self.assertIn("run: depot2 round --kind brainstorm --brainstorm bs-0001", out)
+        self.assertIn("запуск: depot2 round --kind brainstorm --brainstorm bs-0001", out)
         rc, out, err = self.team("brainstorm", "cancel", "bs-0001", "--reason", "тема устарела")
         self.assertEqual(rc, 0, err)
-        self.assertIn("bs-0001 cancelled; the fee came back", out)
+        self.assertIn("bs-0001 отменён; взнос вернулся", out)
         self.assertEqual(Ledger(self.t.state).balances(), dict.fromkeys(characters.IDS, 20))
         self.assertEqual(extras.Brainstorms(self.t.state).get("bs-0001")["status"], "cancelled")
         rc, _, err = self.team("brainstorm", "cancel", "bs-0001", "--reason", "ещё раз")
         self.assertEqual(rc, 1)
-        self.assertIn("only an approved brainstorm", err)
+        self.assertIn("отменяется только одобренный брейншторм", err)
         with self.assertRaises(LedgerError):  # a fee is refunded once
             led = Ledger(self.t.state)
             led.brainstorm_refund(led.get(extras.Brainstorms(self.t.state).get("bs-0001")["fees"][0]), "x")
@@ -395,7 +395,7 @@ class OrdersTest(Base):
             f.write('{"p90": 6.2}\n')
         rc, out, err = self.team("order", "settle", "ord-0001", "moved", "--reason", "рано")  # noqa: RUF059
         self.assertEqual(rc, 1)
-        self.assertIn("only a done order is settled", err)
+        self.assertIn("закрывается только выполненный заказ", err)
         for oid in ("ord-0001", "ord-0002", "ord-0003"):
             rc, _out, err = self.team("order", "done", oid, "--result", res, "--note", "nice 10, CPU")
             self.assertEqual(rc, 0, err)
@@ -478,5 +478,5 @@ class QueueJsonTest(Base):
             ("settled", "burn", "замер", ["queued", "done", "settled"]),
         )
         self.assertEqual(json.loads(self.team("orders", "--json")[1]), o.listing())
-        self.assertEqual(set(extras.Orders.STATUS_RU), {"queued", "done", "settled"})
-        self.assertEqual(set(extras.Brainstorms.STATUS_RU), {"approved", "done", "failed", "cancelled"})
+        self.assertEqual(set(extras.Orders.STATUS_LABELS), {"queued", "done", "settled"})
+        self.assertEqual(set(extras.Brainstorms.STATUS_LABELS), {"approved", "done", "failed", "cancelled"})

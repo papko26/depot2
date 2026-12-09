@@ -72,7 +72,7 @@ class CalibrationTest(unittest.TestCase):
         warned = []
         cfg = config.load("/nonexistent", ["round.stop_at_utilization=93"], warn=warned.append)
         self.assertEqual(cfg["round"]["stop_at_utilization"], 0.93)
-        self.assertEqual(warned, ["round.stop_at_utilization 93 is a share of a window (0.9 = 90 %); read as 0.93"])
+        self.assertEqual(warned, ["round.stop_at_utilization 93 — доля окна (0.9 = 90 %); прочитано как 0.93"])
 
 
 class OldDollarKeysTest(unittest.TestCase):
@@ -115,24 +115,24 @@ class OldDollarKeysTest(unittest.TestCase):
         self.assertEqual([k for k, _ in walk(cfg) if k.endswith("_usd") or "budget_usd" in k], [])
         self.assertEqual(len(warned), 6)
         self.assertIn(
-            "config.json: round.budget_usd is deprecated (the limits are in MTok now); read as "
-            "round.budget_mtok = 2.4: 0.24%UW (2.4 MTok) (6 / usage.usd_per_mtok 2.5); rename it",
+            "config.json: round.budget_usd устарел (лимиты теперь в MTok); прочитан как "
+            "round.budget_mtok = 2.4: 0.24%UW (2.4 MTok) (6 / usage.usd_per_mtok 2.5); переименуйте",
             warned[3],
         )
-        self.assertIn("solo.budget_usd is deprecated; read as solo.budget_mtok = null; rename it", warned[4])
+        self.assertIn("solo.budget_usd устарел; прочитан как solo.budget_mtok = null; переименуйте", warned[4])
 
     def test_the_mtok_key_wins_and_the_rate_is_the_effective_one(self):
         cfg, warned = self.load({"round": {"budget_usd": 6, "budget_mtok": 3}})
         self.assertEqual(cfg["round"]["budget_mtok"], 3)
         self.assertIn(
-            "round.budget_usd is deprecated and round.budget_mtok is set too; round.budget_usd ignored", warned[0]
+            "round.budget_usd устарел, а round.budget_mtok тоже задан; round.budget_usd не читается", warned[0]
         )
         # a later layer wins either way: --set's new key over the file's old one, and its old one over the file's new
         cfg, _ = self.load({"round": {"budget_usd": 6}}, ["round.budget_mtok=5"])
         self.assertEqual(cfg["round"]["budget_mtok"], 5)
         cfg, warned = self.load({"round": {"budget_mtok": 5}}, ["round.budget_usd=10"])
         self.assertEqual(cfg["round"]["budget_mtok"], 4.0)
-        self.assertTrue(warned[0].startswith("--set: round.budget_usd is deprecated"))
+        self.assertTrue(warned[0].startswith("--set: round.budget_usd устарел"))
         # the rate is the effective usage.usd_per_mtok, whichever layer sets it
         cfg, _ = self.load({"round": {"budget_usd": 6}}, ["usage.usd_per_mtok=3"])
         self.assertEqual(cfg["round"]["budget_mtok"], 2.0)
@@ -145,8 +145,8 @@ class OldDollarKeysTest(unittest.TestCase):
         cfg = json.loads(p.stdout)
         self.assertEqual((cfg["round"]["budget_mtok"], cfg["free"]["budget_mtok_r1"]), (2.4, 0.4))
         self.assertNotIn("budget_usd", cfg["round"])
-        self.assertEqual(p.stderr.count("warning:"), 2)
-        self.assertIn("round.budget_usd is deprecated", p.stderr)
+        self.assertEqual(p.stderr.count("предупреждение:"), 2)
+        self.assertIn("round.budget_usd устарел", p.stderr)
 
 
 class SpendTest(unittest.TestCase):

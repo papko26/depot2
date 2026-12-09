@@ -232,7 +232,7 @@ class ModelTest(TracksBase):
             ("прибыл", "depot2 trains done NAME"),
             ("scrapped", "depot2 trains drop NAME --why"),
             ("списан", "depot2 trains drop NAME --why"),
-            ("nowhere", "design, impl or merge"),
+            ("nowhere", "design, impl или merge"),
         ):
             rc, err = refused("trains", "state", "export", word)
             self.assertEqual(rc, 2, word)
@@ -251,18 +251,18 @@ class ModelTest(TracksBase):
             rc, err = refused("car", "ask", "tr-0001:0", "как?", *argv)
             self.assertEqual(rc, 2)
             self.assertIn(
-                "unrecognized arguments: 2015-11-21 — if «2015-11-21» belongs to --by, the value goes in quotes: "
+                "неизвестные аргументы: 2015-11-21 — если «2015-11-21» относится к --by, значение — в кавычках: "
                 '--by "владелец 2015-11-21"',
                 err,
             )
         rc, err = refused("trains", "set", "export", "--bogus")
-        self.assertEqual((rc, err.strip().splitlines()[-1]), (2, "depot2: error: unrecognized arguments: --bogus"))
+        self.assertEqual((rc, err.strip().splitlines()[-1]), (2, "depot2: error: неизвестные аргументы: --bogus"))
         # a scrapped (or arrived) train keeps its list of cars: no drop, no move
         self.assertEqual(self.team("trains", "drop", "export", "--why", "передумали")[0], 0)
         for argv in (("drop", "export", "tr-0001:0"), ("move", "export", "tr-0001:0", "--at", "1")):
             rc, _out, err = self.team("trains", "car", *argv)
             self.assertEqual(rc, 1, argv)
-            self.assertIn("error: export is списан: its cars stay as they were", err)
+            self.assertIn("ошибка: export is списан: its cars stay as they were", err)
         self.assertEqual(self.trains().get("export")["cars"], ["tr-0001:0"])
 
     def test_a_held_state_lock_is_one_line_not_a_traceback(self):
@@ -279,7 +279,7 @@ class ModelTest(TracksBase):
             os.close(fd)
         self.assertEqual(rc, 1)
         self.assertIn(
-            "error: another depot2 has held {} for over 0.3 s, nothing was written: run the command again".format(
+            "ошибка: another depot2 has held {} for over 0.3 s, nothing was written: run the command again".format(
                 self.t.state.path(".lock")
             ),
             err,

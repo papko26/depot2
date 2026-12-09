@@ -251,14 +251,14 @@ def queue_meta():
     No team (characters.IDS empty): the who-list is `all` alone.
     """
     from . import characters, extras, prompts, tstack
-    from .stack import BALLOT_RU
+    from .stack import BALLOT_LABELS
 
     who = dict({"all": i18n.t("webui.who_all")}, **{c: characters.name(c) for c in characters.IDS})
     q = {
-        "ballots": (("waiting", "presenting"), BALLOT_RU, {"kind": dict(prompts.KIND_RU.items())}),
-        "tstack": ((), {}, {"kind": tstack.KIND_RU, "who": who}),
-        "orders": (extras.Orders.OPEN, extras.Orders.STATUS_RU, {"who": who}),
-        "brainstorms": (extras.Brainstorms.OPEN, extras.Brainstorms.STATUS_RU, {"who": who}),
+        "ballots": (("waiting", "presenting"), BALLOT_LABELS, {"kind": dict(prompts.KIND_LABELS.items())}),
+        "tstack": ((), {}, {"kind": tstack.KIND_LABELS, "who": who}),
+        "orders": (extras.Orders.OPEN, extras.Orders.STATUS_LABELS, {"who": who}),
+        "brainstorms": (extras.Brainstorms.OPEN, extras.Brainstorms.STATUS_LABELS, {"who": who}),
     }
     return [
         {
@@ -282,9 +282,9 @@ def merge_meta():
     return {
         "means": merge.means(cap=True),
         "steps": list(merge.STEPS),
-        "step_ru": plain(merge.STEP_RU),
-        "status_ru": plain(merge.STATUS_RU),
-        "smoke_ru": plain(merge.SMOKE_RU),
+        "step_ru": plain(merge.STEP_LABELS),
+        "status_ru": plain(merge.STATUS_LABELS),
+        "smoke_ru": plain(merge.SMOKE_LABELS),
     }
 
 
@@ -308,7 +308,7 @@ def meta(state, cfg, code=None):
         "merge": merge_meta(),
         # a car's status words as tracks.py writes its cells: the page reads a cell that starts with `waiting`
         # as a car with blockers, one that is `ready` alone as a car a free slot could take
-        "car_status": plain(tracks.CAR_RU),
+        "car_status": plain(tracks.CAR_LABELS),
         "priority": {"min": pri.MIN, "max": pri.MAX, "default": pri.DEFAULT, "means": pri.means()},
     }
 

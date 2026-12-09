@@ -807,9 +807,9 @@ function translatePage() {
 }
 translatePage();
 for (const b of document.querySelectorAll(".lang [data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
-const WHERE_RU = labels("where", ["slot", "post", "queue", "parked", "track", "merge"]);
-const KIND_RU = labels("kind", ["car", "stack", "left", "merge"]);
-const STATE_RU = labels("state", ["design", "impl", "merge", "arrived", "scrapped"]);
+const WHERE_LABELS = labels("where", ["slot", "post", "queue", "parked", "track", "merge"]);
+const KIND_LABELS = labels("kind", ["car", "stack", "left", "merge"]);
+const STATE_LABELS = labels("state", ["design", "impl", "merge", "arrived", "scrapped"]);
 const LIVE = ["design", "impl", "merge"];
 
 const ui = { tab: "trains", car: null, doc: null, all: false, open: {}, more: {}, doneOpen: null, side: "pc", q: "", flash: null,
@@ -1339,7 +1339,7 @@ function waitsHtml(list, cls) {
 const CTX_LOW = 0.7, CTX_HIGH = 0.9;  // the context bar takes the warning colour past 70 % of the ceiling, the bad one past 90 %
 const PAUSE_WHY = 60;  // the characters of a pause's why its state shows on a card (all of it in the state's title and the panel)
 const MARK = { done: "✓", hands: "▶", waits: "○" };  // locomotive.py MARKS
-const MARK_RU = labels("loco.mark", ["done", "hands", "waits"]);
+const MARK_LABELS = labels("loco.mark", ["done", "hands", "waits"]);
 const LOCO_I = '<svg class="loco-i" aria-hidden="true" focusable="false"><use href="#loco-i"></use></svg>';
 const locoOf = (ref) => { const c = idx && idx.cars.get(ref); return (c && c.locomotive) || null; };
 function locoRun(ref, lo) {  // the run its signs are read from (locomotive.py marks): its live one, else its newest
@@ -1355,7 +1355,7 @@ function ctxMeter(a) {  // a run's context against the ceiling (agents.ctx_max) 
     '" optimum="0" value="' + Math.min(Number(a.ctx), c) + '" title="' + esc(T("ctx.title", { now: a.ctx_text, cap: a.ctx_ceiling_text })) + '"></meter>';
 }
 const agentLink = (id) => named(id);  // an agent: its chip, a click opens its panel
-const sign = (mark) => '<span class="sg m-' + esc(mark) + '" title="' + esc(MARK_RU[mark] || "") + '">' + (MARK[mark] || "") + "</span>";
+const sign = (mark) => '<span class="sg m-' + esc(mark) + '" title="' + esc(MARK_LABELS[mark] || "") + '">' + (MARK[mark] || "") + "</span>";
 function locoHead(lo, run, withRun) {  // its plate, model and effort, «pulls k/N»; withRun: its run's context and spend too
   const me = [lo.model, lo.effort].filter(Boolean).map(esc).join(" · ");
   const out = ['<span title="' + esc(T("loco.model_title")) + '">' + (me ? "<b>" + me + "</b>" : T("loco.no_model")) +
@@ -1594,7 +1594,7 @@ function trainHead(t, row) {  // its name, title, (a row: its live cars as marks
     .map((c) => '<i class="s-' + esc(c.stage) + (c.locomotive ? " e" : "") + '"></i>').join("") + "</span>" : "";
   const cost = row ? T("train.counts_short", t.counts || {}) : [t.lines ? esc(t.lines.text) : "", t.effort && t.effort.text !== "—" ? esc(t.effort.text) : ""].filter(Boolean).join(" · ");
   return '<span class="cn">' + hl(t.name) + cp(t.name) + '</span><span class="ct">' + hl(t.title) + "</span>" + marks +
-    '<span class="tstate b-' + esc(t.state) + '">' + esc(STATE_RU[t.state] || t.state) + "</span>" + prioTag(t.priority) +
+    '<span class="tstate b-' + esc(t.state) + '">' + esc(STATE_LABELS[t.state] || t.state) + "</span>" + prioTag(t.priority) +
     '<span class="cost" title="' + esc(T("cost.title", { note: data.trains.effort.note })) + '">' + cost + '</span><span class="hh">' + help("t:" + t.name, trainInfo(t)) + "</span>";  // its pop under its (i)
 }
 function trainBody(v, p) {  // its consists on the rail, its waiting cars as tokens, its finished folded (shown: a token each)
@@ -1645,7 +1645,7 @@ function renderTrains() {
   for (const t of allLive) by[t.state] = (by[t.state] || 0) + 1;
   // the lines, the post-stack and what a free line takes are on the line of stations and in the alerts above
   const sum = [
-    "<span>" + T("trains.count", { n: allLive.length, states: LIVE.filter((s) => by[s]).map((s) => esc(STATE_RU[s]) + " " + by[s]).join(", ") }) +
+    "<span>" + T("trains.count", { n: allLive.length, states: LIVE.filter((s) => by[s]).map((s) => esc(STATE_LABELS[s]) + " " + by[s]).join(", ") }) +
       (allDone ? "; " + T("trains.count_done", { n: allDone }) : "") + "</span>",
     '<span class="cost-sum">' + costTotal("live", T("cost.live")) + costNote() + "</span>",  // all the live trains, the search or not
     foundLine(find.n.trains),
@@ -1735,7 +1735,7 @@ function renderBoard() {
     order.map((name) => {
       const t = name ? trainOf(name) : null;
       const head = '<th scope="row"><div class="rn">' + (name ? named(name, "train") : "<b>" + T("car.no_train") + "</b>") +
-        (t ? "<small>" + esc(STATE_RU[t.state] || t.state) + " " + prioTag(t.priority) + "</small>" : "") + "</div></th>";
+        (t ? "<small>" + esc(STATE_LABELS[t.state] || t.state) + " " + prioTag(t.priority) + "</small>" : "") + "</div></th>";
       return '<tr data-row="' + esc(name) + '">' + head + shown.map(({ c, top }) => {
         const list = top.filter((r) => (r.x.train || "") === name);
         return '<td data-st="' + esc(c.ru) + '">' + (list.length ? '<div class="cell">' + boardCell("cell:" + name + ":" + c.stage, list) + "</div>" : "") + "</td>";
@@ -1878,7 +1878,7 @@ function agentRow(a, extra, h) {
   return '<div class="arow' + (extra ? " extra" : "") + (ui.car === a.id ? " sel" : "") + '" data-ref="' + esc(a.id) + '" tabindex="0" role="button">' +
     "<div><b>" + named(a.id) + "</b> " + agentState(a) + unsettledBadge(a) + " · " + hl(a.role_ru) + " · " + named(a.car) + (tc && tc.priority ? " " + prioTag(tc.priority) : "") + (t ? " " + hl(clipText(t, 70)) : "") + "</div>" +
     '<div class="m">' + [T("agent.started", { at: esc(when(a.started)) }), agentRuns(a), spentShort(a), ctxShort(a),
-      a.slot ? T("agent.stack", { slot: esc(a.slot.n || WHERE_RU[a.slot.where] || a.slot.where), object: hl(a.slot.object) }) : null,
+      a.slot ? T("agent.stack", { slot: esc(a.slot.n || WHERE_LABELS[a.slot.where] || a.slot.where), object: hl(a.slot.object) }) : null,
       a.forced ? T("agent.forced") : null].filter(Boolean).join(" · ") + "</div>" +
     '<div class="m">' + lastAction(a) + (!a.live ? " · " + hl(a.state_text) : "") + "</div>" + handLine(a, !a.live) + queueLine(a) + (h ? h.note : "") + "</div>";
 }
@@ -2708,7 +2708,7 @@ function panelCar(j) {
     [T("panel.track"), j.track ? named(j.track.id, "track") + " " + esc(j.track.title) : null],
     [T("panel.from"), (j.from || []).length ? '<ul class="plain">' + j.from.map((x) => "<li>" + linked(x.ref) + esc(" — " + (x.kind_ru || "?") + (x.title ? " " + T("common.quoted", { t: x.title }) : "") + (x.status_ru ? " (" + x.status_ru + ")" : "")) + "</li>").join("") + "</ul>" : null],
     [T("panel.moved"), carRec && (carRec.moved_from || []).length ? '<ul class="plain">' + carRec.moved_from.map((m) => "<li>" + named(m.from) + " → " + named(m.to) + esc(" (" + String(m.at || "").slice(0, 10) + (m.why ? ": " + m.why : "") + ")") + "</li>").join("") + "</ul>" : null],
-    [T("panel.train"), j.train ? named(j.train.name, "train") + " " + T("common.quoted", { t: esc(j.train.title) }) + " — " + esc(STATE_RU[j.train.state] || j.train.state) : (j.car ? T("panel.none") : null)],
+    [T("panel.train"), j.train ? named(j.train.name, "train") + " " + T("common.quoted", { t: esc(j.train.title) }) + " — " + esc(STATE_LABELS[j.train.state] || j.train.state) : (j.car ? T("panel.none") : null)],
     [T("panel.prio"), typeof j.priority === "number" ? prioTag(j.priority) + ' <span class="muted">' + T("panel.prio_hint", { ref: esc(j.car || j.ref) }) + "</span>" : null],
     [T("panel.size"), j.size ? esc(j.size) : null],
     [T("loco.model_k"), !j.locomotive && carRec && (carRec.model || carRec.effort) ? esc([carRec.model, carRec.effort].filter(Boolean).join(" · ")) +
@@ -2716,7 +2716,7 @@ function panelCar(j) {
     [T("panel.ctx"), j.spend && j.spend.ctx ? ctxCar(j.spend) : null],
     [T("panel.effort"), tc && tc.effort ? esc(tc.effort.text) : (r0.est_mtok != null || r0.spent_mtok != null ? esc((r0.est_mtok != null ? r0.est_mtok : "—") + " / " + (r0.spent_mtok != null ? r0.spent_mtok : "—") + " MTok") : null)],
     [T("panel.status"), j.status ? esc(j.status_ru || j.status) : null],
-    [T("panel.where"), j.where ? esc(WHERE_RU[j.where] || j.where) : (j.left ? KIND_RU.left : null)],
+    [T("panel.where"), j.where ? esc(WHERE_LABELS[j.where] || j.where) : (j.left ? KIND_LABELS.left : null)],
     [T("panel.docs_k"), j.docs && j.docs.need ? esc(j.docs.need) : (carRec && carRec.docs === false ? T("panel.docs_off") : null)],
     [T("panel.branch"), j.branch ? esc(j.branch) : null],
     ["PR", j.pr ? prName(j.pr) : null],
@@ -2730,7 +2730,7 @@ function panelCar(j) {
     [T("agent.cars_k"), j.locomotive ? couplingList(j.locomotive, locoRun(j.car || j.ref, j.locomotive), null) : null],
   ]) + "</section></div>";
   h += '<p class="muted">' + T("panel.moves", { moves: (j.moves || []).length ? j.moves.map((m) => esc(ru(m))).join(", ") : T("panel.no_moves") }) +
-    " · " + esc(KIND_RU[j.kind] || j.kind) + (it && it.since ? " · " + T("board.on_stage", { age: age(it.since) }) : "") + "</p>";
+    " · " + esc(KIND_LABELS[j.kind] || j.kind) + (it && it.since ? " · " + T("board.on_stage", { age: age(it.since) }) : "") + "</p>";
 
   const qa = [];
   if (j.repair) qa.push([T("qa.repair_k"), j.repair.of ? T("qa.fixes_ref", { ref: named(j.repair.of) }) : '<span class="w">' + T("qa.culprit_none") + "</span> (depot2 repair link " + esc(j.car || j.ref) + " --of …)"],
@@ -2803,7 +2803,7 @@ function panelAgent(id) {
     [T("agent.how_long"), esc(agentRuns(a))],
     [T("agent.week_k"), a.usage != null ? esc(T("agent.week", { pct: Math.round(a.usage * 1000) / 10, stop: Math.round((a.stop_at || 0) * 100) })) : null],
     [T("agent.gates_k"), a.forced ? esc(T("agent.gates_forced", { why: a.why || "" }) + (a.gates ? " (" + Object.keys(a.gates).join(", ") + ")" : "")) : null],
-    [T("agent.stack_k"), a.slot ? esc((a.slot.n || WHERE_RU[a.slot.where] || a.slot.where) + " ") + named(a.slot.object) : null],
+    [T("agent.stack_k"), a.slot ? esc((a.slot.n || WHERE_LABELS[a.slot.where] || a.slot.where) + " ") + named(a.slot.object) : null],
     [T("agent.run_id"), a.agent_id ? named(a.agent_id) + (a.model ? ' <span class="muted">' + esc([a.model, a.effort].filter(Boolean).join(" ")) + "</span>" : "") : '<span class="w">' + T("agent.not_attached") + "</span>: depot2 agents attach " + esc(a.id) + " &lt;agentId&gt;"],
     [T("agent.turns_k"), a.turns != null ? esc(a.turns) + (a.actions_n != null ? " · " + T("agent.actions_n", { n: esc(a.actions_n) }) : "") : null],
     [T("agent.spent_k"), a.unbooked_turns ? T("agent.spent_part", { spent: esc(a.spent_text), booked: esc(a.booked_text), left: esc(a.unbooked_text), n: esc(a.unbooked_turns) })
@@ -2831,7 +2831,7 @@ function panelMerge(ref) {
   const mp = it && it.merge ? idx.merge.get("mq:" + it.merge) : null;
   if (!it) return "<p>" + T("panel.gone", { ref: esc(ref) }) + "</p>";
   let h = "<h2>" + esc(it.title || ref) + "</h2>";
-  h += "<p>" + stg(it.stage, it.stage_ru) + ' <span class="muted">' + esc(KIND_RU[it.kind]) + " · " + T("board.on_stage", { age: age(it.since) }) + "</span></p>";
+  h += "<p>" + stg(it.stage, it.stage_ru) + ' <span class="muted">' + esc(KIND_LABELS[it.kind]) + " · " + T("board.on_stage", { age: age(it.since) }) + "</span></p>";
   h += route(it.stage, [], true);
   const r0 = carRec || obj || {};
   h += '<section class="ticket"><h4>' + T("pass.facts_h") + "</h4>" + dl([["PR", prName(it.pr)], [T("panel.branch"), it.branch ? esc(it.branch) : null], [T("panel.place"), mp ? mergePlace(mp) : null]]);

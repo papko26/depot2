@@ -109,7 +109,7 @@ class ArtifactsTest(Base):
         for bad in ("relative/dir", "5", "[]"):
             rc, _, err = self.team("--set", "artifacts.dir=" + bad, "artifacts")
             self.assertEqual(rc, 1, bad)
-            self.assertIn("artifacts.dir must be a folder's path from / or ~", err)
+            self.assertIn("artifacts.dir — путь папки от / или ~", err)
         self.assertEqual(self.team("--set", "artifacts.dir=", "artifacts")[0], 0)  # empty: off
 
     def test_an_empty_folder(self):

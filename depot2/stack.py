@@ -912,7 +912,7 @@ class Stack:
         return out
 
 
-# The words --ci knows, as a CI state (its word: CI_RU, stored in the run's language; read in every one).
+# The words --ci knows, as a CI state (its word: CI_LABELS, stored in the run's language; read in every one).
 CI_CODE = {
     "green": "green",
     "success": "green",
@@ -925,8 +925,8 @@ CI_CODE = {
     "running": "running",
     "queued": "running",
 }
-CI_RU = i18n.Labels("stack.ci", ("green", "red", "running"))
-CI_KEYS = tuple("stack.ci." + k for k in CI_RU)  # a stored CI word in any language is shown in the run's
+CI_LABELS = i18n.Labels("stack.ci", ("green", "red", "running"))
+CI_KEYS = tuple("stack.ci." + k for k in CI_LABELS)  # a stored CI word in any language is shown in the run's
 WHERE = i18n.Labels("stack.where", ("slot", "post", "queue"))  # a row's place (Stack.rows), as the table shows it
 
 
@@ -936,7 +936,7 @@ def ci_record(text):
     if not words:
         raise StackError("--ci needs a word: green, red, pending, or what the CI said")
     code = CI_CODE.get(words.lower())
-    return {"state": CI_RU[code] if code else words, "ts": now_iso()}
+    return {"state": CI_LABELS[code] if code else words, "ts": now_iso()}
 
 
 def age_ru(iso, now=None):
@@ -1017,7 +1017,7 @@ def _cell(text):
 # --- the ballot queue ----------------------------------------------------------------------------
 
 BALLOT_STATUSES = ("waiting", "presenting", "answered", "dropped")
-BALLOT_RU = i18n.Labels("stack.ballot", BALLOT_STATUSES)
+BALLOT_LABELS = i18n.Labels("stack.ballot", BALLOT_STATUSES)
 
 
 class Ballots:
@@ -1117,7 +1117,7 @@ class Ballots:
                     n,
                     e["round"],
                     _cell(e["title"]),
-                    BALLOT_RU.get(e["status"], e["status"]),
+                    BALLOT_LABELS.get(e["status"], e["status"]),
                     e.get("at_point") or "—",
                     ("%d: %s" % (len(left), ", ".join(left))) if left else "0",  # noqa: UP031
                 )
@@ -1129,7 +1129,7 @@ class Ballots:
 
 def round_title(rec):
     """A ballot's title: the input's first heading, the PR, or the kind."""
-    from .prompts import KIND_RU
+    from .prompts import KIND_LABELS
 
     if rec.get("only"):
         rest = dict(rec)
@@ -1145,4 +1145,4 @@ def round_title(rec):
             for line in f:
                 if line.startswith("# "):
                     return line[2:].strip()
-    return KIND_RU.get(rec["kind"], rec["kind"])
+    return KIND_LABELS.get(rec["kind"], rec["kind"])

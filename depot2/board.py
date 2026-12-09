@@ -19,8 +19,8 @@ from .tracks import Tracks
 V = 1
 VIEWS = ("all", "stack")
 STACK_VIEW = ("build", "docs", "acceptance", "queued")
-KIND_RU = i18n.Labels("board.kind", ("car", "stack", "left", "merge"))
-WHERE_RU = i18n.Labels("board.where", ("slot", "post", "queue", "parked", "track", "merge"))
+KIND_LABELS = i18n.Labels("board.kind", ("car", "stack", "left", "merge"))
+WHERE_LABELS = i18n.Labels("board.where", ("slot", "post", "queue", "parked", "track", "merge"))
 
 
 def legend():
@@ -271,7 +271,7 @@ class Board:
         tn = self.tr.train_of(ref) if track is not None else None
         return {
             "state": state,
-            "state_ru": NEXT_RU[state],
+            "state_ru": NEXT_LABELS[state],
             "ref": ref,
             "object": obj,
             "track": track["id"] if track else None,
@@ -371,7 +371,7 @@ class Board:
             ]
             parts.append(
                 "{} — {}{}".format(
-                    NEXT_RU[s], "; ".join(shown), (" " + t("board.more", n=len(es) - per)) if len(es) > per else ""
+                    NEXT_LABELS[s], "; ".join(shown), (" " + t("board.more", n=len(es) - per)) if len(es) > per else ""
                 )
             )
         L.append(t("board.next", parts=". ".join(parts)) if parts else t("board.next_none"))
@@ -490,7 +490,7 @@ class Board:
 
 
 NEXT_ORDER = ("now", "next", "gated", "owner")
-NEXT_RU = i18n.Labels("board.next_state", NEXT_ORDER)
+NEXT_LABELS = i18n.Labels("board.next_state", NEXT_ORDER)
 
 
 def clip(text, n):
@@ -537,7 +537,7 @@ def track_cell(it):
 
 
 def where_cell(it):
-    w = WHERE_RU.get(it.get("where"), "—") if it.get("where") else "—"
+    w = WHERE_LABELS.get(it.get("where"), "—") if it.get("where") else "—"
     if it.get("merge") and it.get("where") != "merge":
         w += ", " + t("board.where_in_merge", id=it["merge"])
     if it.get("pr"):

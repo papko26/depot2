@@ -64,11 +64,11 @@ ENSURE_WAIT_S = 10.0  # `--ensure` watches its runner start this long: the lock 
 OPEN = ("waiting", "riding", "github", "stopped")
 SHOWN = ("riding", "github", "stopped", "waiting")  # the counts' order: what rides first
 STATUSES = ("waiting", "riding", "github", "stopped", "merged", "dropped")
-STATUS_RU = i18n.Labels("merge.status", STATUSES)
+STATUS_LABELS = i18n.Labels("merge.status", STATUSES)
 STEPS = ("sync", "ci", "merge", "deploy", "smoke", "usage")
-STEP_RU = i18n.Labels("merge.step", STEPS)
-WHERE_RU = i18n.Labels("merge.where", ("slot", "post", "queue"))  # a stack object's place, in the dry run
-SMOKE_RU = i18n.Labels("merge.smoke", ("ok", "skipped", "bad"))
+STEP_LABELS = i18n.Labels("merge.step", STEPS)
+WHERE_LABELS = i18n.Labels("merge.where", ("slot", "post", "queue"))  # a stack object's place, in the dry run
+SMOKE_LABELS = i18n.Labels("merge.smoke", ("ok", "skipped", "bad"))
 OK_CONCLUSIONS = ("success", "skipped", "neutral")
 BAD_CONCLUSIONS = ("failure", "timed_out", "cancelled", "startup_failure", "action_required", "stale")
 NOT_STARTED = ("queued", "waiting", "pending", "requested")
@@ -2451,8 +2451,8 @@ class Rider(TrialsMixin, WorktreesMixin):
                 pr=n,
                 title=clip(e.get("title"), 70),
                 branch=br,
-                status=STATUS_RU[e["status"]],
-                step=" ({})".format(STEP_RU.get(e.get("step"), e.get("step"))) if e.get("step") else "",
+                status=STATUS_LABELS[e["status"]],
+                step=" ({})".format(STEP_LABELS.get(e.get("step"), e.get("step"))) if e.get("step") else "",
                 word=clip(e.get("word"), 80),
             )
         ]
@@ -2475,7 +2475,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             L.append(
                 "  stack: {} ({}){}{}".format(
                     e["st"],
-                    WHERE_RU.get(o["where"], o["where"]),
+                    WHERE_LABELS.get(o["where"], o["where"]),
                     ", car {}:{}".format(t["id"], c["n"]) if c else "",
                     ", LOCKED {}: {}".format(o["lock"]["id"], o["lock"]["condition"]) if o.get("lock") else "",
                 )
@@ -2713,7 +2713,7 @@ def move(state, cfg, ref, at):
     e = q.get(ref)
     if e["status"] not in ("waiting", "stopped"):
         raise MergeError(
-            "%s #%d is %s: only a waiting or stopped entry moves" % (e["id"], e["pr"], STATUS_RU[e["status"]])  # noqa: UP031
+            "%s #%d is %s: only a waiting or stopped entry moves" % (e["id"], e["pr"], STATUS_LABELS[e["status"]])  # noqa: UP031
         )
     if int(at) < 1:
         raise MergeError("--at is a place from 1")
@@ -2754,7 +2754,9 @@ def handoff(state, cfg, ref, reason):
             "waits, `merge drop` takes it out)" % (e["id"], e["pr"])
         )
     if e["status"] not in OPEN:
-        raise MergeError("%s #%d is %s: only an open entry is handed off" % (e["id"], e["pr"], STATUS_RU[e["status"]]))  # noqa: UP031
+        raise MergeError(
+            "%s #%d is %s: only an open entry is handed off" % (e["id"], e["pr"], STATUS_LABELS[e["status"]])  # noqa: UP031
+        )
     lines = []
     if e["status"] in ("riding", "github") and Rider(state, cfg).lock_held():
         lines.append("note: the runner rides it now: it stops watching it at its next step")
@@ -2790,7 +2792,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
     live = [e for e in q.entries(open_only=True) if e["pr"] == n]
     if live:
         raise MergeError(
-            "PR #%d is in the merge queue already (%s, %s)" % (n, live[0]["id"], STATUS_RU[live[0]["status"]])  # noqa: UP031
+            "PR #%d is in the merge queue already (%s, %s)" % (n, live[0]["id"], STATUS_LABELS[live[0]["status"]])  # noqa: UP031
         )
     r = Rider(state, cfg, sh=sh)
     pr = r.pr_view(n)
@@ -2993,7 +2995,7 @@ def resume(state, cfg, ref=None, reason=None):
     if e is None:
         raise MergeError("the merge queue is not stopped")
     if e["status"] != "stopped":
-        raise MergeError("%s #%d is %s, not stopped" % (e["id"], e["pr"], STATUS_RU[e["status"]]))  # noqa: UP031
+        raise MergeError("%s #%d is %s, not stopped" % (e["id"], e["pr"], STATUS_LABELS[e["status"]]))  # noqa: UP031
     stop = e.get("stop") or {}
     step = "deploy" if e.get("merged") else None
     e.update(status="waiting", stop=None, step=step, step_since=None, nudges=None, nudge_due=None)
@@ -3023,7 +3025,7 @@ def drop(state, cfg, ref, reason):
     q = MergeQueue(state)
     e = q.get(ref)
     if e["status"] not in OPEN:
-        raise MergeError("%s #%d is %s: only an open entry is dropped" % (e["id"], e["pr"], STATUS_RU[e["status"]]))  # noqa: UP031
+        raise MergeError("%s #%d is %s: only an open entry is dropped" % (e["id"], e["pr"], STATUS_LABELS[e["status"]]))  # noqa: UP031
     lines = []
     if e.get("merged"):
         lines.append(
@@ -3050,7 +3052,7 @@ def rerun(state, cfg, ref, sh=None):
     g = e.get("github") or {}
     if e["status"] != "github" or not g.get("run"):
         raise MergeError(
-            "%s #%d is %s: nothing GitHub left unstarted to rerun" % (e["id"], e["pr"], STATUS_RU[e["status"]])  # noqa: UP031
+            "%s #%d is %s: nothing GitHub left unstarted to rerun" % (e["id"], e["pr"], STATUS_LABELS[e["status"]])  # noqa: UP031
         )
     r = Rider(state, cfg, sh=sh)
     code, out, err = r.gh("run", "rerun", str(g["run"]), "--failed", "-R", r.repo)
@@ -3218,14 +3220,14 @@ def state_cell(e, now=None):
     s = e["status"]
     if s == "waiting":
         return (
-            STATUS_RU["waiting"]
-            + (i18n.t("merge.cell_from_step", step=STEP_RU.get(e["step"], e["step"])) if e.get("step") else "")
+            STATUS_LABELS["waiting"]
+            + (i18n.t("merge.cell_from_step", step=STEP_LABELS.get(e["step"], e["step"])) if e.get("step") else "")
             + (" · {}".format(trial_cell(e["trial"])) if e.get("trial") else "")
         )
     if s == "riding":
         out = i18n.t(
             "merge.cell_riding",
-            step=STEP_RU.get(e.get("step"), e.get("step")),
+            step=STEP_LABELS.get(e.get("step"), e.get("step")),
             since=hhmm(e.get("step_since"))[11:],
             age=age(e.get("step_since"), now),
         )
@@ -3240,7 +3242,7 @@ def state_cell(e, now=None):
         g = e.get("github") or {}
         return i18n.t(
             "merge.cell_github",
-            step=STEP_RU.get(e.get("step"), e.get("step")),
+            step=STEP_LABELS.get(e.get("step"), e.get("step")),
             reason=clip(g.get("reason"), 120),
             since=hhmm(g.get("since"))[11:],
             age=age(g.get("since"), now),
@@ -3251,7 +3253,7 @@ def state_cell(e, now=None):
         st = e.get("stop") or {}
         return i18n.t(
             "merge.cell_stopped",
-            step=STEP_RU.get(st.get("step"), st.get("step")),
+            step=STEP_LABELS.get(st.get("step"), st.get("step")),
             at=hhmm(st.get("ts")),
             reason=clip(st.get("reason"), 200),
             pr=e["pr"],
@@ -3280,7 +3282,7 @@ def state_cell(e, now=None):
 
 def smoke_word(ok):
     """The smoke check's verdict in a word: True ok, None skipped, anything else not ok."""
-    return SMOKE_RU["ok" if ok else "skipped" if ok is None else "bad"]
+    return SMOKE_LABELS["ok" if ok else "skipped" if ok is None else "bad"]
 
 
 def outcome_text(e):
@@ -3368,7 +3370,7 @@ def last_merged(q):
 
 def merged_brief(e):
     m = e.get("merged") or {}
-    tail = outcome_text(e) if e["status"] == "merged" else i18n.t("merge.now", state=STATUS_RU[e["status"]])
+    tail = outcome_text(e) if e["status"] == "merged" else i18n.t("merge.now", state=STATUS_LABELS[e["status"]])
     tail = "; ".join(x for x in (tail, wt_text(e.get("wt"))) if x)
     return "#%d %s (%s)%s" % (e["pr"], (m.get("sha") or "?")[:7], hhmm(m.get("ts")), "; " + tail if tail else "")  # noqa: UP031
 
@@ -3433,7 +3435,7 @@ def to_json(state, all_=False):
     last = last_merged(q)
     return {
         "entries": [
-            dict(e, stage=entry_stage(e), status_ru=STATUS_RU.get(e["status"], e["status"]))
+            dict(e, stage=entry_stage(e), status_ru=STATUS_LABELS.get(e["status"], e["status"]))
             for e in q.entries(open_only=not all_)
         ],
         "runner_pid": r["pid"],
@@ -3471,7 +3473,7 @@ def counts(state):
 def overview_row(state):
     """`queues --md`'s row."""
     c, q = counts(state)
-    count = ", ".join("%s %d" % (STATUS_RU[k], c[k]) for k in SHOWN if k in c) or "0"  # noqa: UP031
+    count = ", ".join("%s %d" % (STATUS_LABELS[k], c[k]) for k in SHOWN if k in c) or "0"  # noqa: UP031
     head = ["#%d %s" % (e["pr"], state_cell(e).split(" — ")[0]) for e in q.entries(open_only=True)[:3]]  # noqa: UP031
     if not head:
         last = last_merged(q)
@@ -3505,7 +3507,11 @@ def report_entry(e):
     if ls:
         L.append(
             "  smoke: %s"
-            % (SMOKE_RU[{True: "ok", False: "bad", None: "skipped"}[ls.get("ok")]] + " — " + (ls.get("summary") or ""))
+            % (
+                SMOKE_LABELS[{True: "ok", False: "bad", None: "skipped"}[ls.get("ok")]]
+                + " — "
+                + (ls.get("summary") or "")
+            )
         )
     so = [x for x in e.get("log") or [] if " stack done " in x or RE_LOG_MERGED.search(x) or "no stack" in x]
     if so:
@@ -3543,7 +3549,7 @@ def report(state, cfg, last=1, now=None):
     L.append(
         i18n.t(
             "merge.report_queue",
-            counts=", ".join("%s %d" % (STATUS_RU[k], c[k]) for k in SHOWN if k in c)  # noqa: UP031
+            counts=", ".join("%s %d" % (STATUS_LABELS[k], c[k]) for k in SHOWN if k in c)  # noqa: UP031
             or i18n.t("merge.report_queue_empty"),
             runner=runner_cell(state),
         )

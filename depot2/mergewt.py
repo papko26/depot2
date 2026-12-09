@@ -127,12 +127,12 @@ class WorktreesMixin:
 
     def wt_busy(self, branch, but=None):
         """Why a branch's worktree is in use: an open merge queue entry (but `but`), a stack object in a slot; or None."""
-        from .merge import STATUS_RU, MergeQueue
+        from .merge import STATUS_LABELS, MergeQueue
         from .stack import Stack
 
         for e in MergeQueue(self.state).entries(open_only=True):
             if e.get("branch") == branch and e["id"] != but:
-                return t("mergewt.busy_queue", id=e["id"], pr=e["pr"], status=STATUS_RU[e["status"]])
+                return t("mergewt.busy_queue", id=e["id"], pr=e["pr"], status=STATUS_LABELS[e["status"]])
         for o in Stack(self.state, self.cfg).in_slots():
             if o.get("branch") == branch:
                 return t("mergewt.busy_slot", id=o["id"])

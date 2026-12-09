@@ -238,7 +238,7 @@ class QueueTest(QueueBase):
         err = self.refused("agents", "next", aid, "--usage", "0.5")
         self.assertIn("nothing to give ag-0001: its queue is empty and its locomotive tr-0001:1 is in its hands", err)
         _rc, _, err = self.team("--set", "agents.ctx_max=0", "config")
-        self.assertIn("agents.ctx_max is the context ceiling", err)
+        self.assertIn("agents.ctx_max — потолок контекста", err)
 
     def test_carry_and_uncarry_one_live_run_per_car_and_one_branch(self):
         a1 = self.start("tr-0001:1", "build")

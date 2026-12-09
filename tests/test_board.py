@@ -239,15 +239,15 @@ class LimitTest(GateBase):
             )
         self.assertEqual(self.team(*([*sets, "stack", "post", "st-0001"]))[0], 0)
         rc, _, err = self.team(*([*sets, "stack", "post", "st-0002"]))
-        self.assertIn("пост-стек полон (1/1): st-0002 stays on its line", err)
+        self.assertIn("пост-стек полон (1/1): st-0002 остаётся на пути", err)
         self.assertEqual(self.team(*([*sets, "stack", "post", "st-0002", "--force", "--why", "оба ждут слова"]))[0], 0)
         self.assertEqual(
             self.stk().get("st-0002")["stages"][-1]["gates"],
             {
                 "limit": [
                     (
-                        "пост-стек полон (1/1): st-0002 stays on its line; the owner merges one first "
-                        "(stack done), or one goes back for work (stack start)"
+                        "пост-стек полон (1/1): st-0002 остаётся на пути; сначала владелец вливает один "
+                        "(stack done) или один уходит назад в работу (stack start)"
                     )
                 ]
             },
@@ -627,7 +627,7 @@ class DocsTest(GateBase):
         self.team("tracks", "car", "set", "tr-0001:1", "--docs", "yes")
         self.assertEqual(
             self.team("tracks", "car", "set", "tr-0001:1", "--docs", "maybe")[2].strip(),
-            "error: --docs is yes or no, got 'maybe'",
+            "ошибка: --docs is yes or no, got 'maybe'",
         )
         rc, _, err = self.team("stack", "post", "st-0002", *self.HANDED)
         self.assertEqual(rc, 1)

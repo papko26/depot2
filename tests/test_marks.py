@@ -485,7 +485,7 @@ class CheckCommandTest(DepotBase):
             self.assertIn(why, err, argv)
         self.ok("tracks", "car", "add", "tr-0001", "--title", "без PR")
         rc, _, err = self.team("tracks", "car", "check", "tr-0001:1", "--from-pr")
-        self.assertIn("tr-0001:1 has no PR", err)
+        self.assertIn("у tr-0001:1 нет PR", err)
 
 
 class ViewsTest(DepotBase):

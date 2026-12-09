@@ -12,9 +12,9 @@ Layout "brief":           system = rules + identity, user = context + task.
 from . import characters, i18n
 from .i18n import t
 
-POS_RU = i18n.Labels("prompts.pos", ("agree", "disagree", "none"))
-VERDICT_RU = i18n.Labels("prompts.verdict_word", ("on_track", "drifting", "off_course"))
-KIND_RU = i18n.Labels("prompts.kind", ("ballot", "review", "discuss", "brainstorm"))
+POS_LABELS = i18n.Labels("prompts.pos", ("agree", "disagree", "none"))
+VERDICT_LABELS = i18n.Labels("prompts.verdict_word", ("on_track", "drifting", "off_course"))
+KIND_LABELS = i18n.Labels("prompts.kind", ("ballot", "review", "discuss", "brainstorm"))
 
 
 def project_line(cfg):
@@ -48,7 +48,7 @@ def rules(cfg, kind, genders):
         team=team_list(genders),
         free_max=int(r["free_comment_max_chars"]),
         comment_max=int(r["comment_max_chars"]),
-        kind=KIND_RU[kind],
+        kind=KIND_LABELS[kind],
     )
 
 
@@ -151,7 +151,7 @@ def compact_answer(points, positions, max_comment=220):
         a = positions.get(p["id"])
         if not a:
             continue
-        s = "{}: {}".format(p["id"], POS_RU[a["position"]])
+        s = "{}: {}".format(p["id"], POS_LABELS[a["position"]])
         if a["stake"]:
             s += " (%d)" % a["stake"]  # noqa: UP031
         if a.get("comment"):
@@ -179,9 +179,14 @@ def r1_table(points, finals, max_comment=220, title=None):
                 continue
             any_pos = True
             if a["stake"]:
-                s = t("prompts.r1_voice_stake", name=characters.name(cid), pos=POS_RU[a["position"]], n=int(a["stake"]))
+                s = t(
+                    "prompts.r1_voice_stake",
+                    name=characters.name(cid),
+                    pos=POS_LABELS[a["position"]],
+                    n=int(a["stake"]),
+                )
             else:
-                s = "- {}: {}".format(characters.name(cid), POS_RU[a["position"]])
+                s = "- {}: {}".format(characters.name(cid), POS_LABELS[a["position"]])
             if a.get("comment"):
                 s += ": " + _clip(a["comment"], max_comment)
             out.append(s)

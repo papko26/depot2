@@ -122,7 +122,7 @@ class RulesTest(Base):
         for bad in ('"docs/builders.md"', '["docs/builders.md"]', "[5]", '[""]', "{}"):
             rc, _, err = self.team("--set", "rules.files=" + bad, "rules")
             self.assertEqual(rc, 1, bad)
-            self.assertIn("rules.files must be a list of the rules' Markdown files, each a path from / or ~", err)
+            self.assertIn("rules.files — список Markdown-файлов правил, каждый — путь от / или ~", err)
         self.assertEqual(self.team("--set", "rules.files=[]", "rules")[0], 0)
 
 

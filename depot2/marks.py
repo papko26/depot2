@@ -21,7 +21,7 @@ from .modules.railway.cars.service import CarService
 from .store import now_iso
 
 MARKS = ("ok", "na", "bad")
-MARK_RU = i18n.Labels("marks.mark", MARKS)
+MARK_LABELS = i18n.Labels("marks.mark", MARKS)
 POINTS = {"ok": 1, "na": 0, "bad": -1}
 RANK = {"bad": 0, "na": 1, "ok": 2}  # a number written twice: the worse mark counts
 
@@ -220,7 +220,7 @@ def evaluate(marks, plist):
             dict(
                 p,
                 mark=mark,
-                mark_ru=MARK_RU.get(mark) or t("marks.unchecked"),
+                mark_ru=MARK_LABELS.get(mark) or t("marks.unchecked"),
                 text=m.get("text"),
                 by=m.get("by"),
                 at=m.get("at"),

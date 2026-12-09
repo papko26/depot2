@@ -85,7 +85,7 @@ class CliTest(unittest.TestCase):
         self.state = os.path.join(self.dir, "x" * 256)
         result = self.team("board", ok=False)
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stderr.strip(), f"no state at {self.state} (run: depot2 init)")
+        self.assertEqual(result.stderr.strip(), f"нет состояния в {self.state} (запустите: depot2 init)")
 
     def test_end_to_end(self):
         self.team(
@@ -93,11 +93,11 @@ class CliTest(unittest.TestCase):
         )
         out = self.team("ledger").stdout
         self.assertIn("pend-0001", out)
-        self.assertIn("amount=null", out)
+        self.assertIn("сумма=null", out)
         # Seeding runs once.
         self.assertEqual(self.team("seed", "--ledger", os.path.join(self.dir, "seed.json"), ok=False).returncode, 1)
         self.team("seed", "--portraits")
-        self.assertIn("portrait v0001", self.team("show", "Краски").stdout)
+        self.assertIn("портрет v0001", self.team("show", "Краски").stdout)
         # The owner settles the old review: refund p1 for all, pay out, decide.
         out = self.team("refund", "all", "--round", "old-review", "--point", "p1", "--reason", "decided").stdout
         self.assertIn("Палитра, Краски +2", out)
@@ -116,10 +116,10 @@ class CliTest(unittest.TestCase):
         self.assertIn("Палитра, Краски → portrait v0002", out)
         self.assertIn("Копилка → portrait v0002", out)
         out = self.team("gender", "Строитель", "f").stdout
-        self.assertIn("Строитель: gender m → f", out)  # seeding wrote the default m
-        self.assertIn("gender f", self.team("show", "builder").stdout)
+        self.assertIn("Строитель: род m → f", out)  # seeding wrote the default m
+        self.assertIn("род f", self.team("show", "builder").stdout)
         self.assertIn("Род: женский", self.team("show", "builder", "--spec").stdout)
-        self.assertIn("gender f", self.team("show", "keeper").stdout)  # the seeding default
+        self.assertIn("род f", self.team("show", "keeper").stdout)  # the seeding default
         cfg = json.loads(self.team("config").stdout)
         self.assertEqual((cfg["model"], cfg["effort"]), ("model-a", "xhigh"))
         self.assertIn("Счетовод: nothing changed", self.team("reflect").stdout)
@@ -165,7 +165,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("Строитель -1 → 4", out)
         self.assertIn("Палитра, Краски -1 → 2", out)
         out = self.team("fine", "Краски", "10", "--reason", "ещё").stdout
-        self.assertIn("Палитра, Краски -2 (fine 10; the balance had only 2) → 0", out)
+        self.assertIn("Палитра, Краски -2 (штраф 10; на балансе было только 2) → 0", out)
         self.assertEqual(self.team("fine", "builder", "0", "--reason", "x", ok=False).returncode, 1)
         out = self.team("ledger").stdout
         self.assertRegex(out, r"Палитра, Краски\s+0\s")
@@ -182,7 +182,7 @@ class CliTest(unittest.TestCase):
         os.environ["FAKE_MODE"] = "quota"
         p = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md"), ok=False)
         self.assertEqual(p.returncode, 2)
-        self.assertIn("FATAL", p.stderr)
+        self.assertIn("ФАТАЛЬНО", p.stderr)
         self.assertIn("no stakes debited", p.stderr)
         p = self.team("seed", "--portraits", ok=False)
         self.assertEqual(p.returncode, 2)
@@ -199,10 +199,10 @@ class CliTest(unittest.TestCase):
         os.environ["FAKE_MODE"] = "ok"
         p = self.team("round", "--resume", rid, "--kind", "ballot", ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("goes on with the round's own kind, input and cast: no --kind", p.stderr)
+        self.assertIn("продолжает раунд с его собственными видом, входом и составом: без --kind", p.stderr)
         p = self.team("round", "--input", os.path.join(self.dir, "q.md"), ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("round needs --kind (or --resume ROUND_ID", p.stderr)
+        self.assertIn("round требует --kind (или --resume ROUND_ID", p.stderr)
         self.assertIn(f"RESUME round {rid}", self.team("round", "--resume", rid, "--dry-run").stdout)
         out = self.team("round", "--resume", rid).stdout
         self.assertIn("## Пункты по ставкам", out)
@@ -228,8 +228,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.team("refund", "painter", "--round", "old-review", "--auto", ok=False).returncode, 1)
         self.assertEqual(self.team("refund", "painter", "--round", "old-review", ok=False).returncode, 1)  # no reason
         out = self.team("refund", "all", "--round", "old-review", "--auto").stdout
-        self.assertIn("Палитра, Краски +2 auto (old-review p1", out)
-        self.assertIn("3 stakes, 4 tokens back in old-review", out)
+        self.assertIn("Палитра, Краски +2 авто (old-review p1", out)
+        self.assertIn("ставок 3, токенов 4 вернулось в old-review", out)
         data = json.loads(self.team("ledger", "--json", "--all").stdout)
         self.assertEqual(data["open_stakes"], [])
         self.assertEqual(data["balances"], {"builder": 5, "painter": 5, "counter": 5, "chronicler": 5, "keeper": 5})
@@ -251,7 +251,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("fine instead: depot2 fine", p.stderr)
         p = self.team("refund", "all", "--round", "old-review", "--auto", ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("its 3 stakes came back already", p.stderr)
+        self.assertIn("его ставки (3) уже вернулись", p.stderr)
         log = self.audit_log()
         self.assertIn("team: auto refund old-review (3 stakes, 4 tokens)", log)
 
@@ -271,7 +271,7 @@ class CliTest(unittest.TestCase):
             ok=False,
         )
         self.assertEqual(p.returncode, 2)  # argparse: no such option
-        self.assertIn("unrecognized arguments: --force-deep", p.stderr)
+        self.assertIn("неизвестные аргументы: --force-deep", p.stderr)
         cfg = json.loads(self.team("config").stdout)
         self.assertNotIn("deep_levels", cfg)
         self.assertNotIn("deep_dirs", cfg)
@@ -299,9 +299,9 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("deep_dirs", cfg)
         self.assertEqual(cfg["read_dirs"], [self.dir])
         self.assertEqual(cfg["free"]["max_tool_turns_r1"], 10)
-        self.assertEqual(p.stderr.count("warning:"), 2)
-        self.assertIn("deep_levels is obsolete (the paid passes are gone) and ignored; remove it", p.stderr)
-        self.assertIn("deep_dirs is the old name of read_dirs; used as read_dirs; rename it", p.stderr)
+        self.assertEqual(p.stderr.count("предупреждение:"), 2)
+        self.assertIn("deep_levels устарел (платных проходов больше нет) и не читается; уберите его", p.stderr)
+        self.assertIn("deep_dirs — старое имя read_dirs; прочитан как read_dirs; переименуйте", p.stderr)
         p = subprocess.run(  # noqa: PLW1510
             [
                 sys.executable,
@@ -330,7 +330,7 @@ class CliTest(unittest.TestCase):
         cfg = config.load(self.state, ['deep_dirs=["/x"]', 'read_dirs=["/y"]'], warn=warned.append)
         self.assertEqual(cfg["read_dirs"], ["/y"])
         self.assertEqual(len(warned), 3)
-        self.assertIn("--set: deep_dirs is the old name of read_dirs, which is set too; deep_dirs ignored", warned[2])
+        self.assertIn("--set: deep_dirs — старое имя read_dirs, а он тоже задан; deep_dirs не читается", warned[2])
 
     def test_overdraft_payout_refused_cleanly(self):
         self.team(

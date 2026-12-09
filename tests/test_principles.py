@@ -92,10 +92,10 @@ class ImportTest(PBase):
         os.chmod(path, 0o644)
         original = "\n".join(strip_banner(slurp(path))) + "\n"  # a file rendered before carries the banner already
         out = self.ok("principles", "import", path, "--dry-run")
-        self.assertIn("DRY RUN: would import", out)
+        self.assertIn("ПРОБНЫЙ ПРОГОН: импортировал бы", out)
         self.assertIn(
-            "the render equals the file line for line (%d lines), but the banner «Собран из депо» and the "  # noqa: UP031
-            "sections' headings in today's words" % len(original.splitlines()),
+            "сборка совпадает с файлом строка в строку (строк: %d), но баннер «Собран из депо» и заголовки "  # noqa: UP031
+            "разделов — сегодняшними словами" % len(original.splitlines()),
             out,
         )
         self.assertFalse(os.path.exists(os.path.join(self.t.dir, "principles.json")))  # the dry run wrote nothing
@@ -191,7 +191,7 @@ class ImportTest(PBase):
         os.chmod(path, 0o644)
         shutil.copy(FIXTURE_RENDERED, path)
         self.assertIsNone(p.drift())
-        self.assertIn("rendered from the depot", self.ok("principles", "render"))
+        self.assertIn("собран из депо", self.ok("principles", "render"))
         self.assertEqual([x for x in slurp(path).splitlines() if x.startswith("## ")][:2], NEW_HEADS)
 
     def test_the_grammar_of_a_small_file(self):
@@ -275,12 +275,12 @@ class QueueTest(PBase):
         try:
             out = self.ok("principles", "set", "pc-0001", "--text", "Тело на копии.")
             self.assertIn(
-                f"{self.path}: not rendered: it is the live depot's and this depot ({self.t.dir}) another", out
+                f"{self.path}: не собран: он принадлежит живому депо, а это депо ({self.t.dir}) — другое", out
             )
             self.assertIn("principles render --out PATH", out)
             self.assertEqual(slurp(self.path), before)
             self.assertEqual(self.pc().get("pc-0001")["text"], "Тело на копии.")  # the depot's own data changed
-            self.assertIn("not rendered", self.ok("principles", "render"))
+            self.assertIn("не собран", self.ok("principles", "render"))
             self.ok("principles", "set", "pc-0001", "--title", "Первый на копии")
             self.assertEqual(slurp(self.path), before)
             out = os.path.join(self.files, "elsewhere.md")
@@ -288,7 +288,7 @@ class QueueTest(PBase):
             self.assertIn("Тело на копии.", slurp(out))
             config.DEFAULT_STATE = self.t.dir  # the live depot itself renders it (its drift checked again)
             self.assertEqual(self.team("principles", "render")[0], 1)
-            self.assertIn("rendered from the depot", self.ok("principles", "render", "--overwrite"))
+            self.assertIn("собран из депо", self.ok("principles", "render", "--overwrite"))
             self.assertIn("Тело на копии.", slurp(self.path))
         finally:
             config.DEFAULT_STATE = live
@@ -316,7 +316,7 @@ class QueueTest(PBase):
             "--link",
             "dec-000400",
         )
-        self.assertIn("pc-0006 added (principle 6)", out)  # SAMPLE's numbers go up to 5 (5a): the next is 6
+        self.assertIn("pc-0006 добавлен (принцип 6)", out)  # SAMPLE's numbers go up to 5 (5a): the next is 6
         p = self.pc()
         self.assertEqual(p.data["next"], 7)
         e = p.get("pc-0006")
@@ -390,16 +390,16 @@ class QueueTest(PBase):
         write(self.files, "PRINCIPLES.md", slurp(self.path).replace("Без слов.", "Правка руками."))
         rc, _, err = self.team("principles", "set", "pc-0001", "--note", "x")
         self.assertEqual(rc, 1)
-        self.assertIn("was edited by hand (строка", err)
+        self.assertIn("правили руками (строка", err)
         self.assertEqual(self.pc().get("pc-0001")["notes"], [])  # nothing changed
         rc, _, err = self.team("principles", "render")
         self.assertEqual(rc, 1)
         self.assertIn("principles render --overwrite", err)
         self.assertIn("Правка руками.", slurp(self.path))
-        self.assertIn("rendered from the depot", self.ok("principles", "render", "--overwrite"))
+        self.assertIn("собран из депо", self.ok("principles", "render", "--overwrite"))
         self.assertNotIn("Правка руками.", slurp(self.path))
         self.assertFalse(writable(self.path))
-        self.assertIn("already as the depot has it", self.ok("principles", "render"))
+        self.assertIn("уже такой, как в депо", self.ok("principles", "render"))
         # elsewhere, and to stdout
         other = os.path.join(self.files, "copy.md")
         self.ok("principles", "render", "--out", other)
@@ -411,8 +411,8 @@ class QueueTest(PBase):
         """`principles head --text`: the import kept the head verbatim; after it the depot owns it, as the rest."""
         self.assertEqual(self.ok("principles", "head"), "# Принципы (проба)\n\nВступление.\n")
         out = self.ok("principles", "head", "--text", "Новые принципы — через depot2 principles add.")
-        self.assertIn("the head of PRINCIPLES.md replaced", out)
-        self.assertIn("rendered again", out)
+        self.assertIn("шапка PRINCIPLES.md заменена", out)
+        self.assertIn("собран заново", out)
         lines = slurp(self.path).splitlines()
         self.assertEqual(
             lines[:7],
@@ -437,7 +437,7 @@ class QueueTest(PBase):
                 )
             ],
         )
-        self.assertIn("already as the depot has it", self.ok("principles", "render"))
+        self.assertIn("уже такой, как в депо", self.ok("principles", "render"))
         # a new title and two paragraphs; the principles below stay as they were
         below = slurp(self.path).splitlines()[6:]
         self.ok("principles", "head", "--text", "# Принципы (новые)\n\nАбзац один.\n\nАбзац два.\n")
@@ -464,7 +464,7 @@ class QueueTest(PBase):
         write(self.files, "PRINCIPLES.md", slurp(self.path).replace("Абзац два.", "Правка руками."))
         rc, _, err = self.team("principles", "head", "--text", "Абзац три.")
         self.assertEqual(rc, 1)
-        self.assertIn("was edited by hand (строка", err)
+        self.assertIn("правили руками (строка", err)
         self.assertEqual(self.pc().head()[-2], "Абзац два.")  # nothing changed
         self.ok("principles", "head", "--text", "Абзац три.", "--overwrite")
         self.assertEqual(slurp(self.path).splitlines()[:6], ["# Принципы (новые)", "", BANNER, "", "Абзац три.", ""])
@@ -786,7 +786,7 @@ class GatesTest(GateBase):
         self.assertIn("пройдены (три проверки: эскиз до правила)", self.team("car", "show", "tr-0001:1")[1])
         rc, _, err = self.team("--set", "gates.checks_since=soon", "board")
         self.assertNotEqual(rc, 0)
-        self.assertIn("gates.checks_since must be a day, YYYY-MM-DD", err)
+        self.assertIn("gates.checks_since — день, YYYY-MM-DD", err)
 
 
 class BundleTest(PBase):

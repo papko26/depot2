@@ -892,16 +892,17 @@ ones `merge report` shows (a PR dropped from the queue after its merge is not am
 
 ## Languages
 
-Every text depot2 shows — the command line's messages, the stage names, the reports, the web view and the prompts of
-the team rounds — is a key in a message catalog: `depot2/catalogs/en.py` (English, the default and the fallback) and
-`depot2/catalogs/ru.py` (Russian). The language of a run is `$DEPOT2_LANG` when it is set, else the config's
-`language`, else `en`; one rule for every text. A message is a `str.format` template with named fields; in Russian a
-message about one character may have two forms, by the character's grammatical gender (`default_gender`, then
-`depot2 gender`), which no other language reads. The words depot2 reads — a stage typed by name, yes and no, the
-principles section of a PR body, the sections of a brief — are accepted in every language at once (the catalogs'
-`in.` keys), so a depot reads what was written in either. `tests/test_i18n.py` checks that both catalogs hold the
-same keys with the same fields and that no Russian text is left outside `ru.py`. A new language is one more catalog
-with the same keys, and its name in `depot2/i18n.py` `LANGS`.
+Every text depot2 shows — the command line's messages and its `--help`, the config's checks, the stage names, the
+reports, the web view and the prompts of the team rounds — is a key in a message catalog: `depot2/catalogs/en.py`
+(English, the default and the fallback) and `depot2/catalogs/ru.py` (Russian). The language of a run is `$DEPOT2_LANG`
+when it is set, else the config's `language`, else `en`; one rule for every text (`--help` too: the config is read
+before the parser is built). A message is a `str.format` template with named fields; in Russian a message about one
+character may have two forms, by the character's grammatical gender (`default_gender`, then `depot2 gender`), which no
+other language reads. The words depot2 reads — a stage typed by name, yes and no, the principles section of a PR body,
+the sections of a brief — are accepted in every language at once (the catalogs' `in.` keys), so a depot reads what was
+written in either. `tests/test_i18n.py` checks that both catalogs hold the same keys with the same fields, that no
+Russian text is left outside `ru.py` and that the command line and the config write no text of their own in the code. A
+new language is one more catalog with the same keys, and its name in `depot2/i18n.py` `LANGS`.
 
 ## Glossary
 

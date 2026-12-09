@@ -12,7 +12,7 @@ from . import characters, effort, i18n
 from .i18n import t
 from .ledger import LEGACY, OWNER_TYPES, Ledger
 from .persona import genders as personas_genders
-from .prompts import KIND_RU, VERDICT_RU
+from .prompts import KIND_LABELS, VERDICT_LABELS
 
 # What a round writes as it ends: the stakes, their auto refunds, the brainstorm fee, the orders
 # (and an old round's paid passes).
@@ -210,7 +210,7 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
 
     L = []
     if only:
-        L.append(t("report.title_solo", kind=KIND_RU[kind], name=characters.name(only), rid=rid))
+        L.append(t("report.title_solo", kind=KIND_LABELS[kind], name=characters.name(only), rid=rid))
     elif called:
         L.append(
             t(
@@ -221,7 +221,7 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
             )
         )
     else:
-        L.append(t("report.title", kind=KIND_RU[kind], rid=rid))
+        L.append(t("report.title", kind=KIND_LABELS[kind], rid=rid))
     L.append("")
     if only:
         L.append(
@@ -300,7 +300,7 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
             L.append(
                 "| {} | {} | {} | {} |".format(
                     characters.name(cid),
-                    VERDICT_RU.get(verdicts.get(cid), "—"),
+                    VERDICT_LABELS.get(verdicts.get(cid), "—"),
                     _cell(turns_cell(rec, costs, cid)),
                     _cell(mains.get(cid)),
                 )
@@ -519,8 +519,8 @@ def _end_seq(rec, entries):
     return max([e["seq"] for e in entries if e["ts"] <= (rec.get("finished") or "")] or [0])
 
 
-SETTLE_RU = i18n.Labels("report.settle", ("moved", "burn", "refund"))
-QUORUM_RU = i18n.Labels("report.quorum_word", ("unanimous", "majority"))
+SETTLE_LABELS = i18n.Labels("report.settle", ("moved", "burn", "refund"))
+QUORUM_LABELS = i18n.Labels("report.quorum_word", ("unanimous", "majority"))
 
 
 def _brainstorm_section(rec, genders):
@@ -528,7 +528,7 @@ def _brainstorm_section(rec, genders):
     if not bs:
         return []
     L = [t("report.bs_head"), ""]
-    L.append(t("report.quorum", quorum=QUORUM_RU.get(bs.get("quorum"), bs.get("quorum"))))
+    L.append(t("report.quorum", quorum=QUORUM_LABELS.get(bs.get("quorum"), bs.get("quorum"))))
     L.append("")
     for p in bs.get("proposals") or []:
         cid = p["initiator"]
@@ -674,7 +674,7 @@ def _owner_what(e):
         return t(
             "report.ow_settle",
             order=e.get("order"),
-            outcome=SETTLE_RU.get(e.get("outcome"), e.get("outcome")),
+            outcome=SETTLE_LABELS.get(e.get("outcome"), e.get("outcome")),
             amount=_signed(e["amount"]),
         )
     taken = -e["amount"]

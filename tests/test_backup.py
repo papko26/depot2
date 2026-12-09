@@ -276,7 +276,7 @@ class DriveFlagTest(BackupBase):
         self.assertEqual(self.calls() + self.pass_calls(), [])
         self.assertEqual(self.stamp(), {})
         p = self.team("--set", "backup.drive=yes", "ledger", ok=False)
-        self.assertIn("backup.drive must be true or false", p.stderr)
+        self.assertIn("backup.drive — true или false", p.stderr)
 
     def test_drive_alone_runs_now(self):
         out = self.team("backup", "--drive").stdout

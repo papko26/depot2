@@ -17,7 +17,7 @@ def gate_lines(car):
         L.append(
             i18n.t(
                 "stages.gate_next",
-                gate=gates.GATE_RU[g["name"]],
+                gate=gates.GATE_LABELS[g["name"]],
                 text=gates.gate_text(g, i18n.t("stages.gate_passed"), i18n.t("stages.gate_failed")),
             )
         )
@@ -122,9 +122,9 @@ def show(car):
 def status_ru(car, r):
     s = (r or {}).get("status")
     if r is car.car and r is not None:
-        from ....tracks import CAR_RU
+        from ....tracks import CAR_LABELS
 
-        return CAR_RU.get(s, s)
+        return CAR_LABELS.get(s, s)
     return s
 
 
@@ -227,7 +227,7 @@ def off_route_note(ref, row):
 
 
 def stage_counts_text(c, sep=" · "):
-    return sep.join(f"{stage_labels.STAGE_RU[s]} {c[s]:d}" for s in stage_lifecycle.STAGES if c.get(s)) or "—"
+    return sep.join(f"{stage_labels.STAGE_LABELS[s]} {c[s]:d}" for s in stage_lifecycle.STAGES if c.get(s)) or "—"
 
 
 def history_markdown(rec):

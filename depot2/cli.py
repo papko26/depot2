@@ -37,7 +37,7 @@ def cmd_db(state, cfg, a):
 
         target = os.path.abspath(os.path.expanduser(a.target))
         if os.path.exists(target):
-            raise ValueError(f"{target} exists: name a new folder")
+            raise ValueError(t("cli.exists_new_folder", path=target))
         os.makedirs(target)
         with repo.snapshot():
             n = len(export_files(state, target))
@@ -70,10 +70,10 @@ def cmd_search(state, cfg, a):
     from .storage.search import refresh_embeddings, search
 
     if not state.is_sqlite:
-        raise ValueError("Initialize a SQLite depot with: depot2 init")
+        raise ValueError(t("cli.db_uninitialized"))
     if a.rebuild:
         if a.query or a.vector:
-            raise ValueError("--rebuild cannot be combined with a query or --vector")
+            raise ValueError(t("cli.search_rebuild_alone"))
         with state.lock():
             result = {"indexed": rebuild(state.repository)}
         if a.embeddings:
@@ -81,9 +81,9 @@ def cmd_search(state, cfg, a):
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 1 if result.get("embeddings", {}).get("failed") else 0
     if a.embeddings:
-        raise ValueError("--embeddings requires --rebuild")
+        raise ValueError(t("cli.search_embeddings_rebuild"))
     if not a.query:
-        raise ValueError("Provide a search query or --rebuild")
+        raise ValueError(t("cli.search_query"))
     result = search(
         state.repository, a.query, kind=a.type, stage=a.stage, limit=a.limit, offset=a.offset, vector=a.vector, cfg=cfg
     )
@@ -115,13 +115,9 @@ def cmd_round(state, cfg, a):
             if v
         ]
         if given:
-            raise ValueError(
-                "round --resume {} goes on with the round's own kind, input and cast: no {}".format(
-                    a.resume, ", ".join(given)
-                )
-            )
+            raise ValueError(t("cli.round_resume_given", round=a.resume, given=", ".join(given)))
     elif not a.kind:
-        raise ValueError("round needs --kind (or --resume ROUND_ID: an aborted round goes on)")
+        raise ValueError(t("cli.round_kind"))
     only = characters.resolve(a.only) if a.only else None
     if a.item and not a.resume:  # the team stack's item this round runs: its `who` makes it solo
         from .tstack import TeamStack
@@ -129,10 +125,12 @@ def cmd_round(state, cfg, a):
         who = TeamStack(state, cfg).get(a.item).get("who")
         if who not in (None, "all"):
             if only and only != who:
-                raise ValueError(f"{a.item} is for {characters.name(who)} alone, not {characters.name(only)}")
+                raise ValueError(
+                    t("cli.round_solo_other", item=a.item, who=characters.name(who), only=characters.name(only))
+                )
             if not only:
                 only = who
-                print(f"solo round: {characters.name(who)} (from {a.item})")
+                print(t("cli.round_solo", who=characters.name(who), item=a.item))
     try:
         r = run_round(
             state,
@@ -148,20 +146,20 @@ def cmd_round(state, cfg, a):
             resume=a.resume,
         )
     except RoundAborted as e:
-        print(f"FATAL: {e}", file=sys.stderr)
+        print(t("cli.fatal", error=e), file=sys.stderr)
         return 2
     if r and a.item:
         from . import effort
         from .tstack import TeamStack
 
         o = TeamStack(state, cfg).record_round(a.item, r["id"], r["costs"])
-        print("{}: round {}, {}".format(a.item, r["id"], effort.fmt(o["spent_mtok"], cfg)))
+        print(t("cli.round_item", item=a.item, round=r["id"], spent=effort.fmt(o["spent_mtok"], cfg)))
         state.commit("team: tstack {} ← round {}".format(a.item, r["id"]))
     if r:
         print()
         print(r["report"])
         if r.get("fatal"):  # the round is done and saved; its lock pass hit a fatal error
-            print("FATAL: {}".format(r["fatal"]), file=sys.stderr)
+            print(t("cli.fatal", error=r["fatal"]), file=sys.stderr)
             return 2
     return 0
 
@@ -198,13 +196,13 @@ def cmd_fine(state, cfg, a):
         tx = led.fine(cid, a.n, a.reason, round_id=a.round, point=a.point)
         taken = -tx["amount"]
         print(
-            "%s %s -%d%s → %d"  # noqa: UP031
-            % (
-                tx["id"],
-                characters.name(cid),
-                taken,
-                "" if taken == a.n else " (fine %d; the balance had only %d)" % (a.n, taken),  # noqa: UP031
-                tx["balance_after"],
+            t(
+                "cli.fine" if taken == a.n else "cli.fine_short",
+                id=tx["id"],
+                who=characters.name(cid),
+                taken=taken,
+                n=a.n,
+                balance=tx["balance_after"],
             )
         )
     state.commit(
@@ -223,20 +221,20 @@ def cmd_refund(state, cfg, a):
     if a.auto:
         return cmd_auto_refund(state, cfg, a)
     if not a.reason:
-        raise ValueError("refund needs --reason (only --auto writes its own)")
+        raise ValueError(t("cli.refund_reason"))
     cid = None if a.character == "all" else characters.resolve(a.character)
     txs = Ledger(state).refund_stakes(cid, a.round, point=a.point, reason=a.reason)
     for tx in txs:
         print(
-            "%s %s +%d (%s %s, ref %s) → %d"  # noqa: UP031
-            % (
-                tx["id"],
-                characters.name(tx["character"]),
-                tx["amount"],
-                tx["round"],
-                tx.get("point"),
-                tx["ref"],
-                tx["balance_after"],
+            t(
+                "cli.refund_line",
+                id=tx["id"],
+                who=characters.name(tx["character"]),
+                n=tx["amount"],
+                round=tx["round"],
+                point=tx.get("point"),
+                ref=tx["ref"],
+                balance=tx["balance_after"],
             )
         )
     state.commit(
@@ -254,41 +252,30 @@ def cmd_auto_refund(state, cfg, a):
     from .ledger import AUTO_REASON
 
     if a.character != "all" or a.point:
-        raise ValueError(
-            "--auto returns every open stake of the round: use `refund all --round R --auto`, without --point"
-        )
+        raise ValueError(t("cli.refund_auto_all"))
     led = Ledger(state)
     txs = led.auto_refund_round(a.round, a.reason or AUTO_REASON)
     if not txs:
         back = led.auto_refunds(a.round)
         raise LedgerError(
-            "nothing open in {}{}".format(
-                a.round,
-                (
-                    ": its %d stakes came back already (%s … %s)"  # noqa: UP031
-                    % (len(back), back[0]["id"], back[-1]["id"])
-                )
-                if back
-                else "",
-            )
+            t("cli.refund_nothing_back", round=a.round, n=len(back), first=back[0]["id"], last=back[-1]["id"])
+            if back
+            else t("cli.refund_nothing", round=a.round)
         )
     for tx in txs:
         print(
-            "%s %s +%d auto (%s %s, ref %s) → %d"  # noqa: UP031
-            % (
-                tx["id"],
-                characters.name(tx["character"]),
-                tx["amount"],
-                tx["round"],
-                tx.get("point"),
-                tx["ref"],
-                tx["balance_after"],
+            t(
+                "cli.refund_auto_line",
+                id=tx["id"],
+                who=characters.name(tx["character"]),
+                n=tx["amount"],
+                round=tx["round"],
+                point=tx.get("point"),
+                ref=tx["ref"],
+                balance=tx["balance_after"],
             )
         )
-    print(
-        "%d stakes, %d tokens back in %s (auto_refund: not an owner action, no reflection). "  # noqa: UP031
-        "Rebuild its report: depot2 report --round %s" % (len(txs), sum(t["amount"] for t in txs), a.round, a.round)
-    )
+    print(t("cli.refund_auto_done", n=len(txs), tokens=sum(x["amount"] for x in txs), round=a.round))
     state.commit("team: auto refund %s (%d stakes, %d tokens)" % (a.round, len(txs), sum(t["amount"] for t in txs)))  # noqa: UP031
     return 0
 
@@ -298,15 +285,15 @@ def cmd_forfeit(state, cfg, a):
     txs = Ledger(state).forfeit_stakes(cid, a.round, point=a.point, reason=a.reason)
     for tx in txs:
         print(
-            "%s %s: stake %d forfeited (%s %s, ref %s) → %d"  # noqa: UP031
-            % (
-                tx["id"],
-                characters.name(tx["character"]),
-                tx["stake"],
-                tx["round"],
-                tx.get("point"),
-                tx["ref"],
-                tx["balance_after"],
+            t(
+                "cli.forfeit_line",
+                id=tx["id"],
+                who=characters.name(tx["character"]),
+                n=tx["stake"],
+                round=tx["round"],
+                point=tx.get("point"),
+                ref=tx["ref"],
+                balance=tx["balance_after"],
             )
         )
     state.commit(
@@ -330,30 +317,26 @@ def cmd_brainstorm(state, cfg, a):
             return 0
         for b in items:
             print(
-                "%s %-9s %s (%s, %s): %s"  # noqa: UP031
-                % (
-                    b["id"],
-                    b["status"],
-                    characters.name(b["initiator"]),
-                    b["round"],
-                    b.get("ran_in") or "not run",
-                    b["topic"],
+                t(
+                    "cli.brainstorm_line",
+                    id=b["id"],
+                    status=f"{b['status']:<9}",
+                    who=characters.name(b["initiator"]),
+                    round=b["round"],
+                    ran=b.get("ran_in") or t("cli.not_run"),
+                    topic=b["topic"],
                 )
             )
             if b["status"] == "approved":
-                print(
-                    "    run: depot2 round --kind brainstorm --brainstorm {}   (topic {})".format(
-                        b["id"], b["topic_file"]
-                    )
-                )
+                print(t("cli.brainstorm_run", id=b["id"], file=b["topic_file"]))
         if not items:
-            print("no %sbrainstorms" % ("" if a.all else "approved "))
+            print(t("cli.brainstorms_none_all" if a.all else "cli.brainstorms_none"))
         return 0
     b = log.get(a.id)
     if b["status"] != "approved":
-        raise ValueError("{} is {}: only an approved brainstorm that never ran is cancelled".format(a.id, b["status"]))
+        raise ValueError(t("cli.brainstorm_not_cancellable", id=a.id, status=b["status"]))
     refunds = _brainstorm_failed(state, Ledger(state), b, None, "never ran: " + a.reason)
-    print("{} cancelled; the fee came back ({})".format(a.id, ", ".join(refunds)))
+    print(t("cli.brainstorm_cancelled", id=a.id, refunds=", ".join(refunds)))
     state.commit(f"team: brainstorm {a.id} cancelled ({a.reason[:80]})")
     return 0
 
@@ -368,16 +351,23 @@ def cmd_orders(state, cfg, a):
     for o in items:
         print("%s %-8s %s (%s): %s" % (o["id"], o["status"], characters.name(o["character"]), o["round"], o["command"]))  # noqa: UP031
         print(
-            "    seeds {}; {}; threshold: {}; forecast: {}; why: {}".format(
-                o["seeds"], o["hardware"], o["threshold"], o["forecast"], o["why"]
+            t(
+                "cli.order_line",
+                seeds=o["seeds"],
+                hardware=o["hardware"],
+                threshold=o["threshold"],
+                forecast=o["forecast"],
+                why=o["why"],
             )
         )
         for r in o.get("results") or []:
-            print(f"    result: {r}")
+            print(t("cli.order_result", result=r))
         if o.get("outcome"):
-            print("    settled: {} ({}): {}".format(o["outcome"], o.get("settle_tx"), o.get("settle_reason") or ""))
+            print(
+                t("cli.order_settled", outcome=o["outcome"], tx=o.get("settle_tx"), reason=o.get("settle_reason") or "")
+            )
     if not items:
-        print("no %sorders" % ("" if a.all else "open "))
+        print(t("cli.orders_none_all" if a.all else "cli.orders_none"))
     return 0
 
 
@@ -391,36 +381,36 @@ def cmd_order(state, cfg, a):
     o = log.get(a.id)
     if a.action == "done":
         if o["status"] != "queued":
-            raise ValueError("{} is {}: only a queued order is marked done".format(a.id, o["status"]))
+            raise ValueError(t("cli.order_not_queued", id=a.id, status=o["status"]))
         missing = [f for f in a.result if not os.path.isfile(f)]
         if missing:
-            raise ValueError("no such result file: {}".format(", ".join(missing)))
+            raise ValueError(t("cli.order_no_result", files=", ".join(missing)))
         d = os.path.join(os.path.expanduser(cfg["orders"]["results_dir"]), a.id)
         os.makedirs(d, exist_ok=True)
         dest = []
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
             if os.path.exists(to):
-                raise ValueError(f"{to} exists already; results are never overwritten")
+                raise ValueError(t("cli.order_result_exists", path=to))
             shutil.copy2(f, to)
             dest.append(to)
         log.add(a.id, "done", results=dest, note=a.note)
-        print("{} done: {}".format(a.id, ", ".join(dest)))
+        print(t("cli.order_done", id=a.id, files=", ".join(dest)))
         state.commit(f"team: order {a.id} done")
         return 0
     if o["status"] != "done":
-        raise ValueError("{} is {}: only a done order is settled".format(a.id, o["status"]))
+        raise ValueError(t("cli.order_not_done", id=a.id, status=o["status"]))
     led = Ledger(state)
     tx = led.order_settle(led.get(o["tx"]), a.outcome, cfg["orders"]["moved_bonus"], a.reason)
     log.add(a.id, "settled", outcome=a.outcome, settle_tx=tx["id"], settle_reason=a.reason)
     print(
-        "%s settled %s: %s %+d → %d"  # noqa: UP031
-        % (
-            a.id,
-            a.outcome,
-            characters.name(tx["character"]),
-            tx["amount"],
-            tx["balance_after"],
+        t(
+            "cli.order_settle_line",
+            id=a.id,
+            outcome=a.outcome,
+            who=characters.name(tx["character"]),
+            amount=f"{tx['amount']:+d}",
+            balance=tx["balance_after"],
         )
     )
     state.commit(f"team: order {a.id} settled {a.outcome} ({a.reason[:80]})")
@@ -448,10 +438,10 @@ def _spent(a):
 
     spent, path = getattr(a, "spent_mtok", None), getattr(a, "transcript", None)
     if spent is not None and path:
-        raise ValueError("give --spent-mtok or --transcript, not both")
+        raise ValueError(t("cli.spent_or_transcript"))
     if path:
         v = effort.from_transcript(os.path.expanduser(path))
-        print(f"{path}: {v:.4f} MTok from the transcript")
+        print(t("cli.transcript_mtok", path=path, mtok=f"{v:.4f}"))
         return v
     return spent
 
@@ -463,14 +453,18 @@ def _freed_slot(state, cfg):
 
 
 def _closed_car_object(state, cfg, oid, act):
-    from .tracks import CAR_DONE, CAR_RU, Tracks
+    from .tracks import CAR_DONE, CAR_LABELS, Tracks
 
     t, c = Tracks(state, cfg).car_by_stack(oid)
     if c is not None and c["status"] in CAR_DONE:
         raise ValueError(
-            "{} is the object of {}:{}, which is {}: no stack {} — the object is left over, close it: "
-            "depot2 stack done {} --car {} --reason «…»; new work is a new car (depot2 tracks car add)".format(
-                oid, t["id"], c["n"], CAR_RU[c["status"]], act, oid, c["status"]
+            i18n.t(
+                "cli.closed_car_object",
+                oid=oid,
+                car=f"{t['id']}:{c['n']}",
+                status=CAR_LABELS[c["status"]],
+                act=act,
+                car_status=c["status"],
             )
         )
 
@@ -508,13 +502,13 @@ def cmd_stack(state, cfg, a):
             priority=a.priority,
         )
         print(
-            "%s added to the queue (%d/%d), autostart %s, %s"  # noqa: UP031
-            % (
-                o["id"],
-                len(stk.queue()),
-                stk.queue_max,
-                "yes" if o["autostart"] else "no",
-                pri.cell(o),
+            t(
+                "cli.stack_added",
+                id=o["id"],
+                n=len(stk.queue()),
+                max=stk.queue_max,
+                autostart=t("stack.yes") if o["autostart"] else t("stack.no"),
+                priority=pri.cell(o),
             )
         )
     elif act == "start":
@@ -523,18 +517,14 @@ def cmd_stack(state, cfg, a):
         o = stk.start(a.id, branch=a.branch, reason=a.reason, force=a.force, why=a.why)
         _forced_line(a.id, stk.last_forced, a.why)
         if was == "post" and o["where"] == "queue":
-            print(
-                "%s ← the post-stack, back for work: no free line (%d/%d), the head of the queue"  # noqa: UP031
-                % (o["id"], len(stk.in_slots()), stk.slots_n)
-            )
+            print(t("cli.stack_back_queue", id=o["id"], used=len(stk.in_slots()), slots=stk.slots_n))
         else:
             print(
-                "%s → line (%d/%d)%s"  # noqa: UP031
-                % (
-                    o["id"],
-                    len(stk.in_slots()),
-                    stk.slots_n,
-                    ", back from the post-stack for work" if was == "post" else "",
+                t(
+                    "cli.stack_to_line_back" if was == "post" else "cli.stack_to_line",
+                    id=o["id"],
+                    used=len(stk.in_slots()),
+                    slots=stk.slots_n,
                 )
             )
         link = Tracks(state, cfg).on_stack(
@@ -555,9 +545,7 @@ def cmd_stack(state, cfg, a):
             gate = tr.car_blockers(trk, c, lock=False)
             if gate:
                 raise ValueError(
-                    "%s is the object of %s:%s, which waits for %s: its PR is blocked, not ready to merge; "  # noqa: UP031
-                    "stack park %s frees the line and keeps the PR on its track"
-                    % (a.id, trk["id"], c["n"], ", ".join(gate), a.id)
+                    t("cli.stack_post_blocked", id=a.id, car=f"{trk['id']}:{c['n']}", gates=", ".join(gate))
                 )
         reading = _post_reading(state, cfg, stk, a.id, pr)
         o = stk.post(
@@ -572,15 +560,14 @@ def cmd_stack(state, cfg, a):
         )
         _forced_line(a.id, stk.last_forced, a.why)
         print(
-            "%s → the post-stack (%d/%d): PR #%s waits for the owner's merge; %s"  # noqa: UP031
-            % (
-                a.id,
-                len(stk.posted()),
-                stk.post_max,
-                o["pr"],
-                "the line is free (%d/%d)" % (len(stk.in_slots()), stk.slots_n)  # noqa: UP031
-                if was == "slot"
-                else "it left the queue",
+            t(
+                "cli.stack_posted_line" if was == "slot" else "cli.stack_posted_queue",
+                id=a.id,
+                n=len(stk.posted()),
+                max=stk.post_max,
+                pr=o["pr"],
+                used=len(stk.in_slots()),
+                slots=stk.slots_n,
             )
         )
         link = tr.on_stack("post", a.id, pr=o["pr"], forced=stk.last_forced, why=a.why)
@@ -607,7 +594,7 @@ def cmd_stack(state, cfg, a):
             note=a.note,
             priority=a.priority,
         )
-        print(f"{a.id} updated")
+        print(t("cli.updated", id=a.id))
         if a.note is not None:
             print(t("cli.note_added", id=a.id, n=len(o["notes"]), note=o["notes"][-1]))
         if a.pr or spent is not None or a.priority is not None or a.branch:
@@ -616,7 +603,7 @@ def cmd_stack(state, cfg, a):
             )
     elif act == "move":
         stk.move(a.id, a.at)
-        print("%s → queue position %d" % (a.id, [o["id"] for o in stk.queue()].index(a.id) + 1))  # noqa: UP031
+        print(t("cli.stack_moved", id=a.id, at=[o["id"] for o in stk.queue()].index(a.id) + 1))
     elif act == "take":
         tr = Tracks(state, cfg)
         tr._stack = stk
@@ -633,15 +620,12 @@ def cmd_stack(state, cfg, a):
             raise ValueError(done_needs_car(a.id, trk, c))
         if a.car == "back":
             if c is None:
-                raise ValueError(f"{a.id} is no track's car's object: --car back sends a car back to its track")
+                raise ValueError(t("cli.stack_back_not_car", id=a.id))
             pr = o.get("pr") or c.get("pr")
             if pr:
-                raise ValueError(
-                    f"{a.id} has PR #{pr}: a car with a PR goes back to its track with `stack park {a.id}` (the PR "
-                    f"waits there), or waits for the merge with `stack post {a.id}`"
-                )
+                raise ValueError(t("cli.stack_back_has_pr", id=a.id, pr=pr))
         stk.done(a.id, a.reason, outcome=a.car)
-        print(f"{a.id} left the stack ({a.reason})")
+        print(t("cli.stack_left", id=a.id, reason=a.reason))
         link = tr.on_stack("done", a.id, reason=a.reason, car_status=a.car)
         if o["where"] == "slot":
             link += _freed_slot(state, cfg)
@@ -651,37 +635,29 @@ def cmd_stack(state, cfg, a):
         if c is not None:
             pr = stk.get(a.id).get("pr") or c.get("pr")
             if not pr:
-                raise ValueError(
-                    "{} is the object of {}:{} and has no PR: a car is parked with its PR "
-                    "(stack set {} --pr N first); a car with no PR goes back to its track with "
-                    "stack done {} --car back".format(a.id, trk["id"], c["n"], a.id, a.id)
-                )
+                raise ValueError(t("cli.stack_park_no_pr", id=a.id, car=f"{trk['id']}:{c['n']}"))
             stk.park(a.id, a.reason, leave=True)
-            print("%s parked: it left the stack, the line is free (%d/%d)" % (a.id, len(stk.in_slots()), stk.slots_n))  # noqa: UP031
+            print(t("cli.stack_parked_free", id=a.id, used=len(stk.in_slots()), slots=stk.slots_n))
             link = tr.on_stack("park", a.id, reason=a.reason, pr=pr)
         else:
             stk.park(a.id, a.reason)
-            print(
-                "%s parked: line → the head of the queue, its branch, PR and status kept (%d/%d); "  # noqa: UP031
-                "a freed line never takes it by itself: depot2 stack start %s"
-                % (a.id, len(stk.in_slots()), stk.slots_n, a.id)
-            )
+            print(t("cli.stack_parked_queue", id=a.id, used=len(stk.in_slots()), slots=stk.slots_n))
         link += _freed_slot(state, cfg)
     elif act == "unlock":
         how = "met" if a.met else "owner"
         lock = stk.unlock(a.id, how, a.reason)
-        print("{}: {} lifted ({})".format(a.id, lock["id"], "the condition landed" if how == "met" else "the owner"))
+        print(t("cli.unlock_met" if how == "met" else "cli.unlock_owner", id=a.id, lock=lock["id"]))
         if how == "owner":  # the owner's act on the locker: it opens its reflection gate
             d = Decisions(state).add(
                 lock["by"],
                 t("cli.unlock_decision", lock=lock["id"], id=a.id, condition=lock["condition"], reason=a.reason),
                 round_id=lock.get("round"),
             )
-            print("{} recorded for {}".format(d["id"], lock["by"]))
+            print(t("cli.decision_recorded", id=d["id"], who=lock["by"]))
         if cfg["lock"]["returned"] and lock.get("tx"):
             led = Ledger(state)
             tx = led.lock_refund(led.get(lock["tx"]), "unlock {}: {}".format(lock["id"], a.reason))
-            print("%s %s +%d (the lock's price back)" % (tx["id"], characters.name(tx["character"]), tx["amount"]))  # noqa: UP031
+            print(t("cli.lock_price_back", id=tx["id"], who=characters.name(tx["character"]), n=tx["amount"]))
     for line in stk.notes + link:
         print(line)
     print()
@@ -1100,7 +1076,7 @@ def cmd_ballots(state, cfg, a):
 
         rec = state.load(os.path.join(state.rounds_dir(), a.round, "round.json"))
         if not rec or rec.get("status") != "done":
-            raise ValueError(f"no finished round {a.round}")
+            raise ValueError(t("cli.no_finished_round", round=a.round))
         add_to_ballots(state, rec)
     elif act == "point":
         bq.point(a.round, a.point)
@@ -1122,7 +1098,7 @@ def cmd_gender(state, cfg, a):
     p = Persona(state, cid)
     old = p.meta().get("gender") or f"unset (default {p.gender()})"
     p.set_gender(a.gender)
-    print(f"{characters.name(cid)}: gender {old} → {a.gender} (meta.json and spec.md)")
+    print(t("cli.gender_set", who=characters.name(cid), old=old, new=a.gender))
     state.commit(f"team: gender {cid} = {a.gender}")
     return 0
 
@@ -1130,7 +1106,7 @@ def cmd_gender(state, cfg, a):
 def cmd_decide(state, cfg, a):
     who = "all" if a.character == "all" else characters.resolve(a.character)
     if not (a.text or "").strip():
-        raise ValueError("a decision needs its words: --text «…» (nothing recorded)")
+        raise ValueError(t("cli.decide_words"))
     from .stack import Ballots
 
     bq = Ballots(state)
@@ -1138,18 +1114,14 @@ def cmd_decide(state, cfg, a):
     if a.round and a.point and bq.has(a.round):  # the ballot's own spelling of the point (q3 → Q3)
         point = next((p for p in bq.get(a.round)["points_left"] if p.lower() == a.point.lower()), a.point)
     d = Decisions(state).add(who, a.text, round_id=a.round, point=point)
-    print("{} recorded for {}".format(d["id"], who))
+    print(t("cli.decision_recorded", id=d["id"], who=who))
     if a.round and a.point and bq.has(a.round):
         if bq.point(a.round, point, quiet=True):
             e = bq.get(a.round)
-            print("ballot %s: %s answered; %d points left (%s)" % (a.round, point, len(e["points_left"]), e["status"]))  # noqa: UP031
+            print(t("cli.ballot_answered", round=a.round, point=point, n=len(e["points_left"]), status=e["status"]))
         else:
             left = bq.get(a.round)["points_left"]
-            print(
-                "ballot {}: no open point {} (open: {}): the ballot is as it was".format(
-                    a.round, a.point, ", ".join(left) or "none"
-                )
-            )
+            print(t("cli.ballot_no_point", round=a.round, point=a.point, left=", ".join(left) or t("cli.none_word")))
     state.commit("team: decision {} for {}".format(d["id"], who))
     return 0
 
@@ -1172,7 +1144,7 @@ def cmd_reflect(state, cfg, a):
         _status, _ = reflect(state, cfg, only=only, dry_run=a.dry_run)
     except FatalError as e:
         state.commit(f"team: reflect stopped: {str(e)[:100]}")
-        print(f"FATAL: {e}", file=sys.stderr)
+        print(t("cli.fatal", error=e), file=sys.stderr)
         return 2
     if not a.dry_run:
         state.commit("team: reflect")
@@ -1221,7 +1193,7 @@ def cmd_ledger(state, cfg, a):
             )
         print()
     bal = led.balances(entries)
-    print("%-17s %7s  %s" % ("", "balance", "open stakes"))  # noqa: UP031
+    print(f"{'':<17} {t('cli.ledger_balance'):>7}  {t('cli.ledger_stakes')}")
     for cid in characters.IDS:
         st = led.open_stakes(cid=cid, entries=entries)
         print(
@@ -1232,17 +1204,18 @@ def cmd_ledger(state, cfg, a):
                 ", ".join("%s %s: %d" % (e["round"], e["point"], -e["amount"]) for e in st) or "—",  # noqa: UP031
             )
         )
-    print("%-17s %7d" % ("total", sum(bal.values())))  # noqa: UP031
+    print(f"{t('cli.ledger_total'):<17} {sum(bal.values()):>7}")
     pend = Pending(state).open_items()
     if pend:
-        print("\npending (not in the balances):")
+        print("\n" + t("cli.ledger_pending"))
         for p in pend:
             print(
-                "  {} {} amount={}: {}".format(
-                    p["id"],
-                    characters.name(p["character"]),
-                    "null" if p["amount"] is None else p["amount"],
-                    p["condition"],
+                t(
+                    "cli.ledger_pending_line",
+                    id=p["id"],
+                    who=characters.name(p["character"]),
+                    amount="null" if p["amount"] is None else p["amount"],
+                    condition=p["condition"],
                 )
             )
     return 0
@@ -1252,19 +1225,19 @@ def cmd_show(state, cfg, a):
     cid = characters.resolve(a.character)
     p = Persona(state, cid)
     led = Ledger(state)
-    print("# %s (%s)  balance %d  gender %s" % (characters.name(cid), cid, led.balance(cid), p.gender()))  # noqa: UP031
-    print("portrait v%04d, %d versions in history (verified)\n" % (p.version(), p.verify()))  # noqa: UP031
-    print(p.portrait().strip() or "(no portrait)")
-    print("\n## last thoughts")
+    print(t("cli.show_head", who=characters.name(cid), id=cid, balance=led.balance(cid), gram=p.gender()))
+    print(t("cli.show_portrait", v=f"{p.version():04d}", n=p.verify()) + "\n")
+    print(p.portrait().strip() or t("cli.no_portrait"))
+    print("\n## " + t("cli.show_thoughts"))
     for thought in p.thoughts(cfg["thoughts_in_prompt"]):
         print("- [{}] {}".format(thought.get("round", ""), thought["thought"]))
     st = led.open_stakes(cid=cid)
     if st:
-        print("\n## open stakes")
+        print("\n## " + t("cli.show_stakes"))
         for e in st:
             print("- %s %s %s: %d (%s)" % (e["id"], e["round"], e["point"], -e["amount"], e.get("reason") or ""))  # noqa: UP031
     if a.spec:
-        print("\n## spec\n" + p.spec())
+        print("\n## " + t("cli.show_spec") + "\n" + p.spec())
     return 0
 
 
@@ -1288,11 +1261,11 @@ def cmd_seed(state, cfg, a):
     did = False
     if a.specs:
         seed_mod.init_state(state, a.specs)
-        print(f"state initialised at {state.root}; specs written")
+        print(t("cli.seed_specs", root=state.root))
         did = True
     if a.ledger:
         got = seed_mod.seed_ledger(state, seed_mod.load_seed(a.ledger))
-        print("ledger seeded: {}".format(", ".join("%s %d" % (characters.name(c), got[c]) for c in characters.IDS)))  # noqa: UP031
+        print(t("cli.seed_ledger", got=", ".join(f"{characters.name(c)} {got[c]}" for c in characters.IDS)))
         did = True
     if did:
         state.commit("team: seed ({})".format(", ".join(x for x, y in (("specs", a.specs), ("ledger", a.ledger)) if y)))
@@ -1310,7 +1283,7 @@ def cmd_seed(state, cfg, a):
             )
         except FatalError as e:
             state.commit(f"team: seed portraits stopped: {str(e)[:100]}")
-            print(f"FATAL: {e}", file=sys.stderr)
+            print(t("cli.fatal", error=e), file=sys.stderr)
             return 2
         if not a.dry_run:
             state.commit("team: seed portraits")
@@ -1342,24 +1315,29 @@ def cmd_tstack(state, cfg, a):
             est_mtok=_est(cfg, a),
             priority=a.priority,
         )
-        print("%s added to the team queue (%d/%d), %s" % (o["id"], len(ts.queue()), ts.queue_max, pri.cell(o)))  # noqa: UP031
+        print(i18n.t("cli.tstack_added", id=o["id"], n=len(ts.queue()), max=ts.queue_max, priority=pri.cell(o)))
     elif act == "start":
         o = ts.start(a.id)
-        print("%s → team line (%d/%d)" % (o["id"], len(ts.in_slots()), ts.slots_n))  # noqa: UP031
+        print(i18n.t("cli.tstack_to_line", id=o["id"], used=len(ts.in_slots()), slots=ts.slots_n))
         cmd = ts.command(o)
         if cmd:
-            print(f"run: {cmd}   (then without --dry-run)")
+            print(i18n.t("cli.tstack_run", cmd=cmd))
     elif act == "set":
         spent = _spent(a)
         if a.cost is not None:  # deprecated: the spend is MTok now; converted once
             from . import effort
 
             if spent is not None:
-                raise ValueError("give --spent-mtok (or --transcript), not --cost too")
+                raise ValueError(i18n.t("cli.tstack_cost_both"))
             spent = round(effort.from_usd(a.cost, cfg), 4)
             print(
-                f"warning: --cost is deprecated (the spend is in MTok now): read as --spent-mtok {spent:g}, {effort.fmt(spent, cfg)} "
-                f"({a.cost:g} / usage.usd_per_mtok {effort.usd_per_mtok(cfg):g})",
+                i18n.t(
+                    "cli.tstack_cost_read",
+                    spent=f"{spent:g}",
+                    share=effort.fmt(spent, cfg),
+                    cost=f"{a.cost:g}",
+                    rate=f"{effort.usd_per_mtok(cfg):g}",
+                ),
                 file=sys.stderr,
             )
         ts.set(
@@ -1377,13 +1355,13 @@ def cmd_tstack(state, cfg, a):
             clear_est=_clears(a),
             priority=a.priority,
         )
-        print(f"{a.id} updated")
+        print(i18n.t("cli.updated", id=a.id))
     elif act == "move":
         ts.move(a.id, a.at)
-        print("%s → team queue position %d" % (a.id, [o["id"] for o in ts.queue()].index(a.id) + 1))  # noqa: UP031
+        print(i18n.t("cli.tstack_moved", id=a.id, at=[o["id"] for o in ts.queue()].index(a.id) + 1))
     elif act == "done":
         ts.done(a.id, a.reason)
-        print(f"{a.id} left the team stack ({a.reason})")
+        print(i18n.t("cli.tstack_left", id=a.id, reason=a.reason))
     elif act == "take":
         from .tracks import Tracks
 
@@ -1421,12 +1399,11 @@ def cmd_tracks(state, cfg, a):
     if act == "import":
         made = tr.import_json(a.file, dry_run=a.dry_run)
         print(
-            "%s %d tracks, %d cars from %s"  # noqa: UP031
-            % (
-                "DRY RUN: would import" if a.dry_run else "imported",
-                len(made),
-                sum(len(t["cars"]) for t in made),
-                a.file,
+            i18n.t(
+                "cli.tracks_import_dry" if a.dry_run else "cli.tracks_imported",
+                tracks=len(made),
+                cars=sum(len(x["cars"]) for x in made),
+                file=a.file,
             )
         )
         print()
@@ -1441,13 +1418,13 @@ def cmd_tracks(state, cfg, a):
         return _cmd_car(state, cfg, tr, a)
     if act == "add":
         t = tr.add(a.title, at=a.at, est_mtok=_est(cfg, a, allow_range=True), note=a.note)
-        print("%s added (position %d)" % (t["id"], tr.data["tracks"].index(t) + 1))  # noqa: UP031
+        print(i18n.t("cli.track_added", id=t["id"], at=tr.data["tracks"].index(t) + 1))
         tid = t["id"]
     elif act == "set":
         tr.set(
             a.id, title=a.title, est_mtok=_est(cfg, a, allow_range=True), clear_est=_clears(a), at=a.at, add_note=a.note
         )
-        print(f"{a.id} updated")
+        print(i18n.t("cli.updated", id=a.id))
         tid = a.id
     elif act == "close":
         _, lines = tr.close(a.id, why=a.why, archive=a.archive)
@@ -1477,7 +1454,7 @@ def _cmd_check(state, cfg, a):
         if not pr and car.car is not None and car.car.get("in"):  # a pulled car's PR is its locomotive's
             pr = (car.tracks.lead_of(car.car)[1] or {}).get("pr")
         if not pr:
-            raise ValueError(f"{ref} has no PR: --pr N, or set it first (stack set … --pr N / tracks car set … --pr N)")
+            raise ValueError(t("cli.check_no_pr", ref=ref))
         reading = marks.Reading(state, cfg, ref, pr=pr)
         if not reading.plist:
             raise ValueError(t("cli.checks_empty"))
@@ -1501,11 +1478,11 @@ def _cmd_check(state, cfg, a):
         new = marks.by_hand(rec.get("marks"), label, mark, a.line)
         marks.save(state, cfg, a.ref, new, by="tracks car check", hand=label, mark=mark, line=a.line)
         wrote = True
-        what = f"{label} {marks.MARK_RU[mark]}"
+        what = f"{label} {marks.MARK_LABELS[mark]}"
         print(
-            t("cli.mark_by_hand_line", ref=ref, label=label, mark=marks.MARK_RU[mark], line=a.line)
+            t("cli.mark_by_hand_line", ref=ref, label=label, mark=marks.MARK_LABELS[mark], line=a.line)
             if a.line
-            else t("cli.mark_by_hand", ref=ref, label=label, mark=marks.MARK_RU[mark])
+            else t("cli.mark_by_hand", ref=ref, label=label, mark=marks.MARK_LABELS[mark])
         )
     else:
         if a.line or a.pr:
@@ -1542,7 +1519,7 @@ def _cmd_car(state, cfg, tr, a):
             area=a.area,
             note="%s: %s" % (today(), a.note.strip()) if (a.note or "").strip() else None,  # noqa: UP031
         )
-        print("{}:{} added, {}".format(t["id"], c["n"], pri.cell(c)))
+        print(i18n.t("cli.car_added", ref=f"{t['id']}:{c['n']}", priority=pri.cell(c)))
     elif act == "set":
         before = [tr.moved_note(a.ref), tr.closed_note(*tr.car(a.ref))]  # the car as it was, before the write
         t, c = tr.car_set(
@@ -1574,7 +1551,7 @@ def _cmd_car(state, cfg, tr, a):
         for line in before:
             if line:
                 print(line)
-        print("{}:{} updated".format(t["id"], c["n"]))
+        print(i18n.t("cli.updated", id=f"{t['id']}:{c['n']}"))
         for line in tr.stage_lines:
             print(line)
     elif act == "move" and (a.to or a.n is not None):
@@ -1589,11 +1566,11 @@ def _cmd_car(state, cfg, tr, a):
         return 0
     elif act == "move":
         if a.at is None:
-            raise ValueError("tracks car move: --at K (its place), or --to tr-NNNN / --n NEW (another track or name)")
+            raise ValueError(i18n.t("cli.car_move_how"))
         if a.why:
-            raise ValueError("--why goes with --to or --n")
+            raise ValueError(i18n.t("cli.car_move_why"))
         t, c = tr.car_move(a.ref, a.at)
-        print("%s:%s → position %d" % (t["id"], c["n"], t["cars"].index(c) + 1))  # noqa: UP031
+        print(i18n.t("cli.car_moved", ref=f"{t['id']}:{c['n']}", at=t["cars"].index(c) + 1))
     elif act == "stack":
         t, c = tr.car(a.ref)
         _obj, msgs = tr.car_stack(a.ref, start=a.start, force=a.force, why=a.why)
@@ -1691,7 +1668,7 @@ def cmd_trains(state, cfg, a):
             add_note=a.note,
             priority=a.priority,
         )
-        print("{} updated".format(tn["name"]))
+        print(t("cli.updated", id=tn["name"]))
         name = tn["name"]
     elif act == "state":
         lines = tr.set_state(a.name, a.to, why=a.why, force=a.force, word=a.word)
@@ -1823,28 +1800,21 @@ def cmd_principles(state, cfg, a):
                         )
                     )
             print(
-                "words: %d, subs: %d, check: %s"  # noqa: UP031
-                % (
-                    sum(len(it["words"]) for it in items),
-                    sum(len(it["subs"]) for it in items),
-                    ", ".join(
-                        "pc-%04d%s" % (it["n"], it["suffix"])  # noqa: UP031
-                        for it in items
-                        if it["check"]
-                    )
-                    or "none",
+                t(
+                    "cli.principles_counts",
+                    words=sum(len(it["words"]) for it in items),
+                    subs=sum(len(it["subs"]) for it in items),
+                    check=", ".join(f"pc-{it['n']:04d}{it['suffix']}" for it in items if it["check"])
+                    or t("cli.none_word"),
                 )
             )
             return 0
         path, changed = p.write()
         if changed is None:
             print(f"{path}: {_rendered(state, changed)}")
-        print(
-            "imported %d principles from %s; the render equals it line for line, but the banner and the sections' "  # noqa: UP031
-            "headings" % (n, a.file)
-        )
+        print(t("cli.principles_imported", n=n, file=a.file))
         if changed is not None:
-            print(f"{path} is rendered from the depot now and read-only (chmod a-w): change it with depot2 principles")
+            print(t("cli.principles_read_only", path=path))
         print()
         print(p.md(), end="")
         state.commit("team: principles import (%d principles)" % n)  # noqa: UP031
@@ -1856,27 +1826,19 @@ def cmd_principles(state, cfg, a):
         to_target = not a.out or os.path.abspath(os.path.expanduser(a.out)) == p.target()
         drift = p.drift() if to_target and not p.live_target() else None  # a copy writes no live file: no drift
         if drift and not a.overwrite:
-            raise QueueError(
-                f"{p.target()} was edited by hand ({drift}): carry the change over with depot2 principles set|add, or "
-                "write the depot's render over it: principles render --overwrite"
-            )
+            raise QueueError(t("cli.principles_drift_render", path=p.target(), drift=drift))
         path, changed = p.write(a.out)
-        print(
-            "{}: {}".format(path, _rendered(state, changed, "rendered from the depot", "already as the depot has it"))
-        )
+        print("{}: {}".format(path, _rendered(state, changed, t("cli.rendered_from_depot"), t("cli.rendered_same"))))
         return 0
     if act == "head" and a.text is None:
         print("\n".join(p.head()).rstrip("\n") + "\n", end="")
         return 0
     drift = None if p.live_target() else p.drift()
     if drift and not a.overwrite:
-        raise QueueError(
-            f"{p.target()} was edited by hand ({drift}): nothing changed. Carry the edit over with this command, then "
-            "--overwrite (the render writes over the hand edit)"
-        )
+        raise QueueError(t("cli.principles_drift_set", path=p.target(), drift=drift))
     if act == "head":
         p.set_head(a.text)
-        print("the head of PRINCIPLES.md replaced (the history keeps the old one)")
+        print(t("cli.principles_head_replaced"))
         if p.target():
             path, changed = p.write()
             print(f"{path}: {_rendered(state, changed)}")
@@ -1897,7 +1859,7 @@ def cmd_principles(state, cfg, a):
             check=bool(check),
             order=a.order,
         )
-        print("{} added (principle {})".format(e["id"], e["n"]))
+        print(t("cli.principle_added", id=e["id"], n=e["n"]))
     elif act == "set":
         e = p.set(
             a.id,
@@ -1915,7 +1877,7 @@ def cmd_principles(state, cfg, a):
             links=a.link,
             notes=a.note,
         )
-        print("{} updated".format(e["id"]))
+        print(t("cli.updated", id=e["id"]))
     elif act == "replace":
         e = p.replace(a.id, a.by, reason=a.reason)
         print(t("cli.principle_replaced", id=e["id"], by=a.by))
@@ -1931,13 +1893,10 @@ def cmd_principles(state, cfg, a):
     return 0
 
 
-def _rendered(state, changed, yes="rendered again", no="unchanged"):
+def _rendered(state, changed, yes=None, no=None):
     if changed is None:
-        return (
-            f"not rendered: it is the live depot's and this depot ({state.root}) another — a copy writes no live file; "
-            "principles render --out PATH renders it elsewhere"
-        )
-    return yes if changed else no
+        return t("cli.rendered_not", root=state.root)
+    return (yes or t("cli.rendered_again")) if changed else (no or t("cli.rendered_unchanged"))
 
 
 def cmd_merge(state, cfg, a):
@@ -1953,7 +1912,7 @@ def cmd_merge(state, cfg, a):
     if act == "run":
         if a.ensure:
             if a.dry_run or a.once:
-                raise ValueError("merge run --ensure starts the whole runner: not with --dry-run or --once")
+                raise ValueError(t("cli.merge_ensure_alone"))
             rc, lines = merge.ensure(state, cfg, sets=a.set)
             for line in lines:
                 print(line)
@@ -1980,37 +1939,36 @@ def cmd_merge(state, cfg, a):
             items = res.items()
             for it in items:
                 print(
-                    "%s  %s  ours %s  theirs %s  %d bytes  %s%s"  # noqa: UP031
-                    % (
-                        it["added"][:16],
-                        it["file"],
-                        it["ours"][:12],
-                        it["theirs"][:12],
-                        it["bytes"],
-                        it["key"][:25] + "…",
-                        "  ({})".format(it["note"]) if it.get("note") else "",
+                    t(
+                        "cli.resolution_line",
+                        added=it["added"][:16],
+                        file=it["file"],
+                        ours=it["ours"][:12],
+                        theirs=it["theirs"][:12],
+                        bytes=it["bytes"],
+                        sha=it["key"][:25] + "…",
+                        note=f"  ({it['note']})" if it.get("note") else "",
                     )
                 )
             if not items:
-                print("no prepared resolutions")
+                print(t("cli.resolutions_none"))
             return 0
         if a.res_action == "add":
             it, replaced = res.add(a.file, a.ours, a.theirs, a.src, note=a.note, replace=a.replace)
             print(
-                "%s a prepared resolution for %s: ours %s, theirs %s (%d bytes, sha256 %s)"  # noqa: UP031
-                % (
-                    "replaced" if replaced else "added",
-                    it["file"],
-                    it["ours"][:12],
-                    it["theirs"][:12],
-                    it["bytes"],
-                    it["sha256"][:12],
+                t(
+                    "cli.resolution_replaced" if replaced else "cli.resolution_added",
+                    file=it["file"],
+                    ours=it["ours"][:12],
+                    theirs=it["theirs"][:12],
+                    bytes=it["bytes"],
+                    sha=it["sha256"][:12],
                 )
             )
             state.commit("team: merge resolve add {} ({})".format(it["file"], it["key"][:25]))
             return 0
         it = res.drop(a.key)
-        print("dropped the prepared resolution for {} ({}): {}".format(it["file"], it["key"][:25], a.reason))
+        print(t("cli.resolution_dropped", file=it["file"], name=it["key"][:25], reason=a.reason))
         state.commit("team: merge resolve drop {} ({})".format(it["file"], a.reason[:60]))
         return 0
     if act == "add":
@@ -2081,10 +2039,10 @@ def _label_words(labels):
 
 
 def _train_state(text):
-    from .trains import STATE_RU
+    from .trains import STATE_LABELS
 
     s = (text or "").strip().lower()
-    s = _label_words(STATE_RU).get(i18n.fold(s), s)
+    s = _label_words(STATE_LABELS).get(i18n.fold(s), s)
     if s in ("design", "impl", "merge"):
         return s
     if s == "arrived":
@@ -2095,7 +2053,7 @@ def _train_state(text):
 
 
 def _unrecognized(argv, extra):
-    msg = "unrecognized arguments: {}".format(" ".join(extra))
+    msg = t("cli.unrecognized", args=" ".join(extra))
     try:
         i = argv.index(extra[0])
     except ValueError:
@@ -2112,9 +2070,7 @@ def _unrecognized(argv, extra):
     while k < len(argv) and not argv[k].startswith("-"):
         k += 1
     words += argv[i:k]
-    return msg + ' — if «{}» belongs to {}, the value goes in quotes: {} "{}"'.format(
-        " ".join(argv[i:k]), opt, opt, " ".join(words)
-    )
+    return t("cli.unrecognized_quote", msg=msg, value=" ".join(argv[i:k]), opt=opt, words=" ".join(words))
 
 
 def _pr_or_none(text):
@@ -2127,33 +2083,32 @@ def _pr_or_none(text):
         raise argparse.ArgumentTypeError(t("cli.pr_or_none", value=text)) from None
 
 
-def _force_args(q, what):
-    q.add_argument("--force", action="store_true", help=f"past {what} (soft): only with --why, recorded as forced")
-    q.add_argument("--why", help="why it goes past the gate (with --force)")
+def _force_args(q, key):
+    """--force past the gates named by the message `key` (a whole line of the help), and its --why."""
+    q.add_argument("--force", action="store_true", help=t(key))
+    q.add_argument("--why", help=t("cli.arg.force.why"))
 
 
 def _dod_args(q):
-    q.add_argument("--heavy", help="Heavy (the full test run elsewhere): green, red, local, n/a or words")
-    q.add_argument("--scan", help="the private scan: clean (its last line CLEAN), dirty, or words")
-    q.add_argument("--shots", help="the screenshots: yes (looked at), n/a (nothing to see), or words")
+    q.add_argument("--heavy", help=t("cli.arg.dod.heavy"))
+    q.add_argument("--scan", help=t("cli.arg.dod.scan"))
+    q.add_argument("--shots", help=t("cli.arg.dod.shots"))
 
 
 def _take_args(q):
     q.add_argument("id")
-    q.add_argument("--n", help="the new car's name (default: the next free number; a taken one is refused)")
-    q.add_argument("--size", help="the new car's size, a key of usage.sizes (doc S M L)")
-    q.add_argument("--title", help="the new car's title (default: the entry's)")
+    q.add_argument("--n", help=t("cli.arg.take.n"))
+    q.add_argument("--size", help=t("cli.arg.take.size"))
+    q.add_argument("--title", help=t("cli.arg.take.title"))
 
 
 def _effort_args(q, spent=False):
-    q.add_argument("--size", help="a key of usage.sizes (doc S M L), in %%UW")
-    q.add_argument("--est-pct", help="the expected effort in %%UW (instead of the size's)")
-    q.add_argument("--est-mtok", help="… or in MTok")
+    q.add_argument("--size", help=t("cli.arg.effort.size"))
+    q.add_argument("--est-pct", help=t("cli.arg.effort.est-pct"))
+    q.add_argument("--est-mtok", help=t("cli.arg.effort.est-mtok"))
     if spent:
-        q.add_argument("--spent-mtok", type=float, help="the spend in MTok (price-weighted input-equivalent)")
-        q.add_argument(
-            "--transcript", metavar="FILE", help="… or summed from an agent's transcript (.jsonl or a task's .output)"
-        )
+        q.add_argument("--spent-mtok", type=float, help=t("cli.arg.effort.spent-mtok"))
+        q.add_argument("--transcript", metavar="FILE", help=t("cli.arg.effort.transcript"))
 
 
 # The commands outside the data's migration: seed and init make the data, `web` answers 503 itself while it waits,
@@ -2204,59 +2159,57 @@ ID_OF = {
     "principle": "pc-NNNN",
     "tracks": "tr-NNNN",
     "track": "tr-NNNN",
-    "car": "the car: tr-NNNN:N or st-NNNN",
 }
-ARG_HELP = {
-    "id": "{id}",
-    "ids": "one or more: {id}",
-    "ref": "the car, tr-NNNN:N (an old ref of a moved car finds it)",
-    "track": "the track, tr-NNNN",
-    "name": "the train's name (a slug, e.g. search-v1)",
-    "pr": "the PR's number",
-    "file": "the file it reads",
-    "text": "what it is, in words",
-    "character": "a character: builder, painter, counter, chronicler, keeper, or the Russian name",
-    "n": "how many tokens (a whole number, 1 or more)",
-    "outcome": "moved: the price back + 1; burn: nothing back; refund: the price back",
-    "gender": "f (feminine) or m (masculine)",
-    "round": "the round's id (its folder under rounds/)",
-    "point": "the point's id in that round: B1, Q2, N3 …",
-    "json": "the data as JSON (README «JSON formats»)",
-    "all": "the closed ones too",
-    "reason": "why, in words (kept in the history)",
-    "why": "why, in words (kept in the history)",
-    "note": "a note, kept in its notes",
-    "title": "its title",
-    "brief": "its brief: the file's path",
-    "branch": "its git branch",
-    "status": "its status, in words",
-    "at": "its place in the list, from 1",
-    "depends": "an object it waits for, st-/tm-NNNN (repeatable)",
-    "autostart": "yes or no: a freed line takes it by itself (trains next); no — the owner's word, stack start",
-    "after": "what it waits for (repeatable): a car of its track (3, B2a), tr-NNNN:N, a track tr-NNNN, a train's name, "
-    "st-/tm-NNNN, #PR",
-    "no_after": "it waits for nothing (clears --after)",
-    "start": "onto a free line now: the gate into the build (the DoR, the lines, its train)",
-    "when": "the start's condition in words (shown, never checked)",
-    "slots": '"max N" or all-free: the lines its cars may take at once',
-    "met": "the condition landed (the reason carries the evidence)",
-    "owner": "the owner lifts it (written as his decision about the locker)",
-    "kind": "its kind",
-    "input": "the input file the round reads",
-    "who": "all, or one character",
-    "answer": "the answer, in words",
-    "by": "who (kept in the history)",
-    "link": "a link: dec-…, tr-…:…, #PR or a URL (repeatable)",
-    "date": "YYYY-MM-DD (default today)",
-    "words": "the owner's words, verbatim",
-    "result": "a result file (repeatable; copied into orders.results_dir/<id>/)",
-    "only": "one character only",
-    "spec": "its spec too",
-    "dry_run": "say what it would do, write nothing",
-    "ballot_dir": "where the ballot files are",
-    "review_dir": "where the review files are",
-    "to": "tr-NNNN (a new car), tr-NNNN:N (a car that is), st-/tm-NNNN (an object, linked only)",
-}
+ARG_HELP = (  # the dests that get a help line of their own when they have none: the messages cli.argdef.<dest>
+    "id",
+    "ids",
+    "ref",
+    "track",
+    "name",
+    "pr",
+    "file",
+    "text",
+    "character",
+    "n",
+    "outcome",
+    "gender",
+    "round",
+    "point",
+    "json",
+    "all",
+    "reason",
+    "why",
+    "note",
+    "title",
+    "brief",
+    "branch",
+    "status",
+    "at",
+    "depends",
+    "autostart",
+    "after",
+    "no_after",
+    "start",
+    "when",
+    "slots",
+    "met",
+    "owner",
+    "kind",
+    "input",
+    "who",
+    "answer",
+    "by",
+    "link",
+    "date",
+    "words",
+    "result",
+    "only",
+    "spec",
+    "dry_run",
+    "ballot_dir",
+    "review_dir",
+    "to",
+)
 
 
 def _fill_help(ap, cmd=None):
@@ -2268,88 +2221,84 @@ def _fill_help(ap, cmd=None):
             for name, sp in a.choices.items():
                 _fill_help(sp, cmd or name)
         elif not isinstance(a, argparse._HelpAction) and not a.help and a.dest in ARG_HELP:
-            a.help = ARG_HELP[a.dest].replace("{id}", ID_OF.get(cmd, "its id"))
+            a.help = t("cli.argdef." + a.dest, id=ID_OF.get(cmd) or t("cli.id_car" if cmd == "car" else "cli.id_its"))
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="depot2", description=__doc__, epilog=t("about.note"))
+    ap = argparse.ArgumentParser(prog="depot2", description=t("cli.description"), epilog=t("about.note"))
     ap.add_argument(
         "--state",
         default=os.environ.get("DEPOT2_STATE", config.DEFAULT_STATE),
-        help="the state dir (default %(default)s)",
+        help=t("cli.arg.state"),
     )
     ap.add_argument(
         "--set",
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="override a config value for this run, e.g. stack.slots=6",
+        help=t("cli.arg.set"),
     )
     sub = ap.add_subparsers(dest="cmd")
     sub.required = True
 
-    p = sub.add_parser("db", help="SQLite storage: inspect and back up")
+    p = sub.add_parser("db", help=t("cli.cmd.db"))
     dsub = p.add_subparsers(dest="action", required=True)
-    dsub.add_parser("status", help="storage and indexing status")
-    q = dsub.add_parser("backup", help="write a consistent database snapshot to a new file")
-    q.add_argument("target", help="new backup file")
-    dsub.add_parser("check", help="database integrity and foreign-key checks")
-    q = dsub.add_parser(
-        "export", help="every resource of the database into a new folder as the files of before (JSON, JSONL)"
-    )
-    q.add_argument("target", help="a new folder (it must not exist)")
+    dsub.add_parser("status", help=t("cli.cmd.db.status"))
+    q = dsub.add_parser("backup", help=t("cli.cmd.db.backup"))
+    q.add_argument("target", help=t("cli.arg.db.backup.target"))
+    dsub.add_parser("check", help=t("cli.cmd.db.check"))
+    q = dsub.add_parser("export", help=t("cli.cmd.db.export"))
+    q.add_argument("target", help=t("cli.arg.db.export.target"))
     p.set_defaults(fn=cmd_db, mutates=False)
 
-    p = sub.add_parser("search", help="FTS5 search, or explicitly enabled vector search")
-    p.add_argument("query", nargs="?", help="words or quoted phrases to find")
-    p.add_argument("--type", help="entity type, e.g. car, track, train, wish, decision")
-    p.add_argument("--stage", help="lifecycle stage or status")
-    p.add_argument("--limit", type=int, default=20, help="results per page, 1..100 (default 20)")
-    p.add_argument("--offset", type=int, default=0, help="number of results to skip (default 0)")
+    p = sub.add_parser("search", help=t("cli.cmd.search"))
+    p.add_argument("query", nargs="?", help=t("cli.arg.search.query"))
+    p.add_argument("--type", help=t("cli.arg.search.type"))
+    p.add_argument("--stage", help=t("cli.arg.search.stage"))
+    p.add_argument("--limit", type=int, default=20, help=t("cli.arg.search.limit"))
+    p.add_argument("--offset", type=int, default=0, help=t("cli.arg.search.offset"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--vector", action="store_true", help="use embeddings instead of FTS5")
-    p.add_argument("--rebuild", action="store_true", help="rebuild derived search indexes")
-    p.add_argument("--embeddings", action="store_true", help="with --rebuild: refresh pending embeddings")
+    p.add_argument("--vector", action="store_true", help=t("cli.arg.search.vector"))
+    p.add_argument("--rebuild", action="store_true", help=t("cli.arg.search.rebuild"))
+    p.add_argument("--embeddings", action="store_true", help=t("cli.arg.search.embeddings"))
     p.set_defaults(fn=cmd_search, mutates=False)
 
-    p = sub.add_parser("round", help="run a team round")
-    p.add_argument("--kind", choices=("ballot", "review", "discuss", "brainstorm"), help="required, but with --resume")
-    p.add_argument("--brainstorm", metavar="BS_ID", help="brainstorm: the approved entry to run (bs-NNNN)")
-    p.add_argument("--input", help="questions file (ballot), topic file (discuss), notes (review)")
-    p.add_argument("--context", action="append", help="another file for the bundle (repeatable)")
-    p.add_argument("--since", help="review: PRs merged after this ISO time (default: the last review)")
-    p.add_argument("--pr", type=int, help="review: ONE PR (gh pr view: body and files) instead of the merges")
+    p = sub.add_parser("round", help=t("cli.cmd.round"))
+    p.add_argument("--kind", choices=("ballot", "review", "discuss", "brainstorm"), help=t("cli.arg.round.kind"))
+    p.add_argument("--brainstorm", metavar="BS_ID", help=t("cli.arg.round.brainstorm"))
+    p.add_argument("--input", help=t("cli.arg.round.input"))
+    p.add_argument("--context", action="append", help=t("cli.arg.round.context"))
+    p.add_argument("--since", help=t("cli.arg.round.since"))
+    p.add_argument("--pr", type=int, help=t("cli.arg.round.pr"))
     p.add_argument(
         "--only",
         metavar="CHARACTER",
-        help="a solo round: ONE character (id or name); round 1 and the lock pass, no debate",
+        help=t("cli.arg.round.only"),
     )
-    p.add_argument(
-        "--item", metavar="TM_ID", help="the team stack item this round runs: it records the round and its cost"
-    )
+    p.add_argument("--item", metavar="TM_ID", help=t("cli.arg.round.item"))
     p.add_argument(
         "--resume",
         metavar="ROUND_ID",
-        help="go on with a round a fatal error aborted: its answers saved stay, only the missing are called",
+        help=t("cli.arg.round.resume"),
     )
-    p.add_argument("--dry-run", action="store_true", help="no model calls: prompt sizes and the plan")
+    p.add_argument("--dry-run", action="store_true", help=t("cli.arg.round.dry-run"))
     p.set_defaults(fn=cmd_round, mutates=True)
 
-    p = sub.add_parser("report", help="rebuild a round's report.md from its saved data (no model call)")
-    p.add_argument("--round", required=True, metavar="ROUND_ID", help="e.g. 2031-04-02-discuss-2")
+    p = sub.add_parser("report", help=t("cli.cmd.report"))
+    p.add_argument("--round", required=True, metavar="ROUND_ID", help=t("cli.arg.report.round"))
     p.set_defaults(fn=cmd_report, mutates=True)
 
-    p = sub.add_parser("payout", help="record the owner's payout")
+    p = sub.add_parser("payout", help=t("cli.cmd.payout"))
     p.add_argument("character")
     p.add_argument("n", type=int)
     p.add_argument("--reason", required=True)
     p.add_argument("--round")
     p.add_argument("--point")
-    p.add_argument("--settles", help="close a pending item (pend-NNNN) with this payout")
+    p.add_argument("--settles", help=t("cli.arg.payout.settles"))
     p.set_defaults(fn=cmd_payout, mutates=True)
 
-    p = sub.add_parser("fine", help="the owner's fine: take n tokens (never below zero)")
-    p.add_argument("character", help="a character or 'all'")
+    p = sub.add_parser("fine", help=t("cli.cmd.fine"))
+    p.add_argument("character", help=t("cli.arg.fine.character"))
     p.add_argument("n", type=int)
     p.add_argument("--reason", required=True)
     p.add_argument("--round")
@@ -2358,143 +2307,129 @@ def build_parser():
 
     p = sub.add_parser(
         "refund",
-        help="refund open stakes of an older round (the owner's call); "
-        "--auto: return them as a round does when it ends",
+        help=t("cli.cmd.refund"),
     )
-    p.add_argument("character", help="a character or 'all'")
+    p.add_argument("character", help=t("cli.arg.fine.character"))
     p.add_argument("--round", required=True)
     p.add_argument("--point")
-    p.add_argument("--reason", help="required, except with --auto")
+    p.add_argument("--reason", help=t("cli.arg.refund.reason"))
     p.add_argument(
         "--auto",
         action="store_true",
-        help="all only: auto_refund every open stake of the round (not an owner action, no reflection)",
+        help=t("cli.arg.refund.auto"),
     )
     p.set_defaults(fn=cmd_refund, mutates=True)
 
-    p = sub.add_parser("forfeit", help="close open stakes of an older round the owner does NOT return")
-    p.add_argument("character", help="a character or 'all'")
+    p = sub.add_parser("forfeit", help=t("cli.cmd.forfeit"))
+    p.add_argument("character", help=t("cli.arg.fine.character"))
     p.add_argument("--round", required=True)
     p.add_argument("--point")
     p.add_argument("--reason", required=True)
     p.set_defaults(fn=cmd_forfeit, mutates=True)
 
-    p = sub.add_parser("brainstorm", help="the team's own brainstorms: list, or cancel one that never ran")
+    p = sub.add_parser("brainstorm", help=t("cli.cmd.brainstorm"))
     bsub = p.add_subparsers(dest="action")
     bsub.required = True
-    q = bsub.add_parser("list", help="the approved ones (--all: done, failed, cancelled too)")
+    q = bsub.add_parser("list", help=t("cli.cmd.brainstorm.list"))
     q.add_argument("--all", action="store_true")
     q.add_argument("--json", action="store_true", help=t("cli.help.queues_json"))
     q.set_defaults(fn=cmd_brainstorm, mutates=False)
-    q = bsub.add_parser("cancel", help="it never ran: every fee comes back (brainstorm_refund)")
+    q = bsub.add_parser("cancel", help=t("cli.cmd.brainstorm.cancel"))
     q.add_argument("id")
     q.add_argument("--reason", required=True)
     q.set_defaults(fn=cmd_brainstorm, mutates=True)
 
-    p = sub.add_parser("orders", help="the queue of measurement and test-run orders")
-    p.add_argument("--all", action="store_true", help="settled ones too")
+    p = sub.add_parser("orders", help=t("cli.cmd.orders"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.orders.all"))
     p.add_argument("--json", action="store_true", help=t("cli.help.queues_json"))
     p.set_defaults(fn=cmd_orders, mutates=False)
 
-    p = sub.add_parser("order", help="an order: done (the orchestrator ran it) or settle (the owner decides)")
+    p = sub.add_parser("order", help=t("cli.cmd.order"))
     osub = p.add_subparsers(dest="action")
     osub.required = True
-    q = osub.add_parser("done", help="record the results (copied into orders.results_dir/<id>/)")
+    q = osub.add_parser("done", help=t("cli.cmd.order.done"))
     q.add_argument("id")
     q.add_argument("--result", nargs="+", required=True, metavar="FILE")
     q.add_argument("--note")
     q.set_defaults(fn=cmd_order, mutates=True)
-    q = osub.add_parser("settle", help="moved = the price back + 1; burn = nothing; refund = the price back")
+    q = osub.add_parser("settle", help=t("cli.cmd.order.settle"))
     q.add_argument("id")
     q.add_argument("outcome", choices=("moved", "burn", "refund"))
     q.add_argument("--reason", required=True)
     q.set_defaults(fn=cmd_order, mutates=True)
 
-    p = sub.add_parser(
-        "stack", help="the agents' lines, the post-stack and the queue (stack.json); no action: print it"
-    )
+    p = sub.add_parser("stack", help=t("cli.cmd.stack"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
     ssub = p.add_subparsers(dest="action")
-    q = ssub.add_parser("add", help="into the queue")
+    q = ssub.add_parser("add", help=t("cli.cmd.stack.add"))
     q.add_argument("--title", required=True)
     q.add_argument("--brief")
     q.add_argument("--branch")
     q.add_argument("--pr", type=int)
     q.add_argument("--status")
     q.add_argument("--depends", action="append", metavar="ST_ID")
-    q.add_argument("--at", type=int, help="the queue position, from 1")
+    q.add_argument("--at", type=int, help=t("cli.arg.stack.add.at"))
     q.add_argument(
         "--autostart",
         metavar="yes|no",
-        help="a freed line takes it by itself (trains next); default no: the owner's word, stack start",
+        help=t("cli.arg.stack.add.autostart"),
     )
-    q.add_argument(
-        "--stage", help="its first stage: bogie, sketch or project (default: sketch with --brief, else bogie)"
-    )
+    q.add_argument("--stage", help=t("cli.arg.stack.add.stage"))
     _effort_args(q)
     pri.add_arg(q)
     q = ssub.add_parser(
         "start",
-        help="queue → line (whatever its autostart says; a parked object comes back); "
-        "post-stack → a line, or the head of the queue (back for work); refused for "
-        "the object of a merged or dropped car",
+        help=t("cli.cmd.stack.start"),
     )
     q.add_argument("id")
     q.add_argument("--branch")
-    q.add_argument("--reason", help="why it comes back (from the post-stack: the owner's word)")
-    _force_args(q, "the gate into the build: the DoR, the lines")
+    q.add_argument("--reason", help=t("cli.arg.stack.start.reason"))
+    _force_args(q, "cli.force.stack_start")
     q = ssub.add_parser(
         "post",
-        help="line → the post-stack: its PR is ready (CI green) and waits only for the "
-        "owner's merge; the line is free (stack.post_max, 4); refused for the object "
-        "of a merged or dropped car",
+        help=t("cli.cmd.stack.post"),
     )
     q.add_argument("id")
     q.add_argument("--reason")
-    q.add_argument("--ci", help="the PR's CI as last seen (default: the one recorded, else green)")
+    q.add_argument("--ci", help=t("cli.arg.stack.post.ci"))
     _dod_args(q)
-    _force_args(q, "the gate into the acceptance: the DoD, the post-stack's places")
-    q = ssub.add_parser("set", help="change an object's fields")
+    _force_args(q, "cli.force.stack_post")
+    q = ssub.add_parser("set", help=t("cli.cmd.stack.set"))
     q.add_argument("id")
     for f in ("--status", "--branch", "--title", "--brief"):
         q.add_argument(f)
     q.add_argument("--pr", type=int)
-    q.add_argument("--ci", help="the PR's CI as last seen: green, red, pending or words (stamped now)")
+    q.add_argument("--ci", help=t("cli.arg.stack.set.ci"))
     _dod_args(q)
     q.add_argument("--autostart", metavar="yes|no")
-    q.add_argument("--note", help="append a dated line to the object's notes (the web shows them)")
+    q.add_argument("--note", help=t("cli.arg.stack.set.note"))
     _effort_args(q, spent=True)  # --est-pct none / --est-mtok none clears the estimate
     pri.add_arg(q)  # a car's object: its car takes it too (one car)
-    q = ssub.add_parser("move", help="reorder the queue")
+    q = ssub.add_parser("move", help=t("cli.cmd.stack.move"))
     q.add_argument("id")
     q.add_argument("--at", type=int, required=True)
     q = ssub.add_parser(
         "take",
-        help="an object that is no car becomes a new car of the track, and stays in its place as "
-        "the car's object (its stage, brief, PR, size; from: st-NNNN)",
+        help=t("cli.cmd.stack.take"),
     )
     _take_args(q)
-    q.add_argument("--to", required=True, metavar="TRACK", help="tr-NNNN")
-    q = ssub.add_parser(
-        "done", help="merged, closed or dropped: it leaves the stack (a track's car's object: --car is required)"
-    )
+    q.add_argument("--to", required=True, metavar="TRACK", help=t("cli.arg.stack.take.to"))
+    q = ssub.add_parser("done", help=t("cli.cmd.stack.done"))
     q.add_argument("id")
     q.add_argument("--reason", required=True)
     q.add_argument(
         "--car",
         choices=("merged", "dropped", "back"),
-        help="what it becomes; required for a track's car's object (never guessed): merged, dropped, or "
-        "back (a car with no PR returns to its track as it was, its stack link cleared)",
+        help=t("cli.arg.stack.done.car"),
     )
     q = ssub.add_parser(
         "park",
-        help="a PR that waits frees its line: a car's object goes back to its track "
-        "(status pr, PR kept); any other object → the head of the queue",
+        help=t("cli.cmd.stack.park"),
     )
     q.add_argument("id")
     q.add_argument("--reason", required=True)
-    q = ssub.add_parser("unlock", help="lift a lock: --met (the condition landed) or --owner")
+    q = ssub.add_parser("unlock", help=t("cli.cmd.stack.unlock"))
     q.add_argument("id")
     g = q.add_mutually_exclusive_group(required=True)
     g.add_argument("--met", action="store_true")
@@ -2502,138 +2437,132 @@ def build_parser():
     q.add_argument("--reason", required=True)
     p.set_defaults(fn=cmd_stack, mutates=False)
 
-    p = sub.add_parser("ballots", help="the owner's ballot queue (ballots.json); no action: print it")
+    p = sub.add_parser("ballots", help=t("cli.cmd.ballots"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="answered and dropped too")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.ballots.all"))
     bsub = p.add_subparsers(dest="action")
-    q = bsub.add_parser("add", help="a round that already exists")
+    q = bsub.add_parser("add", help=t("cli.cmd.ballots.add"))
     q.add_argument("--round", required=True)
-    for name, hlp in (("point", "mark a point answered"), ("at", "where the presentation stopped")):
-        q = bsub.add_parser(name, help=hlp)
+    for name in ("point", "at"):
+        q = bsub.add_parser(name, help=t("cli.cmd.ballots." + name))
         q.add_argument("round")
         q.add_argument("point")
-    q = bsub.add_parser("move", help="reorder the queue")
+    q = bsub.add_parser("move", help=t("cli.cmd.stack.move"))
     q.add_argument("round")
     q.add_argument("--at", type=int, required=True)
-    q = bsub.add_parser("done", help="the owner answered it")
+    q = bsub.add_parser("done", help=t("cli.cmd.ballots.done"))
     q.add_argument("round")
     q.add_argument("--reason")
-    q = bsub.add_parser("drop", help="dropped without an answer")
+    q = bsub.add_parser("drop", help=t("cli.cmd.ballots.drop"))
     q.add_argument("round")
     q.add_argument("--reason", required=True)
     p.set_defaults(fn=cmd_ballots, mutates=False)
 
-    p = sub.add_parser(
-        "tstack", help="the team stack (team-stack.json): every interaction with the team; no action: print it"
-    )
+    p = sub.add_parser("tstack", help=t("cli.cmd.tstack"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
     tsub = p.add_subparsers(dest="action")
     from .tstack import KINDS as DEPOT2_KINDS
 
-    q = tsub.add_parser("add", help="into the team queue")
+    q = tsub.add_parser("add", help=t("cli.cmd.tstack.add"))
     q.add_argument("--kind", required=True, choices=DEPOT2_KINDS)
     q.add_argument("--title")
-    q.add_argument("--input", help="the topic, questions or notes file")
-    q.add_argument("--who", default="all", help="all (default) or one character: a solo round")
+    q.add_argument("--input", help=t("cli.arg.tstack.add.input"))
+    q.add_argument("--who", default="all", help=t("cli.arg.tstack.add.who"))
     q.add_argument("--depends", action="append", metavar="TM_OR_ST_ID")
-    q.add_argument("--at", type=int, help="the queue position, from 1")
+    q.add_argument("--at", type=int, help=t("cli.arg.stack.add.at"))
     q.add_argument("--status")
     _effort_args(q)
     pri.add_arg(q)
-    q = tsub.add_parser("start", help="queue → team line (prints the command that runs it)")
+    q = tsub.add_parser("start", help=t("cli.cmd.tstack.start"))
     q.add_argument("id")
-    q = tsub.add_parser("set", help="change an item's fields")
+    q = tsub.add_parser("set", help=t("cli.cmd.tstack.set"))
     q.add_argument("id")
     for f in ("--status", "--title", "--input", "--who", "--round"):
         q.add_argument(f)
     q.add_argument("--kind", choices=DEPOT2_KINDS)
-    q.add_argument("--cost", type=float, help="deprecated: the round's ≈$, read as --spent-mtok at usage.usd_per_mtok")
+    q.add_argument("--cost", type=float, help=t("cli.arg.tstack.set.cost"))
     _effort_args(q, spent=True)
     pri.add_arg(q)
-    q = tsub.add_parser("move", help="reorder the team queue")
+    q = tsub.add_parser("move", help=t("cli.cmd.tstack.move"))
     q.add_argument("id")
     q.add_argument("--at", type=int, required=True)
-    q = tsub.add_parser("done", help="it leaves the team stack")
+    q = tsub.add_parser("done", help=t("cli.cmd.tstack.done"))
     q.add_argument("id")
     q.add_argument("--reason", required=True)
     q = tsub.add_parser(
         "take",
-        help="an item of the team queue becomes a new car of the track (a bogie, from: tm-NNNN) "
-        "and leaves the team stack; one on a team line is refused (its round runs)",
+        help=t("cli.cmd.tstack.take"),
     )
     _take_args(q)
-    q.add_argument("--to", required=True, metavar="TRACK", help="tr-NNNN")
+    q.add_argument("--to", required=True, metavar="TRACK", help=t("cli.arg.stack.take.to"))
     p.set_defaults(fn=cmd_tstack, mutates=False)
 
-    p = sub.add_parser("tracks", help="the tracks (tracks.json): the themes and their cars; no action: print them")
+    p = sub.add_parser("tracks", help=t("cli.cmd.tracks"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="the done tracks (every car closed) and the closed tracks too")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.tracks.all"))
     tsub = p.add_subparsers(dest="action")
-    q = tsub.add_parser("add", help="a new track (a theme)")
+    q = tsub.add_parser("add", help=t("cli.cmd.tracks.add"))
     q.add_argument("--title", required=True)
-    q.add_argument("--est-pct", help="the track's own estimate in %%UW (a number or a range like 8-11)")
-    q.add_argument("--est-mtok", help="… or in MTok (a number or a range like 100-130)")
-    q.add_argument("--at", type=int, help="its place in the list, from 1")
+    q.add_argument("--est-pct", help=t("cli.arg.tracks.add.est-pct"))
+    q.add_argument("--est-mtok", help=t("cli.arg.tracks.add.est-mtok"))
+    q.add_argument("--at", type=int, help=t("cli.arg.tracks.add.at"))
     q.add_argument("--note")
-    q = tsub.add_parser("set", help="change a track")
+    q = tsub.add_parser("set", help=t("cli.cmd.tracks.set"))
     q.add_argument("id")
     q.add_argument("--title")
-    q.add_argument("--est-pct", help="%%UW, a number or a range; 'none' clears it")
-    q.add_argument("--est-mtok", help="MTok, a number or a range; 'none' clears it")
-    q.add_argument("--at", type=int, help="move it in the list")
+    q.add_argument("--est-pct", help=t("cli.arg.tracks.set.est-pct"))
+    q.add_argument("--est-mtok", help=t("cli.arg.tracks.set.est-mtok"))
+    q.add_argument("--at", type=int, help=t("cli.arg.tracks.set.at"))
     q.add_argument("--note")
     q = tsub.add_parser(
         "close",
-        help="close a track with no open car: out of the lists (--all shows it), it takes no "
-        "new car; --archive moves its cars into the archive track first",
+        help=t("cli.cmd.tracks.close"),
     )
     q.add_argument("id")
-    q.add_argument("--why", help="the reason, kept on the track and in the history")
+    q.add_argument("--why", help=t("cli.arg.tracks.close.why"))
     q.add_argument(
         "--archive",
         action="store_true",
-        help="first move its cars into the archive track "
-        "(tracks.archive), each with its history, the old ref "
-        "finding it: all or none",
+        help=t("cli.arg.tracks.close.archive"),
     )
-    q = tsub.add_parser("reopen", help="open a closed track again: back in the lists, it takes new cars")
+    q = tsub.add_parser("reopen", help=t("cli.cmd.tracks.reopen"))
     q.add_argument("id")
-    q.add_argument("--why", help="the reason, kept in the history")
-    q = tsub.add_parser("import", help="one-off: the tracks from a JSON the orchestrator writes")
+    q.add_argument("--why", help=t("cli.arg.tracks.reopen.why"))
+    q = tsub.add_parser("import", help=t("cli.cmd.tracks.import"))
     q.add_argument("file")
-    q.add_argument("--dry-run", action="store_true", help="print the tables, write nothing")
-    q = tsub.add_parser("car", help="a track's cars: add, set, move, stack, carry, uncarry, check")
+    q.add_argument("--dry-run", action="store_true", help=t("cli.arg.tracks.import.dry-run"))
+    q = tsub.add_parser("car", help=t("cli.cmd.tracks.car"))
     csub = q.add_subparsers(dest="car_action")
     csub.required = True
-    c = csub.add_parser("add", help="a new car at the end (or --at N)")
+    c = csub.add_parser("add", help=t("cli.cmd.tracks.car.add"))
     c.add_argument("track")
     c.add_argument("--title", required=True)
-    c.add_argument("--n", help="its name on the track (default: the next number)")
+    c.add_argument("--n", help=t("cli.arg.tracks.car.add.n"))
     c.add_argument(
         "--after",
         action="append",
         metavar="REF",
-        help="a car of this track (2, B2a), tr-NNNN:car, tr-NNNN, st-/tm-, #PR",
+        help=t("cli.arg.tracks.car.add.after"),
     )
     _effort_args(c)
-    c.add_argument("--spent-mtok", type=float, help="its actual, in MTok")
+    c.add_argument("--spent-mtok", type=float, help=t("cli.arg.tracks.car.add.spent-mtok"))
     for f in ("--brief", "--branch"):
         c.add_argument(f)
     c.add_argument("--pr", type=int)
     c.add_argument(
         "--status",
         choices=("waiting", "ready", "running", "pr", "merged", "dropped"),
-        help="its first status (default waiting)",
+        help=t("cli.arg.tracks.car.add.status"),
     )
     c.add_argument("--at", type=int)
-    c.add_argument("--stage", help="its first stage: bogie, sketch or project (default: by its status and brief)")
-    c.add_argument("--note", help="its first note, a dated line (where it was found, the version, by whom)")
+    c.add_argument("--stage", help=t("cli.arg.tracks.car.add.stage"))
+    c.add_argument("--note", help=t("cli.arg.tracks.car.add.note"))
     c.add_argument("--area", help=t("cli.help.car_area"))
     pri.add_arg(c)
-    c = csub.add_parser("set", help="change a car (tr-NNNN:N)")
+    c = csub.add_parser("set", help=t("cli.cmd.tracks.car.set"))
     c.add_argument("ref")
     c.add_argument("--title")
     c.add_argument("--after", action="append", metavar="REF")
@@ -2641,22 +2570,21 @@ def build_parser():
     _effort_args(c, spent=True)
     for f in ("--brief", "--branch"):
         c.add_argument(f)
-    c.add_argument("--note", help="append a dated line to the car's notes")
-    c.add_argument("--note-replace", metavar="TEXT", help="replace every note line by this one ('' clears them)")
+    c.add_argument("--note", help=t("cli.arg.tracks.car.set.note"))
+    c.add_argument("--note-replace", metavar="TEXT", help=t("cli.arg.tracks.car.set.note-replace"))
     c.add_argument("--pr", type=_pr_or_none, metavar="N|none", help=t("cli.help.car_pr"))
     c.add_argument(
         "--status",
         choices=("waiting", "ready", "running", "pr", "merged", "dropped"),
-        help="by hand, for a car with no object in the stack; refused while its object is there (the "
-        "stack's commands move both: stack done --car, stack start, stack park)",
+        help=t("cli.arg.tracks.car.set.status"),
     )
     c.add_argument(
         "--st",
         metavar="ST_ID",
-        help="link the car to its stack object: only when its own left the stack, never to another car's",
+        help=t("cli.arg.tracks.car.set.st"),
     )
     c.add_argument("--docs", metavar="yes|no", help=t("cli.help.car_docs"))
-    c.add_argument("--area", help=t("cli.help.car_area") + " ('' clears)")
+    c.add_argument("--area", help=t("cli.help.car_area_set"))
     c.add_argument("--model", help=t("cli.help.car_model"))
     c.add_argument("--effort", help=t("cli.help.car_effort"))
     c.add_argument("--why", help=t("cli.help.car_model_why"))
@@ -2664,120 +2592,110 @@ def build_parser():
     pri.add_arg(c)  # its live stack object takes it too (one car)
     c = csub.add_parser(
         "move",
-        help="its place on the track (--at K); or to another track (--to tr-NNNN) or name "
-        "(--n NEW), with all its history, the old ref finding it",
+        help=t("cli.cmd.tracks.car.move"),
     )
     c.add_argument("ref")
-    c.add_argument("--at", type=int, help="its place in the track's list (with --to: in the new track's)")
+    c.add_argument("--at", type=int, help=t("cli.arg.tracks.car.move.at"))
     c.add_argument(
         "--to",
         metavar="TRACK",
-        help="the track it goes to, tr-NNNN; refused for a car that rolls out or "
-        "whose PR is in the merge queue, and for an arrived car but into the "
-        "archive track (tracks.archive)",
+        help=t("cli.arg.tracks.car.move.to"),
     )
     c.add_argument(
         "--n",
         metavar="NEW",
-        help="its new name (default with --to: its name, when free there; into the "
-        "archive: its old track's number and its name, 0007-5)",
+        help=t("cli.arg.tracks.car.move.n"),
     )
-    c.add_argument("--why", help="the reason, kept on the car, its old place and the history")
+    c.add_argument("--why", help=t("cli.arg.tracks.car.move.why"))
     c = csub.add_parser("stack", help=t("cli.help.car_stack"))
     c.add_argument("ref")
     c.add_argument("--start", action="store_true")
-    _force_args(c, "the gate into the build (with --start): the DoR, the lines")
+    _force_args(c, "cli.force.car_stack")
     c = csub.add_parser("carry", help=t("cli.help.car_carry"))
-    c.add_argument("ref", metavar="LOCO", help="the locomotive, tr-NNNN:N")
-    c.add_argument("cars", nargs="+", metavar="REF", help="the cars it pulls, tr-NNNN:N, in order")
-    c.add_argument("--at", type=int, metavar="N", help="their place in its coupling, 1 = first (default: the end)")
-    c.add_argument(
-        "--dry-run", action="store_true", help="the answer only («pulls» or «won't pull: why»), nothing written"
-    )
-    c.add_argument("--by", help="who couples them (the history keeps it)")
-    _force_args(c, "the coupling's gates (the fit, the pulled car's DoR, the capacity, the context ceiling)")
+    c.add_argument("ref", metavar="LOCO", help=t("cli.arg.tracks.car.carry.ref"))
+    c.add_argument("cars", nargs="+", metavar="REF", help=t("cli.arg.tracks.car.carry.cars"))
+    c.add_argument("--at", type=int, metavar="N", help=t("cli.arg.tracks.car.carry.at"))
+    c.add_argument("--dry-run", action="store_true", help=t("cli.arg.tracks.car.carry.dry-run"))
+    c.add_argument("--by", help=t("cli.arg.tracks.car.carry.by"))
+    _force_args(c, "cli.force.car_carry")
     c = csub.add_parser("uncarry", help=t("cli.help.car_uncarry"))
-    c.add_argument("ref", metavar="LOCO", help="the locomotive, tr-NNNN:N")
-    c.add_argument("car", metavar="REF", help="the car it pulls")
+    c.add_argument("ref", metavar="LOCO", help=t("cli.arg.tracks.car.carry.ref"))
+    c.add_argument("car", metavar="REF", help=t("cli.arg.tracks.car.uncarry.car"))
     c.add_argument("--why", required=True)
-    c.add_argument("--by", help="who uncouples it (the history keeps it)")
+    c.add_argument("--by", help=t("cli.arg.tracks.car.uncarry.by"))
     c = csub.add_parser("check", help=t("cli.help.car_check"))
-    c.add_argument("ref", help="tr-NNNN:N, or a stack object st-NNNN (its car's, else its own)")
+    c.add_argument("ref", help=t("cli.arg.tracks.car.check.ref"))
     c.add_argument("rest", nargs="*", metavar="N MARK", help=t("cli.help.check_rest"))
-    c.add_argument("--line", help="the mark's words (how it is done; what is broken and what instead)")
-    c.add_argument("--from-pr", action="store_true", help="read the PR's section into the marks")
-    c.add_argument("--pr", type=int, help="with --from-pr: this PR instead of the car's")
+    c.add_argument("--line", help=t("cli.arg.tracks.car.check.line"))
+    c.add_argument("--from-pr", action="store_true", help=t("cli.arg.tracks.car.check.from-pr"))
+    c.add_argument("--pr", type=int, help=t("cli.arg.tracks.car.check.pr"))
     p.set_defaults(fn=cmd_tracks, mutates=False)
 
-    p = sub.add_parser("track", help="one track: its cars")
+    p = sub.add_parser("track", help=t("cli.cmd.track"))
     p.add_argument("id")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
     p.set_defaults(fn=cmd_track, mutates=False)
 
     p = sub.add_parser("trains", help=t("cli.help.trains"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="the arrived and scrapped ones too")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.trains.all"))
     tsub = p.add_subparsers(dest="action")
     q = tsub.add_parser("add", help=t("cli.help.trains_add"))
-    q.add_argument("--name", required=True, help="its name: a slug, e.g. search-v1")
+    q.add_argument("--name", required=True, help=t("cli.arg.trains.add.name"))
     q.add_argument("--title", required=True)
-    q.add_argument("--car", action="append", metavar="REF", help="a car tr-NNNN:N, in order (repeatable)")
+    q.add_argument("--car", action="append", metavar="REF", help=t("cli.arg.trains.add.car"))
     q.add_argument(
         "--after",
         action="append",
         metavar="REF",
-        help="a track tr-NNNN, a car tr-NNNN:N, a train's name, st-/tm-NNNN or #PR (repeatable)",
+        help=t("cli.arg.trains.add.after"),
     )
-    q.add_argument("--not-before", metavar="ISO", help="e.g. 2031-04-08T15:00 (local time)")
+    q.add_argument("--not-before", metavar="ISO", help=t("cli.arg.trains.add.not-before"))
     q.add_argument("--owner-word", action="store_true", help=t("cli.help.owner_word"))
-    q.add_argument("--when", metavar="TEXT", help="the start condition in words (shown, not checked)")
+    q.add_argument("--when", metavar="TEXT", help=t("cli.arg.trains.add.when"))
     # --lines is the word the messages use (a stack slot is a line); --slots, the data key's, stays an alias
-    q.add_argument(
-        "--lines", "--slots", dest="slots", metavar="LIMIT", help="max N (default trains.default_slots) or all-free"
-    )
-    q.add_argument("--est-pct", help="the train's own estimate in %%UW (a number or a range like 8-11)")
-    q.add_argument("--est-mtok", help="… or in MTok (a number or a range like 100-130)")
-    q.add_argument("--at", type=int, help="the queue position, from 1")
+    q.add_argument("--lines", "--slots", dest="slots", metavar="LIMIT", help=t("cli.arg.trains.add.lines"))
+    q.add_argument("--est-pct", help=t("cli.arg.trains.add.est-pct"))
+    q.add_argument("--est-mtok", help=t("cli.arg.tracks.add.est-mtok"))
+    q.add_argument("--at", type=int, help=t("cli.arg.stack.add.at"))
     pri.add_arg(q)
-    q = tsub.add_parser("set", help="change a train")
+    q = tsub.add_parser("set", help=t("cli.cmd.trains.set"))
     q.add_argument("name")
-    q.add_argument("--name", dest="new_name", metavar="NEW_NAME", help="rename it (the start rules naming it follow)")
+    q.add_argument("--name", dest="new_name", metavar="NEW_NAME", help=t("cli.arg.trains.set.name"))
     q.add_argument("--title")
     q.add_argument(
         "--after",
         action="append",
         metavar="REF",
-        help="a track tr-NNNN, a car tr-NNNN:N, a train's name, st-/tm-NNNN or #PR (repeatable)",
+        help=t("cli.arg.trains.add.after"),
     )
-    q.add_argument("--no-after", action="store_true", help="clear the after list (before any --after)")
-    q.add_argument("--not-before", metavar="ISO", help="'none' clears it")
+    q.add_argument("--no-after", action="store_true", help=t("cli.arg.trains.set.no-after"))
+    q.add_argument("--not-before", metavar="ISO", help=t("cli.arg.trains.set.not-before"))
     q.add_argument("--owner-word", nargs="?", const="yes", choices=("yes", "no"), help=t("cli.help.owner_word_set"))
     q.add_argument("--when", metavar="TEXT")
     q.add_argument("--lines", "--slots", dest="slots", metavar="LIMIT")
-    q.add_argument("--est-pct", help="%%UW, a number or a range; 'none' clears it")
-    q.add_argument("--est-mtok", help="MTok, a number or a range; 'none' clears it")
-    q.add_argument("--at", type=int, help="move it in the queue")
+    q.add_argument("--est-pct", help=t("cli.arg.tracks.set.est-pct"))
+    q.add_argument("--est-mtok", help=t("cli.arg.tracks.set.est-mtok"))
+    q.add_argument("--at", type=int, help=t("cli.arg.trains.set.at"))
     q.add_argument("--note")
     pri.add_arg(q)
     q = tsub.add_parser(
         "state",
-        help="move it: design|impl|merge — forward through its gate, back (merge → impl → "
-        "design) with no gate; it arrives by `trains done`, is scrapped by `trains drop`",
+        help=t("cli.cmd.trains.state"),
     )
     q.add_argument("name")
-    q.add_argument("to", metavar="STATE", type=_train_state, help="design, impl or merge")
+    q.add_argument("to", metavar="STATE", type=_train_state, help=t("cli.arg.trains.state.to"))
     q.add_argument(
         "--word",
-        help="merge: the owner's words (verbatim): every open car's PR goes into the merge queue, "
-        "all or nothing (every car checked as `merge add` checks it first)",
+        help=t("cli.arg.trains.state.word"),
     )
-    _force_args(q, "the gate of the way forward: impl — the start rules and every car's DoR; merge — every PR green")
-    q = tsub.add_parser("done", help="every car is merged or dropped: it arrived")
+    _force_args(q, "cli.force.trains_state")
+    q = tsub.add_parser("done", help=t("cli.cmd.trains.done"))
     q.add_argument("name")
-    _force_args(q, "the gate: every car closed")
-    q = tsub.add_parser("drop", help="scrap it: its open cars stay on their tracks")
+    _force_args(q, "cli.force.trains_done")
+    q = tsub.add_parser("drop", help=t("cli.cmd.trains.drop"))
     q.add_argument("name")
     q.add_argument("--why", required=True)
     q = tsub.add_parser("next", help=t("cli.help.trains_next"))
@@ -2785,87 +2703,75 @@ def build_parser():
         "--json",
         dest="next_json",
         action="store_true",
-        help="the data as JSON (`trains --json next` too; README «Tracks and trains»)",
+        help=t("cli.arg.trains.next.json"),
     )
-    q = tsub.add_parser("car", help="a train's cars: add, move, drop (the car stays on its track)")
+    q = tsub.add_parser("car", help=t("cli.cmd.trains.car"))
     csub = q.add_subparsers(dest="car_action")
     csub.required = True
-    c = csub.add_parser("add", help="a car tr-NNNN:N at the end (or --at N)")
+    c = csub.add_parser("add", help=t("cli.cmd.trains.car.add"))
     c.add_argument("name")
     c.add_argument("ref")
     c.add_argument("--at", type=int)
-    c = csub.add_parser("move", help="its place in the train")
+    c = csub.add_parser("move", help=t("cli.cmd.trains.car.move"))
     c.add_argument("name")
     c.add_argument("ref")
     c.add_argument("--at", type=int, required=True)
-    c = csub.add_parser("drop", help="out of the train")
+    c = csub.add_parser("drop", help=t("cli.cmd.trains.car.drop"))
     c.add_argument("name")
     c.add_argument("ref")
     c.add_argument("--why")
     p.set_defaults(fn=cmd_trains, mutates=False)
 
-    p = sub.add_parser("train", help="one train: its cars in order")
+    p = sub.add_parser("train", help=t("cli.cmd.train"))
     p.add_argument("name")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
     p.set_defaults(fn=cmd_train, mutates=False)
 
     p = sub.add_parser(
         "migrate",
-        help="bring the depot's data to today's form, once (schema 1 → 6: tracks and "
-        "trains, the marks by the principles, the priorities, the cars merged by hand "
-        "before the merge queue's last ride → arrived, the queues of wishes, to-think "
-        "and todo → tracks of those names; any command runs these first); then, only "
-        "here: the spend of the runs' transcripts the bookings of before left out, "
-        "booked once on the cars (marked «read on from the transcript»)",
+        help=t("cli.cmd.migrate"),
     )
-    p.add_argument("--dry-run", action="store_true", help="say what it would do, write nothing")
+    p.add_argument("--dry-run", action="store_true", help=t("cli.arg.migrate.dry-run"))
     p.set_defaults(fn=cmd_migrate, mutates=False)  # it takes the lock itself: it may make the database
 
     p = sub.add_parser(
         "priority",
-        help="the priority 1-10 (10 — the most important, default 5) of a train or a car in "
-        "any form: print it, or set it (the same as --priority N on its "
-        "set). A free line takes the trains by it, then the cars (trains next)",
+        help=t("cli.cmd.priority"),
     )
-    p.add_argument(
-        "id", help="a train's name, tr-NNNN:N, st-/tm-NNNN (a car and its live stack object are one car: both get it)"
-    )
-    p.add_argument("n", nargs="?", help="1-10 (P7 too; high|normal|later = 8 / 5 / 2); left out: print it")
+    p.add_argument("id", help=t("cli.arg.priority.id"))
+    p.add_argument("n", nargs="?", help=t("cli.arg.priority.n"))
     p.set_defaults(fn=cmd_priority, mutates=True)
 
     p = sub.add_parser("car", help=t("cli.help.car"))
     csub = p.add_subparsers(dest="action")
     csub.required = True
-    c = csub.add_parser(
-        "stage", help="move its stage, on the route; the moves a command makes are refused, each with its command"
-    )
-    c.add_argument("id", help="st-NNNN or tr-NNNN:N")
+    c = csub.add_parser("stage", help=t("cli.cmd.car.stage"))
+    c.add_argument("id", help=t("cli.arg.car.stage.id"))
     c.add_argument(
         "stage",
-        help="bogie sketch project build docs acceptance queued rolling arrived scrapped (or the "
-        "Russian name); build ⇄ docs is car stage's own, on a line",
+        help=t("cli.arg.car.stage.stage"),
     )
-    c.add_argument("--why", help="the reason; required for a step back and for scrapped")
+    c.add_argument("--why", help=t("cli.arg.car.stage.why"))
     c.add_argument("--by", help=t("cli.help.stage_by"))
     c.add_argument(
         "--force",
         action="store_true",
-        help="a correction past the route and the commands' moves (with --why; recorded as forced)",
+        help=t("cli.arg.car.stage.force"),
     )
     c.set_defaults(fn=cmd_car, mutates=True)
-    c = csub.add_parser("show", help="its stage, where it may go, the next gate, its history")
+    c = csub.add_parser("show", help=t("cli.cmd.car.show"))
     c.add_argument("id")
-    c.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
+    c.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
     c.set_defaults(fn=cmd_car, mutates=False)
-    c = csub.add_parser("ask", help="an open question: the DoR waits for its answer")
+    c = csub.add_parser("ask", help=t("cli.cmd.car.ask"))
     c.add_argument("id")
-    c.add_argument("text", help="the question, in words")
-    c.add_argument("--by", help="who asks (default: car ask)")
+    c.add_argument("text", help=t("cli.arg.car.ask.text"))
+    c.add_argument("--by", help=t("cli.arg.car.ask.by"))
     c.set_defaults(fn=cmd_car, mutates=True)
-    c = csub.add_parser("answer", help="close an open question with its answer")
+    c = csub.add_parser("answer", help=t("cli.cmd.car.answer"))
     c.add_argument("id")
-    c.add_argument("n", type=int, help="the question's number")
+    c.add_argument("n", type=int, help=t("cli.arg.car.answer.n"))
     c.add_argument("--answer", required=True)
     c.add_argument("--by", help=t("cli.help.answer_by"))
     c.set_defaults(fn=cmd_car, mutates=True)
@@ -2873,20 +2779,19 @@ def build_parser():
     c.add_argument("id")
     g = c.add_mutually_exclusive_group(required=True)
     g.add_argument("--why", help=t("cli.help.needs_why"))
-    g.add_argument("--off", action="store_true", help="not required any more")
+    g.add_argument("--off", action="store_true", help=t("cli.arg.car.needs-project.off"))
     c.add_argument("--by")
     c.set_defaults(fn=cmd_car, mutates=True)
 
     p = sub.add_parser(
         "board",
-        help="the board: every live car in the column of its stage (Kanban), the columns' "
-        "limits and the next gates; --view stack: the stack's table",
+        help=t("cli.cmd.board"),
     )
-    p.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the markdown (the default)")
-    p.add_argument("--all", action="store_true", help="the arrived and scrapped cars too")
+    p.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.board.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.board.all"))
     p.add_argument("--view", choices=("all", "stack"), default="all", help=t("cli.help.board_view"))
-    p.add_argument("--limit", type=int, default=15, help="the cars shown per column in --md (0: all)")
+    p.add_argument("--limit", type=int, default=15, help=t("cli.arg.board.limit"))
     p.set_defaults(fn=cmd_board, mutates=False)
 
     p = sub.add_parser("repair", help=t("cli.help.repair"))
@@ -2894,49 +2799,45 @@ def build_parser():
     rsub.required = True
     c = rsub.add_parser(
         "add",
-        help="a claim: a new repair car (kind repair) at the head of the stack's queue, autostart, "
-        "out of turn; the culprit's claims += 1",
+        help=t("cli.cmd.repair.add"),
     )
     c.add_argument(
         "--of",
         required=True,
-        help="the culprit: st-NNNN, tr-NNNN:N or #PR; or the bug's id in BUGS.md when the culprit is not known yet",
+        help=t("cli.arg.repair.add.of"),
     )
-    c.add_argument("--bug", help="the bug's id in BUGS.md, with a culprit in --of")
+    c.add_argument("--bug", help=t("cli.arg.repair.add.bug"))
     c.add_argument("--title", help=t("cli.help.repair_title"))
-    c.add_argument("--brief", help="the repair's brief (without one the DoR waits for it)")
-    c.add_argument("--size", help="S, M or L")
-    c.add_argument("--why", help="what the defect is (the claim's reason); with --force, why past the checks")
+    c.add_argument("--brief", help=t("cli.arg.repair.add.brief"))
+    c.add_argument("--size", help=t("cli.arg.repair.add.size"))
+    c.add_argument("--why", help=t("cli.arg.repair.add.why"))
     c.add_argument("--by", help=t("cli.help.repair_by"))
     c.add_argument(
         "--force",
         action="store_true",
-        help="past the checks (the culprit not on production, a bug not "
-        "in BUGS.md): only with --why, recorded as forced",
+        help=t("cli.arg.repair.add.force"),
     )
     c.set_defaults(fn=cmd_repair, mutates=True)
     c = rsub.add_parser(
         "link",
-        help="the culprit of a repair, found later; or a defect repaired inside another car "
-        "(--why: what it was): the culprit's claims += 1",
+        help=t("cli.cmd.repair.link"),
     )
-    c.add_argument("repair", help="the repair: st-NNNN, tr-NNNN:N or #PR")
-    c.add_argument("--of", required=True, help="the culprit: st-NNNN, tr-NNNN:N or #PR")
-    c.add_argument("--why", help="what the defect was (required when the repair is no repair car)")
-    c.add_argument("--by", help="who (default: repair link)")
+    c.add_argument("repair", help=t("cli.arg.repair.link.repair"))
+    c.add_argument("--of", required=True, help=t("cli.arg.repair.link.of"))
+    c.add_argument("--why", help=t("cli.arg.repair.link.why"))
+    c.add_argument("--by", help=t("cli.arg.repair.link.by"))
     c.add_argument(
         "--force",
         action="store_true",
-        help="past the checks (the culprit not on production, a repair "
-        "moved to another culprit): only with --why, recorded",
+        help=t("cli.arg.repair.link.force"),
     )
     c.set_defaults(fn=cmd_repair, mutates=True)
 
     p = sub.add_parser("claims", help=t("cli.help.claims"))
-    p.add_argument("--since", help="from this day, YYYY-MM-DD (included)")
-    p.add_argument("--until", help="to this day, YYYY-MM-DD (included)")
-    p.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the markdown (the default)")
+    p.add_argument("--since", help=t("cli.arg.claims.since"))
+    p.add_argument("--until", help=t("cli.arg.claims.until"))
+    p.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.board.md"))
     p.set_defaults(fn=cmd_claims, mutates=False)
 
     from .agents import ROLES as AGENT_ROLES
@@ -2944,60 +2845,53 @@ def build_parser():
     p = sub.add_parser(
         "agents",
         aliases=["agent"],
-        help="the agents' runs (agents.json): the gates before the orchestrator starts one, its "
-        "transcript, what it does now; no action: the live ones",
+        help=t("cli.cmd.agents"),
     )
-    p.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="the finished and stopped ones too")
+    p.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.agents.all"))
     asub = p.add_subparsers(dest="action")
     q = asub.add_parser("start", help=t("cli.help.agents_start"))
-    q.add_argument("ref", help="the car, tr-NNNN:N (or its stack object st-NNNN)")
+    q.add_argument("ref", help=t("cli.arg.agents.start.ref"))
     q.add_argument("--role", required=True, choices=AGENT_ROLES, help=t("cli.help.agents_role"))
     q.add_argument(
         "--usage",
         metavar="SHARE",
-        help="the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at, 0.99)",
+        help=t("cli.arg.agents.start.usage"),
     )
     q.add_argument("--by", help=t("cli.help.agents_by"))
-    _force_args(q, "the gates (the role, the window, a second agent, the DoR and the lines)")
+    _force_args(q, "cli.force.agents_start")
     q = asub.add_parser(
         "attach",
-        help="link it to its transcript: found by the run id under agents.projects "
-        "(the executor's log dir, agents.projects)",
+        help=t("cli.cmd.agents.attach"),
     )
     q.add_argument("id", metavar="AG")
-    q.add_argument("agent_id", metavar="AGENT_ID", help="the executor's id of the run")
-    q.add_argument("--transcript", metavar="PATH", help="the .jsonl itself, when the search cannot find it")
-    q = asub.add_parser("show", help="one agent: its fields and its last actions")
+    q.add_argument("agent_id", metavar="AGENT_ID", help=t("cli.arg.agents.attach.agent_id"))
+    q.add_argument("--transcript", metavar="PATH", help=t("cli.arg.agents.attach.transcript"))
+    q = asub.add_parser("show", help=t("cli.cmd.agents.show"))
     q.add_argument("id", metavar="AG")
     q.add_argument("--json", action="store_true")
     asub.add_parser("settle", help=t("cli.help.agents_settle"))
-    q = asub.add_parser(
-        "stop", help="record its stop (the orchestrator stops the process): its spend so far on the car"
-    )
+    q = asub.add_parser("stop", help=t("cli.cmd.agents.stop"))
     q.add_argument("id", metavar="AG")
     q.add_argument("--why", required=True)
     q.add_argument("--by", help=t("cli.help.agents_stop_by"))
-    usage_help = "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at)"
+    usage_help = t("cli.arg.agents.usage")
     q = asub.add_parser("next", help=t("cli.help.agents_next"))
     q.add_argument("id", metavar="AG")
     q.add_argument("--usage", metavar="SHARE", help=usage_help)
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
-    _force_args(
-        q,
-        "the gates (the window, the context ceiling; a car of the queue: its role and DoR, a second agent, one branch)",
-    )
+    _force_args(q, "cli.force.agents_next")
     q = asub.add_parser("carry", help=t("cli.help.agents_carry"))
     q.add_argument("id", metavar="AG")
-    q.add_argument("ref", help="the car, tr-NNNN:N (or its stack object st-NNNN)")
+    q.add_argument("ref", help=t("cli.arg.agents.start.ref"))
     q.add_argument("--role", choices=AGENT_ROLES, help=t("cli.help.agents_carry_role"))
-    q.add_argument("--at", type=int, metavar="N", help="its place in the queue, 1 = next (default: last)")
+    q.add_argument("--at", type=int, metavar="N", help=t("cli.arg.agents.carry.at"))
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
-    _force_args(q, "the gates (a second agent, one branch)")
+    _force_args(q, "cli.force.agents_carry")
     q = asub.add_parser("uncarry", help=t("cli.help.agents_uncarry"))
     q.add_argument("id", metavar="AG")
-    q.add_argument("ref", help="the car in its queue, tr-NNNN:N")
+    q.add_argument("ref", help=t("cli.arg.agents.uncarry.ref"))
     q.add_argument("--why", required=True)
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
     q = asub.add_parser("pause", help=t("cli.help.agents_pause"))
@@ -3008,11 +2902,7 @@ def build_parser():
     q.add_argument("id", metavar="AG")
     q.add_argument("--usage", metavar="SHARE", help=usage_help)
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
-    _force_args(
-        q,
-        "the gates (the window, the context ceiling; a car of the queue in its hands: its role and DoR, a "
-        "second agent, one branch)",
-    )
+    _force_args(q, "cli.force.agents_resume")
     q = asub.add_parser("hand", help=t("cli.help.agents_hand"))
     q.add_argument("id", metavar="AG")
     q.add_argument("--to", metavar="AG2", help=t("cli.help.agents_hand_to"))
@@ -3023,31 +2913,22 @@ def build_parser():
     q.add_argument(
         "--force",
         action="store_true",
-        help="past the gates (the window, the context ceiling of --to, the "
-        "old run still working; a car of the queue: its role and DoR, "
-        "a second agent, one branch) (soft): recorded as forced",
+        help=t("cli.arg.agents.hand.force"),
     )
     q = asub.add_parser("role", help=t("cli.help.agents_role_cmd"))
     q.add_argument("id", metavar="AG")
     q.add_argument("role", choices=AGENT_ROLES, help=t("cli.help.agents_role"))
     q.add_argument("--usage", metavar="SHARE", help=usage_help)
     q.add_argument("--by", help=t("cli.help.agents_give_by"))
-    _force_args(
-        q,
-        "the gates (the role and the car's stage, the window, the context ceiling; a build of the "
-        "locomotive: its DoR and the lines)",
-    )
+    _force_args(q, "cli.force.agents_role")
     p.set_defaults(fn=cmd_agents, mutates=False)  # every action writes (main) but show; a reading writes nothing
 
     p = sub.add_parser(
         "web",
-        help="depot2's web view, eight tabs: tracks, trains, board, merge queue, lines (the "
-        "agents), decisions and principles, queues, rules; the line of stations and the "
-        "alerts on top, search, id chips, a car's panel and brief; 127.0.0.1 only, no "
-        "authorization, read only (Ctrl+C stops it)",
+        help=t("cli.cmd.web"),
     )
-    p.add_argument("--port", type=int, default=8765, help="the port (default 8765; 0: any free one)")
-    p.add_argument("--verbose", action="store_true", help="log every request to stderr")
+    p.add_argument("--port", type=int, default=8765, help=t("cli.arg.web.port"))
+    p.add_argument("--verbose", action="store_true", help=t("cli.arg.web.verbose"))
     p.set_defaults(fn=cmd_web, mutates=False)
 
     from .principles import SECTIONS as PC_SECTIONS
@@ -3055,263 +2936,239 @@ def build_parser():
     p = sub.add_parser(
         "principles",
         aliases=["principle"],
-        help="the design principles (principles.json): PRINCIPLES.md is rendered from them, the three "
-        "checks; no action: print them",
+        help=t("cli.cmd.principles"),
     )
-    p.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="the replaced and dropped ones too")
-    p.add_argument("--limit", type=int, help="the first N rows")
+    p.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.principles.all"))
+    p.add_argument("--limit", type=int, help=t("cli.arg.principles.limit"))
     psub = p.add_subparsers(dest="action")
-    sections = "one of {}".format(", ".join(k for k, _ in PC_SECTIONS))
+    sections = t("cli.arg.principles.section", sections=", ".join(k for k, _ in PC_SECTIONS))
     for act in ("add", "set"):
         q = psub.add_parser(
             act,
-            help="a new principle: the next number (never reused)"
-            if act == "add"
-            else "change one: fields replaced (the history keeps them), --words and --sub appended",
+            help=t("cli.cmd.principles." + act),
         )
         if act == "set":
             q.add_argument("id")
-        q.add_argument("--section", required=act == "add", help=sections + " (or its heading)")
-        q.add_argument("--title", help="the bold part")
-        q.add_argument("--text", help="the body, one line, verbatim")
+        q.add_argument("--section", required=act == "add", help=sections)
+        q.add_argument("--title", help=t("cli.arg.principles.add_set.title"))
+        q.add_argument("--text", help=t("cli.arg.principles.add_set.text"))
         q.add_argument(
             "--words",
             action="append",
-            help='the owner\'s words, verbatim; "YYYY-MM-DD: …" for a date (default --date, else today); repeatable',
+            help=t("cli.arg.principles.add_set.words"),
         )
-        q.add_argument("--sub", action="append", help="a sub at the end (leading spaces nest it); repeatable")
-        q.add_argument("--date", help="YYYY-MM-DD (default today)")
-        q.add_argument("--order", type=float, help="its place in the section (default: the end)")
-        q.add_argument("--check", choices=("yes", "no"), help="part of the third check (`principles checks`)")
-        q.add_argument("--link", action="append", help="dec-…, tr-…:…")
+        q.add_argument("--sub", action="append", help=t("cli.arg.principles.add_set.sub"))
+        q.add_argument("--date", help=t("cli.arg.principles.add_set.date"))
+        q.add_argument("--order", type=float, help=t("cli.arg.principles.add_set.order"))
+        q.add_argument("--check", choices=("yes", "no"), help=t("cli.arg.principles.add_set.check"))
+        q.add_argument("--link", action="append", help=t("cli.arg.principles.add_set.link"))
         if act == "set":
-            q.add_argument("--sub-set", nargs=2, metavar=("N", "TEXT"), help="sub N (from 1) becomes TEXT")
-            q.add_argument("--sub-drop", type=int, metavar="N", help="sub N (from 1) goes")
-            q.add_argument("--gap", type=int, help="blank lines after it in the file")
+            q.add_argument("--sub-set", nargs=2, metavar=("N", "TEXT"), help=t("cli.arg.principles.add_set.sub-set"))
+            q.add_argument("--sub-drop", type=int, metavar="N", help=t("cli.arg.principles.add_set.sub-drop"))
+            q.add_argument("--gap", type=int, help=t("cli.arg.principles.add_set.gap"))
             q.add_argument("--note", action="append")
-        q.add_argument("--overwrite", action="store_true", help="the file was edited by hand: render over it")
-    q = psub.add_parser("show", help="every field of one principle, and its lines in the file")
+        q.add_argument("--overwrite", action="store_true", help=t("cli.arg.principles.add_set.overwrite"))
+    q = psub.add_parser("show", help=t("cli.cmd.principles.show"))
     q.add_argument("id")
-    q = psub.add_parser("replace", help="replaced by another one (out of the file, in --all)")
+    q = psub.add_parser("replace", help=t("cli.cmd.principles.replace"))
     q.add_argument("id")
-    q.add_argument("--by", required=True, metavar="PC_ID", help="the principle that replaces it")
+    q.add_argument("--by", required=True, metavar="PC_ID", help=t("cli.arg.principles.replace.by"))
     q.add_argument("--reason")
-    q.add_argument("--overwrite", action="store_true", help="the file was edited by hand: render over it")
-    q = psub.add_parser("drop", help="no longer a principle (out of the file, in --all)")
+    q.add_argument("--overwrite", action="store_true", help=t("cli.arg.principles.add_set.overwrite"))
+    q = psub.add_parser("drop", help=t("cli.cmd.principles.drop"))
     q.add_argument("id")
     q.add_argument("--reason", required=True)
-    q.add_argument("--overwrite", action="store_true", help="the file was edited by hand: render over it")
+    q.add_argument("--overwrite", action="store_true", help=t("cli.arg.principles.add_set.overwrite"))
     q = psub.add_parser(
         "head",
-        help="the file's head (before the first section); --text replaces its text under the "
-        "title, the history keeps the old one, the file is rendered again",
+        help=t("cli.cmd.principles.head"),
     )
     q.add_argument(
         "--text",
-        help="the new text, verbatim (several lines allowed; a first line «# …» replaces the "
-        "title too); without it: print the head",
+        help=t("cli.arg.principles.head.text"),
     )
-    q.add_argument("--overwrite", action="store_true", help="the file was edited by hand: render over it")
-    q = psub.add_parser("import", help="one-off: today's PRINCIPLES.md, without loss (then it is rendered, read-only)")
+    q.add_argument("--overwrite", action="store_true", help=t("cli.arg.principles.add_set.overwrite"))
+    q = psub.add_parser("import", help=t("cli.cmd.principles.import"))
     q.add_argument("file")
-    q.add_argument("--dry-run", action="store_true", help="check the round trip and print what it would make")
-    q = psub.add_parser("render", help="write PRINCIPLES.md from the depot (read-only between renders)")
-    q.add_argument("--out", metavar="PATH", help="another file (- prints it); default: the imported one")
-    q.add_argument("--overwrite", action="store_true", help="the file was edited by hand: render over it")
+    q.add_argument("--dry-run", action="store_true", help=t("cli.arg.principles.import.dry-run"))
+    q = psub.add_parser("render", help=t("cli.cmd.principles.render"))
+    q.add_argument("--out", metavar="PATH", help=t("cli.arg.principles.render.out"))
+    q.add_argument("--overwrite", action="store_true", help=t("cli.arg.principles.add_set.overwrite"))
     q = psub.add_parser("checks", help=t("cli.help.principles_checks"))
     q.add_argument("--json", action="store_true")
-    q.add_argument("--md", action="store_true", help="the markdown (the default)")
+    q.add_argument("--md", action="store_true", help=t("cli.arg.board.md"))
     p.set_defaults(fn=cmd_principles, mutates=False)
 
-    p = sub.add_parser(
-        "merge", help="the merge queue: the owner's word, one PR at a time (merge-queue.json); no action: print it"
-    )
+    p = sub.add_parser("merge", help=t("cli.cmd.merge"))
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
-    p.add_argument("--all", action="store_true", help="merged and dropped too")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.merge.all"))
     msub = p.add_subparsers(dest="action")
-    q = msub.add_parser("add", help="a PR into the queue, on the owner's word (verbatim; refused without it)")
+    q = msub.add_parser("add", help=t("cli.cmd.merge.add"))
     q.add_argument("pr", type=int)
     q.add_argument("--word", help=t("cli.help.merge_word"))
     q.add_argument(
         "--at",
         type=int,
-        help="its place among the open entries, from 1 (default: the end); never ahead of one that rides",
+        help=t("cli.arg.merge.add.at"),
     )
-    _force_args(q, t("cli.help.merge_force"))
-    q = msub.add_parser("move", help="a waiting or stopped entry to another place (a fix rides first)")
-    q.add_argument("ref", help="mq-NNNN or a PR")
+    _force_args(q, "cli.force.merge_add")
+    q = msub.add_parser("move", help=t("cli.cmd.merge.move"))
+    q.add_argument("ref", help=t("cli.arg.merge.move.ref"))
     q.add_argument("--at", type=int, required=True)
     q = msub.add_parser("handoff", help=t("cli.help.merge_handoff"))
-    q.add_argument("ref", help="mq-NNNN or a PR")
+    q.add_argument("ref", help=t("cli.arg.merge.move.ref"))
     q.add_argument("--reason", required=True)
     q = msub.add_parser(
         "run",
-        help="the one runner: the PRs one at a time, in order (exit 0 empty, 1 stopped, 3 left waiting for GitHub)",
+        help=t("cli.cmd.merge.run"),
     )
-    q.add_argument("--dry-run", action="store_true", help="the plan: no push, no merge, nothing written")
-    q.add_argument("--once", action="store_true", help="ride one PR, then exit")
+    q.add_argument("--dry-run", action="store_true", help=t("cli.arg.merge.run.dry-run"))
+    q.add_argument("--once", action="store_true", help=t("cli.arg.merge.run.once"))
     q.add_argument(
         "--ensure",
         action="store_true",
-        help="a runner rides (its lock held): say so; the queue holds PRs "
-        "and none rides: start one detached (log .merge/run.log)",
+        help=t("cli.arg.merge.run.ensure"),
     )
     q = msub.add_parser(
         "resume",
-        help="the stopped PR waits again (after the fix): from the start, or from the deploy when it was merged",
+        help=t("cli.cmd.merge.resume"),
     )
-    q.add_argument("ref", nargs="?", help="mq-NNNN or a PR (default: the stopped one)")
+    q.add_argument("ref", nargs="?", help=t("cli.arg.merge.resume.ref"))
     q.add_argument("--reason")
-    q = msub.add_parser("drop", help="out of the queue (a stopped one: the queue goes on)")
-    q.add_argument("ref", help="mq-NNNN or a PR")
+    q = msub.add_parser("drop", help=t("cli.cmd.merge.drop"))
+    q.add_argument("ref", help=t("cli.arg.merge.move.ref"))
     q.add_argument("--reason", required=True)
     q = msub.add_parser("rerun", help=t("cli.help.merge_rerun"))
-    q.add_argument("ref", help="mq-NNNN or a PR")
+    q.add_argument("ref", help=t("cli.arg.merge.move.ref"))
     q = msub.add_parser(
         "prune-worktrees",
-        help="the worktrees of merged branches under merge.worktrees removed by the "
-        "rules of the one after a merge (clean, HEAD in origin/main): what "
-        "went, what stayed and why, the space freed",
+        help=t("cli.cmd.merge.prune-worktrees"),
     )
-    q.add_argument("--dry-run", action="store_true", help="say what would go: nothing removed, nothing written")
+    q.add_argument("--dry-run", action="store_true", help=t("cli.arg.merge.prune-worktrees.dry-run"))
     q = msub.add_parser(
         "report",
-        help="short, for the owner: the last merges, their deploy, smoke, the Actions minutes and storage, the queue",
+        help=t("cli.cmd.merge.report"),
     )
-    q.add_argument("--last", type=int, default=1, help="this many merges (default 1)")
+    q.add_argument("--last", type=int, default=1, help=t("cli.arg.merge.report.last"))
     q.add_argument("--json", action="store_true")
-    q = msub.add_parser("resolve", help="prepared conflict resolutions, keyed by the two sides' blobs")
+    q = msub.add_parser("resolve", help=t("cli.cmd.merge.resolve"))
     rsub = q.add_subparsers(dest="res_action")
-    r = rsub.add_parser("add", help="the resolved file for one conflict (ours = the branch's blob, theirs = main's)")
-    r.add_argument("file", help="the conflicting path in the repo")
-    r.add_argument("--ours", required=True, help="git rev-parse :2:<file> (the branch's side)")
-    r.add_argument("--theirs", required=True, help="git rev-parse :3:<file> (main's side)")
-    r.add_argument("--from", dest="src", required=True, help="the resolved file, worked out and tested beforehand")
+    r = rsub.add_parser("add", help=t("cli.cmd.merge.resolve.add"))
+    r.add_argument("file", help=t("cli.arg.merge.resolve.add.file"))
+    r.add_argument("--ours", required=True, help=t("cli.arg.merge.resolve.add.ours"))
+    r.add_argument("--theirs", required=True, help=t("cli.arg.merge.resolve.add.theirs"))
+    r.add_argument("--from", dest="src", required=True, help=t("cli.arg.merge.resolve.add.from"))
     r.add_argument("--note")
-    r.add_argument("--replace", action="store_true", help="change one that is there")
-    r = rsub.add_parser("list", help="the prepared resolutions, with their keys")
-    r = rsub.add_parser("drop", help="take one out (the history keeps it)")
-    r.add_argument("key", help="<ours>-<theirs> (or its first 12+ characters)")
+    r.add_argument("--replace", action="store_true", help=t("cli.arg.merge.resolve.add.replace"))
+    r = rsub.add_parser("list", help=t("cli.cmd.merge.resolve.list"))
+    r = rsub.add_parser("drop", help=t("cli.cmd.merge.resolve.drop"))
+    r.add_argument("key", help=t("cli.arg.merge.resolve.drop.key"))
     r.add_argument("--reason", required=True)
     p.set_defaults(fn=cmd_merge, mutates=False)
 
     p = sub.add_parser(
         "queues",
-        help="the heads of every queue with counts (stack, merge queue, team stack, trains, "
-        "tracks, agents, ballots, decisions, principles)",
+        help=t("cli.cmd.queues"),
     )
     p.add_argument("--json", action="store_true")
-    p.add_argument("--md", action="store_true", help="the markdown table (the default)")
+    p.add_argument("--md", action="store_true", help=t("cli.arg.stack.md"))
     qsub = p.add_subparsers(dest="action")
     q = qsub.add_parser(
         "migrate",
-        help="one shot, idempotent: the stack's autostart = no written explicitly, every "
-        "car's stage (the priorities and the queues of before: `depot2 migrate`)",
+        help=t("cli.cmd.queues.migrate"),
     )
-    q.add_argument("--dry-run", action="store_true", help="print what it would move, write nothing")
+    q.add_argument("--dry-run", action="store_true", help=t("cli.arg.queues.migrate.dry-run"))
     p.set_defaults(fn=cmd_queues, mutates=False)
 
     p = sub.add_parser(
         "artifacts",
-        help="the cars' files: a folder per car under artifacts.dir, named by its branch — "
-        "its car, stage, files, size, newest file; only reads (agents start makes "
-        "the folder)",
+        help=t("cli.cmd.artifacts"),
     )
-    p.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the table (the default)")
+    p.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.artifacts.md"))
     p.add_argument(
         "--car",
         metavar="REF",
-        help="the files of one folder: its name, or a car (tr-NNNN:N, st-NNNN) — "
-        "every folder of that car; the newest first",
+        help=t("cli.arg.artifacts.car"),
     )
     p.set_defaults(fn=cmd_artifacts, mutates=False)
 
     p = sub.add_parser(
         "rules",
-        help="the project's rules for its builders: the Markdown files of rules.files, each "
-        "with its title, size and date (or why it is not shown); only reads",
+        help=t("cli.cmd.rules"),
     )
-    p.add_argument("--json", action="store_true", help="a stable format with each file's text (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the table (the default)")
+    p.add_argument("--json", action="store_true", help=t("cli.arg.rules.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.artifacts.md"))
     p.set_defaults(fn=cmd_rules, mutates=False)
 
-    p = sub.add_parser("gender", help="set a character's grammatical gender (meta.json + spec.md)")
+    p = sub.add_parser("gender", help=t("cli.cmd.gender"))
     p.add_argument("character")
     p.add_argument("gender", choices=("f", "m"))
     p.set_defaults(fn=cmd_gender, mutates=True)
 
-    p = sub.add_parser("decide", help="record the owner's decision about a character (or all)")
-    p.add_argument("character", help="a character or 'all'")
-    p.add_argument("--text", required=True, help="the decision's words (an empty one is refused)")
+    p = sub.add_parser("decide", help=t("cli.cmd.decide"))
+    p.add_argument("character", help=t("cli.arg.fine.character"))
+    p.add_argument("--text", required=True, help=t("cli.arg.decide.text"))
     p.add_argument("--round")
     p.add_argument("--point")
     p.set_defaults(fn=cmd_decide, mutates=True)
 
-    p = sub.add_parser(
-        "decisions", help="the owner's decisions (decisions.jsonl), newest first; only reads (decide writes)"
-    )
-    p.add_argument("--json", action="store_true", help="a stable format (README «JSON formats»)")
-    p.add_argument("--md", action="store_true", help="the list (the default)")
+    p = sub.add_parser("decisions", help=t("cli.cmd.decisions"))
+    p.add_argument("--json", action="store_true", help=t("cli.arg.car.show.json"))
+    p.add_argument("--md", action="store_true", help=t("cli.arg.decisions.md"))
     p.add_argument(
         "--grep",
         metavar="TEXT",
-        help="only those with every word of TEXT, any case, in the id, the text, who, the round or the point",
+        help=t("cli.arg.decisions.grep"),
     )
-    p.add_argument("--limit", type=int, help="the newest N (after --grep)")
+    p.add_argument("--limit", type=int, help=t("cli.arg.decisions.limit"))
     p.set_defaults(fn=cmd_decisions, mutates=False)
 
-    p = sub.add_parser("reflect", help="rewrite the portraits the owner's actions touched")
+    p = sub.add_parser("reflect", help=t("cli.cmd.reflect"))
     p.add_argument("--only")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_reflect, mutates=True)
 
-    p = sub.add_parser(
-        "backup", help="the state's backup: a git push every 10 commits, Drive by its flag (no option: --status)"
-    )
+    p = sub.add_parser("backup", help=t("cli.cmd.backup"))
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--status", action="store_true", help="the push's and Drive's last success and error (no network)")
-    g.add_argument(
-        "--push", action="store_true", help="the private scans, then git push <remote> <the scanned sha>:<branch>, now"
-    )
-    g.add_argument("--drive", action="store_true", help="the encrypted Drive backup by hand (alone: --now)")
+    g.add_argument("--status", action="store_true", help=t("cli.arg.backup.status"))
+    g.add_argument("--push", action="store_true", help=t("cli.arg.backup.push"))
+    g.add_argument("--drive", action="store_true", help=t("cli.arg.backup.drive"))
     d = p.add_mutually_exclusive_group()
-    d.add_argument("--now", action="store_true", help="--drive: run it now, in the foreground")
-    d.add_argument("--verify", action="store_true", help="--drive: download the newest archive, unpack it, git fsck")
-    d.add_argument("--dry-run", action="store_true", help="--drive: read the keys, list the folder; write nothing")
+    d.add_argument("--now", action="store_true", help=t("cli.arg.backup.now"))
+    d.add_argument("--verify", action="store_true", help=t("cli.arg.backup.verify"))
+    d.add_argument("--dry-run", action="store_true", help=t("cli.arg.backup.dry-run"))
     p.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)  # a background run (--push or --drive)
-    p.add_argument("--archive", help="--drive --verify: this archive instead of the newest")
+    p.add_argument("--archive", help=t("cli.arg.backup.archive"))
     p.set_defaults(fn=cmd_backup, mutates=False)
 
-    p = sub.add_parser("config", help="print the effective config (defaults + config.json + --set)")
+    p = sub.add_parser("config", help=t("cli.cmd.config"))
     p.set_defaults(fn=cmd_config, mutates=False)
 
-    p = sub.add_parser("ledger", help="balances, open stakes, pending awards")
-    p.add_argument("--all", action="store_true", help='every transaction too (with --json: "transactions")')
+    p = sub.add_parser("ledger", help=t("cli.cmd.ledger"))
+    p.add_argument("--all", action="store_true", help=t("cli.arg.ledger.all"))
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_ledger, mutates=False)
 
-    p = sub.add_parser("show", help="a character's portrait, thoughts and stakes")
+    p = sub.add_parser("show", help=t("cli.cmd.show"))
     p.add_argument("character")
     p.add_argument("--spec", action="store_true")
     p.set_defaults(fn=cmd_show, mutates=False)
 
-    p = sub.add_parser(
-        "init", help="a new, empty depot at --state: its git, config.json, the team's specs and balances"
-    )
-    p.add_argument("--balance", type=int, default=5, help="each character's opening tokens (default 5)")
+    p = sub.add_parser("init", help=t("cli.cmd.init"))
+    p.add_argument("--balance", type=int, default=5, help=t("cli.arg.init.balance"))
     p.set_defaults(fn=cmd_init, mutates=True)
 
-    p = sub.add_parser("seed", help="one-off: state, specs, ledger, first portraits")
-    p.add_argument("--specs", metavar="SPEC_FILE", help="init the state and write the specs")
-    p.add_argument("--ledger", metavar="SEED_JSON", help="seed the ledger (once)")
-    p.add_argument("--portraits", action="store_true", help="write the first portraits (model calls)")
+    p = sub.add_parser("seed", help=t("cli.cmd.seed"))
+    p.add_argument("--specs", metavar="SPEC_FILE", help=t("cli.arg.seed.specs"))
+    p.add_argument("--ledger", metavar="SEED_JSON", help=t("cli.arg.seed.ledger"))
+    p.add_argument("--portraits", action="store_true", help=t("cli.arg.seed.portraits"))
     p.add_argument("--only")
-    p.add_argument("--ballot-dir", help="the past ballots' dir the first portraits read (none: no past positions)")
-    p.add_argument("--review-dir", help="the past reviews' dir the first portraits read (none: no past positions)")
+    p.add_argument("--ballot-dir", help=t("cli.arg.seed.ballot-dir"))
+    p.add_argument("--review-dir", help=t("cli.arg.seed.review-dir"))
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_seed, mutates=True)
 
@@ -3339,9 +3196,25 @@ TEAM_COMMANDS = (
 )
 
 
+def _depot_language(argv):
+    """The parser's texts are made as it is built: the depot's language first, read from its config (--state, --set,
+    $DEPOT2_CONFIG), so --help speaks it too. A config that does not load leaves $DEPOT2_LANG or en; the run then
+    reports what is wrong with it.
+    """
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--state", default=os.environ.get("DEPOT2_STATE", config.DEFAULT_STATE))
+    pre.add_argument("--set", action="append", default=[])
+    known, _ = pre.parse_known_args(argv)
+    root = os.path.abspath(os.path.expanduser(known.state))
+    with contextlib.suppress(Exception):
+        i18n.configure()  # $DEPOT2_LANG or en, whatever an earlier run in this process chose
+        config.load(root if os.path.isdir(root) else "/nonexistent", known.set, warn=None)
+
+
 def main(argv=None):
-    ap = build_parser()
     argv = sys.argv[1:] if argv is None else list(argv)
+    _depot_language(argv)
+    ap = build_parser()
     a, extra = ap.parse_known_args(argv)
     if extra:
         ap.error(_unrecognized(argv, extra))
@@ -3360,7 +3233,7 @@ def main(argv=None):
         a.mutates = True  # `merge run` takes the state's lock for each write itself: it runs for hours
     state = State(a.state)
     if a.cmd not in ("seed", "init") and not os.path.isdir(state.root):
-        print(f"no state at {state.root} (run: depot2 init)", file=sys.stderr)
+        print(t("cli.no_state", root=state.root), file=sys.stderr)
         return 1
     try:
         cfg = config.load(state.root, a.set) if os.path.isdir(state.root) else config.load("/nonexistent", a.set)
@@ -3395,10 +3268,10 @@ def main(argv=None):
                 return a.fn(state, cfg, a)
         return a.fn(state, cfg, a)
     except (LedgerError, ValueError, LockBusy, sqlite3.Error, OSError) as e:
-        print(f"error: {e}", file=sys.stderr)
+        print(t("cli.error", error=e), file=sys.stderr)
         return 1
     except FatalError as e:
-        print(f"FATAL: {e}", file=sys.stderr)
+        print(t("cli.fatal", error=e), file=sys.stderr)
         return 2
     finally:  # the state's backup: a local count or a stamp check, a detached run when due, one ⚠ line
         from .backup import after_command

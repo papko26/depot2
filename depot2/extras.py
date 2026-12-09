@@ -71,7 +71,7 @@ class EventLog:
         return rec
 
     OPEN: tuple[str, ...] = ()
-    STATUS_RU: dict[str, str] | i18n.Labels[str] = {}  # noqa: RUF012
+    STATUS_LABELS: dict[str, str] | i18n.Labels[str] = {}  # noqa: RUF012
 
     def listing(self, all_=False):
         return [it for it in self.items() if all_ or it["status"] in self.OPEN]
@@ -82,7 +82,7 @@ class Brainstorms(EventLog):
 
     prefix, filename = "bs", "brainstorms.jsonl"
     OPEN = ("approved",)
-    STATUS_RU = i18n.Labels("extras.brainstorm", ("approved", "done", "failed", "cancelled"))
+    STATUS_LABELS = i18n.Labels("extras.brainstorm", ("approved", "done", "failed", "cancelled"))
 
 
 class Orders(EventLog):
@@ -90,7 +90,7 @@ class Orders(EventLog):
 
     prefix, filename = "ord", "orders.jsonl"
     OPEN = ("queued", "done")
-    STATUS_RU = i18n.Labels("extras.order", ("queued", "done", "settled"))
+    STATUS_LABELS = i18n.Labels("extras.order", ("queued", "done", "settled"))
 
     def unshown_done(self):
         return [

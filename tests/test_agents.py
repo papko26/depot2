@@ -155,7 +155,7 @@ class StartGateTest(AgentsBase):
             with self.assertRaises(AgentError):
                 parse_usage(bad)
         _rc, _, err = self.team("--set", "usage.stop_at=0", "config")
-        self.assertIn("usage.stop_at is a share of the usage window", err)
+        self.assertIn("usage.stop_at — доля окна расхода", err)
 
 
 class BuildTest(AgentsBase):

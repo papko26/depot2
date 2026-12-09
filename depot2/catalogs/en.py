@@ -595,7 +595,7 @@ MESSAGES = {
         "a train moves to design, impl or merge, got {text}; it arrives by depot2 trains done "
         "NAME, is scrapped by trains drop NAME --why «…»"
     ),
-    # --- the command line's help (cli.py; the parser is built before the config is read: $DEPOT2_LANG or en) ---
+    # --- the command line's help (cli.py; the config's language is read before the parser is built) ---
     "cli.help.queues_json": "the entries as data (the web's «Queues»)",
     "cli.help.car_docs": (
         "its docs are needed: with yes it goes into the acceptance only through the stage «docs» "
@@ -698,12 +698,805 @@ MESSAGES = {
     "cli.help.agents_hand_why": "why it is handed over (kept in the history; with --force, why past the gates too)",
     "cli.help.principles_checks": "the three checks: the owner's words, «Check against the code», the check principles",
     "cli.help.merge_word": "the owner's words, verbatim (e.g. «merge»)",
-    "cli.help.merge_force": "the DoD's principles (its PR's «Principles check»: priority 1 are gates)",
     "cli.help.merge_handoff": (
         "a merged PR whose ride did not end stops being watched: its deploy rides with the "
         "next merge (it stays «rolling» until that one arrives)"
     ),
     "cli.help.merge_rerun": "gh run rerun --failed for the run GitHub left unstarted («waits for GitHub»)",
+    # --- the command line's help, by command (cli.py: cli.cmd.<command>, cli.arg.<command>.<option>; argparse reads %% and %(default)s in them) ---
+    "cli.arg.force.why": "why it goes past the gate (with --force)",
+    "cli.arg.dod.heavy": "Heavy (the full test run elsewhere): green, red, local, n/a or words",
+    "cli.arg.dod.scan": "the private scan: clean (its last line CLEAN), dirty, or words",
+    "cli.arg.dod.shots": "the screenshots: yes (looked at), n/a (nothing to see), or words",
+    "cli.arg.take.n": "the new car's name (default: the next free number; a taken one is refused)",
+    "cli.arg.take.size": "the new car's size, a key of usage.sizes (doc S M L)",
+    "cli.arg.take.title": "the new car's title (default: the entry's)",
+    "cli.arg.effort.size": "a key of usage.sizes (doc S M L), in %%UW",
+    "cli.arg.effort.est-pct": "the expected effort in %%UW (instead of the size's)",
+    "cli.arg.effort.est-mtok": "… or in MTok",
+    "cli.arg.effort.spent-mtok": "the spend in MTok (price-weighted input-equivalent)",
+    "cli.arg.effort.transcript": "… or summed from an agent's transcript (.jsonl or a task's .output)",
+    "cli.arg.state": "the state dir (default %(default)s)",
+    "cli.arg.set": "override a config value for this run, e.g. stack.slots=6",
+    "cli.cmd.db": "SQLite storage: inspect and back up",
+    "cli.cmd.db.status": "storage and indexing status",
+    "cli.cmd.db.backup": "write a consistent database snapshot to a new file",
+    "cli.arg.db.backup.target": "new backup file",
+    "cli.cmd.db.check": "database integrity and foreign-key checks",
+    "cli.cmd.db.export": "every resource of the database into a new folder as the files of before (JSON, JSONL)",
+    "cli.arg.db.export.target": "a new folder (it must not exist)",
+    "cli.cmd.search": "FTS5 search, or explicitly enabled vector search",
+    "cli.arg.search.query": "words or quoted phrases to find",
+    "cli.arg.search.type": "entity type, e.g. car, track, train, wish, decision",
+    "cli.arg.search.stage": "lifecycle stage or status",
+    "cli.arg.search.limit": "results per page, 1..100 (default 20)",
+    "cli.arg.search.offset": "number of results to skip (default 0)",
+    "cli.arg.search.vector": "use embeddings instead of FTS5",
+    "cli.arg.search.rebuild": "rebuild derived search indexes",
+    "cli.arg.search.embeddings": "with --rebuild: refresh pending embeddings",
+    "cli.cmd.round": "run a team round",
+    "cli.arg.round.kind": "required, but with --resume",
+    "cli.arg.round.brainstorm": "brainstorm: the approved entry to run (bs-NNNN)",
+    "cli.arg.round.input": "questions file (ballot), topic file (discuss), notes (review)",
+    "cli.arg.round.context": "another file for the bundle (repeatable)",
+    "cli.arg.round.since": "review: PRs merged after this ISO time (default: the last review)",
+    "cli.arg.round.pr": "review: ONE PR (gh pr view: body and files) instead of the merges",
+    "cli.arg.round.only": "a solo round: ONE character (id or name); round 1 and the lock pass, no debate",
+    "cli.arg.round.item": "the team stack item this round runs: it records the round and its cost",
+    "cli.arg.round.resume": (
+        "go on with a round a fatal error aborted: its answers saved stay, only the missing are called"
+    ),
+    "cli.arg.round.dry-run": "no model calls: prompt sizes and the plan",
+    "cli.cmd.report": "rebuild a round's report.md from its saved data (no model call)",
+    "cli.arg.report.round": "e.g. 2031-04-02-discuss-2",
+    "cli.cmd.payout": "record the owner's payout",
+    "cli.arg.payout.settles": "close a pending item (pend-NNNN) with this payout",
+    "cli.cmd.fine": "the owner's fine: take n tokens (never below zero)",
+    "cli.arg.fine.character": "a character or 'all'",
+    "cli.cmd.refund": (
+        "refund open stakes of an older round (the owner's call); --auto: return them as a round does when it ends"
+    ),
+    "cli.arg.refund.reason": "required, except with --auto",
+    "cli.arg.refund.auto": "all only: auto_refund every open stake of the round (not an owner action, no reflection)",
+    "cli.cmd.forfeit": "close open stakes of an older round the owner does NOT return",
+    "cli.cmd.brainstorm": "the team's own brainstorms: list, or cancel one that never ran",
+    "cli.cmd.brainstorm.list": "the approved ones (--all: done, failed, cancelled too)",
+    "cli.cmd.brainstorm.cancel": "it never ran: every fee comes back (brainstorm_refund)",
+    "cli.cmd.orders": "the queue of measurement and test-run orders",
+    "cli.arg.orders.all": "settled ones too",
+    "cli.cmd.order": "an order: done (the orchestrator ran it) or settle (the owner decides)",
+    "cli.cmd.order.done": "record the results (copied into orders.results_dir/<id>/)",
+    "cli.cmd.order.settle": "moved = the price back + 1; burn = nothing; refund = the price back",
+    "cli.cmd.stack": "the agents' lines, the post-stack and the queue (stack.json); no action: print it",
+    "cli.arg.stack.md": "the markdown table (the default)",
+    "cli.cmd.stack.add": "into the queue",
+    "cli.arg.stack.add.at": "the queue position, from 1",
+    "cli.arg.stack.add.autostart": (
+        "a freed line takes it by itself (trains next); default no: the owner's word, stack start"
+    ),
+    "cli.arg.stack.add.stage": "its first stage: bogie, sketch or project (default: sketch with --brief, else bogie)",
+    "cli.cmd.stack.start": (
+        "queue → line (whatever its autostart says; a parked object comes back); post-stack → a line, or the head of "
+        "the queue (back for work); refused for the object of a merged or dropped car"
+    ),
+    "cli.arg.stack.start.reason": "why it comes back (from the post-stack: the owner's word)",
+    "cli.cmd.stack.post": (
+        "line → the post-stack: its PR is ready (CI green) and waits only for the owner's merge; the line is free "
+        "(stack.post_max, 4); refused for the object of a merged or dropped car"
+    ),
+    "cli.arg.stack.post.ci": "the PR's CI as last seen (default: the one recorded, else green)",
+    "cli.cmd.stack.set": "change an object's fields",
+    "cli.arg.stack.set.ci": "the PR's CI as last seen: green, red, pending or words (stamped now)",
+    "cli.arg.stack.set.note": "append a dated line to the object's notes (the web shows them)",
+    "cli.cmd.stack.move": "reorder the queue",
+    "cli.cmd.stack.take": (
+        "an object that is no car becomes a new car of the track, and stays in its place as the car's object (its "
+        "stage, brief, PR, size; from: st-NNNN)"
+    ),
+    "cli.arg.stack.take.to": "tr-NNNN",
+    "cli.cmd.stack.done": "merged, closed or dropped: it leaves the stack (a track's car's object: --car is required)",
+    "cli.arg.stack.done.car": (
+        "what it becomes; required for a track's car's object (never guessed): merged, dropped, or back (a car with "
+        "no PR returns to its track as it was, its stack link cleared)"
+    ),
+    "cli.cmd.stack.park": (
+        "a PR that waits frees its line: a car's object goes back to its track (status pr, PR kept); any other "
+        "object → the head of the queue"
+    ),
+    "cli.cmd.stack.unlock": "lift a lock: --met (the condition landed) or --owner",
+    "cli.cmd.ballots": "the owner's ballot queue (ballots.json); no action: print it",
+    "cli.arg.ballots.all": "answered and dropped too",
+    "cli.cmd.ballots.add": "a round that already exists",
+    "cli.cmd.ballots.done": "the owner answered it",
+    "cli.cmd.ballots.drop": "dropped without an answer",
+    "cli.cmd.tstack": "the team stack (team-stack.json): every interaction with the team; no action: print it",
+    "cli.cmd.tstack.add": "into the team queue",
+    "cli.arg.tstack.add.input": "the topic, questions or notes file",
+    "cli.arg.tstack.add.who": "all (default) or one character: a solo round",
+    "cli.cmd.tstack.start": "queue → team line (prints the command that runs it)",
+    "cli.cmd.tstack.set": "change an item's fields",
+    "cli.arg.tstack.set.cost": "deprecated: the round's ≈$, read as --spent-mtok at usage.usd_per_mtok",
+    "cli.cmd.tstack.move": "reorder the team queue",
+    "cli.cmd.tstack.done": "it leaves the team stack",
+    "cli.cmd.tstack.take": (
+        "an item of the team queue becomes a new car of the track (a bogie, from: tm-NNNN) and leaves the team "
+        "stack; one on a team line is refused (its round runs)"
+    ),
+    "cli.cmd.tracks": "the tracks (tracks.json): the themes and their cars; no action: print them",
+    "cli.arg.tracks.all": "the done tracks (every car closed) and the closed tracks too",
+    "cli.cmd.tracks.add": "a new track (a theme)",
+    "cli.arg.tracks.add.est-pct": "the track's own estimate in %%UW (a number or a range like 8-11)",
+    "cli.arg.tracks.add.est-mtok": "… or in MTok (a number or a range like 100-130)",
+    "cli.arg.tracks.add.at": "its place in the list, from 1",
+    "cli.cmd.tracks.set": "change a track",
+    "cli.arg.tracks.set.est-pct": "%%UW, a number or a range; 'none' clears it",
+    "cli.arg.tracks.set.est-mtok": "MTok, a number or a range; 'none' clears it",
+    "cli.arg.tracks.set.at": "move it in the list",
+    "cli.cmd.tracks.close": (
+        "close a track with no open car: out of the lists (--all shows it), it takes no new car; --archive moves its "
+        "cars into the archive track first"
+    ),
+    "cli.arg.tracks.close.why": "the reason, kept on the track and in the history",
+    "cli.arg.tracks.close.archive": (
+        "first move its cars into the archive track (tracks.archive), each with its history, the old ref finding it: "
+        "all or none"
+    ),
+    "cli.cmd.tracks.reopen": "open a closed track again: back in the lists, it takes new cars",
+    "cli.arg.tracks.reopen.why": "the reason, kept in the history",
+    "cli.cmd.tracks.import": "one-off: the tracks from a JSON the orchestrator writes",
+    "cli.arg.tracks.import.dry-run": "print the tables, write nothing",
+    "cli.cmd.tracks.car": "a track's cars: add, set, move, stack, carry, uncarry, check",
+    "cli.cmd.tracks.car.add": "a new car at the end (or --at N)",
+    "cli.arg.tracks.car.add.n": "its name on the track (default: the next number)",
+    "cli.arg.tracks.car.add.after": "a car of this track (2, B2a), tr-NNNN:car, tr-NNNN, st-/tm-, #PR",
+    "cli.arg.tracks.car.add.spent-mtok": "its actual, in MTok",
+    "cli.arg.tracks.car.add.status": "its first status (default waiting)",
+    "cli.arg.tracks.car.add.stage": "its first stage: bogie, sketch or project (default: by its status and brief)",
+    "cli.arg.tracks.car.add.note": "its first note, a dated line (where it was found, the version, by whom)",
+    "cli.cmd.tracks.car.set": "change a car (tr-NNNN:N)",
+    "cli.arg.tracks.car.set.note": "append a dated line to the car's notes",
+    "cli.arg.tracks.car.set.note-replace": "replace every note line by this one ('' clears them)",
+    "cli.arg.tracks.car.set.status": (
+        "by hand, for a car with no object in the stack; refused while its object is there (the stack's commands "
+        "move both: stack done --car, stack start, stack park)"
+    ),
+    "cli.arg.tracks.car.set.st": (
+        "link the car to its stack object: only when its own left the stack, never to another car's"
+    ),
+    "cli.cmd.tracks.car.move": (
+        "its place on the track (--at K); or to another track (--to tr-NNNN) or name (--n NEW), with all its "
+        "history, the old ref finding it"
+    ),
+    "cli.arg.tracks.car.move.at": "its place in the track's list (with --to: in the new track's)",
+    "cli.arg.tracks.car.move.to": (
+        "the track it goes to, tr-NNNN; refused for a car that rolls out or whose PR is in the merge queue, and for "
+        "an arrived car but into the archive track (tracks.archive)"
+    ),
+    "cli.arg.tracks.car.move.n": (
+        "its new name (default with --to: its name, when free there; into the archive: its old track's number and "
+        "its name, 0007-5)"
+    ),
+    "cli.arg.tracks.car.move.why": "the reason, kept on the car, its old place and the history",
+    "cli.arg.tracks.car.carry.ref": "the locomotive, tr-NNNN:N",
+    "cli.arg.tracks.car.carry.cars": "the cars it pulls, tr-NNNN:N, in order",
+    "cli.arg.tracks.car.carry.at": "their place in its coupling, 1 = first (default: the end)",
+    "cli.arg.tracks.car.carry.dry-run": "the answer only («pulls» or «won't pull: why»), nothing written",
+    "cli.arg.tracks.car.carry.by": "who couples them (the history keeps it)",
+    "cli.arg.tracks.car.uncarry.car": "the car it pulls",
+    "cli.arg.tracks.car.uncarry.by": "who uncouples it (the history keeps it)",
+    "cli.arg.tracks.car.check.ref": "tr-NNNN:N, or a stack object st-NNNN (its car's, else its own)",
+    "cli.arg.tracks.car.check.line": "the mark's words (how it is done; what is broken and what instead)",
+    "cli.arg.tracks.car.check.from-pr": "read the PR's section into the marks",
+    "cli.arg.tracks.car.check.pr": "with --from-pr: this PR instead of the car's",
+    "cli.cmd.track": "one track: its cars",
+    "cli.arg.trains.all": "the arrived and scrapped ones too",
+    "cli.arg.trains.add.name": "its name: a slug, e.g. search-v1",
+    "cli.arg.trains.add.car": "a car tr-NNNN:N, in order (repeatable)",
+    "cli.arg.trains.add.after": "a track tr-NNNN, a car tr-NNNN:N, a train's name, st-/tm-NNNN or #PR (repeatable)",
+    "cli.arg.trains.add.not-before": "e.g. 2031-04-08T15:00 (local time)",
+    "cli.arg.trains.add.when": "the start condition in words (shown, not checked)",
+    "cli.arg.trains.add.lines": "max N (default trains.default_slots) or all-free",
+    "cli.arg.trains.add.est-pct": "the train's own estimate in %%UW (a number or a range like 8-11)",
+    "cli.cmd.trains.set": "change a train",
+    "cli.arg.trains.set.name": "rename it (the start rules naming it follow)",
+    "cli.arg.trains.set.no-after": "clear the after list (before any --after)",
+    "cli.arg.trains.set.not-before": "'none' clears it",
+    "cli.arg.trains.set.at": "move it in the queue",
+    "cli.cmd.trains.state": (
+        "move it: design|impl|merge — forward through its gate, back (merge → impl → design) with no gate; it "
+        "arrives by `trains done`, is scrapped by `trains drop`"
+    ),
+    "cli.arg.trains.state.to": "design, impl or merge",
+    "cli.arg.trains.state.word": (
+        "merge: the owner's words (verbatim): every open car's PR goes into the merge queue, all or nothing (every "
+        "car checked as `merge add` checks it first)"
+    ),
+    "cli.cmd.trains.done": "every car is merged or dropped: it arrived",
+    "cli.cmd.trains.drop": "scrap it: its open cars stay on their tracks",
+    "cli.arg.trains.next.json": "the data as JSON (`trains --json next` too; README «Tracks and trains»)",
+    "cli.cmd.trains.car": "a train's cars: add, move, drop (the car stays on its track)",
+    "cli.cmd.trains.car.add": "a car tr-NNNN:N at the end (or --at N)",
+    "cli.cmd.trains.car.move": "its place in the train",
+    "cli.cmd.trains.car.drop": "out of the train",
+    "cli.cmd.train": "one train: its cars in order",
+    "cli.cmd.migrate": (
+        "bring the depot's data to today's form, once (schema 1 → 6: tracks and trains, the marks by the principles, "
+        "the priorities, the cars merged by hand before the merge queue's last ride → arrived, the queues of wishes, "
+        "to-think and todo → tracks of those names; any command runs these first); then, only here: the spend of the "
+        "runs' transcripts the bookings of before left out, booked once on the cars (marked «read on from the "
+        "transcript»)"
+    ),
+    "cli.arg.migrate.dry-run": "say what it would do, write nothing",
+    "cli.cmd.priority": (
+        "the priority 1-10 (10 — the most important, default 5) of a train or a car in any form: print it, or set it "
+        "(the same as --priority N on its set). A free line takes the trains by it, then the cars (trains next)"
+    ),
+    "cli.arg.priority.id": (
+        "a train's name, tr-NNNN:N, st-/tm-NNNN (a car and its live stack object are one car: both get it)"
+    ),
+    "cli.arg.priority.n": "1-10 (P7 too; high|normal|later = 8 / 5 / 2); left out: print it",
+    "cli.cmd.car.stage": "move its stage, on the route; the moves a command makes are refused, each with its command",
+    "cli.arg.car.stage.id": "st-NNNN or tr-NNNN:N",
+    "cli.arg.car.stage.stage": (
+        "bogie sketch project build docs acceptance queued rolling arrived scrapped (or the Russian name); build ⇄ "
+        "docs is car stage's own, on a line"
+    ),
+    "cli.arg.car.stage.why": "the reason; required for a step back and for scrapped",
+    "cli.arg.car.stage.force": "a correction past the route and the commands' moves (with --why; recorded as forced)",
+    "cli.cmd.car.show": "its stage, where it may go, the next gate, its history",
+    "cli.arg.car.show.json": "a stable format (README «JSON formats»)",
+    "cli.cmd.car.ask": "an open question: the DoR waits for its answer",
+    "cli.arg.car.ask.text": "the question, in words",
+    "cli.arg.car.ask.by": "who asks (default: car ask)",
+    "cli.cmd.car.answer": "close an open question with its answer",
+    "cli.arg.car.answer.n": "the question's number",
+    "cli.arg.car.needs-project.off": "not required any more",
+    "cli.cmd.board": (
+        "the board: every live car in the column of its stage (Kanban), the columns' limits and the next gates; "
+        "--view stack: the stack's table"
+    ),
+    "cli.arg.board.md": "the markdown (the default)",
+    "cli.arg.board.all": "the arrived and scrapped cars too",
+    "cli.arg.board.limit": "the cars shown per column in --md (0: all)",
+    "cli.cmd.repair.add": (
+        "a claim: a new repair car (kind repair) at the head of the stack's queue, autostart, out of turn; the "
+        "culprit's claims += 1"
+    ),
+    "cli.arg.repair.add.of": (
+        "the culprit: st-NNNN, tr-NNNN:N or #PR; or the bug's id in BUGS.md when the culprit is not known yet"
+    ),
+    "cli.arg.repair.add.bug": "the bug's id in BUGS.md, with a culprit in --of",
+    "cli.arg.repair.add.brief": "the repair's brief (without one the DoR waits for it)",
+    "cli.arg.repair.add.size": "S, M or L",
+    "cli.arg.repair.add.why": "what the defect is (the claim's reason); with --force, why past the checks",
+    "cli.arg.repair.add.force": (
+        "past the checks (the culprit not on production, a bug not in BUGS.md): only with --why, recorded as forced"
+    ),
+    "cli.cmd.repair.link": (
+        "the culprit of a repair, found later; or a defect repaired inside another car (--why: what it was): the "
+        "culprit's claims += 1"
+    ),
+    "cli.arg.repair.link.repair": "the repair: st-NNNN, tr-NNNN:N or #PR",
+    "cli.arg.repair.link.of": "the culprit: st-NNNN, tr-NNNN:N or #PR",
+    "cli.arg.repair.link.why": "what the defect was (required when the repair is no repair car)",
+    "cli.arg.repair.link.by": "who (default: repair link)",
+    "cli.arg.repair.link.force": (
+        "past the checks (the culprit not on production, a repair moved to another culprit): only with --why, recorded"
+    ),
+    "cli.arg.claims.since": "from this day, YYYY-MM-DD (included)",
+    "cli.arg.claims.until": "to this day, YYYY-MM-DD (included)",
+    "cli.cmd.agents": (
+        "the agents' runs (agents.json): the gates before the orchestrator starts one, its transcript, what it does "
+        "now; no action: the live ones"
+    ),
+    "cli.arg.agents.all": "the finished and stopped ones too",
+    "cli.arg.agents.start.ref": "the car, tr-NNNN:N (or its stack object st-NNNN)",
+    "cli.arg.agents.start.usage": (
+        "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at, 0.99)"
+    ),
+    "cli.cmd.agents.attach": (
+        "link it to its transcript: found by the run id under agents.projects (the executor's log dir, agents.projects)"
+    ),
+    "cli.arg.agents.attach.agent_id": "the executor's id of the run",
+    "cli.arg.agents.attach.transcript": "the .jsonl itself, when the search cannot find it",
+    "cli.cmd.agents.show": "one agent: its fields and its last actions",
+    "cli.cmd.agents.stop": "record its stop (the orchestrator stops the process): its spend so far on the car",
+    "cli.arg.agents.carry.at": "its place in the queue, 1 = next (default: last)",
+    "cli.arg.agents.uncarry.ref": "the car in its queue, tr-NNNN:N",
+    "cli.arg.agents.hand.force": (
+        "past the gates (the window, the context ceiling of --to, the old run still working; a car of the queue: its "
+        "role and DoR, a second agent, one branch) (soft): recorded as forced"
+    ),
+    "cli.cmd.web": (
+        "depot2's web view, eight tabs: tracks, trains, board, merge queue, lines (the agents), decisions and "
+        "principles, queues, rules; the line of stations and the alerts on top, search, id chips, a car's panel and "
+        "brief; 127.0.0.1 only, no authorization, read only (Ctrl+C stops it)"
+    ),
+    "cli.arg.web.port": "the port (default 8765; 0: any free one)",
+    "cli.arg.web.verbose": "log every request to stderr",
+    "cli.cmd.principles": (
+        "the design principles (principles.json): PRINCIPLES.md is rendered from them, the three checks; no action: "
+        "print them"
+    ),
+    "cli.arg.principles.all": "the replaced and dropped ones too",
+    "cli.arg.principles.limit": "the first N rows",
+    "cli.arg.principles.add_set.title": "the bold part",
+    "cli.arg.principles.add_set.text": "the body, one line, verbatim",
+    "cli.arg.principles.add_set.words": (
+        'the owner\'s words, verbatim; "YYYY-MM-DD: …" for a date (default --date, else today); repeatable'
+    ),
+    "cli.arg.principles.add_set.sub": "a sub at the end (leading spaces nest it); repeatable",
+    "cli.arg.principles.add_set.date": "YYYY-MM-DD (default today)",
+    "cli.arg.principles.add_set.order": "its place in the section (default: the end)",
+    "cli.arg.principles.add_set.check": "part of the third check (`principles checks`)",
+    "cli.arg.principles.add_set.link": "dec-…, tr-…:…",
+    "cli.arg.principles.add_set.sub-set": "sub N (from 1) becomes TEXT",
+    "cli.arg.principles.add_set.sub-drop": "sub N (from 1) goes",
+    "cli.arg.principles.add_set.gap": "blank lines after it in the file",
+    "cli.arg.principles.add_set.overwrite": "the file was edited by hand: render over it",
+    "cli.cmd.principles.show": "every field of one principle, and its lines in the file",
+    "cli.cmd.principles.replace": "replaced by another one (out of the file, in --all)",
+    "cli.arg.principles.replace.by": "the principle that replaces it",
+    "cli.cmd.principles.drop": "no longer a principle (out of the file, in --all)",
+    "cli.cmd.principles.head": (
+        "the file's head (before the first section); --text replaces its text under the title, the history keeps the "
+        "old one, the file is rendered again"
+    ),
+    "cli.arg.principles.head.text": (
+        "the new text, verbatim (several lines allowed; a first line «# …» replaces the title too); without it: "
+        "print the head"
+    ),
+    "cli.cmd.principles.import": "one-off: today's PRINCIPLES.md, without loss (then it is rendered, read-only)",
+    "cli.arg.principles.import.dry-run": "check the round trip and print what it would make",
+    "cli.cmd.principles.render": "write PRINCIPLES.md from the depot (read-only between renders)",
+    "cli.arg.principles.render.out": "another file (- prints it); default: the imported one",
+    "cli.cmd.merge": "the merge queue: the owner's word, one PR at a time (merge-queue.json); no action: print it",
+    "cli.arg.merge.all": "merged and dropped too",
+    "cli.cmd.merge.add": "a PR into the queue, on the owner's word (verbatim; refused without it)",
+    "cli.arg.merge.add.at": (
+        "its place among the open entries, from 1 (default: the end); never ahead of one that rides"
+    ),
+    "cli.cmd.merge.move": "a waiting or stopped entry to another place (a fix rides first)",
+    "cli.arg.merge.move.ref": "mq-NNNN or a PR",
+    "cli.cmd.merge.run": (
+        "the one runner: the PRs one at a time, in order (exit 0 empty, 1 stopped, 3 left waiting for GitHub)"
+    ),
+    "cli.arg.merge.run.dry-run": "the plan: no push, no merge, nothing written",
+    "cli.arg.merge.run.once": "ride one PR, then exit",
+    "cli.arg.merge.run.ensure": (
+        "a runner rides (its lock held): say so; the queue holds PRs and none rides: start one detached (log "
+        ".merge/run.log)"
+    ),
+    "cli.cmd.merge.resume": (
+        "the stopped PR waits again (after the fix): from the start, or from the deploy when it was merged"
+    ),
+    "cli.arg.merge.resume.ref": "mq-NNNN or a PR (default: the stopped one)",
+    "cli.cmd.merge.drop": "out of the queue (a stopped one: the queue goes on)",
+    "cli.cmd.merge.prune-worktrees": (
+        "the worktrees of merged branches under merge.worktrees removed by the rules of the one after a merge "
+        "(clean, HEAD in origin/main): what went, what stayed and why, the space freed"
+    ),
+    "cli.arg.merge.prune-worktrees.dry-run": "say what would go: nothing removed, nothing written",
+    "cli.cmd.merge.report": (
+        "short, for the owner: the last merges, their deploy, smoke, the Actions minutes and storage, the queue"
+    ),
+    "cli.arg.merge.report.last": "this many merges (default 1)",
+    "cli.cmd.merge.resolve": "prepared conflict resolutions, keyed by the two sides' blobs",
+    "cli.cmd.merge.resolve.add": "the resolved file for one conflict (ours = the branch's blob, theirs = main's)",
+    "cli.arg.merge.resolve.add.file": "the conflicting path in the repo",
+    "cli.arg.merge.resolve.add.ours": "git rev-parse :2:<file> (the branch's side)",
+    "cli.arg.merge.resolve.add.theirs": "git rev-parse :3:<file> (main's side)",
+    "cli.arg.merge.resolve.add.from": "the resolved file, worked out and tested beforehand",
+    "cli.arg.merge.resolve.add.replace": "change one that is there",
+    "cli.cmd.merge.resolve.list": "the prepared resolutions, with their keys",
+    "cli.cmd.merge.resolve.drop": "take one out (the history keeps it)",
+    "cli.arg.merge.resolve.drop.key": "<ours>-<theirs> (or its first 12+ characters)",
+    "cli.cmd.queues": (
+        "the heads of every queue with counts (stack, merge queue, team stack, trains, tracks, agents, ballots, "
+        "decisions, principles)"
+    ),
+    "cli.cmd.queues.migrate": (
+        "one shot, idempotent: the stack's autostart = no written explicitly, every car's stage (the priorities and "
+        "the queues of before: `depot2 migrate`)"
+    ),
+    "cli.arg.queues.migrate.dry-run": "print what it would move, write nothing",
+    "cli.cmd.artifacts": (
+        "the cars' files: a folder per car under artifacts.dir, named by its branch — its car, stage, files, size, "
+        "newest file; only reads (agents start makes the folder)"
+    ),
+    "cli.arg.artifacts.md": "the table (the default)",
+    "cli.arg.artifacts.car": (
+        "the files of one folder: its name, or a car (tr-NNNN:N, st-NNNN) — every folder of that car; the newest first"
+    ),
+    "cli.cmd.rules": (
+        "the project's rules for its builders: the Markdown files of rules.files, each with its title, size and date "
+        "(or why it is not shown); only reads"
+    ),
+    "cli.arg.rules.json": "a stable format with each file's text (README «JSON formats»)",
+    "cli.cmd.gender": "set a character's grammatical gender (meta.json + spec.md)",
+    "cli.cmd.decide": "record the owner's decision about a character (or all)",
+    "cli.arg.decide.text": "the decision's words (an empty one is refused)",
+    "cli.cmd.decisions": "the owner's decisions (decisions.jsonl), newest first; only reads (decide writes)",
+    "cli.arg.decisions.md": "the list (the default)",
+    "cli.arg.decisions.grep": (
+        "only those with every word of TEXT, any case, in the id, the text, who, the round or the point"
+    ),
+    "cli.arg.decisions.limit": "the newest N (after --grep)",
+    "cli.cmd.reflect": "rewrite the portraits the owner's actions touched",
+    "cli.cmd.backup": "the state's backup: a git push every 10 commits, Drive by its flag (no option: --status)",
+    "cli.arg.backup.status": "the push's and Drive's last success and error (no network)",
+    "cli.arg.backup.push": "the private scans, then git push <remote> <the scanned sha>:<branch>, now",
+    "cli.arg.backup.drive": "the encrypted Drive backup by hand (alone: --now)",
+    "cli.arg.backup.now": "--drive: run it now, in the foreground",
+    "cli.arg.backup.verify": "--drive: download the newest archive, unpack it, git fsck",
+    "cli.arg.backup.dry-run": "--drive: read the keys, list the folder; write nothing",
+    "cli.arg.backup.archive": "--drive --verify: this archive instead of the newest",
+    "cli.cmd.config": "print the effective config (defaults + config.json + --set)",
+    "cli.cmd.ledger": "balances, open stakes, pending awards",
+    "cli.arg.ledger.all": 'every transaction too (with --json: "transactions")',
+    "cli.cmd.show": "a character's portrait, thoughts and stakes",
+    "cli.cmd.init": "a new, empty depot at --state: its git, config.json, the team's specs and balances",
+    "cli.arg.init.balance": "each character's opening tokens (default 5)",
+    "cli.cmd.seed": "one-off: state, specs, ledger, first portraits",
+    "cli.arg.seed.specs": "init the state and write the specs",
+    "cli.arg.seed.ledger": "seed the ledger (once)",
+    "cli.arg.seed.portraits": "write the first portraits (model calls)",
+    "cli.arg.seed.ballot-dir": "the past ballots' dir the first portraits read (none: no past positions)",
+    "cli.arg.seed.review-dir": "the past reviews' dir the first portraits read (none: no past positions)",
+    "cli.cmd.ballots.point": "mark a point answered",
+    "cli.cmd.ballots.at": "where the presentation stopped",
+    "cli.arg.agents.usage": (
+        "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at)"
+    ),
+    "cli.cmd.principles.add": "a new principle: the next number (never reused)",
+    "cli.cmd.principles.set": "change one: fields replaced (the history keeps them), --words and --sub appended",
+    "cli.arg.principles.section": "one of {sections} (or its heading)",
+    "cli.help.car_area_set": "its area (a locomotive pulls cars of one area; default: its track's id) ('' clears)",
+    "cli.arg.priority_flag": "priority {min}-{max}, 10 — the most important (default {default})",
+    # --- --force of each command, a whole line (cli.py _force_args) ---
+    "cli.force.stack_start": (
+        "past the gate into the build: the DoR, the lines (soft): only with --why, recorded as forced"
+    ),
+    "cli.force.stack_post": (
+        "past the gate into the acceptance: the DoD, the post-stack's places (soft): only with --why, recorded as "
+        "forced"
+    ),
+    "cli.force.car_stack": (
+        "past the gate into the build (with --start): the DoR, the lines (soft): only with --why, recorded as forced"
+    ),
+    "cli.force.car_carry": (
+        "past the coupling's gates (the fit, the pulled car's DoR, the capacity, the context ceiling) (soft): only "
+        "with --why, recorded as forced"
+    ),
+    "cli.force.trains_state": (
+        "past the gate of the way forward: impl — the start rules and every car's DoR; merge — every PR green "
+        "(soft): only with --why, recorded as forced"
+    ),
+    "cli.force.trains_done": "past the gate: every car closed (soft): only with --why, recorded as forced",
+    "cli.force.agents_start": (
+        "past the gates (the role, the window, a second agent, the DoR and the lines) (soft): only with --why, "
+        "recorded as forced"
+    ),
+    "cli.force.agents_next": (
+        "past the gates (the window, the context ceiling; a car of the queue: its role and DoR, a second agent, one "
+        "branch) (soft): only with --why, recorded as forced"
+    ),
+    "cli.force.agents_carry": "past the gates (a second agent, one branch) (soft): only with --why, recorded as forced",
+    "cli.force.agents_resume": (
+        "past the gates (the window, the context ceiling; a car of the queue in its hands: its role and DoR, a "
+        "second agent, one branch) (soft): only with --why, recorded as forced"
+    ),
+    "cli.force.agents_role": (
+        "past the gates (the role and the car's stage, the window, the context ceiling; a build of the locomotive: "
+        "its DoR and the lines) (soft): only with --why, recorded as forced"
+    ),
+    "cli.force.merge_add": (
+        "past the DoD's principles (its PR's «Principles check»: priority 1 are gates) (soft): only with --why, "
+        "recorded as forced"
+    ),
+    # --- the arguments' common help lines (cli.py ARG_HELP: cli.argdef.<dest>; {id}: the command's id) ---
+    "cli.id_its": "its id",
+    "cli.id_car": "the car: tr-NNNN:N or st-NNNN",
+    "cli.argdef.id": "{id}",
+    "cli.argdef.ids": "one or more: {id}",
+    "cli.argdef.ref": "the car, tr-NNNN:N (an old ref of a moved car finds it)",
+    "cli.argdef.track": "the track, tr-NNNN",
+    "cli.argdef.name": "the train's name (a slug, e.g. search-v1)",
+    "cli.argdef.pr": "the PR's number",
+    "cli.argdef.file": "the file it reads",
+    "cli.argdef.text": "what it is, in words",
+    "cli.argdef.character": "a character: builder, painter, counter, chronicler, keeper, or the Russian name",
+    "cli.argdef.n": "how many tokens (a whole number, 1 or more)",
+    "cli.argdef.outcome": "moved: the price back + 1; burn: nothing back; refund: the price back",
+    "cli.argdef.gender": "f (feminine) or m (masculine)",
+    "cli.argdef.round": "the round's id (its folder under rounds/)",
+    "cli.argdef.point": "the point's id in that round: B1, Q2, N3 …",
+    "cli.argdef.json": "the data as JSON (README «JSON formats»)",
+    "cli.argdef.all": "the closed ones too",
+    "cli.argdef.reason": "why, in words (kept in the history)",
+    "cli.argdef.why": "why, in words (kept in the history)",
+    "cli.argdef.note": "a note, kept in its notes",
+    "cli.argdef.title": "its title",
+    "cli.argdef.brief": "its brief: the file's path",
+    "cli.argdef.branch": "its git branch",
+    "cli.argdef.status": "its status, in words",
+    "cli.argdef.at": "its place in the list, from 1",
+    "cli.argdef.depends": "an object it waits for, st-/tm-NNNN (repeatable)",
+    "cli.argdef.autostart": (
+        "yes or no: a freed line takes it by itself (trains next); no — the owner's word, stack start"
+    ),
+    "cli.argdef.after": (
+        "what it waits for (repeatable): a car of its track (3, B2a), tr-NNNN:N, a track tr-NNNN, a train's name, "
+        "st-/tm-NNNN, #PR"
+    ),
+    "cli.argdef.no_after": "it waits for nothing (clears --after)",
+    "cli.argdef.start": "onto a free line now: the gate into the build (the DoR, the lines, its train)",
+    "cli.argdef.when": "the start's condition in words (shown, never checked)",
+    "cli.argdef.slots": '"max N" or all-free: the lines its cars may take at once',
+    "cli.argdef.met": "the condition landed (the reason carries the evidence)",
+    "cli.argdef.owner": "the owner lifts it (written as his decision about the locker)",
+    "cli.argdef.kind": "its kind",
+    "cli.argdef.input": "the input file the round reads",
+    "cli.argdef.who": "all, or one character",
+    "cli.argdef.answer": "the answer, in words",
+    "cli.argdef.by": "who (kept in the history)",
+    "cli.argdef.link": "a link: dec-…, tr-…:…, #PR or a URL (repeatable)",
+    "cli.argdef.date": "YYYY-MM-DD (default today)",
+    "cli.argdef.words": "the owner's words, verbatim",
+    "cli.argdef.result": "a result file (repeatable; copied into orders.results_dir/<id>/)",
+    "cli.argdef.only": "one character only",
+    "cli.argdef.spec": "its spec too",
+    "cli.argdef.dry_run": "say what it would do, write nothing",
+    "cli.argdef.ballot_dir": "where the ballot files are",
+    "cli.argdef.review_dir": "where the review files are",
+    "cli.argdef.to": "tr-NNNN (a new car), tr-NNNN:N (a car that is), st-/tm-NNNN (an object, linked only)",
+    # --- the command line's messages (cli.py) ---
+    "cli.description": (
+        "depot2 — the command line: the tracks and their cars by stage (the board and its gates), the trains, the "
+        "stack and the executors' runs, the merge queue, the queues, the principles, and the team rounds. See "
+        "README.md (its «Commands»: every command), or any command's --help."
+    ),
+    "cli.error": "error: {error}",
+    "cli.fatal": "FATAL: {error}",
+    "cli.no_state": "no state at {root} (run: depot2 init)",
+    "cli.exists_new_folder": "{path} exists: name a new folder",
+    "cli.db_uninitialized": "Initialize a SQLite depot with: depot2 init",
+    "cli.search_rebuild_alone": "--rebuild cannot be combined with a query or --vector",
+    "cli.search_embeddings_rebuild": "--embeddings requires --rebuild",
+    "cli.search_query": "Provide a search query or --rebuild",
+    "cli.round_resume_given": "round --resume {round} goes on with the round's own kind, input and cast: no {given}",
+    "cli.round_kind": "round needs --kind (or --resume ROUND_ID: an aborted round goes on)",
+    "cli.round_solo_other": "{item} is for {who} alone, not {only}",
+    "cli.round_solo": "solo round: {who} (from {item})",
+    "cli.fine": "{id} {who} -{taken} → {balance}",
+    "cli.fine_short": "{id} {who} -{taken} (fine {n}; the balance had only {taken}) → {balance}",
+    "cli.refund_reason": "refund needs --reason (only --auto writes its own)",
+    "cli.refund_auto_all": (
+        "--auto returns every open stake of the round: use `refund all --round R --auto`, without --point"
+    ),
+    "cli.refund_nothing": "nothing open in {round}",
+    "cli.refund_nothing_back": "nothing open in {round}: its {n} stakes came back already ({first} … {last})",
+    "cli.refund_auto_done": (
+        "{n} stakes, {tokens} tokens back in {round} (auto_refund: not an owner action, no reflection). Rebuild its "
+        "report: depot2 report --round {round}"
+    ),
+    "cli.not_run": "not run",
+    "cli.brainstorm_line": "{id} {status} {who} ({round}, {ran}): {topic}",
+    "cli.brainstorm_run": "    run: depot2 round --kind brainstorm --brainstorm {id}   (topic {file})",
+    "cli.brainstorms_none": "no approved brainstorms",
+    "cli.brainstorms_none_all": "no brainstorms",
+    "cli.brainstorm_not_cancellable": "{id} is {status}: only an approved brainstorm that never ran is cancelled",
+    "cli.brainstorm_cancelled": "{id} cancelled; the fee came back ({refunds})",
+    "cli.order_line": "    seeds {seeds}; {hardware}; threshold: {threshold}; forecast: {forecast}; why: {why}",
+    "cli.order_result": "    result: {result}",
+    "cli.order_settled": "    settled: {outcome} ({tx}): {reason}",
+    "cli.orders_none": "no open orders",
+    "cli.orders_none_all": "no orders",
+    "cli.order_not_queued": "{id} is {status}: only a queued order is marked done",
+    "cli.order_no_result": "no such result file: {files}",
+    "cli.order_result_exists": "{path} exists already; results are never overwritten",
+    "cli.order_done": "{id} done: {files}",
+    "cli.order_not_done": "{id} is {status}: only a done order is settled",
+    "cli.order_settle_line": "{id} settled {outcome}: {who} {amount} → {balance}",
+    "cli.spent_or_transcript": "give --spent-mtok or --transcript, not both",
+    "cli.transcript_mtok": "{path}: {mtok} MTok from the transcript",
+    "cli.closed_car_object": (
+        "{oid} is the object of {car}, which is {status}: no stack {act} — the object is left over, close it: depot2 "
+        "stack done {oid} --car {car_status} --reason «…»; new work is a new car (depot2 tracks car add)"
+    ),
+    "cli.stack_added": "{id} added to the queue ({n}/{max}), autostart {autostart}, {priority}",
+    "cli.stack_back_queue": (
+        "{id} ← the post-stack, back for work: no free line ({used}/{slots}), the head of the queue"
+    ),
+    "cli.stack_to_line": "{id} → line ({used}/{slots})",
+    "cli.stack_to_line_back": "{id} → line ({used}/{slots}), back from the post-stack for work",
+    "cli.stack_post_blocked": (
+        "{id} is the object of {car}, which waits for {gates}: its PR is blocked, not ready to merge; stack park "
+        "{id} frees the line and keeps the PR on its track"
+    ),
+    "cli.stack_posted_line": (
+        "{id} → the post-stack ({n}/{max}): PR #{pr} waits for the owner's merge; the line is free ({used}/{slots})"
+    ),
+    "cli.stack_posted_queue": (
+        "{id} → the post-stack ({n}/{max}): PR #{pr} waits for the owner's merge; it left the queue"
+    ),
+    "cli.stack_moved": "{id} → queue position {at}",
+    "cli.stack_back_not_car": "{id} is no track's car's object: --car back sends a car back to its track",
+    "cli.stack_back_has_pr": (
+        "{id} has PR #{pr}: a car with a PR goes back to its track with `stack park {id}` (the PR waits there), or "
+        "waits for the merge with `stack post {id}`"
+    ),
+    "cli.stack_left": "{id} left the stack ({reason})",
+    "cli.stack_park_no_pr": (
+        "{id} is the object of {car} and has no PR: a car is parked with its PR (stack set {id} --pr N first); a car "
+        "with no PR goes back to its track with stack done {id} --car back"
+    ),
+    "cli.stack_parked_free": "{id} parked: it left the stack, the line is free ({used}/{slots})",
+    "cli.stack_parked_queue": (
+        "{id} parked: line → the head of the queue, its branch, PR and status kept ({used}/{slots}); a freed line "
+        "never takes it by itself: depot2 stack start {id}"
+    ),
+    "cli.unlock_met": "{id}: {lock} lifted (the condition landed)",
+    "cli.unlock_owner": "{id}: {lock} lifted (the owner)",
+    "cli.decision_recorded": "{id} recorded for {who}",
+    "cli.lock_price_back": "{id} {who} +{n} (the lock's price back)",
+    "cli.no_finished_round": "no finished round {round}",
+    "cli.gender_set": "{who}: gender {old} → {new} (meta.json and spec.md)",
+    "cli.decide_words": "a decision needs its words: --text «…» (nothing recorded)",
+    "cli.ballot_answered": "ballot {round}: {point} answered; {n} points left ({status})",
+    "cli.ballot_no_point": "ballot {round}: no open point {point} (open: {left}): the ballot is as it was",
+    "cli.ledger_balance": "balance",
+    "cli.ledger_stakes": "open stakes",
+    "cli.ledger_total": "total",
+    "cli.ledger_pending": "pending (not in the balances):",
+    "cli.show_head": "# {who} ({id})  balance {balance}  gender {gram}",
+    "cli.show_portrait": "portrait v{v}, {n} versions in history (verified)",
+    "cli.show_thoughts": "last thoughts",
+    "cli.show_stakes": "open stakes",
+    "cli.show_spec": "spec",
+    "cli.seed_specs": "state initialised at {root}; specs written",
+    "cli.seed_ledger": "ledger seeded: {got}",
+    "cli.tstack_added": "{id} added to the team queue ({n}/{max}), {priority}",
+    "cli.tstack_to_line": "{id} → team line ({used}/{slots})",
+    "cli.tstack_run": "run: {cmd}   (then without --dry-run)",
+    "cli.tstack_cost_both": "give --spent-mtok (or --transcript), not --cost too",
+    "cli.tstack_cost_read": (
+        "warning: --cost is deprecated (the spend is in MTok now): read as --spent-mtok {spent}, {share} ({cost} / "
+        "usage.usd_per_mtok {rate})"
+    ),
+    "cli.tstack_moved": "{id} → team queue position {at}",
+    "cli.tstack_left": "{id} left the team stack ({reason})",
+    "cli.tracks_imported": "imported {tracks} tracks, {cars} cars from {file}",
+    "cli.tracks_import_dry": "DRY RUN: would import {tracks} tracks, {cars} cars from {file}",
+    "cli.check_no_pr": "{ref} has no PR: --pr N, or set it first (stack set … --pr N / tracks car set … --pr N)",
+    "cli.car_move_how": "tracks car move: --at K (its place), or --to tr-NNNN / --n NEW (another track or name)",
+    "cli.car_move_why": "--why goes with --to or --n",
+    "cli.principles_counts": "words: {words}, subs: {subs}, check: {check}",
+    "cli.principles_imported": (
+        "imported {n} principles from {file}; the render equals it line for line, but the banner and the sections' "
+        "headings"
+    ),
+    "cli.principles_read_only": (
+        "{path} is rendered from the depot now and read-only (chmod a-w): change it with depot2 principles"
+    ),
+    "cli.principles_drift_render": (
+        "{path} was edited by hand ({drift}): carry the change over with depot2 principles set|add, or write the "
+        "depot's render over it: principles render --overwrite"
+    ),
+    "cli.principles_drift_set": (
+        "{path} was edited by hand ({drift}): nothing changed. Carry the edit over with this command, then "
+        "--overwrite (the render writes over the hand edit)"
+    ),
+    "cli.rendered_from_depot": "rendered from the depot",
+    "cli.rendered_same": "already as the depot has it",
+    "cli.rendered_again": "rendered again",
+    "cli.rendered_unchanged": "unchanged",
+    "cli.rendered_not": (
+        "not rendered: it is the live depot's and this depot ({root}) another — a copy writes no live file; "
+        "principles render --out PATH renders it elsewhere"
+    ),
+    "cli.principles_head_replaced": "the head of PRINCIPLES.md replaced (the history keeps the old one)",
+    "cli.merge_ensure_alone": "merge run --ensure starts the whole runner: not with --dry-run or --once",
+    "cli.resolutions_none": "no prepared resolutions",
+    "cli.resolution_added": (
+        "added a prepared resolution for {file}: ours {ours}, theirs {theirs} ({bytes} bytes, sha256 {sha})"
+    ),
+    "cli.resolution_replaced": (
+        "replaced a prepared resolution for {file}: ours {ours}, theirs {theirs} ({bytes} bytes, sha256 {sha})"
+    ),
+    "cli.resolution_dropped": "dropped the prepared resolution for {file} ({name}): {reason}",
+    "cli.refund_line": "{id} {who} +{n} ({round} {point}, ref {ref}) → {balance}",
+    "cli.refund_auto_line": "{id} {who} +{n} auto ({round} {point}, ref {ref}) → {balance}",
+    "cli.forfeit_line": "{id} {who}: stake {n} forfeited ({round} {point}, ref {ref}) → {balance}",
+    "cli.ledger_pending_line": "  {id} {who} amount={amount}: {condition}",
+    "cli.resolution_line": "{added}  {file}  ours {ours}  theirs {theirs}  {bytes} bytes  {sha}{note}",
+    "cli.updated": "{id} updated",
+    "cli.track_added": "{id} added (position {at})",
+    "cli.car_added": "{ref} added, {priority}",
+    "cli.car_moved": "{ref} → position {at}",
+    "cli.principle_added": "{id} added (principle {n})",
+    "cli.no_portrait": "(no portrait)",
+    "cli.round_item": "{item}: round {round}, {spent}",
+    "cli.unrecognized": "unrecognized arguments: {args}",
+    "cli.unrecognized_quote": '{msg} — if «{value}» belongs to {opt}, the value goes in quotes: {opt} "{words}"',
+    # --- the config's checks and warnings (config.py) ---
+    "config.repo_unset": 'repo is not set: the project on GitHub, owner/name (config.json "repo", or --set repo=…)',
+    "config.set_bad": "--set wants key=value, got {item}",
+    "config.obsolete": "{where}: {name} is obsolete (the paid passes are gone) and ignored; remove it",
+    "config.old_name_both": "{where}: {name} is the old name of {new}, which is set too; {name} ignored; remove it",
+    "config.old_name": "{where}: {name} is the old name of {new}; used as {new}; rename it",
+    "config.usage_rate": "usage.{name} must be a number > 0",
+    "config.usd_both": "{where}: {old} is deprecated and {new} is set too; {old} ignored; remove it",
+    "config.usd_null": "{where}: {old} is deprecated; read as {new} = null; rename it",
+    "config.usd_number": "{where}: {old} must be a number",
+    "config.usd_read": (
+        "{where}: {old} is deprecated (the limits are in MTok now); read as {new} = {mtok}: {share} ({val} / "
+        "usage.usd_per_mtok {rate}); rename it"
+    ),
+    "config.warning": "warning: {msg}",
+    "config.project_missing": "DEPOT2_CONFIG={path}: no such file",
+    "config.usage_object": "usage must be an object",
+    "config.share_pct": "{name} {u} is a share of a window (0.9 = 90 %); read as {share}",
+    "config.effort": "effort must be one of {efforts}, or null",
+    "config.tools": "only read-only tools are allowed, got {bad}",
+    "config.prompt_layout": "prompt_layout must be cache or brief",
+    "config.quorum": "brainstorm.quorum must be one of {quorums}",
+    "config.not_negative": "{name} must be >= 0",
+    "config.slots": "{name}.slots and {name}.queue_max must be >= 0",
+    "config.gates": "gates.{name}: unknown {bad} (known: {known})",
+    "config.checks_since": "gates.checks_since must be a day, YYYY-MM-DD (got {got})",
+    "config.mtok_per_pct": "usage.mtok_per_pct must be a number > 0 (MTok in 1% of the usage window)",
+    "config.usd_per_mtok": "usage.usd_per_mtok must be a number > 0 (the CLI's ≈$ per MTok)",
+    "config.mtok": "{name} must be a number of MTok > 0",
+    "config.mtok_or_null": "{name} must be a number of MTok > 0 or null",
+    "config.stop_at_utilization": "round.stop_at_utilization is a share of a window, 0 < x <= 1 (0.9 = 90 %)",
+    "config.stop_at": "usage.stop_at is a share of the usage window, 0 < x <= 1 (0.99 = 99 %)",
+    "config.silent_min": "agents.silent_min must be a number of minutes > 0",
+    "config.tail": "agents.tail must be a whole number >= 1",
+    "config.bg_max_min": "agents.bg_max_min must be a number of minutes > 0, or null: no bound",
+    "config.ctx_max": "agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off",
+    "config.size": "usage.sizes.{size} must be a number of %UW >= 0",
+    "config.archive": "tracks.archive must be a track's id, tr-NNNN, or null (off)",
+    "config.artifacts_dir": "artifacts.dir must be a folder's path from / or ~, or null (off)",
+    "config.rules_files": "rules.files must be a list of the rules' Markdown files, each a path from / or ~",
+    "config.backup_drive": "backup.drive must be true or false (the daily Drive run)",
+    "config.at_least_one": "{name} must be >= 1",
+    "config.standing_questions": "standing_questions: duplicate ids {ids}",
+    "config.plugins": "plugins must be a list of module names or .py paths",
+    "config.executor": "executor must be a module name (depot2.executors.cli_agent)",
+    "config.project": 'project must be an object: {{"name": ..., "description": ...}}',
+    "config.locomotive": "locomotive must be an object: {{model, effort, capacity, sizes, solo}}",
+    "config.locomotive_name": "{name} is a name (a string) or null: none named",
+    "config.locomotive_capacity": (
+        'locomotive.capacity is {{model: cars, "*": cars}} (whole numbers >= 1), or null: no limit'
+    ),
+    "config.locomotive_sizes": (
+        "locomotive.sizes is a list of the sizes a pulled car may have, of usage.sizes ({sizes})"
+    ),
+    "config.locomotive_solo": "locomotive.solo is a list of what rides alone: tracks tr-NNNN, cars tr-NNNN:N, trains",
+    "config.merge_num": "{name} must be a number >= 0",
+    "config.merge_num_or_null": "{name} must be a number >= 0 or null",
+    "config.trial_prefix": "merge.trial_prefix must be a branch prefix ending in «/» (mq/)",
+    "config.trial_lead_step": (
+        "merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)"
+    ),
+    "config.trial_scan_args": (
+        "merge.trial_scan_args must be a list of strings with {{dir}} (what the trial's push carries)"
+    ),
+    "config.strings": "{name} must be a list of strings",
+    "config.merge_auto": "merge.auto must be an object (or null: no rule)",
+    "config.merge_auto_rule": '{name} must be null or {{"{field}": a path, "cmd": [a command]}}',
+    "config.merge_auto_union": "merge.auto.union must be a list of path patterns",
+    "config.merge_cmd": "{name} must be a command: a list of strings, or null",
+    "config.after_resolve": "merge.after_resolve must be a list of commands",
+    "config.merge_str": "{name} must be a non-empty string",
+    "config.merge_str_or_null": "{name} must be a non-empty string or null",
+    "config.merge_scan": "merge.scan must be a command's path, null (not set: no push) or false (push without a scan)",
+    "config.site_ok": "merge.site_ok must be a list of HTTP codes",
+    "config.cd_fallback": '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels]}}',
+    "config.ci_fallback": (
+        '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels], "jobs": [job names]}}'
+    ),
     # === stages, tracks, trains ===
     # --- the railway car stages; a stage's English label is its code ---
     "stage.bogie": "bogie",

@@ -124,19 +124,19 @@ class TeamStackTest(QBase):
             "tstack", "add", "--kind", "review", "--depends", "st-0001", "--title", "обзор импорта"
         )
         self.assertEqual(rc, 0, err)
-        self.assertIn("tm-0001 added to the team queue (1/4)", out)
+        self.assertIn("tm-0001 добавлен в командную очередь (1/4)", out)
         rc, _, err = self.team("tstack", "start", "tm-0001")
         self.assertIn("depends on st-0001, not done yet", err)
         self.team("stack", "start", "st-0001")
         self.team("stack", "done", "st-0001", "--reason", "merged")
         rc, out, err = self.team("tstack", "start", "tm-0001")
         self.assertEqual(rc, 0, err)
-        self.assertIn("run: depot2 round --kind review --item tm-0001 --dry-run", out)
+        self.assertIn("запуск: depot2 round --kind review --item tm-0001 --dry-run", out)
         rc, out, err = self.team("tstack", "set", "tm-0001", "--who", "counter", "--cost", "0.5")
         self.assertEqual(rc, 0, err)
         # the old ≈$ flag: converted once into the spend, 0.5 / 2.5 = 0.2 MTok, with a deprecation note
         self.assertIn(
-            "warning: --cost is deprecated (the spend is in MTok now): read as --spent-mtok 0.2, "
+            "предупреждение: --cost устарел (расход теперь в MTok): прочитан как --spent-mtok 0.2, "
             "0.02%UW (0.2 MTok) (0.5 / usage.usd_per_mtok 2.5)",
             err,
         )
@@ -543,7 +543,7 @@ class QueuesToTracksTest(QBase):
         )
         rc, out, err = self.team("tracks", "car", "add", "tr-0004", "--title", "ещё хвост", "--note", "где: lib/x.ts:9")
         self.assertEqual(rc, 0, err)
-        self.assertIn("tr-0004:5 added", out)
+        self.assertIn("tr-0004:5 добавлен", out)
         self.assertRegex(
             tr.__class__(self.t.state, self.t.cfg).car("tr-0004:5")[1]["notes"][0],
             r"^\d{4}-\d\d-\d\d: где: lib/x.ts:9$",

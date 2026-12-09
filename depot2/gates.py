@@ -24,7 +24,7 @@ from .store import now_iso, read_text
 
 DOR = ("brief", "questions", "after", "project", "checks")
 DOD = ("ci", "heavy", "scan", "shots", "principles", "docs")
-ITEM_RU = i18n.Labels("gates.item", DOR + DOD)
+ITEM_LABELS = i18n.Labels("gates.item", DOR + DOD)
 # The sections of the three checks in a brief (their shown names: gates.section.<code>), read in every language.
 CHECK_SECTIONS = (
     ("code", re.compile(r"(?i)" + rx("in.gates.section_code"))),
@@ -42,7 +42,7 @@ RE_DOCS = re.compile(
     + r"(?!\w)"
 )
 CHECKS_SINCE = None  # the rule's day: `gates.checks_since` in the config (null: every car)
-GATE_RU = i18n.Labels(
+GATE_LABELS = i18n.Labels(
     "gates.gate", ("DoR", "DoD", "limit", "role", "window", "agent", "context", "branch", "fit", "capacity")
 )
 
@@ -114,7 +114,7 @@ def dod_unmet(cfg, obj, principles=None, docs=None):
         v = "ok" if item == "ci" and i18n.matches(s, "stack.ci.green") else verdict(s)
         if v in ("ok", "na"):
             continue
-        out.append("{}: {}".format(ITEM_RU.get(item, item), t("gates.not_handed") if v is None else s))
+        out.append("{}: {}".format(ITEM_LABELS.get(item, item), t("gates.not_handed") if v is None else s))
     return out
 
 
@@ -127,7 +127,7 @@ def dod_cells(cfg, obj, principles=None, docs=None):
             if docs and docs["need"]:
                 out.append(t("gates.cell_docs", word=docs_word(docs)))
         else:
-            out.append("{} {}".format(ITEM_RU.get(i, i), item_state(obj, i) or t("gates.not_handed")))
+            out.append("{} {}".format(ITEM_LABELS.get(i, i), item_state(obj, i) or t("gates.not_handed")))
     return " · ".join(out)
 
 
@@ -316,7 +316,7 @@ def check(unmet, force, why, ref, target, cmd, error=GateError):
     unmet = {k: list(v) for k, v in unmet.items() if v}
     if not unmet:
         return None
-    text = "; ".join("{} — {}".format(GATE_RU.get(k, k), ", ".join(v)) for k, v in unmet.items())
+    text = "; ".join("{} — {}".format(GATE_LABELS.get(k, k), ", ".join(v)) for k, v in unmet.items())
     if not force:
         raise error(t("gates.refused", ref=ref, target=target, text=text, cmd=cmd))
     if not (why or "").strip():
@@ -332,4 +332,4 @@ def gate_text(g, passed, failed):
 
 
 def gates_text(gates):
-    return "; ".join("{} — {}".format(GATE_RU.get(k, k), ", ".join(v)) for k, v in (gates or {}).items())
+    return "; ".join("{} — {}".format(GATE_LABELS.get(k, k), ", ".join(v)) for k, v in (gates or {}).items())

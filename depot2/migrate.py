@@ -393,7 +393,7 @@ def plan(old, names=None):
         "trains": {tn["name"]: tn["cars"][0].split(":")[0] for tn in trains},
         "planning": planning,
     }
-    from .trains import STATE_RU
+    from .trains import STATE_LABELS
 
     L = [
         t("migrate.head_2"),
@@ -407,7 +407,7 @@ def plan(old, names=None):
             name=tn["name"],
             track=tn["cars"][0].split(":")[0],
             title=tn["title"],
-            state=STATE_RU[tn["state"]],
+            state=STATE_LABELS[tn["state"]],
             cars=len(tn["cars"]),
         )
         for tn in trains
@@ -954,7 +954,7 @@ def entry_car(tr, trk, name, e, n, by):
     """The car an open entry becomes on its track: its title, priority, date, notes, and — a wish's and a to-think
     entry's — its stage, its history of stages and its open questions; `from` names the entry.
     """
-    from .queues import SOURCE_KIND, SOURCE_RU, _clip
+    from .queues import SOURCE_KIND, SOURCE_LABELS, _clip
 
     head = e.get("title") or e.get("topic") or e.get("text") or e["id"]
     note = (
@@ -964,7 +964,7 @@ def entry_car(tr, trk, name, e, n, by):
             t(
                 "queues.take_note",
                 id=e["id"],
-                kind=SOURCE_RU[SOURCE_KIND[e["id"][:2]]],
+                kind=SOURCE_LABELS[SOURCE_KIND[e["id"][:2]]],
                 date=e.get("date") or (e.get("added") or "")[:10],
                 text=entry_text(name, e),
             ),

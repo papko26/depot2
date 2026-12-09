@@ -111,9 +111,9 @@ def section_named(path, refs):
 
 
 def status_word(c):
-    from .tracks import CAR_RU
+    from .tracks import CAR_LABELS
 
-    return CAR_RU[c["status"]]
+    return CAR_LABELS[c["status"]]
 
 
 def is_terminal(tracks, c):
@@ -388,7 +388,7 @@ class Coupling:
 
     @staticmethod
     def unmet_text(unmet):
-        return "; ".join("%s — %s" % (gates.GATE_RU.get(k, k), ", ".join(v)) for k, v in unmet.items() if v)  # noqa: UP031
+        return "; ".join("%s — %s" % (gates.GATE_LABELS.get(k, k), ", ".join(v)) for k, v in unmet.items() if v)  # noqa: UP031
 
     # --- carry, uncarry -----------------------------------------------------------------------------------------------
 

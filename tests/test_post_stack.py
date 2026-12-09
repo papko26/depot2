@@ -28,9 +28,7 @@ class PostStackTest(PostStackBase):
         self.in_slots("Импорт", "Обложки", "Закладки", "Рассылка")
         rc, out, err = self.team("stack", "post", "st-0001", "--reason", "перед мерджем подтянуть main")
         self.assertEqual(rc, 0, err)
-        self.assertIn(
-            "st-0001 → the post-stack (1/4): PR #301 waits for the owner's merge; the line is free (3/4)", out
-        )
+        self.assertIn("st-0001 → пост-стек (1/4): PR #301 ждёт мерджа владельца; путь свободен (3/4)", out)
         o = self.stk().get("st-0001")
         self.assertEqual(
             (o["where"], o["pr"], o["branch"], o["brief"], o["status"]),
@@ -51,7 +49,7 @@ class PostStackTest(PostStackBase):
         s.start("st-0005")
         rc, _, err = self.team("stack", "post", "st-0005")
         self.assertEqual(rc, 1)
-        self.assertIn("пост-стек полон (4/4): st-0005 stays on its line", err)
+        self.assertIn("пост-стек полон (4/4): st-0005 остаётся на пути", err)
         self.assertEqual(self.stk().get("st-0005")["where"], "slot")
         rc, _, err = self.team("stack", "post", "st-0001")
         self.assertIn("in the post-stack already", err)
@@ -120,8 +118,8 @@ class PostStackTest(PostStackBase):
         rc, _, err = self.team("stack", "post", "st-0002")
         self.assertEqual(rc, 1)
         self.assertIn(
-            "st-0002 is the object of tr-0001:R1, which waits for R0 (PR открыт): its PR is blocked, not "
-            "ready to merge; stack park st-0002",
+            "st-0002 — объект tr-0001:R1, который ждёт R0 (PR открыт): его PR заблокирован, к мерджу не готов; "
+            "stack park st-0002",
             err,
         )
 
@@ -158,7 +156,7 @@ class PostStackTest(PostStackBase):
         # a free slot: back into it, the agent works; the car is running
         rc, out, err = self.team("stack", "start", "st-0001", "--reason", "владелец: доработать подсказку")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 → line (1/4), back from the post-stack for work", out)
+        self.assertIn("st-0001 → путь (1/4), из пост-стека назад в работу", out)
         self.assertIn("tr-0001:0 → в работе (st-0001 на пути)", out)
         o = self.stk().get("st-0001")
         self.assertEqual((o["where"], o["pr"], o["branch"], o["status"]), ("slot", 330, "car-b", "агент работает"))
@@ -175,7 +173,7 @@ class PostStackTest(PostStackBase):
             s.start(oid)
         rc, out, err = self.team("stack", "start", "st-0001")
         self.assertEqual(rc, 0, err)
-        self.assertIn("st-0001 ← the post-stack, back for work: no free line (4/4), the head of the queue", out)
+        self.assertIn("st-0001 ← пост-стек, назад в работу: свободного пути нет (4/4), в голову очереди", out)
         self.assertIn("tr-0001:0 → готов (st-0001 в голове очереди стека, на доработку; PR #330)", out)
         self.assertEqual([o["id"] for o in self.stk().queue()], ["st-0001", "st-0006"])
         self.assertEqual(self.tracks().car("tr-0001:0")[1]["status"], "ready")
@@ -334,13 +332,13 @@ class CarBackTest(PostStackBase):
     def test_car_back_refusals_and_a_non_car_outcome(self):
         self.team("stack", "set", "st-0002", "--pr", "360")
         rc, _, err = self.team("stack", "done", "st-0002", "--car", "back", "--reason", "x")
-        self.assertIn("st-0002 has PR #360: a car with a PR goes back to its track with `stack park st-0002`", err)
+        self.assertIn("у st-0002 есть PR #360: вагон с PR возвращается на трек через `stack park st-0002`", err)
         self.assertEqual(self.stk().get("st-0002")["where"], "slot")
         rc, _, err = self.team("stack", "done", "st-0003", "--car", "back", "--reason", "x")  # noqa: RUF059
-        self.assertIn("st-0003 is no track's car's object: --car back sends a car back to its track", err)
+        self.assertIn("st-0003 — не объект вагона трека: --car back возвращает на трек вагон", err)
         # a car with no PR is not parked: the refusal says how it goes back
         _rc, _, err = self.team("stack", "park", "st-0001", "--reason", "x")
-        self.assertIn("a car with no PR goes back to its track with stack done st-0001 --car back", err)
+        self.assertIn("вагон без PR возвращается на трек через stack done st-0001 --car back", err)
         # an object that is no car's: --car merged|dropped is its row's outcome, and a PR ref reads it first
         s = self.stk()
         s.add("просто PR", pr=361)
@@ -398,10 +396,10 @@ class PostStackRowsTest(PostStackBase):
         with self.assertRaises(StackError) as e:
             s.park("st-0001", "ждёт замера")
         self.assertIn(
-            "очередь полна (1): a parked object goes to the head of the queue; st-0001 stays on its line",
+            "очередь полна (1): отложенный объект идёт в голову очереди; st-0001 остаётся на пути",
             str(e.exception),
         )
-        self.assertIn("or stack post st-0001 if its PR waits only for the merge", str(e.exception))
+        self.assertIn("или stack post st-0001, если его PR ждёт только мерджа", str(e.exception))
         self.assertEqual(self.stk().get("st-0001")["where"], "slot")
 
     def test_no_none_in_known_ids(self):
