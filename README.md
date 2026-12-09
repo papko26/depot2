@@ -216,7 +216,11 @@ Markdown files in the depot. The team comes from the config's `characters`; null
 the rounds, the tokens, the reflection and the brainstorms
 answer «no team configured — set `characters`», and everything else (the stack, the cars, the trains, the gates, the
 merge queue, the backup) works the same. `examples/demo/config.json` has a team of five that shows the shape; a
-depot's `init` seeds the team its config names.
+depot's `init` seeds the team its config names. A round saves its answers and costs call by call through its first two
+rounds; from its first debit (the stakes) to its end it is one unit. `round --resume ID` goes on with a round a fatal
+error aborted, or one whose process died while it ran (still «running» when `--resume` has the state's lock, which a
+round holds for its whole run): the answers kept, only the missing calls, nothing debited twice, and the dead pass's
+files committed with the round.
 
 ## Tracks and trains
 

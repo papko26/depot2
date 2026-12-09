@@ -14,7 +14,7 @@ from depot2.ledger import Ledger, LedgerError
 from depot2.persona import Persona
 from depot2.reflect import changes_since, reflect
 from depot2.report import order_points, render
-from depot2.round import RoundAborted, run_round, trim_to
+from depot2.round import RoundAborted, run_round, saved_answers, trim_to
 
 
 def ans(points=(), main="главное", thought="мысль"):
@@ -366,6 +366,108 @@ class ResumeTest(unittest.TestCase):
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
         self.assertIn("brainstorm", str(cm.exception))
+
+    def die(self, script):
+        """A pass whose process dies at the call that gives Died, run in one transaction as the command runs it: the
+        transaction ends without its commit, as a killed process's does.
+        """
+        with self.assertRaises(Died), self.t.state.transaction():
+            run_round(
+                self.t.state,
+                self.t.cfg,
+                "ballot",
+                self.input,
+                runner=FakeRunner(self.t.state, script),
+                out=lambda *a: None,
+            )
+        return os.listdir(self.t.state.rounds_dir())[0]
+
+    def untracked(self):
+        return self.t.state.git("status", "--porcelain", "--untracked-files=all", "--", "rounds").stdout.split("\n")
+
+    def test_a_round_whose_process_died_goes_on_and_commits_its_files(self):
+        self.t.state.init_git()
+        rid = self.die({("builder", "r1"): ans([("B49", "agree", 2, "x")]), ("painter", "r2"): Died("killed")})
+        rdir = os.path.join(self.t.state.rounds_dir(), rid)
+        rj = json.loads(slurp(os.path.join(rdir, "round.json")))
+        self.assertEqual(rj["status"], "running")  # saved call by call through rounds 1 and 2
+        self.assertEqual(len(json.loads(slurp(os.path.join(rdir, "costs.json")))["items"]), 6)
+        self.assertEqual([e for e in Ledger(self.t.state).entries() if e["type"] == "stake"], [])
+        self.assertIn(f"?? rounds/{rid}/bundle.md", self.untracked())
+        _, _, lines = self.resume(rid, dry_run=True)
+        self.assertIn(f"RESUME round {rid} (ballot), its process died while it ran", lines)
+        self.assertIn(
+            "kept from the aborted pass: " + ", ".join(sorted([f"{c}-r1" for c in characters.IDS] + ["builder-r2"])),
+            lines,
+        )
+        r, runner, _ = self.resume(rid)
+        self.assertEqual([(c[0], c[1]) for c in runner.calls], [(c, "r2") for c in characters.IDS if c != "builder"])
+        rj = json.loads(slurp(os.path.join(rdir, "round.json")))
+        self.assertEqual((rj["status"], rj["calls"]), ("done", 6 + 4))
+        self.assertEqual((rj["resumed"][0]["reason"], rj["resumed"][0]["aborted"]), ("его процесс умер на ходу", None))
+        self.assertIn(
+            "раунд продолжен после смерти его процесса на ходу: 6 ответ(ов) взяты из того прохода", r["report"]
+        )
+        self.assertEqual(
+            [(e["character"], e["amount"]) for e in Ledger(self.t.state).entries() if e["type"] == "stake"],
+            [("builder", -2)],
+        )
+        self.assertEqual(self.untracked(), [""])  # the dead pass's files committed with the round
+        with self.assertRaises(ValueError) as cm:
+            self.resume(rid)
+        self.assertIn("is done", str(cm.exception))
+
+    def test_a_death_after_the_first_debit_leaves_the_round_as_before_its_debits(self):
+        from depot2.stack import Stack
+
+        Stack(self.t.state, self.t.cfg).add("Поиск 3")
+        self.t.cfg["lock"]["price"] = 1  # every character can pay for a lock: each is asked in the lock pass
+        before = Ledger(self.t.state).balances()
+        locked = {
+            "lock": {"object": "st-0001", "condition": "тест зелёный", "why": "иначе двоится"},
+            "inner_thought": "-",
+        }
+        rid = self.die(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 2, "x")]),
+                ("builder", "r3"): locked,
+                ("painter", "r3"): Died("x"),
+            }
+        )
+        led = Ledger(self.t.state)
+        self.assertEqual([e for e in led.entries() if e.get("round") == rid], [])  # no stake, refund or lock kept
+        self.assertEqual(led.balances(), before)
+        self.assertNotIn(("builder", "r3"), saved_answers(self.t.state, os.path.join(self.t.state.rounds_dir(), rid)))
+        r, runner, _ = self.resume(rid, {("builder", "r3"): locked})
+        self.assertEqual([(c[0], c[1]) for c in runner.calls], [(c, "r3") for c in characters.IDS])
+        rj = json.loads(slurp(os.path.join(r["dir"], "round.json")))
+        self.assertEqual((rj["status"], [x["object"] for x in rj["locks"]["placed"]]), ("done", ["st-0001"]))
+        led = Ledger(self.t.state)
+        self.assertEqual(
+            sorted((e["type"], e["character"], e["amount"]) for e in led.entries() if e.get("round") == rid),
+            [("auto_refund", "builder", 2), ("lock", "builder", -1), ("stake", "builder", -2)],
+        )
+
+    def test_a_dead_pass_that_paid_or_a_dead_brainstorm_is_not_resumed(self):
+        rid = self.die({("builder", "r2"): Died("killed")})
+        Ledger(self.t.state).stake("builder", 1, rid, "B49")  # a pass of before kept a debit before its end
+        with self.assertRaises(ValueError) as cm:
+            self.resume(rid)
+        self.assertIn(f"round {rid} is «running» with its debits in the ledger already (tx-", str(cm.exception))
+        self.assertIn("going on would pay them twice", str(cm.exception))
+        path = os.path.join(self.t.state.rounds_dir(), rid, "round.json")
+        rj = json.loads(slurp(path))
+        rj["brainstorm_of"] = {"id": "bs-0001", "initiator": "counter", "round": "x"}
+        write_json(path, rj)
+        with self.assertRaises(ValueError) as cm:
+            self.resume(rid)
+        self.assertIn(
+            "is a brainstorm whose process died: it is not resumed, and its fee has not come back", str(cm.exception)
+        )
+
+
+class Died(Exception):
+    """The pass's process killed: nothing in the round catches it, as nothing catches a SIGKILL."""
 
 
 class StakeReportTest(unittest.TestCase):

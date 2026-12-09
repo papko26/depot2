@@ -780,7 +780,8 @@ MESSAGES = {
     "cli.arg.round.only": "a solo round: ONE character (id or name); round 1 and the lock pass, no debate",
     "cli.arg.round.item": "the team stack item this round runs: it records the round and its cost",
     "cli.arg.round.resume": (
-        "go on with a round a fatal error aborted: its answers saved stay, only the missing are called"
+        "go on with a round a fatal error aborted, or one whose process died while it ran: its answers saved stay, "
+        "only the missing are called"
     ),
     "cli.arg.round.dry-run": "no model calls: prompt sizes and the plan",
     "cli.cmd.report": "rebuild a round's report.md from its saved data (no model call)",
@@ -1303,7 +1304,7 @@ MESSAGES = {
     "cli.search_embeddings_rebuild": "--embeddings requires --rebuild",
     "cli.search_query": "Provide a search query or --rebuild",
     "cli.round_resume_given": "round --resume {round} goes on with the round's own kind, input and cast: no {given}",
-    "cli.round_kind": "round needs --kind (or --resume ROUND_ID: an aborted round goes on)",
+    "cli.round_kind": "round needs --kind (or --resume ROUND_ID: an aborted round, or one whose process died, goes on)",
     "cli.round_solo_other": "{item} is for {who} alone, not {only}",
     "cli.round_solo": "solo round: {who} (from {item})",
     "cli.fine": "{id} {who} -{taken} → {balance}",
@@ -3042,6 +3043,11 @@ MESSAGES = {
     "round.window_unread": (
         "the first call is not checked against the usage window: {why}; the fuse reads the window from the calls' "
         "answers"
+    ),
+    "round.died": "its process died while it ran",
+    "round.resumed_died": (
+        "the round resumed after its process died while it ran: {n} answer(s) taken from that pass ({kept}), calls "
+        "only for the missing ones; nothing was debited in it"
     ),
     "round.resumed": (
         "the round resumed after a fatal error ({why}): {n} answer(s) taken from the aborted pass "
