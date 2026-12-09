@@ -355,7 +355,11 @@ the trial's run tests — a job of it in progress, past the step `merge.trial_le
 mark rather than testing the tree a second time. When the sync pushes nothing, the head goes to `mq/<PR>` at its CI
 step, once its own CI is green, as it is (GitHub has it: no scan of its own). Either way the trial built while the one
 ahead rode is that run when it has the same tree, and nothing is pushed again; the base branch's run after the merge
-then has a tree CI has run in full already (a CI that marks the trees it tested in full skips it). A trial that cannot
+then has a tree CI has run in full already (a CI that marks the trees it tested in full skips it). When the sync's
+head has the tree of that trial and its run still goes, the branch's push waits until that run is over (green: it
+goes; red: the queue stops), so two runs of one tree never race for its tree mark; with `merge.trial_run_lead` (false)
+it waits only until that run tests, as above — sooner, but the branch's CI job then waits for the trial's run on a
+runner of its own, which it holds meanwhile. A trial that cannot
 be pushed with the sync stops nothing: the CI step pushes it. Neither push is ever forced (an older trial the head
 does not contain is deleted first: `mq/<PR>` is the queue's own branch, never a PR's). A red run of that tree stops
 the queue, as a red CI on the head does; a trial of another tree does not count. A stop keeps the stopped PR's own
@@ -363,7 +367,8 @@ trial: a resume with the same tree waits for that same run (`gh run rerun` it wh
 gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
 the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
 the jobs to a spare pool through a repository variable and move them back after the run. After a merge the PR's
-worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. Where git refuses a
+worktree is removed when nothing in it can be lost (its links to the main clone's dependency folders —
+`agents.worktree.links`, else `node_modules` — do not count, and only the links go); `merge prune-worktrees` takes the old ones. Where git refuses a
 worktree for its submodules alone, it goes with `--force` only when its status (the submodules' changes counted) is
 still empty and no submodule holds a commit none of its remotes has; the line says it was forced. A command waits 10 s
 for the state's lock; when another one holds it longer (a team round holds it for its whole run), a write of the

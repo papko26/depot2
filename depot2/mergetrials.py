@@ -519,7 +519,10 @@ class TrialsMixin:
         race for its tree mark (a CI that marks the trees it tested in full lets a later run of a marked tree reuse it),
         and the trial's is the full run of that tree. Green: the push goes, and its run finds the tree tested; red: the
         queue stops here, as it would at the CI step (the full run of its tree is red). Another tree, no pushed trial,
-        or its run done already: nothing waited for, as before. → the runs waited for, or None.
+        or its run done already: nothing waited for, as before. merge.trial_run_lead: the push waits only until that
+        run tests (trial_lead: merge.trial_lead_s at most, past merge.trial_lead_step when set); the branch's CI then
+        finds it and waits for it in a job of its own, and the CI step still waits for the trial's run (red: a stop).
+        → the runs waited for, or None.
         """
         tr = e.get("trial") or {}
         if self.depth() <= 0 or tr.get("status") != "pushed" or not tr.get("tree") or not tr.get("sha"):
@@ -532,6 +535,10 @@ class TrialsMixin:
         if not newest or newest.get("status") == "completed":
             return None
         what = t("merge.full_run", n=e["pr"], tree=tree[:7], branch=tr["branch"], sha=tr["sha"][:7])
+        if self.m.get("trial_run_lead"):
+            self.say(e["id"], t("mergetrials.wait_run_lead", what=what, branch=e["branch"], head=head[:7]))
+            self.trial_lead(e["id"], tr, e["branch"])
+            return None
         self.say(e["id"], t("mergetrials.wait_run", what=what, branch=e["branch"], head=head[:7]))
         runs = self.wait_runs(e["id"], tr["branch"], tr["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
         self.say(e["id"], t("mergetrials.wait_run_green", what=what, branch=e["branch"]))

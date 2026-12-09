@@ -270,6 +270,11 @@ DEFAULTS = {
         # mark rather than testing the tree twice (mergetrials.trial_with_push)
         "trial_lead_s": 120,
         "trial_lead_step": None,
+        # a head whose tree is its trial's (pushed while the PR ahead rode) and whose trial's run still goes: false,
+        # its push waits until that run is over (green: it goes; red: the queue stops); true, it waits only until
+        # that run tests, as trial_lead_s and trial_lead_step say (mergetrials.wait_trial_run) — sooner, but the
+        # branch's CI job then waits for that run on a runner of its own, which it holds meanwhile
+        "trial_run_lead": False,
         # A transient failure of git fetch/push/ls-remote or gh — the network's, or GitHub's own (a 50x, GraphQL's
         # «Something went wrong», which has lasted a quarter of an hour) — is tried again this many times, this many
         # seconds apart, before the queue stops; `gh pr merge` looks at the PR before each new try. A stop waits for
@@ -696,6 +701,8 @@ def check_merge(m):
         raise ValueError(t("config.trial_prefix"))
     if m.get("trial_lead_step") is not None and (not isinstance(m["trial_lead_step"], str) or not m["trial_lead_step"]):
         raise ValueError(t("config.trial_lead_step"))
+    if not isinstance(m.get("trial_run_lead"), bool):
+        raise ValueError(t("config.trial_run_lead"))  # noqa: TRY004
     tsa = m.get("trial_scan_args")
     if not isinstance(tsa, list) or not all(isinstance(x, str) for x in tsa) or not any("{dir}" in x for x in tsa):
         raise ValueError(t("config.trial_scan_args"))

@@ -418,6 +418,52 @@ class TrialRaceTest(AutoBase):
         self.assertEqual(self.bare_head("refs/heads/feat-b"), feat_b0)  # the sync's push never went
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
 
+    def test_with_trial_run_lead_the_push_goes_once_that_run_tests(self):
+        """merge.trial_run_lead: the push of the same tree waits only until the trial's run tests (trial_lead), not
+        until it is over; the CI step still waits for that run.
+        """
+        self.sets.append("merge.trial_run_lead=true")
+        # the trial's run: queued at the sync's look and at the lead's first, then testing, then green
+        self.two(["queued", "queued", "in_progress", "success"])
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(302)
+        t = e["trial"]
+        self.assertEqual(e["status"], "merged")
+        what = "полный прогон дерева #302 %s на его пробе mq/302 @ %s" % (t["tree"][:7], t["sha"][:7])  # noqa: UP031
+        lead, testing, pushed, reuse = self.lines(
+            302,
+            what + " ещё идёт: пуш feat-b (%s, то же дерево) ждёт, пока он начнёт тестировать" % e["head"][:7],  # noqa: UP031
+            "прогон его пробы mq/302 @ %s тестирует (задание «Test and build»): пуш feat-b идёт" % t["sha"][:7],  # noqa: UP031
+            "в feat-b: %s, CI заново" % e["head"][:7],  # noqa: UP031
+            "её прогон — полный прогон этого дерева, повторно ничего не пушится",
+        )
+        self.assertLess(lead, testing)
+        self.assertLess(testing, pushed)
+        self.assertLess(pushed, reuse)
+        self.assertNotIn("зелёный, feat-b пушится сейчас", self.log(302))  # not over when it went
+        # the sync's look, the lead's two (queued, testing), the CI step's wait (green)
+        self.assertEqual(self.asked("mq/302"), [t["sha"]] * 4)
+        self.assertEqual(len(self.trial_pushes("mq/302")), 1)
+
+    def test_with_trial_run_lead_a_red_run_of_the_same_tree_stops_at_the_ci_step(self):
+        self.sets.append("merge.trial_run_lead=true")
+        self.two(["in_progress", "in_progress", "failure"])
+        feat_b0 = self.bare_head("refs/heads/feat-b")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        e = self.entry(302)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "ci"))
+        self.assertIn("на его пробе mq/302 @ %s: failure" % e["trial"]["sha"][:7], e["stop"]["reason"])  # noqa: UP031
+        self.assertNotEqual(self.bare_head("refs/heads/feat-b"), feat_b0)  # pushed once its trial's run tested
+        self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
+
+    def test_trial_run_lead_is_true_or_false(self):
+        self.sets.append("merge.trial_run_lead=1")
+        rc, out, err = self.team("merge")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("merge.trial_run_lead — true или false", out + err)
+
     def test_another_tree_pushes_as_before_and_never_asks_for_the_old_run(self):
         self.two(["in_progress!"])  # the old trial's run would go for ever
         self.assertEqual(self.team("merge", "run", "--once")[0], 0)

@@ -1710,6 +1710,7 @@ MESSAGES = {
     "config.merge_num": "{name} must be a number >= 0",
     "config.merge_num_or_null": "{name} must be a number >= 0 or null",
     "config.trial_prefix": "merge.trial_prefix must be a branch prefix ending in «/» (mq/)",
+    "config.trial_run_lead": "merge.trial_run_lead must be true or false (the push of a head of its trial's tree waits until that run tests, or until it is over)",
     "config.trial_lead_step": (
         "merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)"
     ),
@@ -3038,6 +3039,7 @@ MESSAGES = {
     "mergetrials.wait_run": (
         "{what} still goes: the push of {branch} ({head}, the same tree) waits for it, one run of a tree at a time"
     ),
+    "mergetrials.wait_run_lead": "{what} still goes: the push of {branch} ({head}, the same tree) waits until it tests (merge.trial_run_lead)",
     "mergetrials.wait_run_green": "{what}: green, {branch} is pushed now",
     "mergetrials.anew_with_push": ": its head goes to its trial with the push, before it",
     "mergetrials.anew_at_ci": ": the CI step pushes its head as its trial",
