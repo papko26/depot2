@@ -3474,7 +3474,6 @@ MESSAGES = {
         "dark — a locomotive, its cars beside it (✓ handed in · ▶ in the run's hands · ○ waiting, dashed — coupled); "
         "filled — on a line; the colour is the stage; a click opens the car"
     ),
-    "web.slot.title": "line {n}: {title}",
     "web.slot.n": "line {n}",
     "web.slot.in_slot": "on the line {age}",
     "web.slot.no_agent": "no agent",
