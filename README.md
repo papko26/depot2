@@ -260,8 +260,10 @@ its stack object's, else the name rule, `tr-0001-1` for tr-0001:1, then written 
 the branch it had stays in its coupling (`branch_was`) and history. So the run's gate «one branch per agent» lets it in.
 It is one rule for every command that changes the locomotive's branch — `tracks car set --branch` on it, `stack set
 --branch` and `stack start --branch` on its stack object (the car takes its object's branch): its cars ride the new
-one, each with its line in the answer, the branch it had in its coupling and history. `tracks car set --branch` on a
-pulled car other than its locomotive's is refused softly, with the ready `--force --why` command.
+one, each with its line in the answer, the branch it had in its coupling and history — and so do the cars only in
+the queue of its live run (`agents carry`, not coupled; the branch they had in their history), so `agents next`
+gives them on the run's one branch. `tracks car set --branch` on a pulled car other than its locomotive's is refused
+softly, with the ready `--force --why` command.
 
 The gates are soft: `--force --why «…»` passes them, recorded on the car and in the history; `--dry-run` gives the
 answer and writes nothing. What no `--force` passes: a car that rides another locomotive, a locomotive itself, a car
@@ -475,6 +477,7 @@ The config is read in layers, each deep-merged over the one before:
 | `plugins` | `[]` | the project's hooks (below) |
 | `executor`, `executor_bin`, `model`, `effort` | the bundled adapter, null… | the runner of capped calls and runs (below) |
 | `agents.projects` | null | where the executor keeps its runs' logs |
+| `agents.bg_max_min` | 240 | how long a run whose turn ended while background work of its own runs (**awaits background**, `background`: alive, never settled) is waited for since its last line; after it the run is over all the same (that work never reported); null: no bound |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
 | `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |
@@ -590,15 +593,22 @@ rules it was given. A paused run has a colour of its own and says why («paused 
 `agents resume`); a run that took over a locomotive's rest says «taken over from ag-N», the one that gave it «handed
 over to ag-M», on its card and in its panel.
 
-**The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows`
-on the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's
-turns after its end — goes to the locomotive. So the start and the tail are the locomotive's, each car of the queue
-gets its own work, and a car's `spent_mtok` is the sum of its windows at every run. A booking takes the turns after
-`booked_upto` as before and splits them by car: a history row per car (`agent_spent`, with `windows` and the whole
-booking `of_mtok` when the run has several cars), and `booked.by_car` on the run. A run that hands a car back with
-more to get — a car in its queue, the locomotive's tail, or a car the depot gave it after that hand-back, its message
-not sent yet — is **waiting** (`waiting`), not finished: its turns so far are booked, its line stays. A record from
-before the windows had its car in its hands from its start to its end.
+**The spend, by the windows.** Every turn goes to the car that was in the run's hands at the turn's time (`windows` on
+the run: car, role, from, to, by); a turn outside every window — the reading before the first, a resumed run's turns
+after its end — goes to the locomotive. So the start and the tail are the locomotive's, each car of the queue gets its
+own work, and a car's `spent_mtok` is the sum of its windows at every run. A booking takes the turns after `booked_upto`
+as before and splits them by car: a history row per car (`agent_spent`, with `windows` and the whole booking `of_mtok`
+when the run has several cars), and `booked.by_car` on the run. A run that hands a car back with more to get — a car in
+its queue, the locomotive's tail, or a car the depot gave it after that hand-back, its message not sent yet — is
+**waiting** (`waiting`), not finished: its turns so far are booked, its line stays. A car of its queue that has arrived
+meanwhile (with its locomotive, or on its own) is no work to get: `agents next` passes it by and it leaves the queue. A
+locomotive whose coupled cars have all arrived is over only when it can pull no more — its context over
+`agents.ctx_max`, or no room to couple by `locomotive.capacity`; else it waits **on a siding**, ready for its next car
+(`agents carry`). A run whose turn ended while background work of its own runs — a command or an agent it started in the
+background, a watch, none of them closed by its notice, its stop, the run's hand-back or (a watch) its expiry, by its
+log — **awaits background** (`background`), not finished either: alive on its car and its line, a settle leaves it, and
+it resumes when that work is done (up to `agents.bg_max_min` after its last line). A record from before the windows had
+its car in its hands from its start to its end.
 
 **One run, one record booking it.** `agents attach` takes the run of a record that is over (finished or stopped) on
 the same car — a sketch and its build by one run, started as two records: the new record books from the turn the old
@@ -683,8 +693,9 @@ arguments, the token usage (weighted into MTok), finished or stopped. Nothing el
   and returns a dict with `structured` (the answer), `usage` (`input`, `cache_write`, `cache_read`, `output`; or
   `cost_usd` alone), `status`, and `utilization` / `week_utilization` (window shares, 0-1) when the runner reports
   them; it raises `CallFailed` or `FatalError` with that dict. `find_transcript` returns a log's path;
-  `read_transcript` returns `{turns, mtok, first_at, last_at, actions, finished, stopped_by_user, per_turn, ctx,
-  ctx_max, bytes}` — `per_turn` is every turn in order, `{at, mtok, ctx}`, which the bookings count — or None.
+  `read_transcript` returns `{turns, mtok, first_at, last_at, actions, finished, background, waits_bg,
+  stopped_by_user, per_turn, ctx, ctx_max, bytes}` (`background`: its own background work still open; `finished`
+  false and `waits_bg` true while its turn ended with some) — `per_turn` is every turn in order, `{at, mtok, ctx}`, which the bookings count — or None.
   The modes of `tests/fake_executor.py` are the failures such a module has to tell apart.
 
 ## Storage and search

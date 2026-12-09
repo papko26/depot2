@@ -15,7 +15,9 @@ the work it gets next, one car in its hands at a time. `agents next` closes the 
 opens the next one's (the gates of a start: the window, the car's role and DoR, the context ceiling
 `agents.ctx_max`); after the queue the locomotive is in its hands again, for its tail. Every turn goes to the car that
 was in the run's hands at the turn's time (`windows`); a turn outside every window is the locomotive's. A run that
-handed in a car and has more to get waits (`waiting`), it has not finished. One rule for every new piece of work:
+handed in a car and has more to get waits (`waiting`), it has not finished; nor has a run whose turn ended while
+background work of its own runs (`background`, by its log: a heavy run, a watch) — it resumes when that work
+is done. One rule for every new piece of work:
 it is a car, carried into the queue (`agents carry`), or the same car in a new role (`agents role`).
 
 A run can be paused (`agents pause`: it brings the car in its hands to a commit, pushes and hands back; it keeps its
@@ -65,7 +67,7 @@ ROLES = ("sketch", "plan", "build", "docs", "mergefix")
 ROLE_RU = i18n.Labels("agents.role", ROLES)
 # The stages a role may start from (build and docs: their own rules, above).
 ROLE_STAGES = {"sketch": ("bogie", "sketch"), "plan": ("sketch", "project"), "mergefix": ("acceptance", "queued")}
-STATES = ("working", "silent", "waiting", "paused", "finished", "stopped", "unattached", "lost")
+STATES = ("working", "silent", "background", "waiting", "paused", "finished", "stopped", "unattached", "lost")
 STATE_RU = i18n.Labels("agents.state", STATES)
 GIVEN = ("next", "role", "attach", "hand")  # the windows the depot opens for a run that rests: it waits for its message
 
@@ -260,11 +262,19 @@ class Agents:
 
     def reading(self, ag):
         """The run's log read now; None: not attached, or its run went on in another record (`run_to`), which reads
-        it from there.
+        it from there. A run that awaits background work of its own (`waits_bg`) with its last line older than
+        agents.bg_max_min is over all the same: that work never ended (a lost notice, a watch left armed).
         """
         if not ag.get("transcript") or ag.get("run_to"):
             return None
-        return read_transcript(ag["transcript"], int(self.cfg["agents"]["tail"]), self.cfg)
+        rd = read_transcript(ag["transcript"], int(self.cfg["agents"]["tail"]), self.cfg)
+        cap = self.cfg["agents"].get("bg_max_min")
+        if rd is None or not rd.get("waits_bg") or cap is None:
+            return rd
+        last = parse_ts(rd["last_at"])
+        if last is not None and (datetime.datetime.now().astimezone() - last).total_seconds() < 60 * float(cap):
+            return rd
+        return dict(rd, finished=True, waits_bg=False)  # a copy: the executor keeps its reading
 
     def given(self, ag, rd):
         """The window in the run's hands was opened by the depot after the run's hand-back (`agents next|role|hand`, or
@@ -289,17 +299,60 @@ class Agents:
         return out
 
     def waits(self, ag, rd):
-        """The run handed back and has more to get: a car in its queue, the locomotive's tail (another car is in its
-        hands), or the car the depot gave it after that hand-back (`given`). A run its user stopped does not wait.
+        """The run handed back and has more to get: a car of its queue still to come (`todo`), the locomotive's tail
+        (`tail_due`), the car the depot gave it after that hand-back (`given`), or — a locomotive whose coupled cars
+        have all arrived and that can pull more — its next car on a siding (`siding`). A run its user stopped does not
+        wait.
         """
         if rd is None or not rd["finished"] or rd["stopped_by_user"]:
             return False
         if ag.get("paused"):  # it handed back at its pause: it keeps its slot and waits for `agents resume`
             return True
-        h = hands(ag)
-        if ag.get("queue") or (h or windows_of(ag)[-1])["car"] != ag["car"]:
+        if self.todo(ag) or self.tail_due(ag):
             return True
-        return self.given(ag, rd)
+        return self.given(ag, rd) or self.siding(ag) is not None
+
+    def _arrived(self, ref):
+        """The car has arrived (merged, dropped, a terminal stage); a car that is gone has not."""
+        from .locomotive import is_terminal
+
+        try:
+            _, c = self.tracks.car(ref)
+        except ValueError:
+            return False
+        return is_terminal(self.tracks, c)
+
+    def todo(self, ag):
+        """The run's queue but the cars that have arrived meanwhile (with their locomotive, or on their own): no work
+        to get.
+        """
+        return [x for x in ag.get("queue") or () if not self._arrived(x["car"])]
+
+    def tail_due(self, ag):
+        """The locomotive's tail is still to come: another car is in the run's hands (or was, at its end), and the
+        locomotive has not arrived.
+        """
+        return (hands(ag) or windows_of(ag)[-1])["car"] != ag["car"] and not self._arrived(ag["car"])
+
+    def siding(self, ag):
+        """A locomotive whose coupled cars have all arrived is over only when it can pull no more — its context over
+        the ceiling (`agents.ctx_max`) or no room to couple (`locomotive.capacity`); else it stands on a siding, alive
+        and ready for its next car (`agents carry`). → the words for its state, or None: not a locomotive, a car of it
+        still to come, or it can pull no more.
+        """
+        from .locomotive import capacity, model_of
+
+        try:
+            _, lc = self.tracks.car(ag["car"])
+        except ValueError:
+            return None
+        refs = list(lc.get("carries") or ())
+        if not refs or not all(self._arrived(r) for r in refs) or self.ctx_unmet(ag):
+            return None
+        cap = capacity(self.cfg, model_of(lc, self.cfg)[0])
+        if cap is not None and len(refs) >= cap:
+            return None
+        return t("agents.st_siding", n=len(refs), cap="∞" if cap is None else cap, id=ag["id"])
 
     def waiting_text(self, ag, rd):
         h = hands(ag)
@@ -307,12 +360,18 @@ class Agents:
             at, by = self.given_at(ag)
             return t("agents.st_given", car=h["car"], at=_hm(at.isoformat()), by=by)
         was = (h or windows_of(ag)[-1])["car"]
-        q = ag.get("queue") or []
+        q = self.todo(ag)
+        side = None if q or self.tail_due(ag) else self.siding(ag)
+        if side:
+            return side
         nxt = q[0]["car"] if q else t("agents.lead_tail", car=ag["car"])
         return t("agents.st_waiting", car=was, next=nxt, id=ag["id"])
 
     def status(self, ag, rd=None, now=None):
-        """(state, words): working | silent | waiting | paused | finished | stopped | unattached | lost."""
+        """(state, words): working | silent | background | waiting | paused | finished | stopped | unattached | lost.
+        background: its turn ended while background work of its own runs (a heavy run, a watch) — it is not finished,
+        it resumes when that work is done (`waits_bg`, by its log); a settle leaves it live.
+        """
         if ag.get("state") == "stopped":
             s = ag.get("stopped") or {}
             return "stopped", t(
@@ -344,6 +403,12 @@ class Agents:
             return "finished", t("agents.st_unsettled", was=was, mtok=effort.fmt(self.new_turns(ag, rd)[2], self.cfg))
         last = parse_ts(rd["last_at"])
         now = now or datetime.datetime.now().astimezone()
+        if rd.get("waits_bg"):
+            from .stack import age_ru
+
+            return "background", t(
+                "agents.st_background", n=rd.get("background"), age=age_ru(last.isoformat(), now) if last else "?"
+            )
         mins = int((now - last).total_seconds() // 60) if last else None
         if mins is not None and mins >= float(self.cfg["agents"]["silent_min"]):
             from .stack import age_ru
@@ -1373,24 +1438,32 @@ class Agents:
 
     def next(self, aid, usage=None, by=None, force=False, why=None):
         """The car in the run's hands handed in (its window closed, its turns booked) and the next one given: the
-        first of its queue, or after the queue its locomotive again (its tail). The gates of a start (give_unmet).
-        Returns (the run, the car handed in, the text for the orchestrator's message to the run).
+        first of its queue still to come (`todo`: the cars that arrived meanwhile leave the queue with it), or after
+        the queue its locomotive again (its tail, unless it arrived). The gates of a start (give_unmet). Returns (the
+        run, the car handed in, the text for the orchestrator's message to the run).
         """
         self.settle(by="agents next")
         ag = self.get(aid)
         self._may_give(ag)
         self._not_paused(ag, "next")
         h = hands(ag)
-        q = list(ag.get("queue") or [])
+        q, todo = list(ag.get("queue") or []), self.todo(ag)
+        arrived = [x["car"] for x in q if x not in todo]
         was = (h or windows_of(ag)[-1])["car"]  # in its hands, or handed in at its end (a finished run)
-        if q:
-            give, new = q[0], True
-        elif (h or windows_of(ag)[-1])["car"] != ag["car"]:
+        if todo:
+            give, new = todo[0], True
+        elif self.tail_due(ag):
             give, new = {"car": ag["car"], "role": lead_role(ag)}, False
         else:
+            why = (
+                "the cars of its queue have arrived (%s)" % ", ".join(arrived)  # noqa: UP031
+                if arrived
+                else "its queue is empty"
+            )
+            where = "has arrived" if self._arrived(ag["car"]) else "is in its hands"
             raise AgentError(
-                "nothing to give %s: its queue is empty and its locomotive %s is in its hands — depot2 "  # noqa: UP031
-                "agents carry %s REF first, or the run ends by its hand-back" % (aid, ag["car"], aid)
+                "nothing to give %s: %s and its locomotive %s %s — depot2 agents carry %s REF first, or the run "  # noqa: UP031
+                "ends by its hand-back" % (aid, why, ag["car"], where, aid)
             )
         trk, c, ref = self.car_of(give["car"])
         unmet = self.give_unmet(ag, trk, c, ref, give["role"], usage, new, handed=True)
@@ -1405,8 +1478,8 @@ class Agents:
         )
         self._book(ag, self.reading(ag), "agents next", key="agents.booked_part")
         w = self._open(ag, give["car"], give["role"], "next", usage, passed, why)
-        if new:
-            ag["queue"] = q[1:]
+        if new or arrived:
+            ag["queue"] = [x for x in todo if x is not give]
         reopened = self._reopen(ag)
         self._save(
             "next",
@@ -1414,6 +1487,7 @@ class Agents:
             give=give["car"],
             role=give["role"],
             handed=was,
+            arrived=arrived or None,
             usage=usage,
             reopened=reopened,
             booked=ag.get("booked"),

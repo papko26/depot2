@@ -7,8 +7,9 @@ config (`executor`: a module name, `depot2.executors.cli_agent` by default):
   answer's JSON schema, the read-only tools and dirs, the caps) and gets back a result dict, or `CallFailed` (this call
   failed: refunded, the round goes on) or `FatalError` (stop everything: never retried);
 - a run's log (`find_transcript`, `read_transcript`): `agents attach` links a car's run to the log its executor
-  writes, and `agents show|list` read that log on demand: the last actions, the tokens, done or not, and every turn
-  with its time, price and context (`per_turn`: the depot books a run's spend by the turns it has not booked yet).
+  writes, and `agents show|list` read that log on demand: the last actions, the tokens, done or not (a run whose
+  turn ended while background work of its own runs is not done: `waits_bg`), and every turn with its time, price and
+  context (`per_turn`: the depot books a run's spend by the turns it has not booked yet).
 
 An executor module defines `run_call(spec, cfg, validate=None)`, `find_transcript(cfg, run_id)` and
 `read_transcript(path, tail=10)`. The adapter shipped here (`cli_agent.py`) runs a command-line agent that streams

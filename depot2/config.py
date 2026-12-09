@@ -121,7 +121,7 @@ DEFAULTS = {
     },
     # projects: where the executor keeps the runs' logs. ctx_max: the context ceiling, in tokens, of a run that gets
     # its next car (`agents next|role`): over it the rest goes to a fresh run (a soft gate); null: off.
-    "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None},
+    "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None, "bg_max_min": 240},
     # The locomotive (locomotive.py): a car that pulls others in one branch, one slot and one PR. model, effort: what
     # a locomotive is best run with, by default (null: none named; another one on a car only with a reason).
     # capacity: how many cars it pulls, by its model ("*": any other model, or none named); a model missing and no
@@ -546,6 +546,9 @@ def check(cfg):
         raise ValueError("agents.silent_min must be a number of minutes > 0")
     if isinstance(ag.get("tail"), bool) or not isinstance(ag.get("tail"), int) or ag["tail"] < 1:
         raise ValueError("agents.tail must be a whole number >= 1")
+    bgm = ag.get("bg_max_min")
+    if bgm is not None and (isinstance(bgm, bool) or not isinstance(bgm, (int, float)) or bgm <= 0):
+        raise ValueError("agents.bg_max_min must be a number of minutes > 0, or null: no bound")
     cap = ag.get("ctx_max")
     if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
         raise ValueError("agents.ctx_max is the context ceiling in tokens, a whole number >= 1 (350000), or null: off")

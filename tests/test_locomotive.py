@@ -10,6 +10,8 @@ import os
 
 from helpers import BRIEF_TEXT, GATES_ALL
 from helpers import read_history as read_jsonl
+from helpers import read_state as read_json
+from helpers import write_state as write_json
 from test_agents_hand import RUN2
 from test_agents_queue import RUN, QueueBase, at
 from test_marks import GOOD, DepotBase
@@ -323,6 +325,46 @@ class BranchTest(LocoBase):
         self.assertEqual(self.branch_rows(), [("2", "tr-0002:1", "loco-c", "loco-b", "tracks car set")])
         self.run_takes("tr-0002:2", "tr-0002:3")
 
+    def test_a_new_branch_goes_to_the_cars_only_in_its_live_runs_queue_too(self):
+        self.coupled_on("loco-b")
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:4", branch="feat-4")
+        aid = self.start("tr-0002:1", "build")
+        self.ok("agents", "carry", aid, "tr-0002:4")  # not coupled: it takes the run's branch
+        self.assertEqual(self.car("tr-0002:4")["branch"], "loco-b")
+        out = self.ok("tracks", "car", "set", "tr-0002:1", "--branch", "loco-c")
+        self.assertIn(
+            "tr-0002:4 (в очереди %s) едет в новой ветке tr-0002:1 — loco-c (прежняя, loco-b, осталась в его истории)"  # noqa: UP031
+            % aid,
+            out,
+        )
+        self.assertEqual(self.car("tr-0002:4")["branch"], "loco-c")
+        self.assertNotIn("coupled", self.car("tr-0002:4"))
+        rows = [
+            (h["car"], h["branch"], h["branch_was"], h.get("agent"))
+            for h in read_jsonl(self.t.state.path("tracks-history.jsonl"))
+            if h["event"] == "car_branch"
+        ]
+        self.assertEqual(rows[-2:], [("2", "loco-c", "loco-b", None), ("4", "loco-c", "loco-b", aid)])
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        for i, ref in enumerate(("tr-0002:2", "tr-0002:3", "tr-0002:4")):
+            self.clock.m = 5 * (i + 1)
+            self.assertNotIn("одна ветка у агента", self.ok("agents", "next", aid, "--usage", "0.5"))
+            self.assertEqual(self.agents().get(aid)["windows"][-1]["car"], ref)
+
+    def test_a_car_with_no_coupled_cars_gives_its_new_branch_to_its_runs_queue(self):
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:7", branch="feat-7")
+        aid = self.start("tr-0002:6", "build")
+        self.ok("agents", "carry", aid, "tr-0002:7")
+        was = self.car("tr-0002:7")["branch"]
+        self.ok("tracks", "car", "set", "tr-0002:6", "--branch", "solo-x")
+        self.assertEqual((was != "solo-x", self.car("tr-0002:7")["branch"]), (True, "solo-x"))
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        self.clock.m = 5
+        self.ok("agents", "next", aid, "--usage", "0.5")
+        self.assertEqual(self.agents().get(aid)["windows"][-1]["car"], "tr-0002:7")
+
     def test_a_new_branch_on_its_stack_object_by_stack_start_and_stack_set_goes_to_its_cars(self):
         self.coupled_on("loco-b")
         self.ok("tracks", "car", "stack", "tr-0002:1")  # its object st-0001, in the queue
@@ -450,6 +492,71 @@ class ModelTest(LocoBase):
         # a pulled car gets no build run of its own; it gets its locomotive's branch
         err = self.refused("agents", "start", "tr-0002:2", "--role", "build", "--usage", "0.5")
         self.assertIn("tr-0002:2 едет за tr-0002:1: его собирают в запуске локомотива", err)
+
+
+class SidingTest(LocoBase):
+    def arrive(self, *refs, status="merged"):
+        """The cars have arrived (merged, or dropped on their own), as the merge runner leaves them."""
+        path = self.t.state.path("tracks.json")
+        d = read_json(path)
+        for trk in d["tracks"]:
+            for c in trk["cars"]:
+                if "%s:%s" % (trk["id"], c["n"]) in refs:  # noqa: UP031
+                    c.update(status=status, stage="arrived")
+        write_json(path, d)
+
+    def test_a_locomotive_whose_cars_arrived_waits_on_a_siding_until_it_can_pull_no_more(self):
+        self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2")
+        aid = self.start("tr-0002:1", "build")
+        self.ok("agents", "carry", aid, "tr-0002:4", "--at", "1")  # in its queue, not coupled
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        self.turns([(1, 0)], finished=True)  # its hand-back on the locomotive
+        self.arrive("tr-0002:4")  # a car of its queue arrived on its own: no work to get
+        self.assertIn("сдал tr-0002:1; дальше — tr-0002:2 (depot2 agents next " + aid, self.ok("agents"))
+        self.clock.m = 2
+        self.ok("agents", "next", aid, "--usage", "0.5")
+        ag = self.agents().get(aid)
+        self.assertEqual((ag["windows"][-1]["car"], ag.get("queue")), ("tr-0002:2", []))
+        row = [h for h in read_jsonl(self.t.state.path("agents-history.jsonl")) if h["event"] == "next"][-1]
+        self.assertEqual((row["give"], row["arrived"]), ("tr-0002:2", ["tr-0002:4"]))
+        self.turns([(3, 0)], finished=True)
+        self.assertIn("сдал tr-0002:2; дальше — снова локомотив tr-0002:1, его хвост", self.ok("agents"))
+        # the locomotive and its car arrived: no tail; it can pull more — on a siding, alive, not settled
+        self.arrive("tr-0002:1", "tr-0002:2")
+        self.ok("agents", "settle")
+        v = json.loads(self.ok("agents", "show", aid, "--json"))
+        self.assertEqual((v["state"], v["live"], self.agents().get(aid)["state"]), ("waiting", True, "live"))
+        self.assertEqual(
+            v["state_text"],
+            "на запасном пути: сцепленные вагоны прибыли (1/4), тянуть может ещё — следующий вагон: depot2 agents "
+            "carry " + aid + " REF",
+        )
+        err = self.refused("agents", "next", aid, "--usage", "0.5")
+        self.assertIn("nothing to give " + aid + ": its queue is empty and its locomotive tr-0002:1 has arrived", err)
+        # no room to couple, or its context over the ceiling: it can pull no more — over
+        cap1 = ("--set", 'locomotive.capacity={"*": 1}')
+        v = json.loads(self.ok(*cap1, "agents", "show", aid, "--json"))
+        self.assertEqual((v["state"], v["unsettled"]), ("finished", True))
+        v = json.loads(self.ok("--set", "agents.ctx_max=5000", "agents", "show", aid, "--json"))
+        self.assertEqual(v["state"], "finished")
+        self.ok(*cap1, "agents", "settle")
+        self.assertEqual(self.agents().get(aid)["state"], "finished")
+
+    def test_the_queue_cars_arrived_with_the_locomotive_nothing_to_give(self):
+        self.ok("tracks", "car", "carry", "tr-0002:1", "tr-0002:2", "tr-0002:3")
+        aid = self.start("tr-0002:1", "build")
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        self.turns([(1, 0)], finished=True)  # it built them all in one PR: the queue never given
+        self.arrive("tr-0002:1", "tr-0002:2", "tr-0002:3")
+        self.assertIn("на запасном пути: сцепленные вагоны прибыли (2/4)", self.ok("agents"))
+        err = self.refused("agents", "next", aid, "--usage", "0.5")
+        self.assertIn(
+            "nothing to give " + aid + ": the cars of its queue have arrived (tr-0002:2, tr-0002:3) and its "
+            "locomotive tr-0002:1 has arrived",
+            err,
+        )
 
 
 class TrainTest(LocoBase):

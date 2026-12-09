@@ -331,14 +331,18 @@ MESSAGES = {
     "agents.role.mergefix": "починка к мерджу",
     "agents.state.working": "работает",
     "agents.state.silent": "молчит",
+    "agents.state.background": "ждёт фон",
     "agents.state.waiting": "ждёт",
     "agents.state.finished": "закончил",
     "agents.state.stopped": "остановлен",
     "agents.state.unattached": "не привязан",
     "agents.state.lost": "транскрипт не найден",
     "agents.state_means": (
-        "работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт — "
-        "сдал вагон, следующий не отдан (agents next); пауза — `agents pause`: путь за ним, "
+        "работает — новые строки в транскрипте; молчит — ни строки дольше agents.silent_min; ждёт фон — "
+        "ход кончен, а своя фоновая работа (тяжёлый прогон, наблюдение) ещё идёт: жив, продолжит, когда она "
+        "отчитается; ждёт — "
+        "сдал вагон, следующий не отдан (agents next), или локомотив на запасном пути: сцепленные вагоны прибыли, "
+        "тянуть может ещё (agents carry); пауза — `agents pause`: путь за ним, "
         "работы нет до `agents resume`; "
         "закончил — транскрипт закрыт (траты записаны на вагон; «не сведён» — ещё нет: "
         "`agents settle`); остановлен — `agents stop` "
@@ -350,6 +354,9 @@ MESSAGES = {
     "agents.st_lost": "транскрипт не найден: {path}",
     "agents.st_finished_by_user": "закончил (остановлен пользователем)",
     "agents.st_silent": "молчит {age}",
+    "agents.st_background": (
+        "ждёт фон {age}: своих фоновых задач открыто — {n}; продолжит, когда они отчитаются (settle его не закрывает)"
+    ),
     "agents.st_unsettled": "{was}, не сведён: на вагон ещё не записано {mtok} — чтение не пишет (depot2 agents settle)",
     "agents.slot_n": "П{n}",
     "agents.post_n": "ПС{n}",
@@ -413,6 +420,10 @@ MESSAGES = {
     "agents.st_waiting": "сдал {car}; дальше — {next} (depot2 agents next {id})",
     "agents.st_given": "ждёт сообщения: {car} отдан в {at} (agents {by})",
     "agents.lead_tail": "снова локомотив {car}, его хвост",
+    "agents.st_siding": (
+        "на запасном пути: сцепленные вагоны прибыли ({n}/{cap}), тянуть может ещё — следующий вагон: depot2 "
+        "agents carry {id} REF"
+    ),
     "agents.booked_part": "{id}: на вагон {car} записано {mtok} за ходов {turns} (всего на вагоне {total})",
     "agents.busy_queued": "{ref} в очереди {id}, не начат: depot2 agents uncarry {id} {ref} --why «…»",
     "agents.over_ctx": "контекст {now} > потолок {max} (agents.ctx_max): остаток {id} — свежему агенту: {cmd}",
@@ -2659,7 +2670,8 @@ MESSAGES = {
     "web.agents.none_ended": "закончивших агентов ещё нет: depot2 agents --all",
     "web.agents.legend": (
         "Состояние: работает — новые строки в транскрипте; молчит — ни строки дольше {silent} мин "
-        "(agents.silent_min); закончил — транскрипт закрыт, траты записаны на вагон (не сведён — "
+        "(agents.silent_min); ждёт фон — ход кончен, а своя фоновая работа ещё идёт: жив, продолжит, когда "
+        "она отчитается; закончил — транскрипт закрыт, траты записаны на вагон (не сведён — "
         "ещё не записаны: depot2 agents settle); остановлен — "
         "depot2 agents stop; не привязан — нет depot2 agents attach. Траты — по транскрипту, в %UW "
         "и MTok."
@@ -2893,6 +2905,9 @@ MESSAGES = {
     "loco.branch_named": "у {lead} не было ветки: {branch}, по правилу имени — в ней едут его вагоны",
     "loco.branch_follows": (
         "{ref} едет в новой ветке {lead} — {branch} (прежняя, {was}, осталась в его сцепке и истории)"
+    ),
+    "loco.branch_queued": (
+        "{ref} (в очереди {id}) едет в новой ветке {lead} — {branch} (прежняя, {was}, осталась в его истории)"
     ),
     "loco.branch_rides": "{ref} едет в ветке {lead} — {branch}",
     "loco.branch_own": (
