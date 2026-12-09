@@ -284,7 +284,8 @@ names its ref) holding its own «Principles check» takes that one, and a priori
 
 A locomotive keeps what it is best run with: `model` and `effort`, from `locomotive.model` and `locomotive.effort`
 when it first pulls a car; another one only with a reason (`tracks car set REF --model M --effort E --why «…»`, kept
-as `model_why`). `agents start` of a locomotive prints its model and effort, its history keeps them, and the run gets
+as `model_why`). `agents start` of a locomotive prints its model and effort (whatever the run's role: the
+role's model, `models`, is for the other cars), its history keeps them, and the run gets
 the cars it pulls and its earlier runs did not hand in as its queue, in order ([Executors](#executors)). `car show`
 shows a locomotive's model, «pulls k/N» and its cars — ✓ handed in, ▶ in the run's hands, ○ waiting (a car a run
 was stopped on mid-work too: one rule with the next run's queue and `agents show`) — and a pulled car «rides LOCO»,
@@ -433,6 +434,21 @@ shows names, sizes and dates alone and serves no file; nothing follows a symboli
 a name that starts with a dot is left out, and a folder is opened only as one the listing found in `artifacts.dir`,
 never by a path a request names.
 
+**The car's worktree.** With `agents.worktree` on (null, the default, is off: the runs make their own), `agents
+start` of a build or a mergefix — and `agents role` that makes a locomotive's run one — makes the car's worktree
+where the merge queue looks for it, `merge.worktrees/<branch>` (the locomotive's branch), from the main clone
+`merge.clone`: the branch as the clone has it, else as `merge.remote` has it, else a new one from
+`merge.remote/merge.base` that tracks nothing. In it each dependency folder the config names — `{"links": [{"dir":
+"node_modules", "lockfile": "package-lock.json"}]}` — becomes a link to the main clone's folder while the lockfile
+is the main clone's; where it differs there is no link, and the run makes an install of its own. A run that changes
+the lockfile does the same: it removes the link (the link alone: nothing is ever installed through it, into the main
+clone's folder) and installs its own. The answer says what was done, the agent records the path (`worktree`, in
+`agents show`, `agents --json` and the hand-over), and a worktree that is there is left as it is (only a link that
+is missing is added). One that cannot be made stops nothing: the start is recorded, its answer says why. When the
+run is over, `agents settle` removes its own installs (a folder of `links` that is a folder, not a link; it is
+rebuilt from the lockfile), unless another live run holds the worktree; its finish row says what went
+(`dropped`). Nothing else in a worktree is touched; the merge queue removes the worktree after the merge.
+
 ## Rules for builders
 
 depot2 keeps no rules of its own: a project names the Markdown files its builders follow in the config's
@@ -478,7 +494,10 @@ The config is read in layers, each deep-merged over the one before:
 | `executor`, `executor_bin`, `model`, `effort` | the bundled adapter, null… | the runner of capped calls and runs (below) |
 | `agents.projects` | null | where the executor keeps its runs' logs |
 | `agents.bg_max_min` | 240 | how long a run whose turn ended while background work of its own runs (**awaits background**, `background`: alive, never settled) is waited for since its last line; after it the run is over all the same (that work never reported); null: no bound |
+| `agents.worktree` | null (off) | `agents start` of a build or a mergefix makes the car's worktree, linked to the main clone's dependency folders ([The car's worktree](#the-cars-files)) |
+| `agents.usage_cmd` | null (`--usage` only) | a command that prints the usage window's share as its first number (`0.62`, `62`, `62 %`): `agents start`, `next`, `role`, `resume` and `hand` without `--usage` read the window by it; `--usage` beats it |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
+| `models.sketch`, `models.plan`, `models.build`, `models.docs`, `models.mergefix` | null (each: `model`) | the model a run of that role is started with (`agents start` prints it); a car's own model beats it, a locomotive's run takes `locomotive.model` |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
 | `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |
 | `locomotive.sizes`, `locomotive.solo` | `["S", "doc"]`, `[]` | the sizes a pulled car may have; what rides alone (tracks, cars, trains) |
@@ -542,7 +561,10 @@ functions (`depot2/executors/__init__.py` has the interface):
 
 The runs themselves are started by whoever orchestrates the work: `depot2 agents start <car> --role build --usage N`
 asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a line, the run's
-folder and the builders' rules to hand to it;
+folder and the builders' rules to hand to it. Without `--usage` the window is read by the config's `agents.usage_cmd`
+(a command that prints its share first; null, the default: `--usage` is needed): the answer says so, and the
+history row has `usage_read`; `--usage` beats the reading. `depot2 agents set ag-N --usage X --why «…»` corrects the
+window a record started with (a reading typed wrong); its history row (`set`) keeps the one before (`was`).
 `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
 on the car by its turns. A reading (`agents`, `agents show`, their `--json`, the web view) reads the logs of the runs it
 shows (the live ones and those over, not settled; `--all`: every one) without the state's lock and writes nothing: a
@@ -584,8 +606,10 @@ nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tra
 queue, in order, in its role (one another live run works on stays there, said; one an earlier run of the locomotive
 handed in — moved on from it, or handed it back before its `agents stop` — is delivered and stays out, said with the
 `agents carry` that gives it again); a car coupled later goes into the live
-run's queue too, one uncoupled leaves it; `agents start` prints the model and the effort the locomotive is best run
-with, and its history row keeps them (`model`, `effort`). A pulled car gets no build run of its own, and a run gets
+run's queue too, one uncoupled leaves it; `agents start` prints the model the run is started with and where it
+comes from — the car's own; a locomotive's, `locomotive.model`; any other car's role's, `models.<role>`; else the
+config's `model` — and the effort (the car's own, a locomotive's default, else `effort`), and its history row keeps
+them (`model`, `model_from`, `effort`). A pulled car gets no build run of its own, and a run gets
 no car another locomotive pulls (its work lands with that one's PR). The web view's Lines tab shows the same for every
 run: its cars in order (✓ handed in, ▶ in its hands, ○ its queue) with the spend booked on each (`by_car`), its context
 now, its peak and the ceiling, what of its spend is booked on the cars and what is not yet, its files' folder and the
@@ -1036,6 +1060,7 @@ depot2 agents role                 # the same agent, the same car (the one in it
 depot2 agents pause                # the agent gets nothing until agents resume, its line kept: it brings the car in …
 depot2 agents resume               # a paused agent gets the car in its hands again, through the gates of agents next …
 depot2 agents hand                 # the rest of its locomotive, whole, to another agent: a new record on the same …
+depot2 agents set                  # correct a run's record: its usage window at the start (--usage), with why; its …
 depot2 web                         # depot2's web view, eight tabs: tracks, trains, board, merge queue, lines, …
 depot2 principles                  # the design principles (principles.json): PRINCIPLES.md is rendered from them, …
 depot2 principles add              # a new principle: the next number (never reused)

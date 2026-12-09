@@ -1,5 +1,5 @@
-"""The executors' runs, as the depot sees them: `agents start|attach|next|carry|uncarry|role|pause|resume|hand|show|
-stop|settle|list`.
+"""The executors' runs, as the depot sees them: `agents start|attach|next|carry|uncarry|role|pause|resume|hand|set|
+show|stop|settle|list`.
 
 The depot starts no run itself. The orchestrator asks it first (`agents start`: the gates — the role and the car's
 stage, the usage window's stop, one live run per car), starts the run with its own executor, and links it to the run's
@@ -29,7 +29,7 @@ branch.
 
 agents.json          {"schema": 1, "next": n, "agents": [...]}: every run, in the order they started
 agents-history.jsonl every change of a run ({"agent": ag-NNNN, "event": start|attach|next|carry|uncarry|role|
-                     pause|resume|hand|finish|stop|book|pass, ...})
+                     pause|resume|hand|set|finish|stop|book|pass, ...})
 """
 
 import collections
@@ -70,6 +70,7 @@ ROLE_STAGES = {"sketch": ("bogie", "sketch"), "plan": ("sketch", "project"), "me
 STATES = ("working", "silent", "background", "waiting", "paused", "finished", "stopped", "unattached", "lost")
 STATE_RU = i18n.Labels("agents.state", STATES)
 GIVEN = ("next", "role", "attach", "hand")  # the windows the depot opens for a run that rests: it waits for its message
+WORKTREE_ROLES = ("build", "mergefix")  # the roles `agents start` makes the car's worktree for (worktree.py)
 
 
 def state_means():
@@ -121,6 +122,39 @@ def parse_usage(text):
 
 def _pct(u):
     return ("%.1f" % (u * 100)).rstrip("0").rstrip(".") + " %"
+
+
+RE_NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
+USAGE_TIMEOUT_S = 60
+
+
+def read_usage(cmd):
+    """The usage window read by `agents.usage_cmd`: its first number, as --usage reads it (parse_usage). → (the share,
+    None) or (None, why not).
+    """
+    import subprocess
+
+    def line(text, n=160):
+        return " ".join(str(text or "").split())[:n]
+
+    argv = [os.path.expanduser(str(x)) for x in cmd]
+    try:
+        p = subprocess.run(
+            argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=USAGE_TIMEOUT_S, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return None, t("agents.usage_cmd_timeout", s=USAGE_TIMEOUT_S)
+    except OSError as e:
+        return None, t("agents.usage_cmd_failed", why=line(e))
+    if p.returncode != 0:
+        return None, t("agents.usage_cmd_failed", why=line(p.stderr or p.stdout) or f"exit {p.returncode}")
+    m = RE_NUMBER.search(p.stdout or "")
+    if not m:
+        return None, t("agents.usage_cmd_no_number", out=line(p.stdout, 80) or "—")
+    try:
+        return parse_usage(m.group(0).replace(" ", "")), None
+    except AgentError as e:
+        return None, t("agents.usage_cmd_failed", why=str(e))
 
 
 # --- the cars in a run's hands: its windows -------------------------------------------------------------------------
@@ -229,8 +263,12 @@ class Agents:
         self._tracks = tracks
         self.lines: list[str] = []  # what a command prints besides its table: the spend booked, the stack's lines
         self.files_made = (None, None)  # start: the run's folder for its files, or why it is not there (run_folder)
+        self.worktree_made: list[str] = []  # start, role: what was done for the car's worktree (make_worktree)
         self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
         self.hand_done: list = []  # hand: the cars handed in that go over with the rest (hand_text)
+        self.usage_read = False  # the window was read by agents.usage_cmd (usage_now): its history row says so
+        self.model_from = None  # start: where the run's model comes from (locomotive.run_model)
+        self.usage_why = None  # why agents.usage_cmd gave no reading
 
     @property
     def tracks(self):
@@ -254,6 +292,8 @@ class Agents:
         self.state.touch(self.path)
         rec = {"ts": now_iso(), "event": event, "agent": ag["id"], "car": ag["car"]}
         rec.update({k: v for k, v in fields.items() if v is not None})
+        if self.usage_read and rec.get("usage") is not None:  # the reading is agents.usage_cmd's, not typed
+            rec["usage_read"] = True
         self.state.append_event(self.history_path, rec)
         self.state.touch(self.history_path)
         return rec
@@ -559,7 +599,8 @@ class Agents:
                 ag.pop("paused", None)  # its user stopped it at its pause: it is over (the pause is in the history)
                 self._book(ag, rd, by, key="agents.booked_finished")
                 self._close(ag, ag["finished"])
-                self._save("finish", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"))
+                dropped = self.drop_own(ag)
+                self._save("finish", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"), dropped=dropped or None)
             else:
                 rd = self.grown(ag)
                 if rd is None:
@@ -932,9 +973,26 @@ class Agents:
         unmet["agent"] = self.agent_unmet(ref, me)
         return unmet, to_slot
 
+    def usage_now(self, usage):
+        """The usage window for a gate: --usage when given (it beats the reading), else agents.usage_cmd's reading
+        (said in `lines`; when it gives none, `usage_why` says why), else None.
+        """
+        if usage is not None:
+            return usage
+        cmd = self.cfg["agents"].get("usage_cmd")
+        if not cmd:
+            return None
+        got, self.usage_why = read_usage(cmd)
+        if got is not None:
+            self.usage_read = True
+            self.lines.append(t("agents.usage_read", usage=_pct(got)))
+        return got
+
     def window_unmet(self, usage):
         """The usage window's gate: a reading under usage.stop_at."""
         stop = float(self.cfg["usage"]["stop_at"])
+        if usage is None and self.usage_why:
+            return [t("agents.no_usage_read", why=self.usage_why, stop=_pct(stop))]
         if usage is None:
             return [t("agents.no_usage", stop=_pct(stop))]
         if usage >= stop:
@@ -1063,6 +1121,7 @@ class Agents:
             raise AgentError("a role is one of {}".format(", ".join(ROLES)))
         self.settle(by="agents start")  # an agent that finished meanwhile no longer holds the car
         trk, c, ref = self.car_of(ref)
+        usage = self.usage_now(usage)
         unmet, to_slot = self.start_unmet(trk, c, ref, role, usage)
         cmd = f"depot2 agents start {ref} --role {role}"
         passed = gates.check(unmet, force, why, ref, t("agents.target", role=ROLE_RU[role]), cmd, error=AgentError)
@@ -1084,13 +1143,14 @@ class Agents:
         }
         if passed:
             ag.update(forced=True, why=why.strip(), gates=passed)
-        from .locomotive import model_of
+        from .locomotive import run_model
 
-        model, effort = model_of(c, self.cfg)  # what the locomotive is best run with: printed, in the history
+        model, effort, self.model_from = run_model(c, role, self.cfg)  # what it is run with: printed, in the history
         ag.update({k: v for k, v in (("model", model), ("effort", effort)) if v})
         if c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
             ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
+        self.worktree_made = self.make_worktree(ag, c, role)
         from . import rules
 
         self.rules_named = rules.named(self.cfg)
@@ -1109,8 +1169,10 @@ class Agents:
             why=ag.get("why"),
             gates=ag.get("gates"),
             files=ag.get("files"),
+            worktree=ag.get("worktree"),
             rules=ag.get("rules"),
             model=ag.get("model"),
+            model_from=self.model_from if ag.get("model") else None,
             effort=ag.get("effort"),
             queue=[e["car"] for e in ag.get("queue") or ()] or None,
         )
@@ -1182,6 +1244,39 @@ class Agents:
         if shown:
             ag["files"] = name
         return shown, why
+
+    def make_worktree(self, ag, c, role):
+        """A build's or a mergefix's worktree on its locomotive's branch (worktree.py, when agents.worktree is on): made
+        when it is not there, with the links missing; its path into the record (`worktree`). A worktree that could not
+        be made stops nothing: the start is recorded, its answer says why. Returns the lines that say what it did.
+        """
+        from . import worktree
+
+        if role not in WORKTREE_ROLES or worktree.links_of(self.cfg) is None:
+            return []
+        branch, _, _ = self.tracks.coupling.lead_branch(ag["car"], c)
+        lines, shown = worktree.ensure(self.cfg, branch)
+        if shown:
+            ag["worktree"] = shown
+        return lines
+
+    def drop_own(self, ag):
+        """A run that is over: the installs of its own in its worktree removed (worktree.drop_own) — unless another live
+        run holds that worktree (`agents hand` gives it on). Says so in `lines`; returns the folders removed.
+        """
+        from . import worktree
+
+        wt = ag.get("worktree")
+        if not wt or any(
+            o is not ag and o.get("state") == "live" and o.get("worktree") == wt for o in self.data["agents"]
+        ):
+            return []
+        gone, kept = worktree.drop_own(self.cfg, wt)
+        if gone:
+            self.lines.append(t("worktree.own_removed", id=ag["id"], dirs=", ".join(gone), path=wt))
+        for d, why in kept:
+            self.lines.append(t("worktree.own_kept", id=ag["id"], dir=d, path=wt, why=why))
+        return gone
 
     def attach(self, aid, agent_id, transcript=None):
         ag = self.get(aid)
@@ -1466,6 +1561,7 @@ class Agents:
                 "ends by its hand-back" % (aid, why, ag["car"], where, aid)
             )
         trk, c, ref = self.car_of(give["car"])
+        usage = self.usage_now(usage)
         unmet = self.give_unmet(ag, trk, c, ref, give["role"], usage, new, handed=True)
         passed = gates.check(
             unmet,
@@ -1514,6 +1610,7 @@ class Agents:
             raise AgentError("%s has %s as %s already" % (aid, w0["car"], ROLE_RU[role]))  # noqa: UP031
         trk, c, ref = self.car_of(w0["car"])
         lead = w0["car"] == ag["car"]
+        usage = self.usage_now(usage)
         if lead:
             unmet, to_slot = self.start_unmet(trk, c, ref, role, usage, me=ag)
             unmet["context"] = self.ctx_unmet(ag)
@@ -1533,9 +1630,10 @@ class Agents:
             self.lines += self.tracks.stack.notes + msgs
         self._book(ag, self.reading(ag), "agents role", key="agents.booked_part")
         w = self._open(ag, w0["car"], role, "role", usage, passed, why)
-        if lead:  # its stack object (a build's slot) and its run's folder, as a start of that role gives them
+        if lead:  # its stack object (a build's slot), its run's folder and worktree, as a start of that role gives them
             ag["st"] = c.get("st")
             self.files_made = self.run_folder(ag, c)
+            self.worktree_made = self.make_worktree(ag, c, role)
         reopened = self._reopen(ag)
         self._save(
             "role",
@@ -1547,12 +1645,26 @@ class Agents:
             reopened=reopened,
             st=ag.get("st"),
             files=ag.get("files") if lead else None,
+            worktree=ag.get("worktree") if lead else None,
             booked=ag.get("booked"),
             forced=w.get("forced"),
             why=w.get("why"),
             gates=passed,
         )
         return ag, w0["role"], self.say(ag, w0["car"], c, role, "role")
+
+    def set_usage(self, aid, usage, why, by=None):
+        """`agents set ag-N --usage X --why`: the window at the run's start corrected on its record (a reading typed
+        wrong); its history row keeps the one before. Returns (the run, the window before).
+        """
+        if not (why or "").strip():
+            raise AgentError("agents set needs a reason: --why «…»")
+        self.settle(by="agents set")
+        ag = self.get(aid)
+        was = ag.get("usage")
+        ag["usage"] = usage
+        self._save("set", ag, usage=usage, was=was, why=why.strip(), by=(by or t("agents.by_orchestrator")).strip())
+        return ag, was
 
     # --- a pause; the rest of a locomotive handed to another run --------------------------------------------------
 
@@ -1590,6 +1702,7 @@ class Agents:
             raise AgentError("%s is not paused (depot2 agents pause %s --why «…»)" % (aid, aid))  # noqa: UP031
         h = hands(ag)
         trk, c, ref = self.car_of(h["car"])
+        usage = self.usage_now(usage)
         unmet = self.give_unmet(ag, trk, c, ref, h["role"], usage, h["car"] != ag["car"])
         passed = gates.check(
             unmet,
@@ -1660,6 +1773,7 @@ class Agents:
             )
         trk, c, ref = self.car_of(give["car"])
         other = self._taker(ag, to) if to else None
+        usage = self.usage_now(usage)
         unmet = {
             "role": [],
             "DoR": [],
@@ -1713,7 +1827,7 @@ class Agents:
         }
         if passed:
             nag.update(forced=True, why=why, gates=passed)
-        for k in ("model", "effort", "files"):
+        for k in ("model", "effort", "files", "worktree"):
             if ag.get(k):
                 nag[k] = ag[k]
         if nag.get("files"):  # the same run's folder (made again when it is gone)
@@ -1831,6 +1945,8 @@ class Agents:
         L.append(t("agents.hand_branch", branch=b or "—", pr=" · PR #%s" % pr if pr else ""))  # noqa: UP031
         if nag.get("files"):
             L.append(t("agents.hand_files", folder=self.files_made[0] or nag["files"]))
+        if nag.get("worktree"):
+            L.append(t("agents.hand_worktree", path=nag["worktree"]))
         done = []
         for x in nag["windows"][:-1]:
             if x["car"] != lead and (handed or x["car"] != w["car"]) and x["car"] not in [d[0] for d in done]:
@@ -2002,6 +2118,8 @@ class Agents:
             L.append(t("agents.show_stack", slot=slot_text(v["slot"])))
         if v.get("files"):
             L.append(t("agents.show_files", folder=v["files"]))
+        if v.get("worktree"):
+            L.append(t("agents.show_worktree", path=v["worktree"]))
         if v.get("rules"):
             L.append(t("agents.show_rules", paths=", ".join(v["rules"])))
         if v["actions"]:

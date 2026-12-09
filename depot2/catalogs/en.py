@@ -390,6 +390,14 @@ MESSAGES = {
     ),
     "agents.role_stages": "role «{role}»: the car is on the stage «{stage}», and the role takes the stages: {stages}",
     "agents.no_usage": "no usage window reading: --usage X (a share or %), stop {stop} (usage.stop_at)",
+    "agents.no_usage_read": (
+        "no usage window reading: agents.usage_cmd gave none ({why}); --usage X (a share or %), stop {stop} "
+        "(usage.stop_at)"
+    ),
+    "agents.usage_read": "the usage window {usage} (read by agents.usage_cmd; --usage beats it)",
+    "agents.usage_cmd_timeout": "no answer in {s} s",
+    "agents.usage_cmd_failed": "it failed: {why}",
+    "agents.usage_cmd_no_number": "no number in its answer «{out}»",
     "agents.over_stop": "window {usage} ≥ stop {stop} (usage.stop_at)",
     "agents.busy": "{id} ({role}) is on the car already: {words}; to end it — {depot2} agents stop {id} --why «…»",
     "agents.target": "agent: {role}",
@@ -420,6 +428,7 @@ MESSAGES = {
     "agents.ctx_part": "{pct}%",
     "agents.show_stack": "- stack: {slot}",
     "agents.show_files": "- the run's files: {folder} (in artifacts.dir)",
+    "agents.show_worktree": "- its worktree: {path}",
     "agents.show_rules": "- rules: {paths} (rules.files)",
     "agents.show_actions": "Last actions ({n} of {total}):",
     "agents.cell": "agent {id} ({role}): {state}",
@@ -491,6 +500,7 @@ MESSAGES = {
     "agents.hand_brief": "Its brief: {path}.",
     "agents.hand_branch": "Branch: {branch}{pr}.",
     "agents.hand_files": "The run's folder: {folder}.",
+    "agents.hand_worktree": "The worktree: {path}.",
     "agents.hand_done": "Handed in (their commits are on the branch, each with its ref in its title): {cars}.",
     "agents.hand_done_none": "Handed in: none yet.",
     "agents.hand_on": (
@@ -526,6 +536,26 @@ MESSAGES = {
         "{id} — {role}, {car} ({by}): now start the agent; its run id — {depot2} agents attach {id} <run id>"
     ),
     "cli.agent_files": "the run's files: {path}",
+    "worktree.no_clone": "merge.clone and merge.worktrees name no main clone and no worktrees' folder",
+    "worktree.bad_branch": "«{branch}» is no branch name",
+    "worktree.not_a_worktree": "{path} is there and is no worktree: left as it is",
+    "worktree.failed": "⚠ the worktree is not made: {why}",
+    "worktree.fetch_failed": "⚠ git fetch {remote} {base} failed ({why}): from what the main clone has",
+    "worktree.made": "worktree: {path} — new, branch {branch} from {source}",
+    "worktree.there": "worktree: {path} — there already (on {branch}), left as it is",
+    "worktree.linked": (
+        "{dir} → the main clone's (a link: install nothing through it; a car that changes {lockfile} replaces it "
+        "by an install of its own, removed when its run is over)"
+    ),
+    "worktree.link_there": "{dir}: a link there already, left as it is",
+    "worktree.own_there": "{dir}: there already, no link — an install of its own, removed when its run is over",
+    "worktree.no_target": "{dir}: the main clone has none — no link",
+    "worktree.lockfile_differs": (
+        "{dir}: no link — {lockfile} is not the main clone's: an install of its own, removed when its run is over"
+    ),
+    "worktree.link_failed": "⚠ {dir}: no link ({why})",
+    "worktree.own_removed": "{id} is over: its own install {dirs} in {path} removed (rebuilt from its lockfile)",
+    "worktree.own_kept": "⚠ {id} is over: its own install {dir} in {path} stays ({why})",
     "cli.agent_rules": "rules: {paths}",
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
@@ -674,6 +704,12 @@ MESSAGES = {
         "build — through that role's gates; prints the message for the run"
     ),
     "cli.help.agents_give_by": "who gives it (default: orchestrator)",
+    "cli.help.agents_set": (
+        "correct a run's record: its usage window at the start (--usage), with why; its history keeps the one before"
+    ),
+    "cli.arg.agents.set.usage": "the window at its start: 0.62, 62 or 62%%",
+    "cli.help.agents_set_why": "why the record is corrected (into its history)",
+    "cli.agent_set_usage": "{id}: the window at its start {usage} (was {was}; its history keeps it)",
     "cli.help.agents_pause": (
         "the agent gets nothing until agents resume, its line kept: it brings the car in its "
         "hands to a commit, pushes and hands back; prints the message for the run when it works"
@@ -992,7 +1028,8 @@ MESSAGES = {
     "cli.arg.agents.all": "the finished and stopped ones too",
     "cli.arg.agents.start.ref": "the car, tr-NNNN:N (or its stack object st-NNNN)",
     "cli.arg.agents.start.usage": (
-        "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at, 0.99)"
+        "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at, 0.99); "
+        "without it, agents.usage_cmd reads it"
     ),
     "cli.cmd.agents.attach": (
         "link it to its transcript: found by the run id under agents.projects (the executor's log dir, agents.projects)"
@@ -1146,7 +1183,8 @@ MESSAGES = {
     "cli.cmd.ballots.point": "mark a point answered",
     "cli.cmd.ballots.at": "where the presentation stopped",
     "cli.arg.agents.usage": (
-        "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at)"
+        "the usage window now, as the orchestrator read it: 0.62, 62 or 62%% (stop at usage.stop_at); without it, "
+        "agents.usage_cmd reads it"
     ),
     "cli.cmd.principles.add": "a new principle: the next number (never reused)",
     "cli.cmd.principles.set": "change one: fields replaced (the history keeps them), --words and --sub appended",
@@ -1424,6 +1462,9 @@ MESSAGES = {
         "command is how the command is typed (depot2, or a project's own entry point such as python3 tools/run.py): "
         "one line, without braces, <, >, & or quotes"
     ),
+    "config.models": "models is {{role: a model's name, or null: model}} for the roles {roles}",
+    "config.usage_cmd": "agents.usage_cmd must be a command, a list of strings (it prints the window's share), or null",
+    "config.worktree_needs": "agents.worktree needs merge.clone and merge.worktrees: the main clone and the worktrees' folder",
     "config.repo_unset": 'repo is not set: the project on GitHub, owner/name (config.json "repo", or --set repo=…)',
     "config.set_bad": "--set wants key=value, got {item}",
     "config.obsolete": "{where}: {name} is obsolete (the paid passes are gone) and ignored; remove it",
@@ -3819,6 +3860,11 @@ MESSAGES = {
         "{ref} is not in the queue: handed in by {by} ({at}); to give it again — {depot2} agents carry {id} {ref}"
     ),
     "cli.agent_model": "{car}: model {model}, effort {effort} (what it is best run with)",
+    "cli.agent_model_from": "{car}: model {model} ({src}), effort {effort}",
+    "agents.model_from.car": "the car's own",
+    "agents.model_from.locomotive": "a locomotive's, locomotive.model",
+    "agents.model_from.role": "its role's, models.{role}",
+    "agents.model_from.config": "the config's, model",
     "cli.agent_lead_queue": "{id}: the cars its locomotive pulls are its queue ({n}): {cars}",
     "cli.help.car_area": "its area (a locomotive pulls cars of one area; default: its track's id)",
     "cli.help.car_model": "the model it is best run with as a locomotive ('' clears; not the default: with --why)",

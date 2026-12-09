@@ -856,7 +856,7 @@ def _agents_given(ags, ag, say, forced):
 
 
 def cmd_agents(state, cfg, a):
-    from .agents import ROLE_RU, Agents, hands, parse_usage
+    from .agents import ROLE_RU, Agents, _pct, hands, parse_usage
 
     ags = Agents(state, cfg)
     act = a.action
@@ -871,8 +871,9 @@ def cmd_agents(state, cfg, a):
 
             print(t("cli.forced", id=ag["id"], why=ag["why"], gates=gates_text(ag["gates"])))
         print(t("cli.agent_started", id=ag["id"], role=ags.view(ag)["role_ru"], car=ag["car"], by=ag["by"]))
-        if ag.get("model") or ag.get("effort"):  # what the locomotive is best run with (locomotive.py)
-            print(t("cli.agent_model", model=ag.get("model") or "—", effort=ag.get("effort") or "—", car=ag["car"]))
+        if ag.get("model"):  # what it is run with, and why that one (locomotive.run_model)
+            src = t("agents.model_from." + ags.model_from, role=ag["role"])
+            print(t("cli.agent_model_from", model=ag["model"], effort=ag.get("effort") or "—", car=ag["car"], src=src))
         if ag.get("queue"):
             print(
                 t(
@@ -885,6 +886,8 @@ def cmd_agents(state, cfg, a):
         shown, why = ags.files_made
         if shown or why:
             print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        for line in ags.worktree_made:  # a build's or a mergefix's worktree (agents.worktree)
+            print(line)
         rules_shown, rules_not = ags.rules_named  # the builders' rules (rules.files), for the run's brief
         if rules_shown:
             print(t("cli.agent_rules", paths=", ".join(rules_shown)))
@@ -940,6 +943,7 @@ def cmd_agents(state, cfg, a):
         shown, why = ags.files_made
         if shown or why:
             ags.lines.append(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
+        ags.lines += ags.worktree_made
         _agents_given(ags, ag, say, h if h.get("forced") else None)
         state.commit("team: agents role %s %s %s" % (ag["id"], h["car"], h["role"]))  # noqa: UP031
         return 0
@@ -1036,6 +1040,13 @@ def cmd_agents(state, cfg, a):
             print(line)
         print(t("cli.agent_uncarried", id=ag["id"], ref=a.ref, why=a.why.strip(), left=len(ag.get("queue") or [])))
         state.commit("team: agents uncarry %s %s" % (ag["id"], a.ref))  # noqa: UP031
+        return 0
+    if act == "set":  # a reading typed wrong, corrected; the history keeps the one before
+        ag, was = ags.set_usage(a.id, usage, a.why, by=a.by)
+        for line in ags.lines:
+            print(line)
+        print(t("cli.agent_set_usage", id=ag["id"], usage=_pct(usage), was=_pct(was) if was is not None else "—"))
+        state.commit("team: agents set %s usage" % ag["id"])  # noqa: UP031
         return 0
     if act == "settle":  # under the state's lock (main): the runs that are over, booked on their cars
         ags.settle(by="agents settle")
@@ -2915,6 +2926,11 @@ def build_parser():
         action="store_true",
         help=t("cli.arg.agents.hand.force"),
     )
+    q = asub.add_parser("set", help=t("cli.help.agents_set"))
+    q.add_argument("id", metavar="AG")
+    q.add_argument("--usage", metavar="SHARE", required=True, help=t("cli.arg.agents.set.usage"))
+    q.add_argument("--why", required=True, help=t("cli.help.agents_set_why"))
+    q.add_argument("--by", help=t("cli.help.agents_give_by"))
     q = asub.add_parser("role", help=t("cli.help.agents_role_cmd"))
     q.add_argument("id", metavar="AG")
     q.add_argument("role", choices=AGENT_ROLES, help=t("cli.help.agents_role"))

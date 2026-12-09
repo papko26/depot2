@@ -379,6 +379,14 @@ MESSAGES = {
     ),
     "agents.role_stages": "роль «{role}»: вагон на этапе «{stage}», а роль берёт этапы: {stages}",
     "agents.no_usage": "нет показания окна расхода: --usage X (доля или %), стоп {stop} (usage.stop_at)",
+    "agents.no_usage_read": (
+        "нет показания окна расхода: agents.usage_cmd его не дал ({why}); --usage X (доля или %), стоп {stop} "
+        "(usage.stop_at)"
+    ),
+    "agents.usage_read": "окно расхода {usage} (прочитано agents.usage_cmd; --usage бьёт его)",
+    "agents.usage_cmd_timeout": "нет ответа за {s} с",
+    "agents.usage_cmd_failed": "команда не прошла: {why}",
+    "agents.usage_cmd_no_number": "в её ответе «{out}» нет числа",
     "agents.over_stop": "окно {usage} ≥ стоп {stop} (usage.stop_at)",
     "agents.busy": "{id} ({role}) уже на вагоне: {words}; закончить — {depot2} agents stop {id} --why «…»",
     "agents.target": "агент: {role}",
@@ -412,6 +420,7 @@ MESSAGES = {
     "agents.ctx_part": "{pct}%",
     "agents.show_stack": "- стек: {slot}",
     "agents.show_files": "- файлы прогона: {folder} (в artifacts.dir)",
+    "agents.show_worktree": "- рабочая копия: {path}",
     "agents.show_rules": "- правила: {paths} (rules.files)",
     "agents.show_actions": "Последние действия ({n} из {total}):",
     "agents.cell": "агент {id} ({role}): {state}",
@@ -478,6 +487,7 @@ MESSAGES = {
     "agents.hand_brief": "Бриф: {path}.",
     "agents.hand_branch": "Ветка: {branch}{pr}.",
     "agents.hand_files": "Папка прогона: {folder}.",
+    "agents.hand_worktree": "Рабочая копия: {path}.",
     "agents.hand_done": "Сданы (их коммиты на ветке, в заголовке каждого — его номер): {cars}.",
     "agents.hand_done_none": "Сданных вагонов пока нет.",
     "agents.hand_on": (
@@ -512,6 +522,26 @@ MESSAGES = {
         "{id} — {role}, {car} ({by}): теперь запусти агента; его id запуска — {depot2} agents attach {id} <run id>"
     ),
     "cli.agent_files": "файлы прогона: {path}",
+    "worktree.no_clone": "merge.clone и merge.worktrees не называют главный клон и папку рабочих копий",
+    "worktree.bad_branch": "«{branch}» — не имя ветки",
+    "worktree.not_a_worktree": "{path} уже есть, и это не рабочая копия: оставлено как есть",
+    "worktree.failed": "⚠ рабочая копия не сделана: {why}",
+    "worktree.fetch_failed": "⚠ git fetch {remote} {base} не прошёл ({why}): от того, что есть в главном клоне",
+    "worktree.made": "рабочая копия: {path} — новая, ветка {branch} от {source}",
+    "worktree.there": "рабочая копия: {path} — уже есть (на {branch}), оставлена как есть",
+    "worktree.linked": (
+        "{dir} → главного клона (ссылка: через неё ничего не ставить; вагон, который меняет {lockfile}, заменяет её "
+        "своей установкой — её уберут, когда прогон закончится)"
+    ),
+    "worktree.link_there": "{dir}: ссылка уже есть, оставлена",
+    "worktree.own_there": "{dir}: уже есть, не ссылка — своя установка; её уберут, когда прогон закончится",
+    "worktree.no_target": "{dir}: в главном клоне его нет — без ссылки",
+    "worktree.lockfile_differs": (
+        "{dir}: без ссылки — {lockfile} не как в главном клоне: своя установка; её уберут, когда прогон закончится"
+    ),
+    "worktree.link_failed": "⚠ {dir}: ссылки нет ({why})",
+    "worktree.own_removed": "{id} закончил: его установка {dirs} в {path} убрана (ставится заново по lockfile)",
+    "worktree.own_kept": "⚠ {id} закончил: его установка {dir} в {path} осталась ({why})",
     "cli.agent_rules": "правила: {paths}",
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
@@ -654,6 +684,12 @@ MESSAGES = {
         "роли; печатает сообщение для прогона"
     ),
     "cli.help.agents_give_by": "кто выдаёт (по умолчанию orchestrator)",
+    "cli.help.agents_set": (
+        "поправить запись прогона: его окно расхода при старте (--usage), с причиной; история хранит прежнее"
+    ),
+    "cli.arg.agents.set.usage": "окно при его старте: 0.62, 62 или 62%%",
+    "cli.help.agents_set_why": "почему запись поправлена (в её историю)",
+    "cli.agent_set_usage": "{id}: окно при старте {usage} (было {was}; история хранит прежнее)",
     "cli.help.agents_pause": (
         "агент ничего не получает до agents resume, путь за ним: вагон в руках он доводит до коммита, пушит и сдаёт; "
         "печатает сообщение для прогона, когда тот работает"
@@ -973,7 +1009,8 @@ MESSAGES = {
     "cli.arg.agents.all": "и законченные, и остановленные",
     "cli.arg.agents.start.ref": "вагон, tr-NNNN:N (или его объект стека st-NNNN)",
     "cli.arg.agents.start.usage": (
-        "окно расхода сейчас, как его прочёл оркестратор: 0.62, 62 или 62%% (стоп на usage.stop_at, 0.99)"
+        "окно расхода сейчас, как его прочёл оркестратор: 0.62, 62 или 62%% (стоп на usage.stop_at, 0.99); "
+        "без него его читает agents.usage_cmd"
     ),
     "cli.cmd.agents.attach": (
         "связать с транскриптом: ищется по id прогона под agents.projects (папка журналов исполнителя, agents.projects)"
@@ -1125,7 +1162,8 @@ MESSAGES = {
     "cli.cmd.ballots.point": "отметить пункт отвеченным",
     "cli.cmd.ballots.at": "где остановился показ",
     "cli.arg.agents.usage": (
-        "окно расхода сейчас, как его прочёл оркестратор: 0.62, 62 или 62%% (стоп на usage.stop_at)"
+        "окно расхода сейчас, как его прочёл оркестратор: 0.62, 62 или 62%% (стоп на usage.stop_at); без него "
+        "его читает agents.usage_cmd"
     ),
     "cli.cmd.principles.add": "новый принцип: следующий номер (номера не переиспользуются)",
     "cli.cmd.principles.set": (
@@ -1399,6 +1437,9 @@ MESSAGES = {
         "command — как набирается команда (depot2 или своя точка входа проекта, например python3 tools/run.py): "
         "одна строка, без фигурных скобок, <, >, & и кавычек"
     ),
+    "config.models": "models — {{роль: имя модели или null: model}} для ролей {roles}",
+    "config.usage_cmd": "agents.usage_cmd — команда, список строк (она печатает долю окна), или null",
+    "config.worktree_needs": "agents.worktree требует merge.clone и merge.worktrees: главный клон и папку рабочих копий",
     "config.repo_unset": 'repo не задан: проект на GitHub, owner/name (config.json "repo" или --set repo=…)',
     "config.set_bad": "--set ждёт key=value, получено {item}",
     "config.obsolete": "{where}: {name} устарел (платных проходов больше нет) и не читается; уберите его",
@@ -3768,6 +3809,11 @@ MESSAGES = {
         "{ref} не поставлен в очередь: сдан прогоном {by} ({at}); дать его снова — {depot2} agents carry {id} {ref}"
     ),
     "cli.agent_model": "{car}: модель {model}, усилие {effort} (чем его лучше исполнять)",
+    "cli.agent_model_from": "{car}: модель {model} ({src}), усилие {effort}",
+    "agents.model_from.car": "своя у вагона",
+    "agents.model_from.locomotive": "локомотива, locomotive.model",
+    "agents.model_from.role": "его роли, models.{role}",
+    "agents.model_from.config": "общая, model",
     "cli.agent_lead_queue": "{id}: вагоны, которые тянет его локомотив, — его очередь ({n}): {cars}",
     "cli.help.car_area": "его область (локомотив тянет вагоны одной области; по умолчанию — id его трека)",
     "cli.help.car_model": "модель, с которой его лучше запускать как локомотив ('' очищает; не по умолчанию — с --why)",

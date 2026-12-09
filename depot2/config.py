@@ -47,6 +47,9 @@ DEFAULTS = {
     "executor_bin": None,
     "model": None,
     "effort": None,
+    # The model a run of each role is started with (`agents start` prints it, its history keeps it): a role not named
+    # (null) takes `model`. A car's own model beats its role's; a locomotive's run takes locomotive.model, as before.
+    "models": {"sketch": None, "plan": None, "build": None, "docs": None, "mergefix": None},
     # Read-only tools on every round pass; the deny rules below come on top.
     "tools": ["Read", "Grep", "Glob"],
     "free": {
@@ -125,7 +128,21 @@ DEFAULTS = {
     },
     # projects: where the executor keeps the runs' logs. ctx_max: the context ceiling, in tokens, of a run that gets
     # its next car (`agents next|role`): over it the rest goes to a fresh run (a soft gate); null: off.
-    "agents": {"projects": None, "silent_min": 20, "tail": 10, "ctx_max": None, "bg_max_min": 240},
+    # worktree (worktree.py): `agents start` of a build or a mergefix makes the car's worktree in
+    # merge.worktrees/<branch> from merge.clone, linked to the main clone's dependency folders while their lockfile is
+    # the same — {"links": [{"dir": "node_modules", "lockfile": "package-lock.json"}]}; a run's own install there is
+    # removed by `agents settle` when the run is over; null: off, the runs make their own.
+    # usage_cmd: a command that prints the usage window's share (0.62, 62 or 62 %) as its first number: `agents start`,
+    # `next`, `role`, `resume` and `hand` without --usage read the window by it (--usage beats it); null: --usage only.
+    "agents": {
+        "projects": None,
+        "silent_min": 20,
+        "tail": 10,
+        "ctx_max": None,
+        "bg_max_min": 240,
+        "worktree": None,
+        "usage_cmd": None,
+    },
     # The locomotive (locomotive.py): a car that pulls others in one branch, one slot and one PR. model, effort: what
     # a locomotive is best run with, by default (null: none named; another one on a car only with a reason).
     # capacity: how many cars it pulls, by its model ("*": any other model, or none named); a model missing and no
@@ -495,6 +512,13 @@ def check(cfg):
         raise ValueError(t("config.command"))
     if cfg["effort"] is not None and cfg["effort"] not in EFFORTS:
         raise ValueError(t("config.effort", efforts=", ".join(EFFORTS)))
+    ms = cfg.get("models")
+    if (
+        not isinstance(ms, dict)
+        or set(ms) - set(DEFAULTS["models"])
+        or not all(v is None or (isinstance(v, str) and v.strip()) for v in ms.values())
+    ):
+        raise ValueError(t("config.models", roles=", ".join(DEFAULTS["models"])))
     bad = [x for x in cfg["tools"] if x not in ("Read", "Grep", "Glob")]
     if bad:
         raise ValueError(t("config.tools", bad=", ".join(map(str, bad))))
@@ -550,6 +574,14 @@ def check(cfg):
     cap = ag.get("ctx_max")
     if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
         raise ValueError(t("config.ctx_max"))
+    uc = ag.get("usage_cmd")
+    if uc is not None and (not isinstance(uc, list) or not uc or not all(isinstance(x, str) and x for x in uc)):
+        raise ValueError(t("config.usage_cmd"))
+    from . import worktree
+
+    worktree.check(ag.get("worktree"))
+    if ag.get("worktree") and not (cfg["merge"].get("clone") and cfg["merge"].get("worktrees")):
+        raise ValueError(t("config.worktree_needs"))
     for size, pct in cfg["usage"]["sizes"].items():
         if not isinstance(pct, (int, float)) or pct < 0:
             raise ValueError(t("config.size", size=size))
