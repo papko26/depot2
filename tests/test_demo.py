@@ -55,7 +55,9 @@ class DemoTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="depot2-demo-test-")
         cls.state = os.path.join(cls.tmp, "demo")
-        p = subprocess.run(["sh", SCRIPT, cls.state], capture_output=True, text=True)  # noqa: PLW1510
+        p = subprocess.run(  # noqa: PLW1510
+            ["sh", SCRIPT, cls.state], capture_output=True, text=True, env=dict(os.environ, PYTHON=sys.executable)
+        )  # the suite's own Python, whatever python3 is on this machine
         if p.returncode != 0:
             raise AssertionError(f"make-demo.sh failed: {p.stdout} {p.stderr}")
 

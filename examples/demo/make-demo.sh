@@ -1,12 +1,14 @@
 #!/bin/sh
 # The demo depot: an invented project (a library catalogue app), built with plain depot2 commands.
 # Usage: sh examples/demo/make-demo.sh DIR   (DIR and DIR-artifacts must not exist yet). Everything in it is made up.
+# $PYTHON: the interpreter (Python 3.11+, depot2's need), python3 when it is not set.
 set -eu
 DIR=${1:?usage: make-demo.sh DIR}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
+PY=${PYTHON:-python3}
 export DEPOT2_BACKUP=off
-d() { python3 "$ROOT/depot2/__main__.py" --state "$DIR" "$@" >/dev/null; }
+d() { "$PY" "$ROOT/depot2/__main__.py" --state "$DIR" "$@" >/dev/null; }
 
 # the config first: its `characters` is the team that init seeds (a depot without them has no team)
 mkdir "$DIR"
@@ -15,7 +17,7 @@ cp "$HERE/config.json" "$DIR/config.json"
 # car's folder); the rules for the builders: builder-rules.md here (rules.files, shown from web.docs.dirs)
 ART="$(cd "$DIR" && pwd)-artifacts"
 mkdir -m 700 "$ART"
-python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); c["artifacts"] = {"dir": sys.argv[2]}
+"$PY" -c 'import json, sys; c = json.load(open(sys.argv[1])); c["artifacts"] = {"dir": sys.argv[2]}
 c["rules"] = {"files": [sys.argv[3] + "/builder-rules.md"]}; c["web"] = {"docs": {"dirs": [sys.argv[3]]}}
 json.dump(c, open(sys.argv[1], "w"), indent=2, ensure_ascii=False)' "$DIR/config.json" "$ART" "$HERE"
 d init --balance 5
