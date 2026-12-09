@@ -560,7 +560,7 @@ class SidingTest(LocoBase):
             "carry " + aid + " REF",
         )
         err = self.refused("agents", "next", aid, "--usage", "0.5")
-        self.assertIn("nothing to give " + aid + ": its queue is empty and its locomotive tr-0002:1 has arrived", err)
+        self.assertIn(aid + " давать нечего: его очередь пуста, а его локомотив tr-0002:1 прибыл", err)
         # no room to couple, or its context over the ceiling: it can pull no more — over
         cap1 = ("--set", 'locomotive.capacity={"*": 1}')
         v = json.loads(self.ok(*cap1, "agents", "show", aid, "--json"))
@@ -580,8 +580,7 @@ class SidingTest(LocoBase):
         self.assertIn("на запасном пути: сцепленные вагоны прибыли (2/4)", self.ok("agents"))
         err = self.refused("agents", "next", aid, "--usage", "0.5")
         self.assertIn(
-            "nothing to give " + aid + ": the cars of its queue have arrived (tr-0002:2, tr-0002:3) and its "
-            "locomotive tr-0002:1 has arrived",
+            aid + " давать нечего: вагоны его очереди прибыли (tr-0002:2, tr-0002:3), а его локомотив tr-0002:1 прибыл",
             err,
         )
 

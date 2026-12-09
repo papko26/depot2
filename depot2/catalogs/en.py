@@ -3157,6 +3157,7 @@ MESSAGES = {
     "merge.why_queued": "the owner's word: «{word}» ({id}){force}",
     "merge.st_status": "in the merge queue ({id})",
     "merge.why_dropped": "taken out of the merge queue: {reason}",
+    "merge.ensure_cmd": "`{depot2} merge run --ensure`",
     "merge.stopped_at": "stopped at #{pr}",
     "merge.resume_or_drop": "`{depot2} merge resume {pr}` or `{depot2} merge drop {pr} --reason …`",
     "merge.runner_working": "working (pid {pid})",
@@ -3213,6 +3214,346 @@ MESSAGES = {
     "merge.no_scan": "no private scan {scan} (merge.scan): no push",
     "merge.scan_timeout": "the private scan of {name} took over {s} s: no push",
     "merge.full_run": "the full run of #{n}'s tree {tree} on its trial {branch} @ {sha}",
+    "merge.no_entry": "no {id} in the merge queue",
+    "merge.bad_entry": "a merge queue entry is mq-NNNN or a PR number, got {ref}",
+    "merge.pr_not_queued": "PR #{n} is not in the merge queue",
+    "merge.res_bad_file": (
+        "the file is the conflicting path inside the repo (as `git diff --diff-filter=U` names it), got {file}"
+    ),
+    "merge.res_bad_blob": "{flag} is the full blob id (`git rev-parse :{stage}:{file}`), got {got}",
+    "merge.res_no_file": "no such file: {path} (--from is the resolved file)",
+    "merge.res_markers": "{path} still has conflict markers: a resolution is the resolved file",
+    "merge.res_exists": (
+        "a resolution for {file} ({ours} / {theirs}) is there already ({added}): --replace to change it"
+    ),
+    "merge.res_read_back": "the resolution did not read back: {path}",
+    "merge.res_none": "no prepared resolution {name}",
+    "merge.res_many": "{name} names {n} resolutions: give more of the key",
+    "merge.net_who.network": "network",
+    "merge.net_who.github": "GitHub",
+    "merge.no_answer": "no answer in time",
+    "merge.net_again": "{who}: {what} failed ({why}): again in {s} s{looked} ({i} of {n})",
+    "merge.net_gave_up": "{what} failed {n} times, {s} s apart ({who}, transient): {why}",
+    "merge.gh_not_json": "gh {cmd}: not JSON: {out}",
+    "merge.lock_waits": (
+        "the state's lock ({path}) is held by another depot2: the runner waits for it, up to {s} s (merge.lock_wait_s)"
+    ),
+    "merge.lock_free": "the state's lock is free after {s} s: the runner goes on",
+    "merge.lock_left": (
+        "the state's lock is still held after {s} s: the runner leaves; `{depot2} merge run --ensure` goes on "
+        "from the same step"
+    ),
+    "merge.run_held": "another merge run holds the queue (pid {pid}): one runner at a time",
+    "merge.run_stopped": "STOP: the merge queue is stopped at {id} #{pr}: {reason}",
+    "merge.run_after_fix": '  after the fix: {depot2} merge resume {pr}; or: {depot2} merge drop {pr} --reason "…"',
+    "merge.queue_empty": "the merge queue is empty",
+    "merge.ride_start": "== #{pr} ({branch}){start}",
+    "merge.ride_from": ", from {step}",
+    "merge.github_left": (
+        "waiting for GitHub since {since} ({reason}): the runner leaves {id} waiting; `{depot2} merge run` goes "
+        "on, `{depot2} merge rerun {pr}` reruns its run"
+    ),
+    "merge.dropped_riding": "{id} was dropped from the merge queue while it rode: not merged here",
+    "merge.runner_error": "the runner's error at the step {step}: {kind}: {why}",
+    "merge.ride_done": "== done: #{pr}",
+    "merge.trials_not_swept": "trials: not swept: {kind}: {why}",
+    "merge.timeout": "timeout",
+    "merge.exit": "exit {code}",
+    "merge.stage_error": "stage: {why}",
+    "merge.stage_none": "no stack object, no car: no stage to move",
+    "merge.stage_in_stack": "{st} is still in the stack: its stage moves with its stack done",
+    "merge.rode_out_with": "rode out with #{pr} ({id})",
+    "merge.rode_out": "#{pr} ({id}) rode out with #{with_pr}",
+    "merge.arrived_with": "{car}: {was} → {now} (with #{pr})",
+    "merge.stage_by_hand_error": "stage: merged by hand: {kind}: {why}",
+    "merge.stop_say": "STOP: {reason}",
+    "merge.stop_after_fix": (
+        '  the queue is stopped: after the fix `{depot2} merge resume {pr}`, or `{depot2} merge drop {pr} --reason "…"'
+    ),
+    "merge.pr_stopped": "#{pr} stopped",
+    "merge.trials_not_discarded": "trials: not thrown away: {kind}: {why}",
+    "merge.locked": "{st} is locked ({lock}: {condition}): a locked object does not merge",
+    "merge.waits_for": "{ref} waits for {cars}: its PR is blocked, not ready to merge",
+    "merge.pr_state": "PR #{n} is {state}",
+    "merge.pr_draft": "PR #{n} is a draft",
+    "merge.pr_base": "PR #{n} goes into {base}, not {want}",
+    "merge.pr_branch": "PR #{n}'s branch is {branch}, the queue has {want}",
+    "merge.in_already": "{what} is in {branch} already: its head stays",
+    "merge.git_merge_failed": "git merge of {what} into {branch} failed: {why}",
+    "merge.conflicts_left": "conflicts left: {files}",
+    "merge.commit_failed": "the merge commit failed: {why}",
+    "merge.adds_nothing": "{what} adds nothing to {branch}: its head stays",
+    "merge.merged_into": "merged {what} ({sha}) into {branch}",
+    "merge.conflict_deleted": (
+        "conflict in {file}: one side deleted it ({ours} / {theirs}): no prepared resolution covers that"
+    ),
+    "merge.res_other_file": "the prepared resolution {name}… is for {its}, not {file}",
+    "merge.add_failed_res": "git add {file} failed after the resolution",
+    "merge.no_snapshot_test": "no {test} beside the snapshot to update it with",
+    "merge.theirs_failed": "git checkout --theirs {file} failed",
+    "merge.no_resolution": (
+        "no prepared resolution for {file} ({o} / {th}): {depot2} merge resolve add {file} --ours {ours} "
+        "--theirs {theirs} --from <the resolved file>{why}"
+    ),
+    "merge.also": "; also: {more}",
+    "merge.union_index": "git checkout-index failed: {why}",
+    "merge.union_side": "a side has no such file (both added it, or one took it away)",
+    "merge.union_merge_file": "git merge-file failed: {why}",
+    "merge.union_utf8": "not UTF-8 text",
+    "merge.union_markers": "its conflict markers were not all read ({n} of {of})",
+    "merge.add_failed": "git add {file} failed",
+    "merge.snapshot_red": "{file}: main's side, then `{cmd}` is red ({how}): {why}",
+    "merge.generated_fails": "{file}: main's side, then `{cmd}` fails ({how}): {why}",
+    "merge.no_scratch": "no throwaway worktree for the {what} at {sha}: {why}",
+    "merge.ff_failed": "{branch}: the fast-forward to the merge {sha} failed: {why}",
+    "merge.after_resolve_fails": "after the prepared resolution on {branch}, `{cmd}` fails ({how}): {why}",
+    "merge.scan_not_clean": "the private scan of {branch} is not CLEAN: no push (run it by hand: {cmd})",
+    "merge.merged_already": "#{pr} is merged already ({sha}): the queue takes its merge commit",
+    "merge.no_worktree": "no worktree {wt} (git -C {clone} worktree add {wt} {branch})",
+    "merge.detached": "a detached HEAD",
+    "merge.wt_on_other": "the worktree {wt} is on {on}, not {branch}",
+    "merge.wt_dirty": "the worktree of {branch} is dirty: {files}{causes}",
+    "merge.fetch_failed": "git fetch in {wt} failed: {why}",
+    "merge.no_remote_branch": "no {ref}",
+    "merge.head_on_github": "PR #{pr}'s head on GitHub is {shown}, {ref} is {sha}{looks}",
+    "merge.looks_failed": " ({n} looks, {s} s apart, one call each; the last failed: {why})",
+    "merge.ff_only_failed": "git merge --ff-only {ref} failed in {wt}",
+    "merge.fast_forwarded": "{branch}: fast-forwarded to {ref} ({sha})",
+    "merge.local_ahead": (
+        "{branch}: the local head {head} is {n} commit(s) ahead of {ref} ({commits}): pushed after the scan, not "
+        "waited for"
+    ),
+    "merge.diverged": "{branch} and {ref} have diverged ({head} / {sha})",
+    "merge.empty_commit_failed": "the empty commit on {branch} failed: {why}",
+    "merge.empty_commit": "an empty commit on its head: a fresh head for the merge",
+    "merge.resolved_prepared": "resolved {file} from the prepared resolution",
+    "merge.resolved_auto": "the queue resolved in the merge of {what} ({sha}) into {branch}: {how}",
+    "merge.ci_anew": "{what}, CI anew",
+    "merge.pushed_main": "pushed {what} ({sha}) into {branch}: {head}",
+    "merge.pushed_local": "pushed the local head of {branch}: {head} ({note})",
+    "merge.golden_own": "{branch} has a {file} of its own since {sha}: no re-record",
+    "merge.golden_rerecord": "{branch}: main's {file} is in {head}: re-recorded on it: `{cmd}`",
+    "merge.golden_failed": (
+        "the re-record of {file} on {branch} @ {head} failed ({how}, {n} {name}): {why} — main's {file} is in "
+        "the branch: re-record it, commit, push, then `{depot2} merge resume {pr}` (on the resume the queue "
+        "tries it again while the branch has no {name} of its own)"
+    ),
+    "merge.golden_commit_failed": "the commit of the re-recorded {file} on {branch} failed",
+    "merge.golden_pushed": "re-recorded {file} on the merge: {sha}, CI anew",
+    "merge.golden_same": "the re-recorded {file} is main's: nothing to commit",
+    "merge.push_failed": "git push of {branch} failed: {why}",
+    "merge.the_pr_head": "the PR's head",
+    "merge.no_run_after": "no {workflow} run for {branch} @ {sha} after {min} min",
+    "merge.what_text": "{what}: {text}",
+    "merge.the_timer": "the timer ({min} min)",
+    "merge.not_done_after": "{what} still not done after {min} min",
+    "merge.net_rerun_refused": "gh run rerun {run} --failed (the network failed it: «{hit}») refused: {why}",
+    "merge.net_rerun": (
+        "{what} failed only on the network («{hit}» in its failed log): gh run rerun {run} --failed ({i} of {n})"
+    ),
+    "merge.github_wait": "waiting for GitHub: {text}{status} (not a failure)",
+    "merge.github_back": "GitHub is back: {reason}",
+    "merge.rerun_refused": "gh run rerun {run} --failed ({why}) refused: {err}",
+    "merge.rerun": "gh run rerun {run} --failed ({why}, {i} of {n})",
+    "merge.fb_unreadable": "the runners unreadable ({why}): {what} waits for {main}",
+    "merge.fb_none_online": "no {main} runner online, and no {spare} one either: {what} waits",
+    "merge.fb_set_refused": "gh variable set {var} refused ({why}): {what} waits for {main}",
+    "merge.fb_switch": (
+        "no {main} runner online, «{job}» queued {min}+ min: {var} → {to} ({spare}), gh run cancel {run}, then "
+        "rerun --failed"
+    ),
+    "merge.fb_cancel_say": "gh run cancel {run} refused: {why}",
+    "merge.fb_cancel_why": "the cancel was refused",
+    "merge.fb_attempt": "run {run}, attempt {attempt}: {result}",
+    "merge.fb_rerun_why": "{what} to {to}",
+    "merge.fb_back_refused": "gh variable set {var} refused ({why}): set it back by hand: {cmd}",
+    "merge.fb_back_say": "{var} → {to} again ({why})",
+    "merge.remote_not_head": "{ref} is {sha}, not the head {head}: back to the sync, which pushes it",
+    "merge.ci_of": "CI of {branch} @ {head}",
+    "merge.ci_green": "CI green on {branch} @ {head}",
+    "merge.green": "{what}: green",
+    "merge.no_tested_head": "#{n} has no tested head",
+    "merge.head_moved": "PR #{n}'s head moved: {sha}, not the {head} CI tested",
+    "merge.the_merge_of": "the merge of #{n}",
+    "merge.merge_refused": "the merge of #{n} was refused: {why}",
+    "merge.merged_no_commit": (
+        "#{n} is merged, but GitHub did not show its merge commit: {looks} looks, {s} s apart, one call each; "
+        "the last failed ({why})"
+    ),
+    "merge.no_merge_commit": "#{n}: no merge commit after the merge ({state})",
+    "merge.merged_as": "#{n} merged as {sha}",
+    "merge.exit_why": "exit {code}: {why}",
+    "merge.not_json": "not JSON: {out}",
+    "merge.look_failed": "#{n}: look {i} of {of} at {what} failed ({why}){again}",
+    "merge.again_in": ": again in {s} s",
+    "merge.the_merged_pr": "the merged PR",
+    "merge.stuck_look": "gh pr merge {n}: {why} after a transient failure: the PR looked at again",
+    "merge.looked_first": ", the PR looked at first",
+    "merge.merged_after_all": "gh pr merge {n}: merged after all (the PR looked at)",
+    "merge.stuck": (
+        "the merge of #{n} is stuck on GitHub: «{why}» after a transient failure, after {done} fresh head(s) "
+        "(merge.merge_nudges {most}): look at the PR on GitHub, then `{depot2} merge resume {n}`"
+    ),
+    "merge.nudge": (
+        "GitHub holds the merge of #{n} @ {head} in progress («{why}» after a transient failure): a fresh head, "
+        "then CI and the merge again ({i} of {most}, merge.merge_nudges)"
+    ),
+    "merge.link_failed": "no stack object by its branch: {why}",
+    "merge.and": " and ",
+    "merge.car_ref": "car {car}",
+    "merge.linked": "#{pr} by its branch {branch} (its entry named none): {what}",
+    "merge.done_locked": "{st} is locked ({lock}): stack done by hand once it is lifted",
+    "merge.stack_done": "stack done {st} --car merged ({reason})",
+    "merge.left_stack": "{st} left the stack already: no stack done",
+    "merge.no_stack_object": "no stack object: no stack done",
+    "merge.cicd_of": "CI/CD of {base} @ {sha} (#{n} merged)",
+    "merge.deploy_say": "CI/CD {sha} {result}; #{n} deploy {deploy}; #{n} site {site}",
+    "merge.site_answers": "after #{n}'s deploy the site answers {site}",
+    "merge.smoke_no_deploy": "no deploy (deploy {deploy}): nothing new to see",
+    "merge.smoke_off": "merge.smoke is off",
+    "merge.smoke_skipped_say": "#{n} smoke skipped: {why}",
+    "merge.smoke_say": "#{n} smoke: {summary}",
+    "merge.smoke_failed": "smoke after #{n}'s deploy: {summary}",
+    "merge.clone_not_ff": "the main clone {clone} is {how}: not fast-forwarded{causes}",
+    "merge.clone_dirty": "dirty",
+    "merge.clone_on": "on {branch}",
+    "merge.clone_ff": "the main clone → {sha}",
+    "merge.clone_no_ff": "the main clone {clone}: no fast-forward to {ref}",
+    "merge.after_merge": "after the merge: {lines}{error}",
+    "merge.nothing": "nothing",
+    "merge.plan_title": "DRY RUN: the merge queue's plan (no push, no merge, the depot unchanged)",
+    "merge.plan_runner": "runner: {runner}",
+    "merge.plan_stopped": (
+        "STOPPED at {id} #{pr}: {reason} — the runner rides nothing until `{depot2} merge resume {pr}` or "
+        "`{depot2} merge drop {pr}`; below, the plan after that"
+    ),
+    "merge.plan_no_clone": "no main clone {clone} (merge.clone)",
+    "merge.plan_fetch_failed": "warning: git fetch failed: the plan reads the refs as they were",
+    "merge.plan_no_scratch": "could not make a throwaway worktree in {dir}",
+    "merge.plan_trials": (
+        "trials: the {n} PR(s) after the one riding are tried on top of it on {prefix}<PR> while it rides "
+        "(merge.presync_depth); a stop of it throws them away; the one riding has its own: a PR merges only when "
+        "the full run of its tree is green"
+    ),
+    "merge.plan_pr": "  PR: {state}{draft}, head {head}, into {base}",
+    "merge.plan_draft": ", draft",
+    "merge.plan_stack": "  stack: {st} ({where}){car}{lock}",
+    "merge.plan_stack_car": ", car {car}",
+    "merge.plan_stack_lock": ", LOCKED {lock}: {condition}",
+    "merge.plan_stack_parked": "  stack: no object; car {car} (parked)",
+    "merge.plan_stack_left": "  stack: {st} has left the stack",
+    "merge.plan_stack_none": "  stack: no object",
+    "merge.plan_gate_stop": "  STOP at the gate: {reason}",
+    "merge.plan_merged_already": "  merged already as {sha}: the runner goes on with the deploy, smoke and usage",
+    "merge.plan_merged_github": "  merged on GitHub already ({sha}): the runner takes its merge commit",
+    "merge.plan_wt_none": "  worktree: none at {wt} — the real run stops here",
+    "merge.plan_behind": "behind {ref} (fast-forward)",
+    "merge.plan_ahead": "{head} ahead of {ref} by {n} commit(s): the real run pushes it after the scan",
+    "merge.plan_diverged": "diverged from {ref} ({head} / {sha}) — the real run stops here",
+    "merge.plan_wt": "  worktree: {wt}, on {on}, {state}, {rel}",
+    "merge.plan_dirty": "DIRTY — the real run stops here",
+    "merge.plan_clean": "clean",
+    "merge.plan_nothing_to_try": "  no {ref} to try",
+    "merge.plan_stop": "  STOP: {reason}",
+    "merge.plan_failure_stops": (
+        "  (a failure stops the queue: the PRs after it would not ride; below, without this PR)"
+    ),
+    "merge.plan_ci": "CI on {head}: {kind}{text}",
+    "merge.plan_ci_kind.green": "green",
+    "merge.plan_ci_kind.failed": "FAILED",
+    "merge.plan_ci_kind.github": "waiting for GitHub",
+    "merge.plan_ci_kind.pending": "running",
+    "merge.plan_ci_kind.none": "no run",
+    "merge.plan_sync": (
+        "  sync: would merge {what} into {branch} with a merge commit{resolved}{auto}; private scan; git push "
+        "{remote} {branch}; CI anew on the new head (now: {ci})"
+    ),
+    "merge.plan_resolved": "; resolved from the prepared resolutions: {files} (then merge.after_resolve)",
+    "merge.plan_auto": "; the queue resolves by itself: {how}",
+    "merge.plan_sync_local": (
+        "  sync: {note}; the local head is not on GitHub: private scan, git push {remote} {branch}, CI on it"
+    ),
+    "merge.plan_sync_none": "  sync: {note} — no push; {ci}",
+    "merge.plan_merge": "  merge: gh pr merge {n} --merge --match-head-commit <the head CI tested>",
+    "merge.plan_stack_done": "stack done {st} --car merged{car}",
+    "merge.plan_after_cicd": "CI/CD of the merge commit on {base}, the deploy job, the site, smoke; the plugins' lines",
+    "merge.plan_after": "  after: {what}",
+    "merge.plan_sim_failed": "  (the simulated merge of #{n} into main failed: the next PRs are tried without it)",
+    "merge.plan_simulated": "simulated merge of #{n}: {sha}",
+    "merge.plan_trial_none": "none yet",
+    "merge.plan_trial_own": (
+        "  trial: {name} = its head after the sync: pushed with the sync's push and before it, which waits until "
+        "its run tests (merge.trial_lead_s at most), or, when the sync pushes nothing, as it is at its CI step "
+        "(GitHub has it: no scan of its own); it merges only when the full run of its tree there is green, with "
+        "its own CI; now: {now}"
+    ),
+    "merge.plan_trial": (
+        "  trial: {name} = #{pr} + ({label}), built while {prev} rides (the merge as above, the private scan of "
+        "what it carries, git push {remote} {name}; CI on it); {turn}; now: {now}"
+    ),
+    "merge.plan_trial_turn": (
+        "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is the "
+        "same; else its head on {name} anew)"
+    ),
+    "merge.pr_of_many": "PR #{n} is the PR of {objs}: one object per PR (stack set … --pr)",
+    "merge.branch_of_many": "{branch} is the branch of {objs}: one object per branch (stack set … --pr {n})",
+    "merge.move_not_open": "{id} #{pr} is {status}: only a waiting or stopped entry moves",
+    "merge.at_from_1": "--at is a place from 1",
+    "merge.moved_log": "moved: place {was} → {now}",
+    "merge.moved": "{id} #{pr}: place {was} → {now} in the merge queue",
+    "merge.moved_note": (
+        "note: ahead of it the runner holds what rides or waits for GitHub: place {n} is the first free"
+    ),
+    "merge.fb_note": "note: {var} is still {to} ({what}'s fallback, run {run}): once that run is over, {cmd}",
+    "merge.reason_needed": "{cmd} needs --reason",
+    "merge.handoff_not_merged": (
+        "{id} #{pr} is not merged: a handoff is for a merged PR whose ride did not end (an open one waits, "
+        "`{depot2} merge drop` takes it out)"
+    ),
+    "merge.handoff_not_open": "{id} #{pr} is {status}: only an open entry is handed off",
+    "merge.handoff_riding": "note: the runner rides it now: it stops watching it at its next step",
+    "merge.handoff_log": "handed off: its deploy rides with the next merge ({reason})",
+    "merge.handoff_done": (
+        "{id} #{pr} (merged as {sha}) is no longer watched: its deploy rides with the next merge; «{stage}» "
+        "until that one arrives ({reason})"
+    ),
+    "merge.queued_already": "PR #{n} is in the merge queue already ({id}, {status})",
+    "merge.obj_branch": "{st}'s branch is {branch}, PR #{n}'s is {pr_branch}",
+    "merge.added_log": "added on the owner's word: «{word}»",
+    "merge.added": "{id}: PR #{n} ({branch}) is in the merge queue, place {place}; the owner's word: «{word}»",
+    "merge.status_car": " — car {car}",
+    "merge.on_a_line": (
+        "note: {st} is on a line: its agent must be done with {wt} before the ride (a dirty worktree stops it)"
+    ),
+    "merge.parked_marked": "no stack object: car {car} (parked) is marked merged after the merge",
+    "merge.no_object_pr": "no stack object with PR #{n}: no stack done after the merge",
+    "merge.no_worktree_yet": "warning: no worktree {wt} yet: the ride stops there",
+    "merge.ride_hint": (
+        "ride: {depot2} merge run (one runner; in the background) — dry run first: {depot2} merge run --dry-run"
+    ),
+    "merge.status_back": "{st}: its status is back: {status}",
+    "merge.not_stopped": "the merge queue is not stopped",
+    "merge.entry_not_stopped": "{id} #{pr} is {status}, not stopped",
+    "merge.resumed_log": "resumed{reason} (it stopped at {step}: {why})",
+    "merge.resumed": "{id} #{pr} waits again, {where}; the queue goes on: {depot2} merge run",
+    "merge.from_deploy": "from the deploy (merged as {sha})",
+    "merge.from_start": "from the start",
+    "merge.drop_not_open": "{id} #{pr} is {status}: only an open entry is dropped",
+    "merge.drop_merged": (
+        "note: #{pr} is merged already ({sha}): drop only stops watching it (its deploy riding with the next "
+        "merge: `{depot2} merge handoff {pr} --reason …`)"
+    ),
+    "merge.drop_riding": "note: the runner rides it now: it stops before the merge",
+    "merge.dropped_log": "dropped: {reason}",
+    "merge.dropped": "{id} #{pr} left the merge queue: {reason}",
+    "merge.rerun_nothing": "{id} #{pr} is {status}: nothing GitHub left unstarted to rerun",
+    "merge.rerun_failed": (
+        "gh run rerun {run} --failed: {why} (a run still queued has nothing to rerun: wait, or gh run cancel "
+        "{run} first)"
+    ),
+    "merge.rerun_log": "gh run rerun {run} --failed (by hand)",
+    "merge.rerun_done": "gh run rerun {run} --failed: {id} #{pr} (rerun {n}){idle}",
+    "merge.runner_not_running": "; the runner is not running: {depot2} merge run",
     # === the team rounds: prompts, reports, reflection, bundles ===
     # --- the prompts (prompts.py) ---
     "prompts.pos.agree": "yes",

@@ -370,8 +370,8 @@ class TakeTest(QueueBase):
         )
         a2 = self.start("tr-0001:2", "sketch")
         self.assertIn(
-            "%s принадлежит ag-0001, на другом вагоне (tr-0001:1)" % RUN, self.refused("agents", "attach", a2, RUN)
-        )  # noqa: UP031
+            f"{RUN} принадлежит ag-0001, на другом вагоне (tr-0001:1)", self.refused("agents", "attach", a2, RUN)
+        )
         self.clock.m = 4
         a3 = self.start("tr-0001:1", "build")
         out = self.ok("agents", "attach", a3, RUN)

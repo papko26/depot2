@@ -3094,6 +3094,7 @@ MESSAGES = {
     "merge.why_queued": "слово владельца: «{word}» ({id}){force}",
     "merge.st_status": "в мердж-очереди ({id})",
     "merge.why_dropped": "снят с мердж-очереди: {reason}",
+    "merge.ensure_cmd": "`{depot2} merge run --ensure`",
     "merge.stopped_at": "остановлена на #{pr}",
     "merge.resume_or_drop": "`{depot2} merge resume {pr}` или `{depot2} merge drop {pr} --reason …`",
     "merge.runner_working": "работает (pid {pid})",
@@ -3152,6 +3153,343 @@ MESSAGES = {
     "merge.no_scan": "нет приватного скана {scan} (merge.scan): пуша нет",
     "merge.scan_timeout": "приватный скан {name} шёл дольше {s} с: пуша нет",
     "merge.full_run": "полный прогон дерева #{n} {tree} на его пробе {branch} @ {sha}",
+    "merge.no_entry": "в мердж-очереди нет {id}",
+    "merge.bad_entry": "запись мердж-очереди — mq-NNNN или номер PR, дано {ref}",
+    "merge.pr_not_queued": "PR #{n} нет в мердж-очереди",
+    "merge.res_bad_file": (
+        "файл — путь конфликта внутри репозитория (как его называет `git diff --diff-filter=U`), дано {file}"
+    ),
+    "merge.res_bad_blob": "{flag} — полный id блоба (`git rev-parse :{stage}:{file}`), дано {got}",
+    "merge.res_no_file": "нет такого файла: {path} (--from — разрешённый файл)",
+    "merge.res_markers": "в {path} ещё есть маркеры конфликта: разрешение — это разрешённый файл",
+    "merge.res_exists": "разрешение для {file} ({ours} / {theirs}) уже есть ({added}): --replace, чтобы его заменить",
+    "merge.res_read_back": "разрешение не прочиталось обратно: {path}",
+    "merge.res_none": "нет готового разрешения {name}",
+    "merge.res_many": "{name} подходит к разрешениям: {n}; дайте ключ длиннее",
+    "merge.net_who.network": "сеть",
+    "merge.net_who.github": "GitHub",
+    "merge.no_answer": "нет ответа вовремя",
+    "merge.net_again": "{who}: {what} не прошёл ({why}): снова через {s} с{looked} ({i} из {n})",
+    "merge.net_gave_up": "{what} не прошёл {n} раз(а), с паузой {s} с ({who}, временный сбой): {why}",
+    "merge.gh_not_json": "gh {cmd}: не JSON: {out}",
+    "merge.lock_waits": "замок состояния ({path}) держит другой depot2: исполнитель ждёт его до {s} с (merge.lock_wait_s)",
+    "merge.lock_free": "замок состояния свободен через {s} с: исполнитель едет дальше",
+    "merge.lock_left": (
+        "замок состояния всё ещё занят через {s} с: исполнитель уходит; `{depot2} merge run --ensure` продолжит с "
+        "того же шага"
+    ),
+    "merge.run_held": "очередь держит другой merge run (pid {pid}): исполнитель — один за раз",
+    "merge.run_stopped": "СТОП: мердж-очередь остановлена на {id} #{pr}: {reason}",
+    "merge.run_after_fix": (
+        '  после исправления: {depot2} merge resume {pr}; или: {depot2} merge drop {pr} --reason "…"'
+    ),
+    "merge.queue_empty": "мердж-очередь пуста",
+    "merge.ride_start": "== #{pr} ({branch}){start}",
+    "merge.ride_from": ", с шага {step}",
+    "merge.github_left": (
+        "ждём GitHub с {since} ({reason}): исполнитель оставляет {id} ждать; `{depot2} merge run` продолжит, "
+        "`{depot2} merge rerun {pr}` перезапустит его прогон"
+    ),
+    "merge.dropped_riding": "{id} убран из мердж-очереди на ходу: здесь не вливается",
+    "merge.runner_error": "ошибка исполнителя на шаге {step}: {kind}: {why}",
+    "merge.ride_done": "== готово: #{pr}",
+    "merge.trials_not_swept": "пробы: не подметены: {kind}: {why}",
+    "merge.timeout": "таймаут",
+    "merge.exit": "код выхода {code}",
+    "merge.stage_error": "стадия: {why}",
+    "merge.stage_none": "нет объекта стека и нет вагона: двигать стадию нечему",
+    "merge.stage_in_stack": "{st} ещё в стеке: его стадия сдвинется с его stack done",
+    "merge.rode_out_with": "уехал вместе с #{pr} ({id})",
+    "merge.rode_out": "#{pr} ({id}) уехал вместе с #{with_pr}",
+    "merge.arrived_with": "{car}: {was} → {now} (вместе с #{pr})",
+    "merge.stage_by_hand_error": "стадия: влиты руками: {kind}: {why}",
+    "merge.stop_say": "СТОП: {reason}",
+    "merge.stop_after_fix": (
+        "  очередь остановлена: после исправления `{depot2} merge resume {pr}` или `{depot2} merge drop {pr} "
+        '--reason "…"'
+    ),
+    "merge.pr_stopped": "#{pr} остановлен",
+    "merge.trials_not_discarded": "пробы: не выброшены: {kind}: {why}",
+    "merge.locked": "{st} под замком ({lock}: {condition}): объект под замком не вливается",
+    "merge.waits_for": "{ref} ждёт {cars}: его PR заблокирован, к вливанию не готов",
+    "merge.pr_state": "PR #{n} — {state}",
+    "merge.pr_draft": "PR #{n} — черновик",
+    "merge.pr_base": "PR #{n} идёт в {base}, а не в {want}",
+    "merge.pr_branch": "ветка PR #{n} — {branch}, а в очереди {want}",
+    "merge.in_already": "{what} уже в {branch}: его голова остаётся",
+    "merge.git_merge_failed": "git merge {what} в {branch} не прошёл: {why}",
+    "merge.conflicts_left": "остались конфликты: {files}",
+    "merge.commit_failed": "мердж-коммит не прошёл: {why}",
+    "merge.adds_nothing": "{what} ничего не добавляет в {branch}: его голова остаётся",
+    "merge.merged_into": "влит {what} ({sha}) в {branch}",
+    "merge.conflict_deleted": (
+        "конфликт в {file}: одна сторона его удалила ({ours} / {theirs}): готовое разрешение такое не покрывает"
+    ),
+    "merge.res_other_file": "готовое разрешение {name}… — для {its}, а не для {file}",
+    "merge.add_failed_res": "git add {file} не прошёл после разрешения",
+    "merge.no_snapshot_test": "рядом со снимком нет {test}, чтобы его обновить",
+    "merge.theirs_failed": "git checkout --theirs {file} не прошёл",
+    "merge.no_resolution": (
+        "нет готового разрешения для {file} ({o} / {th}): {depot2} merge resolve add {file} --ours {ours} "
+        "--theirs {theirs} --from <разрешённый файл>{why}"
+    ),
+    "merge.also": "; ещё: {more}",
+    "merge.union_index": "git checkout-index не прошёл: {why}",
+    "merge.union_side": "у одной из сторон нет такого файла (обе его добавили или одна убрала)",
+    "merge.union_merge_file": "git merge-file не прошёл: {why}",
+    "merge.union_utf8": "не текст UTF-8",
+    "merge.union_markers": "его маркеры конфликта прочитаны не все ({n} из {of})",
+    "merge.add_failed": "git add {file} не прошёл",
+    "merge.snapshot_red": "{file}: сторона main, затем `{cmd}` красный ({how}): {why}",
+    "merge.generated_fails": "{file}: сторона main, затем `{cmd}` падает ({how}): {why}",
+    "merge.no_scratch": "нет временного рабочего дерева для {what} на {sha}: {why}",
+    "merge.ff_failed": "{branch}: перемотка на мердж {sha} не прошла: {why}",
+    "merge.after_resolve_fails": "после готового разрешения на {branch} `{cmd}` падает ({how}): {why}",
+    "merge.scan_not_clean": "приватный скан {branch} не CLEAN: пуша нет (запустите его руками: {cmd})",
+    "merge.merged_already": "#{pr} уже влит ({sha}): очередь берёт его мердж-коммит",
+    "merge.no_worktree": "нет рабочего дерева {wt} (git -C {clone} worktree add {wt} {branch})",
+    "merge.detached": "отсоединённом HEAD",
+    "merge.wt_on_other": "рабочее дерево {wt} на {on}, а не на {branch}",
+    "merge.wt_dirty": "рабочее дерево {branch} грязное: {files}{causes}",
+    "merge.fetch_failed": "git fetch в {wt} не прошёл: {why}",
+    "merge.no_remote_branch": "нет {ref}",
+    "merge.head_on_github": "голова PR #{pr} на GitHub — {shown}, а {ref} — {sha}{looks}",
+    "merge.looks_failed": " (взглядов {n}, с паузой {s} с, по вызову на каждый; последний не прошёл: {why})",
+    "merge.ff_only_failed": "git merge --ff-only {ref} не прошёл в {wt}",
+    "merge.fast_forwarded": "{branch}: перемотан на {ref} ({sha})",
+    "merge.local_ahead": (
+        "{branch}: локальная голова {head} впереди {ref} на коммитов: {n} ({commits}): пушится после скана, без "
+        "ожидания"
+    ),
+    "merge.diverged": "{branch} и {ref} разошлись ({head} / {sha})",
+    "merge.empty_commit_failed": "пустой коммит на {branch} не прошёл: {why}",
+    "merge.empty_commit": "пустой коммит на его голове: свежая голова для мерджа",
+    "merge.resolved_prepared": "{file} разрешён по готовому разрешению",
+    "merge.resolved_auto": "очередь разрешила сама в мердже {what} ({sha}) в {branch}: {how}",
+    "merge.ci_anew": "{what}, CI заново",
+    "merge.pushed_main": "запушен {what} ({sha}) в {branch}: {head}",
+    "merge.pushed_local": "запушена локальная голова {branch}: {head} ({note})",
+    "merge.golden_own": "у {branch} свой {file} с {sha}: перезаписи нет",
+    "merge.golden_rerecord": "{branch}: {file} из main в {head}: перезаписывается на нём: `{cmd}`",
+    "merge.golden_failed": (
+        "перезапись {file} на {branch} @ {head} не прошла ({how}, {name}: {n}): {why} — {file} из main в ветке: "
+        "перезапишите его, закоммитьте, запушьте, затем `{depot2} merge resume {pr}` (при продолжении очередь "
+        "пробует снова, пока у ветки нет своего {name})"
+    ),
+    "merge.golden_commit_failed": "коммит перезаписанного {file} на {branch} не прошёл",
+    "merge.golden_pushed": "{file} перезаписан на мердже: {sha}, CI заново",
+    "merge.golden_same": "перезаписанный {file} совпадает с main: коммитить нечего",
+    "merge.push_failed": "git push {branch} не прошёл: {why}",
+    "merge.the_pr_head": "голову PR",
+    "merge.no_run_after": "нет прогона {workflow} для {branch} @ {sha} за {min} мин",
+    "merge.what_text": "{what}: {text}",
+    "merge.the_timer": "таймер ({min} мин)",
+    "merge.not_done_after": "{what} не закончен и через {min} мин",
+    "merge.net_rerun_refused": "gh run rerun {run} --failed (его уронила сеть: «{hit}») отклонён: {why}",
+    "merge.net_rerun": (
+        "{what} упал только из-за сети («{hit}» в его логе падения): gh run rerun {run} --failed ({i} из {n})"
+    ),
+    "merge.github_wait": "ждём GitHub: {text}{status} (не провал)",
+    "merge.github_back": "GitHub вернулся: {reason}",
+    "merge.rerun_refused": "gh run rerun {run} --failed ({why}) отклонён: {err}",
+    "merge.rerun": "gh run rerun {run} --failed ({why}, {i} из {n})",
+    "merge.fb_unreadable": "раннеры не читаются ({why}): {what} ждёт {main}",
+    "merge.fb_none_online": "нет раннера {main} в сети, и {spare} тоже нет: {what} ждёт",
+    "merge.fb_set_refused": "gh variable set {var} отклонён ({why}): {what} ждёт {main}",
+    "merge.fb_switch": (
+        "нет раннера {main} в сети, «{job}» в очереди {min}+ мин: {var} → {to} ({spare}), gh run cancel {run}, "
+        "затем rerun --failed"
+    ),
+    "merge.fb_cancel_say": "gh run cancel {run} отклонён: {why}",
+    "merge.fb_cancel_why": "отмену отклонили",
+    "merge.fb_attempt": "прогон {run}, попытка {attempt}: {result}",
+    "merge.fb_rerun_why": "{what} на {to}",
+    "merge.fb_back_refused": "gh variable set {var} отклонён ({why}): верните руками: {cmd}",
+    "merge.fb_back_say": "{var} → снова {to} ({why})",
+    "merge.remote_not_head": "{ref} — {sha}, а не голова {head}: назад к синхронизации, она её запушит",
+    "merge.ci_of": "CI {branch} @ {head}",
+    "merge.ci_green": "CI зелёный на {branch} @ {head}",
+    "merge.green": "{what}: зелёный",
+    "merge.no_tested_head": "у #{n} нет проверенной головы",
+    "merge.head_moved": "голова PR #{n} сдвинулась: {sha}, а не {head}, которую проверил CI",
+    "merge.the_merge_of": "мердж #{n}",
+    "merge.merge_refused": "мердж #{n} отклонён: {why}",
+    "merge.merged_no_commit": (
+        "#{n} влит, но GitHub не показал его мердж-коммит: взглядов {looks}, с паузой {s} с, по вызову на "
+        "каждый; последний не прошёл ({why})"
+    ),
+    "merge.no_merge_commit": "#{n}: нет мердж-коммита после мерджа ({state})",
+    "merge.merged_as": "#{n} влит как {sha}",
+    "merge.exit_why": "код выхода {code}: {why}",
+    "merge.not_json": "не JSON: {out}",
+    "merge.look_failed": "#{n}: взгляд {i} из {of} на {what} не прошёл ({why}){again}",
+    "merge.again_in": ": снова через {s} с",
+    "merge.the_merged_pr": "влитый PR",
+    "merge.stuck_look": "gh pr merge {n}: {why} после временного сбоя: на PR смотрим ещё раз",
+    "merge.looked_first": ", сначала взгляд на PR",
+    "merge.merged_after_all": "gh pr merge {n}: всё-таки влит (взгляд на PR)",
+    "merge.stuck": (
+        "мердж #{n} застрял на GitHub: «{why}» после временного сбоя, после свежих голов: {done} "
+        "(merge.merge_nudges {most}): посмотрите PR на GitHub, затем `{depot2} merge resume {n}`"
+    ),
+    "merge.nudge": (
+        "GitHub держит мердж #{n} @ {head} «в процессе» («{why}» после временного сбоя): свежая голова, затем "
+        "снова CI и мердж ({i} из {most}, merge.merge_nudges)"
+    ),
+    "merge.link_failed": "по ветке объекта стека нет: {why}",
+    "merge.and": " и ",
+    "merge.car_ref": "вагон {car}",
+    "merge.linked": "#{pr} по его ветке {branch} (в записи не было): {what}",
+    "merge.done_locked": "{st} под замком ({lock}): stack done руками, когда замок снимут",
+    "merge.stack_done": "stack done {st} --car merged ({reason})",
+    "merge.left_stack": "{st} уже ушёл из стека: stack done не нужен",
+    "merge.no_stack_object": "объекта стека нет: stack done не нужен",
+    "merge.cicd_of": "CI/CD {base} @ {sha} (#{n} влит)",
+    "merge.deploy_say": "CI/CD {sha} {result}; #{n} выкатка {deploy}; #{n} сайт {site}",
+    "merge.site_answers": "после выкатки #{n} сайт отвечает {site}",
+    "merge.smoke_no_deploy": "выкатки нет (deploy {deploy}): нового не видно",
+    "merge.smoke_off": "merge.smoke выключен",
+    "merge.smoke_skipped_say": "#{n} smoke пропущен: {why}",
+    "merge.smoke_say": "#{n} smoke: {summary}",
+    "merge.smoke_failed": "smoke после выкатки #{n}: {summary}",
+    "merge.clone_not_ff": "главный клон {clone} {how}: не перемотан{causes}",
+    "merge.clone_dirty": "грязный",
+    "merge.clone_on": "на {branch}",
+    "merge.clone_ff": "главный клон → {sha}",
+    "merge.clone_no_ff": "главный клон {clone}: перемотки на {ref} нет",
+    "merge.after_merge": "после мерджа: {lines}{error}",
+    "merge.nothing": "ничего",
+    "merge.plan_title": "ПРОБНЫЙ ПРОГОН: план мердж-очереди (без пуша, без мерджа, депо не меняется)",
+    "merge.plan_runner": "исполнитель: {runner}",
+    "merge.plan_stopped": (
+        "ОСТАНОВЛЕНА на {id} #{pr}: {reason} — исполнитель ничего не везёт до `{depot2} merge resume {pr}` или "
+        "`{depot2} merge drop {pr}`; ниже — план после этого"
+    ),
+    "merge.plan_no_clone": "нет главного клона {clone} (merge.clone)",
+    "merge.plan_fetch_failed": "внимание: git fetch не прошёл: план читает ссылки, какими они были",
+    "merge.plan_no_scratch": "не удалось сделать временное рабочее дерево в {dir}",
+    "merge.plan_trials": (
+        "пробы: PR после едущего (до {n}) пробуются поверх него на {prefix}<PR>, пока он едет "
+        "(merge.presync_depth); его остановка их выбрасывает; у едущего своя проба: PR вливается, только когда "
+        "полный прогон его дерева зелёный"
+    ),
+    "merge.plan_pr": "  PR: {state}{draft}, голова {head}, в {base}",
+    "merge.plan_draft": ", черновик",
+    "merge.plan_stack": "  стек: {st} ({where}){car}{lock}",
+    "merge.plan_stack_car": ", вагон {car}",
+    "merge.plan_stack_lock": ", ПОД ЗАМКОМ {lock}: {condition}",
+    "merge.plan_stack_parked": "  стек: объекта нет; вагон {car} (на стоянке)",
+    "merge.plan_stack_left": "  стек: {st} ушёл из стека",
+    "merge.plan_stack_none": "  стек: объекта нет",
+    "merge.plan_gate_stop": "  СТОП на воротах: {reason}",
+    "merge.plan_merged_already": "  уже влит как {sha}: исполнитель продолжает с выкатки, smoke и расхода",
+    "merge.plan_merged_github": "  уже влит на GitHub ({sha}): исполнитель берёт его мердж-коммит",
+    "merge.plan_wt_none": "  рабочее дерево: нет в {wt} — настоящий прогон здесь остановится",
+    "merge.plan_behind": "позади {ref} (перемотка)",
+    "merge.plan_ahead": "{head} впереди {ref} на коммитов: {n}; настоящий прогон запушит его после скана",
+    "merge.plan_diverged": "разошёлся с {ref} ({head} / {sha}) — настоящий прогон здесь остановится",
+    "merge.plan_wt": "  рабочее дерево: {wt}, на {on}, {state}, {rel}",
+    "merge.plan_dirty": "ГРЯЗНОЕ — настоящий прогон здесь остановится",
+    "merge.plan_clean": "чистое",
+    "merge.plan_nothing_to_try": "  нет {ref}, пробовать нечего",
+    "merge.plan_stop": "  СТОП: {reason}",
+    "merge.plan_failure_stops": "  (провал останавливает очередь: PR после него не поехали бы; ниже — без этого PR)",
+    "merge.plan_ci": "CI на {head}: {kind}{text}",
+    "merge.plan_ci_kind.green": "зелёный",
+    "merge.plan_ci_kind.failed": "ПРОВАЛЕН",
+    "merge.plan_ci_kind.github": "ждём GitHub",
+    "merge.plan_ci_kind.pending": "идёт",
+    "merge.plan_ci_kind.none": "прогона нет",
+    "merge.plan_sync": (
+        "  синхронизация: влила бы {what} в {branch} мердж-коммитом{resolved}{auto}; приватный скан; git push "
+        "{remote} {branch}; CI заново на новой голове (сейчас: {ci})"
+    ),
+    "merge.plan_resolved": "; разрешено по готовым разрешениям: {files} (затем merge.after_resolve)",
+    "merge.plan_auto": "; очередь разрешает сама: {how}",
+    "merge.plan_sync_local": (
+        "  синхронизация: {note}; локальной головы нет на GitHub: приватный скан, git push {remote} {branch}, CI на ней"
+    ),
+    "merge.plan_sync_none": "  синхронизация: {note} — без пуша; {ci}",
+    "merge.plan_merge": "  мердж: gh pr merge {n} --merge --match-head-commit <голова, которую проверил CI>",
+    "merge.plan_stack_done": "stack done {st} --car merged{car}",
+    "merge.plan_after_cicd": "CI/CD мердж-коммита на {base}, задание выкатки, сайт, smoke; строки плагинов",
+    "merge.plan_after": "  после: {what}",
+    "merge.plan_sim_failed": "  (симулированный мердж #{n} в main не прошёл: следующие PR пробуются без него)",
+    "merge.plan_simulated": "симулированный мердж #{n}: {sha}",
+    "merge.plan_trial_none": "пока нет",
+    "merge.plan_trial_own": (
+        "  проба: {name} = его голова после синхронизации: пушится вместе с пушем синхронизации и перед ним, а "
+        "тот ждёт, пока её прогон начнёт тестировать (не дольше merge.trial_lead_s), или, когда синхронизация "
+        "ничего не пушит, как есть на его шаге CI (она уже на GitHub, своего скана нет); вливается, только когда "
+        "полный прогон его дерева там зелёный, вместе с его собственным CI; сейчас: {now}"
+    ),
+    "merge.plan_trial": (
+        "  проба: {name} = #{pr} + ({label}), строится, пока едет {prev} (мердж как выше, приватный скан того, "
+        "что она несёт, git push {remote} {name}; CI на ней); {turn}; сейчас: {now}"
+    ),
+    "merge.plan_trial_turn": (
+        "в свою очередь вливается, только когда полный прогон его дерева зелёный (этой пробы, когда дерево то "
+        "же; иначе его голова на {name} заново)"
+    ),
+    "merge.pr_of_many": "PR #{n} — PR сразу у {objs}: один объект на PR (stack set … --pr)",
+    "merge.branch_of_many": "{branch} — ветка сразу у {objs}: один объект на ветку (stack set … --pr {n})",
+    "merge.move_not_open": "{id} #{pr} — {status}: двигается только ждущая или остановленная запись",
+    "merge.at_from_1": "--at — место, начиная с 1",
+    "merge.moved_log": "передвинут: место {was} → {now}",
+    "merge.moved": "{id} #{pr}: место {was} → {now} в мердж-очереди",
+    "merge.moved_note": "заметка: впереди исполнитель держит то, что едет или ждёт GitHub: первое свободное место — {n}",
+    "merge.fb_note": (
+        "заметка: {var} всё ещё {to} (запасной раннер, {what}, прогон {run}): когда этот прогон кончится, {cmd}"
+    ),
+    "merge.reason_needed": "{cmd} требует --reason",
+    "merge.handoff_not_merged": (
+        "{id} #{pr} не влит: handoff — для влитого PR, чья поездка не кончилась (открытый ждёт, `{depot2} merge "
+        "drop` его убирает)"
+    ),
+    "merge.handoff_not_open": "{id} #{pr} — {status}: передаётся только открытая запись",
+    "merge.handoff_riding": "заметка: исполнитель везёт его сейчас: перестанет следить на следующем шаге",
+    "merge.handoff_log": "передан: его выкатка поедет со следующим мерджем ({reason})",
+    "merge.handoff_done": (
+        "за {id} #{pr} (влит как {sha}) больше не следят: его выкатка поедет со следующим мерджем; «{stage}», "
+        "пока тот не прибудет ({reason})"
+    ),
+    "merge.queued_already": "PR #{n} уже в мердж-очереди ({id}, {status})",
+    "merge.obj_branch": "ветка {st} — {branch}, а у PR #{n} — {pr_branch}",
+    "merge.added_log": "добавлен по слову владельца: «{word}»",
+    "merge.added": "{id}: PR #{n} ({branch}) в мердж-очереди, место {place}; слово владельца: «{word}»",
+    "merge.status_car": " — вагон {car}",
+    "merge.on_a_line": (
+        "заметка: {st} на линии: его агент должен закончить с {wt} до поездки (грязное рабочее дерево её остановит)"
+    ),
+    "merge.parked_marked": "объекта стека нет: вагон {car} (на стоянке) отметится влитым после мерджа",
+    "merge.no_object_pr": "объекта стека с PR #{n} нет: stack done после мерджа не будет",
+    "merge.no_worktree_yet": "внимание: рабочего дерева {wt} пока нет: поездка там остановится",
+    "merge.ride_hint": (
+        "поехать: {depot2} merge run (один исполнитель; в фоне) — сначала пробный прогон: {depot2} merge run --dry-run"
+    ),
+    "merge.status_back": "{st}: его статус вернулся: {status}",
+    "merge.not_stopped": "мердж-очередь не остановлена",
+    "merge.entry_not_stopped": "{id} #{pr} — {status}, а не остановлен",
+    "merge.resumed_log": "продолжен{reason} (он остановился на {step}: {why})",
+    "merge.resumed": "{id} #{pr} снова ждёт, {where}; очередь едет дальше: {depot2} merge run",
+    "merge.from_deploy": "с выкатки (влит как {sha})",
+    "merge.from_start": "с начала",
+    "merge.drop_not_open": "{id} #{pr} — {status}: убирается только открытая запись",
+    "merge.drop_merged": (
+        "заметка: #{pr} уже влит ({sha}): drop только перестаёт за ним следить (его выкатка поедет со следующим "
+        "мерджем: `{depot2} merge handoff {pr} --reason …`)"
+    ),
+    "merge.drop_riding": "заметка: исполнитель везёт его сейчас: он остановится перед мерджем",
+    "merge.dropped_log": "убран: {reason}",
+    "merge.dropped": "{id} #{pr} ушёл из мердж-очереди: {reason}",
+    "merge.rerun_nothing": "{id} #{pr} — {status}: перезапускать нечего, GitHub ничего не оставил незапущенным",
+    "merge.rerun_failed": (
+        "gh run rerun {run} --failed: {why} (у прогона в очереди перезапускать нечего: подождите или сначала gh "
+        "run cancel {run})"
+    ),
+    "merge.rerun_log": "gh run rerun {run} --failed (руками)",
+    "merge.rerun_done": "gh run rerun {run} --failed: {id} #{pr} (перезапуск {n}){idle}",
+    "merge.runner_not_running": "; исполнитель не запущен: {depot2} merge run",
     # === раунды команды: промпты, отчёты, рефлексия, пакеты ===
     # --- the prompts (prompts.py) ---
     "prompts.pos.agree": "да",

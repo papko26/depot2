@@ -257,10 +257,10 @@ class AddTest(MergeBase):
         self.assertEqual(e["worktree"], os.path.join(self.wt, "feat-a"))
         o = Stack(self.t.state, self.t.cfg).get("st-0001")
         self.assertEqual(o["status"], "в мердж-очереди (mq-0001)")
-        self.assertIn("added on the owner's word: «301 — мердж»", e["log"][0])
+        self.assertIn("добавлен по слову владельца: «301 — мердж»", e["log"][0])
         rc, _, err = self.team("merge", "add", "301", "--word", "ещё раз")
         self.assertEqual(rc, 1)
-        self.assertIn("in the merge queue already", err)
+        self.assertIn("уже в мердж-очереди", err)
         md = self.team("stack", "--md")[1]
         self.assertIn("| **В очереди — мердж-очередь, едут по одному (1)** | | | | | | | | | |", md)
         self.assertRegex(md, r"\| М1 \| мердж \| st-0001 PR 301 \| P5 \| feat-a / PR #301 \| ждёт \|")
@@ -278,13 +278,13 @@ class AddTest(MergeBase):
         s.lock(oid, "builder", "a named test", "why", "r-1", None, 10)
         rc, _, err = self.team("merge", "add", "301", "--word", "мердж")
         self.assertEqual(rc, 1)
-        self.assertIn("is locked", err)
+        self.assertIn("под замком", err)
         s = Stack(self.t.state, self.t.cfg)
         s.unlock(oid, "met", "done")
         self.gh = self.load_gh()
         self.gh["prs"]["301"]["state"] = "CLOSED"
         self.save_gh()
-        self.assertIn("is CLOSED", self.team("merge", "add", "301", "--word", "мердж")[2])
+        self.assertIn("— CLOSED", self.team("merge", "add", "301", "--word", "мердж")[2])
         self.gh["prs"]["301"]["state"] = "OPEN"
         self.save_gh()
         self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
@@ -308,7 +308,7 @@ class AddTest(MergeBase):
         with r.run_lock():
             rc, _, err = self.team("merge", "run")
             self.assertEqual(rc, 1)
-            self.assertIn("another merge run holds the queue (pid %d)" % os.getpid(), err)  # noqa: UP031
+            self.assertIn("очередь держит другой merge run (pid %d)" % os.getpid(), err)  # noqa: UP031
             self.assertIn("работает (pid %d)" % os.getpid(), self.team("merge")[1])  # noqa: UP031
         self.assertEqual(self.entry(301)["status"], "waiting")
 
@@ -543,9 +543,9 @@ class OrderTest(MergeBase):
         self.assertEqual(e["smoke"], {"ok": True, "summary": "checks 1/1 ok"})
         self.assertEqual(e["usage"]["lines"], [e["usage"]["plugins"][0]["line"]])  # the example plugin's after_merge
         self.assertTrue(e["usage"]["lines"][0].startswith("finished at "))
-        self.assertIn("== done: #303", out)
-        self.assertIn("origin/main is in feat-b already: its head stays", out)
-        self.assertIn("the main clone → {}".format(self.bare_head("refs/heads/main")[:7]), out)
+        self.assertIn("== готово: #303", out)
+        self.assertIn("origin/main уже в feat-b: его голова остаётся", out)
+        self.assertIn("главный клон → {}".format(self.bare_head("refs/heads/main")[:7]), out)
         # the report, for the owner
         rc, rep, _ = self.team("merge", "report", "--last", "2")
         self.assertEqual(rc, 0)
@@ -573,7 +573,7 @@ class RideTest(MergeBase):
         self.team("merge", "add", "301", "--word", "мердж")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("main adds nothing to feat-a: its head stays", out)
+        self.assertIn("main ничего не добавляет в feat-a: его голова остаётся", out)
         self.assertEqual(self.branch_pushes(), [])
         self.assertEqual(self.entry(301)["trial"]["sha"], head)  # its full run: on its trial, its head as it is
         self.assertEqual(self.bare_head("refs/heads/feat-a"), head)
@@ -592,14 +592,14 @@ class RideTest(MergeBase):
         self.team("merge", "add", "302", "--word", "302 — мердж")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
-        self.assertIn("STOP: CI of feat-a @ ", out)
+        self.assertIn("СТОП: CI feat-a @ ", out)
         e = self.entry(301)
         self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "ci"))
         self.assertEqual(self.entry(302)["status"], "waiting")
         self.assertEqual(self.gh_calls("pr", "merge"), [])  # 302 never rode
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
-        self.assertIn("the merge queue is stopped at mq-0001 #301", out)
+        self.assertIn("мердж-очередь остановлена на mq-0001 #301", out)
         md = self.team("stack", "--md")[1]
         self.assertRegex(
             md,
@@ -610,7 +610,7 @@ class RideTest(MergeBase):
         # resume: the same PR from the start; its CI is green the second time
         rc, out, err = self.team("merge", "resume", "--reason", "перезапустил тест")
         self.assertEqual(rc, 0, err)
-        self.assertIn("mq-0001 #301 waits again, from the start", out)
+        self.assertIn("mq-0001 #301 снова ждёт, с начала", out)
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301", "302"])
@@ -650,7 +650,7 @@ class RideTest(MergeBase):
         self.assertEqual([x["pr"] for x in json.loads(self.team("merge", "report", "--json")[1])], [301])
         rc, out, err = self.team("merge", "drop", "301", "--reason", "the deploy rides with the next merge")
         self.assertEqual(rc, 0, err)
-        self.assertIn("note: #301 is merged already", out)
+        self.assertIn("заметка: #301 уже влит", out)
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual([self.entry(n)["status"] for n in (301, 302)], ["dropped", "merged"])
@@ -671,16 +671,13 @@ class RideTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            "waiting for GitHub: GitHub не запустил задание «Lint and typecheck» (queued), прогон failure "
-            "(not a failure)",
+            "ждём GitHub: GitHub не запустил задание «Lint and typecheck» (queued), прогон failure (не провал)",
             out,
         )
         self.assertEqual(len(self.gh_calls("run", "rerun")), 1)  # the timer (0 min here)
-        self.assertIn(
-            "waiting for GitHub: задание «Test and build» в очереди 60+ мин, раннера нет", out
-        )  # main's: no runner
-        self.assertIn("GitHub is back: задание «Test and build»", out)
-        self.assertNotIn("STOP", out)
+        self.assertIn("ждём GitHub: задание «Test and build» в очереди 60+ мин, раннера нет", out)  # main's: no runner
+        self.assertIn("GitHub вернулся: задание «Test and build»", out)
+        self.assertNotIn("СТОП", out)
         events = [h["event"] for h in self.q().history()]
         self.assertEqual(events.count("github"), 2)
         self.assertIn("rerun", events)
@@ -785,14 +782,14 @@ class BusyLockTest(MergeBase):
         self.assertEqual(len(holders), 1)
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            "the state's lock (%s) is held by another depot2: the runner waits for it, up to 1800 s "  # noqa: UP031
+            "замок состояния (%s) держит другой depot2: исполнитель ждёт его до 1800 с "  # noqa: UP031
             "(merge.lock_wait_s)" % self.t.state.path(".lock"),
             out,
         )
-        waited = re.search(r"the state's lock is free after (\d+) s: the runner goes on", out)
+        waited = re.search(r"замок состояния свободен через (\d+) с: исполнитель едет дальше", out)
         self.assertTrue(waited, out)
         self.assertGreaterEqual(int(waited.group(1)), 10)  # past the 10 s a command waits, which the runner left at
-        self.assertLess(out.index("is held by another depot2"), out.index("CI green on feat-a"))
+        self.assertLess(out.index("держит другой depot2"), out.index("CI зелёный на feat-a"))
         self.assertEqual(self.entry(301)["status"], "merged")
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
 
@@ -811,8 +808,8 @@ class BusyLockTest(MergeBase):
             )
             self.assertRegex(
                 out,
-                r"the state's lock is still held after \d+ s: the runner leaves; `depot2 merge run "
-                r"--ensure` goes on from the same step",
+                r"замок состояния всё ещё занят через \d+ с: исполнитель уходит; `depot2 merge run "
+                r"--ensure` продолжит с того же шага",
             )
             e = self.entry(301)
             self.assertEqual((e["status"], e["step"]), ("riding", "ci"))
@@ -823,7 +820,7 @@ class BusyLockTest(MergeBase):
         rc, out, err = self.team("merge", "run")  # the lock is free: on from the same step
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("== #301", out)  # not started again: it rode on from its step
-        self.assertIn("CI green on feat-a", out)
+        self.assertIn("CI зелёный на feat-a", out)
         self.assertEqual(self.entry(301)["status"], "merged")
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
 
@@ -853,7 +850,7 @@ class CdRunnerTest(MergeBase):
         self.ci(main=["deploy_stuck", "success"])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("waiting for GitHub: задание «Deploy» в очереди 20+ мин, раннера нет", out)
+        self.assertIn("ждём GitHub: задание «Deploy» в очереди 20+ мин, раннера нет", out)
         self.assertEqual(
             len(
                 self.gh_calls(
@@ -874,7 +871,7 @@ class CdRunnerTest(MergeBase):
         self.ci(main=["deploy_stuck", "success"])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("no primary runner online, and no spare one either: the deploy waits", out)
+        self.assertIn("нет раннера primary в сети, и spare тоже нет: выкатка ждёт", out)
         self.assertEqual(self.changes(), [])
         self.assertIsNone(self.entry(301).get("cd_runner"))
 
@@ -900,12 +897,12 @@ class CdRunnerTest(MergeBase):
         self.assertTrue(all(c[c.index("-R") + 1] == "test-owner/no-such-repo" for c in ch))
         self.assertEqual(self.load_gh()["variables"], {"CD_RUNNER": PRIMARY})
         self.assertIn(
-            f"no primary runner online, «Deploy» queued 20+ min: CD_RUNNER → {THE_SPARE} (spare-1), "
-            f"gh run cancel {rid}, then rerun --failed",
+            f"нет раннера primary в сети, «Deploy» в очереди 20+ мин: CD_RUNNER → {THE_SPARE} (spare-1), "
+            f"gh run cancel {rid}, затем rerun --failed",
             out,
         )
-        self.assertIn(f"CD_RUNNER → {PRIMARY} again (run {rid}, attempt 2: success)", out)
-        self.assertNotIn("STOP", out)
+        self.assertIn(f"CD_RUNNER → снова {PRIMARY} (прогон {rid}, попытка 2: success)", out)
+        self.assertNotIn("СТОП", out)
         fb = e["cd_runner"]
         self.assertEqual(
             (fb["run"], fb["attempt"], fb["to"], fb["back_to"], fb["spare"]),
@@ -930,8 +927,8 @@ class CdRunnerTest(MergeBase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.load_gh()["variables"], {"CD_RUNNER": THE_SPARE})
         self.assertIn(
-            "gh variable set CD_RUNNER refused (HTTP 403: Resource not accessible by integration): set it back "
-            f"by hand: gh variable set CD_RUNNER --body '{PRIMARY}' -R test-owner/no-such-repo",
+            "gh variable set CD_RUNNER отклонён (HTTP 403: Resource not accessible by integration): верните "
+            f"руками: gh variable set CD_RUNNER --body '{PRIMARY}' -R test-owner/no-such-repo",
             out,
         )
         self.assertIn("CD_RUNNER НЕ вернулся (HTTP 403", self.team("merge", "report")[1])
@@ -956,8 +953,8 @@ class CdRunnerTest(MergeBase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(len(self.gh_calls("variable", "set")), 1)  # not one per poll
         self.assertEqual((self.gh_calls("run", "cancel"), self.gh_calls("run", "rerun")), ([], []))
-        self.assertEqual(out.count("gh variable set CD_RUNNER refused (HTTP 403"), 1)
-        self.assertNotIn("then rerun --failed", out)  # the switch is said only once the variable changed
+        self.assertEqual(out.count("gh variable set CD_RUNNER отклонён (HTTP 403"), 1)
+        self.assertNotIn("затем rerun --failed", out)  # the switch is said only once the variable changed
         self.assertIn(f"сменить CD_RUNNER на {THE_SPARE} не удалось (HTTP 403", self.team("merge", "report")[1])
 
     def test_the_runner_leaving_mid_fallback_the_next_run_sets_it_back(self):
@@ -976,8 +973,10 @@ class CdRunnerTest(MergeBase):
         self.assertEqual(
             merge.fallback_notes(e),
             [
-                "note: CD_RUNNER is still {} (the deploy's fallback, run {}): once that run is over, gh variable set "
-                "CD_RUNNER --body '{}' -R test-owner/no-such-repo".format(THE_SPARE, e["cd_runner"]["run"], PRIMARY)
+                "заметка: CD_RUNNER всё ещё {} (запасной раннер, выкатка, прогон {}): когда этот прогон кончится, "
+                "gh variable set CD_RUNNER --body '{}' -R test-owner/no-such-repo".format(
+                    THE_SPARE, e["cd_runner"]["run"], PRIMARY
+                )
             ],
         )
         rc, out, err = self.team("merge", "run")  # goes on from the deploy: the cancel landed, the rerun, back
@@ -1006,7 +1005,7 @@ class CiRunnerTest(MergeBase):
         self.ci(feat_a=["ci_stuck", "success"])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("waiting for GitHub: задание «Test and build» в очереди 20+ мин, раннера нет", out)
+        self.assertIn("ждём GitHub: задание «Test and build» в очереди 20+ мин, раннера нет", out)
         self.assertEqual(self.changes(), [])
         e = self.entry(301)
         self.assertEqual((e["status"], e.get("ci_runner")), ("merged", None))
@@ -1032,12 +1031,12 @@ class CiRunnerTest(MergeBase):
         self.assertEqual([c[c.index("--body") + 1] for c in ch if c[0] == "variable"], [THE_SPARE, PRIMARY])
         self.assertEqual(self.load_gh()["variables"], {"CD_RUNNER": PRIMARY, "CI_RUNNER": PRIMARY})
         self.assertIn(
-            f"no primary runner online, «Test and build» queued 20+ min: CI_RUNNER → {THE_SPARE} (spare-1), "
-            f"gh run cancel {rid}, then rerun --failed",
+            f"нет раннера primary в сети, «Test and build» в очереди 20+ мин: CI_RUNNER → {THE_SPARE} (spare-1), "
+            f"gh run cancel {rid}, затем rerun --failed",
             out,
         )
-        self.assertIn(f"gh run rerun {rid} --failed (CI to spare", out)
-        self.assertIn(f"CI_RUNNER → {PRIMARY} again (run {rid}, attempt 2: success)", out)
+        self.assertIn(f"gh run rerun {rid} --failed (CI на spare", out)
+        self.assertIn(f"CI_RUNNER → снова {PRIMARY} (прогон {rid}, попытка 2: success)", out)
         self.assertEqual(
             (fb["var"], fb["job"], fb["to"], fb["back_to"]),
             ("CI_RUNNER", "Test and build", ["self-hosted", "spare"], ["self-hosted", "primary"]),
@@ -1104,7 +1103,7 @@ class ConflictTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
         self.assertIn(
-            f"STOP: no prepared resolution for a.txt ({self.ours[:12]} / {self.theirs[:12]}): depot2 merge resolve add a.txt --ours {self.ours} --theirs {self.theirs}",
+            f"СТОП: нет готового разрешения для a.txt ({self.ours[:12]} / {self.theirs[:12]}): depot2 merge resolve add a.txt --ours {self.ours} --theirs {self.theirs}",
             out,
         )
         self.assertEqual(self.g(self.wt_a, "rev-parse", "HEAD"), head)  # the merge was aborted
@@ -1126,11 +1125,11 @@ class ConflictTest(MergeBase):
             "merge", "resolve", "add", "a.txt", "--ours", self.ours, "--theirs", self.theirs, "--from", f
         )
         self.assertEqual(rc, 1)
-        self.assertIn("conflict markers", err)
+        self.assertIn("маркеры конфликта", err)
         rc, _, err = self.team(
             "merge", "resolve", "add", "a.txt", "--ours", self.ours[:12], "--theirs", self.theirs, "--from", f
         )
-        self.assertIn("the full blob id", err)
+        self.assertIn("полный id блоба", err)
         with open(f, "w") as fh:
             fh.write("branch and main\n")
         rc, out, err = self.team(
@@ -1153,7 +1152,7 @@ class ConflictTest(MergeBase):
         self.assertIn("a.txt", self.team("merge", "resolve", "list")[1])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("resolved a.txt from the prepared resolution", out)
+        self.assertIn("a.txt разрешён по готовому разрешению", out)
         with open(self.marker) as fh:
             self.assertEqual(fh.read(), "checked\n")  # the checks ran after the resolution
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "show", "main:a.txt"), "branch and main")
@@ -1186,7 +1185,7 @@ class ConflictTest(MergeBase):
         head = self.g(self.wt_a, "rev-parse", "HEAD")
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
-        self.assertIn("after the prepared resolution on feat-a, ", out)
+        self.assertIn("после готового разрешения на feat-a `", out)
         self.assertEqual(self.g(self.wt_a, "rev-parse", "HEAD"), head)
         self.assertEqual(self.g(self.wt_a, "status", "--porcelain"), "")
         self.assertEqual(self.pushes(), [])
@@ -1200,7 +1199,7 @@ class AheadTest(MergeBase):
         os.environ["FAKE_SCAN_RESULT"] = "dirty"
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
-        self.assertIn("STOP: the private scan of feat-a is not CLEAN: no push", out)
+        self.assertIn("СТОП: приватный скан feat-a не CLEAN: пуша нет", out)
         wt = os.path.join(self.wt, "feat-a")
         local = self.g(wt, "rev-parse", "HEAD")
         self.assertNotEqual(local, self.bare_head("refs/heads/feat-a"))  # merged here, never pushed
@@ -1210,8 +1209,8 @@ class AheadTest(MergeBase):
         self.team("merge", "resume", "--reason", "скан чист")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("is 1 commit(s) ahead of origin/feat-a", out)
-        self.assertIn("pushed the local head of feat-a: %s" % local[:7], out)  # noqa: UP031
+        self.assertIn("впереди origin/feat-a на коммитов: 1", out)
+        self.assertIn("запушена локальная голова feat-a: %s" % local[:7], out)  # noqa: UP031
         self.assertEqual(len(self.branch_pushes()), 1)
         self.assertEqual(self.bare_head("refs/heads/feat-a"), local)
         ci = [c for c in self.gh_calls("run", "list") if "feat-a" in c]
@@ -1233,7 +1232,7 @@ class AheadTest(MergeBase):
             q.save("test", e["id"])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn(f"not the head {local[:7]}: back to the sync, which pushes it", out)
+        self.assertIn(f"а не голова {local[:7]}: назад к синхронизации, она её запушит", out)
         self.assertEqual(self.bare_head("refs/heads/feat-a"), local)
         self.assertEqual(self.entry(301)["status"], "merged")
 
@@ -1268,7 +1267,7 @@ class CarTest(MergeBase):
 
     def merged_and_line_free(self, out):
         self.assertIn("stack done st-0001 --car merged", out)
-        self.assertNotIn("no stack object", out)
+        self.assertNotIn("объекта стека", out)
         self.assertEqual(Stack(self.t.state, self.t.cfg).in_slots(), [])  # its line is free
         self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["status"], "merged")
 
@@ -1280,14 +1279,12 @@ class CarTest(MergeBase):
         self.car_on_a_line()
         rc, out, err = self.team("merge", "run", "--dry-run")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("after: stack done st-0001 --car merged", out)
+        self.assertIn("после: stack done st-0001 --car merged", out)
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         e = self.entry(301)
         self.assertEqual((e["status"], e["st"], e["car"]), ("merged", "st-0001", "tr-0001:1"))
-        self.assertIn(
-            "#301 by its branch feat-a (its entry named none): st-0001 and car tr-0001:1", "\n".join(e["log"])
-        )
+        self.assertIn("#301 по его ветке feat-a (в записи не было): st-0001 и вагон tr-0001:1", "\n".join(e["log"]))
         self.merged_and_line_free(out)
 
     def test_merge_add_finds_the_object_by_its_branch_when_no_pr_is_set_on_it(self):
@@ -1296,7 +1293,7 @@ class CarTest(MergeBase):
         rc, out, err = self.team("merge", "add", "301", "--word", "вагон — мердж")
         self.assertEqual(rc, 0, err)
         self.assertEqual((self.entry(301)["st"], self.entry(301)["car"]), ("st-0001", "tr-0001:1"))
-        self.assertNotIn("no stack object", out)
+        self.assertNotIn("объекта стека", out)
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.merged_and_line_free(out)
@@ -1308,7 +1305,7 @@ class CarTest(MergeBase):
         rc, out, err = self.team("merge", "add", "301", "--word", "мердж")
         self.assertEqual(rc, 0, err)
         self.assertEqual((self.entry(301)["st"], self.entry(301)["car"]), (None, None))
-        self.assertIn("no stack object with PR #301: no stack done after the merge", out)
+        self.assertIn("объекта стека с PR #301 нет: stack done после мерджа не будет", out)
 
     def test_a_train_into_the_merge_queue_its_prs_in_its_order_then_it_arrives(self):
         tr = Tracks(self.t.state, self.t.cfg)
@@ -1425,11 +1422,11 @@ class CarTest(MergeBase):
         err = self.refused("trains", "state", "search", "merge", "--word", "мердж")
         self.assertIn("не готовы 2 из 3 вагонов", err)
         self.assertIn(
-            "- tr-0001:2: PR #302 is CLOSED — поправить PR или вагон (другой PR: `depot2 tracks car set "
+            "- tr-0001:2: PR #302 — CLOSED — поправить PR или вагон (другой PR: `depot2 tracks car set "
             "tr-0001:2 --pr N`), или снять с поезда: `depot2 trains car drop search tr-0001:2 --why «…»`",
             err,
         )
-        self.assertIn("- tr-0001:3: PR #303 is a draft — поправить PR или вагон", err)
+        self.assertIn("- tr-0001:3: PR #303 — черновик — поправить PR или вагон", err)
         self.assertNotIn("tr-0001:1", err)
         self.assertFalse(os.path.exists(self.t.state.path(merge.FILE)))
         self.assertEqual(Trains(self.t.state, self.t.cfg).get("search")["state"], "impl")
@@ -1443,7 +1440,7 @@ class CarTest(MergeBase):
         self.gh["view_states"] = {"302": ["OPEN", "CLOSED"]}
         self.save_gh()
         err = self.refused("trains", "state", "search", "merge", "--word", "мердж")
-        self.assertIn("search: в «мердж-очередь» не встал — tr-0001:2: PR #302 is CLOSED", err)
+        self.assertIn("search: в «мердж-очередь» не встал — tr-0001:2: PR #302 — CLOSED", err)
         self.assertIn(
             "Откачено (откат trains state merge (поезд search: PR #302 не встал)):\n"
             "- tr-0001:1: mq-0001 PR #301 снят с мердж-очереди",
@@ -1716,7 +1713,7 @@ class LaggingSubmoduleTest(MergeBase):
             "submodule update -- sub) — это не правка" % (self.old[:7], new[:7]),
             out,
         )
-        self.assertIn("worktree: %s, on feat-a, clean," % self.wt_a, out)  # noqa: UP031
+        self.assertIn("рабочее дерево: %s, на feat-a, чистое," % self.wt_a, out)  # noqa: UP031
         self.assertEqual(self.g(os.path.join(self.wt_a, "sub"), "rev-parse", "HEAD"), self.old)  # the dry run: as is
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
@@ -1735,7 +1732,7 @@ class LaggingSubmoduleTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 1, out + err)
         self.assertIn(
-            "the worktree of feat-a is dirty: M sub — правки внутри сабмодуля sub: git -C %s/sub status" % self.wt_a,  # noqa: UP031
+            "рабочее дерево feat-a грязное: M sub — правки внутри сабмодуля sub: git -C %s/sub status" % self.wt_a,  # noqa: UP031
             out,
         )
         e = self.entry(301)
@@ -1772,14 +1769,14 @@ class DryRunTest(MergeBase):
         heads = {b: self.g(os.path.join(self.wt, b), "rev-parse", "HEAD") for b in ("feat-a", "feat-b", "feat-c")}
         rc, out, err = self.team("merge", "run", "--dry-run")
         self.assertEqual(rc, 0, err)
-        self.assertIn("DRY RUN: the merge queue's plan (no push, no merge, the depot unchanged)", out)
+        self.assertIn("ПРОБНЫЙ ПРОГОН: план мердж-очереди (без пуша, без мерджа, депо не меняется)", out)
         self.assertIn("1. mq-0001 PR #302", out)
-        self.assertIn("sync: origin/main is in feat-b already: its head stays — no push; CI on", out)
+        self.assertIn("синхронизация: origin/main уже в feat-b: его голова остаётся — без пуша; CI на", out)
         part = out[out.index("2. mq-0002 PR #301") : out.index("3. mq-0003 PR #303")]
-        self.assertIn("STOP: no prepared resolution for a.txt", part)
+        self.assertIn("СТОП: нет готового разрешения для a.txt", part)
         part = out[out.index("3. mq-0003 PR #303") :]
         self.assertIn(
-            "would merge origin/main + #302 into feat-c with a merge commit; private scan; git push origin feat-c", part
+            "влила бы origin/main + #302 в feat-c мердж-коммитом; приватный скан; git push origin feat-c", part
         )
         self.assertIn("stack done st-0003 --car merged", part)
         self.assertEqual(self.pushes(), [])

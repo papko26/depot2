@@ -189,14 +189,14 @@ class MergeQueue:
             for e in self.data["entries"]:
                 if e["id"] == ref:
                     return e
-            raise MergeError(f"no {ref} in the merge queue")
+            raise MergeError(i18n.t("merge.no_entry", id=ref))
         try:
             n = int(ref.lstrip("#"))
         except ValueError:
-            raise MergeError(f"a merge queue entry is mq-NNNN or a PR number, got {ref!r}")  # noqa: B904
+            raise MergeError(i18n.t("merge.bad_entry", ref=repr(ref)))  # noqa: B904
         mine = [e for e in self.data["entries"] if e["pr"] == n]
         if not mine:
-            raise MergeError("PR #%d is not in the merge queue" % n)  # noqa: UP031
+            raise MergeError(i18n.t("merge.pr_not_queued", n=n))
         live = [e for e in mine if e["status"] in OPEN]
         return (live or mine)[-1]
 
@@ -274,29 +274,26 @@ class Resolutions:
         while file.startswith("./"):
             file = file[2:]
         if not file or file.startswith("/") or ".." in file.split("/"):
-            raise MergeError(
-                "the file is the conflicting path inside the repo (as `git diff --diff-filter=U` "
-                f"names it), got {file!r}"
-            )
+            raise MergeError(i18n.t("merge.res_bad_file", file=repr(file)))
         for name, b in (("--ours", ours), ("--theirs", theirs)):
             if not BLOB_RE.match(b or ""):
                 raise MergeError(
-                    "{} is the full blob id (`git rev-parse :{}:{}`), got {!r}".format(
-                        name, "2" if name == "--ours" else "3", file, b
+                    i18n.t(
+                        "merge.res_bad_blob", flag=name, stage="2" if name == "--ours" else "3", file=file, got=repr(b)
                     )
                 )
         src = expand(src)
         if not os.path.isfile(src):
-            raise MergeError(f"no such file: {src} (--from is the resolved file)")
+            raise MergeError(i18n.t("merge.res_no_file", path=src))
         with open(src, "rb") as f:
             body = f.read()
         if b"<<<<<<<" in body or b">>>>>>>" in body:
-            raise MergeError(f"{src} still has conflict markers: a resolution is the resolved file")
+            raise MergeError(i18n.t("merge.res_markers", path=src))
         old = self.find(ours, theirs)
         if old is not None and not replace:
             raise MergeError(
-                "a resolution for {} ({} / {}) is there already ({}): --replace to change it".format(
-                    old["file"], ours[:12], theirs[:12], old["added"][:16]
+                i18n.t(
+                    "merge.res_exists", file=old["file"], ours=ours[:12], theirs=theirs[:12], added=old["added"][:16]
                 )
             )
         import hashlib
@@ -320,7 +317,7 @@ class Resolutions:
         os.replace(tmp, dest)
         with open(dest, "rb") as f:
             if f.read() != body:
-                raise MergeError(f"the resolution did not read back: {dest}")
+                raise MergeError(i18n.t("merge.res_read_back", path=dest))
         self.state.touch(dest)
         self.data["items"] = [x for x in self.data["items"] if x["key"] != it["key"]] + [it]
         self._save()
@@ -329,9 +326,9 @@ class Resolutions:
     def drop(self, key):
         found = [x for x in self.data["items"] if x["key"] == key or (len(key) >= 12 and x["key"].startswith(key))]
         if not found:
-            raise MergeError(f"no prepared resolution {key}")
+            raise MergeError(i18n.t("merge.res_none", name=key))
         if len(found) > 1:
-            raise MergeError("%s names %d resolutions: give more of the key" % (key, len(found)))  # noqa: UP031
+            raise MergeError(i18n.t("merge.res_many", name=key, n=len(found)))
         it = found[0]
         self.data["items"] = [x for x in self.data["items"] if x is not it]
         self._save()
@@ -433,16 +430,54 @@ def label_names(labels):
     return "+".join(x for x in labels or [] if x.lower() != "self-hosted") or "+".join(labels or [])
 
 
+def net_who(text):
+    """Who failed a transient failure, in the reader's words: GitHub or the network (mergeauto.net_who)."""
+    return i18n.t("merge.net_who.github" if mergeauto.net_who(text) == "GitHub" else "merge.net_who.network")
+
+
+def exit_text(code):
+    """A command's end for a line: its exit code, or the timeout (None)."""
+    return i18n.t("merge.timeout") if code is None else i18n.t("merge.exit", code=code)
+
+
+def stage_error(ex, stage_error_type):
+    """The line of a stage's move that failed (a record: it never stops the queue)."""
+    return i18n.t(
+        "merge.stage_error", why=("" if isinstance(ex, stage_error_type) else type(ex).__name__ + ": ") + str(ex)
+    )
+
+
+SIMULATED = "  → "  # the dry run's last line of a PR merged on the simulated main (its sha the last word)
+CI_KINDS = ("green", "failed", "github", "pending", "none")
+
+
+STACK_LINES = (
+    "merge.stack_done",
+    "merge.left_stack",
+    "merge.no_stack_object",
+    "merge.done_locked",
+    "merge.link_failed",
+)
+
+
+def is_stack_line(x):
+    """A log line of the entry's stack done (or why there was none): in any language, or an older English one."""
+    text = x.split(" ", 1)[-1]
+    return (
+        " stack done " in x
+        or "no stack" in x
+        or RE_LOG_MERGED.search(x) is not None
+        or any(i18n.matches(text, k) for k in STACK_LINES)
+    )
+
+
 def back_command(fb):
     return "gh variable set {} --body '{}'{}".format(
         fb.get("var"), labels_json(fb.get("back_to") or []), " -R {}".format(fb["repo"]) if fb.get("repo") else ""
     )
 
 
-FALLBACKS = {
-    "ci": ("ci_fallback", "CI"),  # the config's key, the English name; the shown words: merge.fb_what.<key>
-    "cd": ("cd_fallback", "the deploy"),
-}
+FALLBACKS = {"ci": "ci_fallback", "cd": "cd_fallback"}  # the config's key; the shown words: merge.fb_what.<key>
 
 
 def fb_reason(fb, key):
@@ -576,15 +611,15 @@ class Rider(TrialsMixin, WorktreesMixin):
         """The line that says a transient failure is tried again: who failed it (the network or GitHub), the text."""
         text = "%s\n%s" % (err or "", out or "")  # noqa: UP031
         self.out(
-            "%s: %s failed (%s): again in %d s%s (%d of %d)"  # noqa: UP031
-            % (
-                mergeauto.net_who(text) if code is not None else "network",
-                what,
-                clip(err or out, 140) if code is not None else "no answer in time",
-                pause,
-                looked,
-                i + 1,
-                tries,
+            i18n.t(
+                "merge.net_again",
+                who=net_who(text) if code is not None else i18n.t("merge.net_who.network"),
+                what=what,
+                why=clip(err or out, 140) if code is not None else i18n.t("merge.no_answer"),
+                s=f"{pause:g}",
+                looked=looked,
+                i=i + 1,
+                n=tries,
             )
         )
 
@@ -596,12 +631,13 @@ class Rider(TrialsMixin, WorktreesMixin):
         text = "%s\n%s" % (err or "", out or "")  # noqa: UP031
         if not tries or not mergeauto.is_net(code, text):
             return None
-        return "%s failed %d times, %d s apart (%s, transient): %s" % (  # noqa: UP031
-            what,
-            tries + 1,
-            pause,
-            mergeauto.net_who(text),
-            clip(err or out, 200) if code is not None else "no answer in time",
+        return i18n.t(
+            "merge.net_gave_up",
+            what=what,
+            n=tries + 1,
+            s=f"{pause:g}",
+            who=net_who(text),
+            why=clip(err or out, 200) if code is not None else i18n.t("merge.no_answer"),
         )
 
     def net_retry(self, what, fn):
@@ -717,7 +753,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         try:
             return json.loads(out or "null")
         except ValueError:
-            raise MergeError("gh {}: not JSON: {}".format(" ".join(args[:2]), clip(out, 120)))  # noqa: B904
+            raise MergeError(i18n.t("merge.gh_not_json", cmd=" ".join(args[:2]), out=clip(out, 120)))  # noqa: B904
 
     def pr_view(self, n):
         return self.gh_json(
@@ -786,27 +822,18 @@ class Rider(TrialsMixin, WorktreesMixin):
 
         def waiting(path):
             busy.append(path)
-            self.out(
-                "the state's lock (%s) is held by another depot2: the runner waits for it, up to %d s "  # noqa: UP031
-                "(merge.lock_wait_s)" % (path, limit)
-            )
+            self.out(i18n.t("merge.lock_waits", path=path, s=f"{limit:g}"))
 
         got = False
         try:
             with self.state.lock(wait_s=limit, on_busy=waiting):
                 got = True
                 if busy:
-                    self.out("the state's lock is free after %d s: the runner goes on" % (time.monotonic() - t0))  # noqa: UP031
+                    self.out(i18n.t("merge.lock_free", s="%d" % (time.monotonic() - t0)))  # noqa: UP031
                 yield
         except LockBusy:
             if busy and not got:
-                self.out(
-                    i18n.typed(
-                        "the state's lock is still held after %d s: the runner leaves; `{depot2} merge run --ensure` "
-                        "goes on from the same step"
-                    )
-                    % (time.monotonic() - t0)
-                )
+                self.out(i18n.t("merge.lock_left", s="%d" % (time.monotonic() - t0)))  # noqa: UP031
             raise
 
     @contextlib.contextmanager
@@ -887,7 +914,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 except OSError:
                     if left == 1:
                         pid = (os.pread(fd, 32, 0) or b"?").decode(errors="replace").strip()
-                        raise MergeError(f"another merge run holds the queue (pid {pid}): one runner at a time")  # noqa: B904
+                        raise MergeError(i18n.t("merge.run_held", pid=pid))  # noqa: B904
                     time.sleep(pause)
             os.ftruncate(fd, 0)
             os.write(fd, ("%d\n" % os.getpid()).encode())  # noqa: UP031
@@ -916,21 +943,13 @@ class Rider(TrialsMixin, WorktreesMixin):
             st = q.stopped()
             if st is not None:
                 self.out(
-                    "STOP: the merge queue is stopped at %s #%d: %s"  # noqa: UP031
-                    % (
-                        st["id"],
-                        st["pr"],
-                        (st.get("stop") or {}).get("reason"),
-                    )
+                    i18n.t("merge.run_stopped", id=st["id"], pr=st["pr"], reason=(st.get("stop") or {}).get("reason"))
                 )
-                self.out(
-                    i18n.typed('  after the fix: {depot2} merge resume %d; or: {depot2} merge drop %d --reason "…"')
-                    % (st["pr"], st["pr"])
-                )
+                self.out(i18n.t("merge.run_after_fix", pr=st["pr"]))
                 return 1
             e = q.head()
             if e is None:
-                self.out("the merge queue is empty")
+                self.out(i18n.t("merge.queue_empty"))
                 return 0
             rc = self.ride(e["id"])
             if rc == "stopped":
@@ -951,7 +970,12 @@ class Rider(TrialsMixin, WorktreesMixin):
                 step=start,
                 step_since=stamp(self.clock()),
                 stop=None,
-                say="== #%d (%s)%s" % (e["pr"], e["branch"], f", from {start}" if start != "sync" else ""),  # noqa: UP031
+                say=i18n.t(
+                    "merge.ride_start",
+                    pr=e["pr"],
+                    branch=e["branch"],
+                    start=i18n.t("merge.ride_from", step=start) if start != "sync" else "",
+                ),
             )
         try:
             while True:
@@ -971,33 +995,39 @@ class Rider(TrialsMixin, WorktreesMixin):
         except GithubExit:
             g = self.entry(eid).get("github") or {}
             self.out(
-                i18n.typed(
-                    "waiting for GitHub since %s (%s): the runner leaves %s waiting; `{depot2} merge run` goes on, "
-                    "`{depot2} merge rerun %d` reruns its run"
+                i18n.t(
+                    "merge.github_left",
+                    since=hhmm(g.get("since")),
+                    reason=g.get("reason"),
+                    id=eid,
+                    pr=self.entry(eid)["pr"],
                 )
-                % (hhmm(g.get("since")), g.get("reason"), eid, self.entry(eid)["pr"])
             )
             return "github"
         except Dropped:
-            self.out(f"{eid} was dropped from the merge queue while it rode: not merged here")
+            self.out(i18n.t("merge.dropped_riding", id=eid))
             return "dropped"
         except LockBusy:
             raise  # the state's lock held past merge.lock_wait_s: the runner leaves, `--ensure` goes on from the step
         except Exception as ex:  # noqa: BLE001 (gh's error, a bug: stopped with its reason, never «riding» unattended)
             self.stop(
                 eid,
-                "the runner's error at the step %s: %s: %s"  # noqa: UP031
-                % (self.entry(eid).get("step") or "?", type(ex).__name__, clip(ex, 240)),
+                i18n.t(
+                    "merge.runner_error",
+                    step=self.entry(eid).get("step") or "?",
+                    kind=type(ex).__name__,
+                    why=clip(ex, 240),
+                ),
             )
             return "stopped"
-        e = self.update(eid, "merged", status="merged", step=None, say="== done: #%d" % e["pr"])  # noqa: UP031
+        e = self.update(eid, "merged", status="merged", step=None, say=i18n.t("merge.ride_done", pr=e["pr"]))
         for line in self.arrive(e):
             self.say(eid, line)
         try:  # its own trial's branch, and any the queue left behind
             for line in self.sweep_trials():
                 self.say(eid, line)
         except Exception as ex:  # noqa: BLE001
-            self.out(f"trials: not swept: {type(ex).__name__}: {clip(ex, 160)}")
+            self.out(i18n.t("merge.trials_not_swept", kind=type(ex).__name__, why=clip(ex, 160)))
         for line in report_entry(e):
             self.out(line)
         return "merged"
@@ -1011,12 +1041,12 @@ class Rider(TrialsMixin, WorktreesMixin):
 
         ref = e.get("car") or e.get("st")
         if not ref:
-            return ["no stack object, no car: no stage to move"]
+            return [i18n.t("merge.stage_none")]
         with self.state_lock():
             try:
                 car = CarService(self.state, self.cfg, ref)
                 if car.obj is not None:
-                    return ["{} is still in the stack: its stage moves with its stack done".format(car.obj["id"])]
+                    return [i18n.t("merge.stage_in_stack", st=car.obj["id"])]
                 was, rows = car.move(
                     "arrived",
                     why=i18n.t(
@@ -1026,7 +1056,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     force=car.stage() != "rolling",
                 )
             except Exception as ex:  # the stage is a record: it never stops the queue after a merge  # noqa: BLE001
-                return ["stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex)]
+                return [stage_error(ex, StageError)]
             self.state.commit("team: merge %s #%d: arrived" % (e["id"], e["pr"]))  # noqa: UP031
         from .modules.railway.cars.labels import stage_name
 
@@ -1050,11 +1080,11 @@ class Rider(TrialsMixin, WorktreesMixin):
                 if q.data["entries"].index(h) > q.data["entries"].index(mine):  # it merged after this one
                     continue
                 h["handoff"]["arrived"] = {"with": e["id"], "pr": e["pr"], "ts": stamp(self.clock())}
-                log_line(h, "rode out with #%d (%s)" % (e["pr"], e["id"]))  # noqa: UP031
+                log_line(h, i18n.t("merge.rode_out_with", pr=e["pr"], id=e["id"]))
                 q.save("handoff_arrived", h["id"], with_entry=e["id"])
                 ref = h.get("car") or h.get("st")
                 if not ref:
-                    out.append("#%d (%s) rode out with #%d" % (h["pr"], h["id"], e["pr"]))  # noqa: UP031
+                    out.append(i18n.t("merge.rode_out", pr=h["pr"], id=h["id"], with_pr=e["pr"]))
                     continue
                 try:
                     car = CarService(self.state, self.cfg, ref)
@@ -1065,15 +1095,21 @@ class Rider(TrialsMixin, WorktreesMixin):
                             by="merge run ({}, handoff {})".format(e["id"], h["id"]),
                         )
                         out.append(
-                            f"{car.label}: {stage_name('rolling')} → {stage_name('arrived')} (with #{e['pr']:d})"
+                            i18n.t(
+                                "merge.arrived_with",
+                                car=car.label,
+                                was=stage_name("rolling"),
+                                now=stage_name("arrived"),
+                                pr=e["pr"],
+                            )
                         )
                 except Exception as ex:  # a record: it never stops the queue  # noqa: BLE001
-                    out.append("stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex))
+                    out.append(stage_error(ex, StageError))
             try:
                 hand = rolled_before(self.state, self.cfg, (e.get("merged") or {}).get("ts"))
             except Exception as ex:  # noqa: BLE001
                 hand = []
-                out.append(f"stage: merged by hand: {type(ex).__name__}: {clip(ex, 160)}")
+                out.append(i18n.t("merge.stage_by_hand_error", kind=type(ex).__name__, why=clip(ex, 160)))
             for car, at in hand:
                 try:
                     car.move("arrived", why=hand_why(e), by=i18n.t("merge.by_hand_merged", id=e["id"]))
@@ -1088,7 +1124,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                         )
                     )
                 except Exception as ex:  # a record: it never stops the queue  # noqa: BLE001
-                    out.append("stage: {}{}".format("" if isinstance(ex, StageError) else type(ex).__name__ + ": ", ex))
+                    out.append(stage_error(ex, StageError))
             self.state.commit("team: merge %s #%d: the earlier merges arrived" % (e["id"], e["pr"]))  # noqa: UP031
         return out
 
@@ -1101,18 +1137,13 @@ class Rider(TrialsMixin, WorktreesMixin):
             stop={"ts": stamp(self.clock()), "reason": reason, "step": e.get("step")},
             github=None,
             reason=reason,
-            say=f"STOP: {reason}",
+            say=i18n.t("merge.stop_say", reason=reason),
         )
-        self.out(
-            i18n.typed(
-                '  the queue is stopped: after the fix `{depot2} merge resume %d`, or `{depot2} merge drop %d --reason "…"'
-            )
-            % (e["pr"], e["pr"])
-        )
+        self.out(i18n.t("merge.stop_after_fix", pr=e["pr"]))
         try:  # the trials stood on it: thrown away (mergetrials.py); its own stays for its resume
-            self.discard_trials("#%d stopped" % e["pr"], keep=eid)  # noqa: UP031
+            self.discard_trials(i18n.t("merge.pr_stopped", pr=e["pr"]), keep=eid)
         except Exception as ex:  # noqa: BLE001 (the stop is recorded already)
-            self.out("trials: not thrown away: %s: %s" % (type(ex).__name__, clip(ex, 160)))  # noqa: UP031
+            self.out(i18n.t("merge.trials_not_discarded", kind=type(ex).__name__, why=clip(ex, 160)))
 
     # --- the gates: a lock, a car's `after` ---
     def gates(self, e):
@@ -1123,11 +1154,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         if e.get("st") and stk._dep_open(e["st"]):
             o = stk.get(e["st"])
             if o.get("lock"):
-                raise Stop(
-                    "{} is locked ({}: {}): a locked object does not merge".format(
-                        e["st"], o["lock"]["id"], o["lock"]["condition"]
-                    )
-                )
+                raise Stop(i18n.t("merge.locked", st=e["st"], lock=o["lock"]["id"], condition=o["lock"]["condition"]))
         tr = Tracks(self.state, self.cfg)
         t, c = tr.car_by_stack(e["st"]) if e.get("st") else (None, None)
         if c is None and e.get("car"):
@@ -1135,34 +1162,32 @@ class Rider(TrialsMixin, WorktreesMixin):
         if c is not None:
             b = tr.coupling_blockers(t, c)  # a locomotive's: the cars it pulls merge with it
             if b:
-                raise Stop(
-                    "{}:{} waits for {}: its PR is blocked, not ready to merge".format(t["id"], c["n"], ", ".join(b))
-                )
+                raise Stop(i18n.t("merge.waits_for", ref="{}:{}".format(t["id"], c["n"]), cars=", ".join(b)))
 
     def check_pr(self, e, pr):
         if pr["state"] == "MERGED":
             return
         if pr["state"] != "OPEN":
-            raise Stop("PR #%d is %s" % (e["pr"], pr["state"]))  # noqa: UP031
+            raise Stop(i18n.t("merge.pr_state", n=e["pr"], state=pr["state"]))
         if pr.get("isDraft"):
-            raise Stop("PR #%d is a draft" % e["pr"])  # noqa: UP031
+            raise Stop(i18n.t("merge.pr_draft", n=e["pr"]))
         if pr.get("baseRefName") != self.base:
-            raise Stop("PR #%d goes into %s, not %s" % (e["pr"], pr.get("baseRefName"), self.base))  # noqa: UP031
+            raise Stop(i18n.t("merge.pr_base", n=e["pr"], base=pr.get("baseRefName"), want=self.base))
         if pr.get("headRefName") != e["branch"]:
-            raise Stop("PR #%d's branch is %s, the queue has %s" % (e["pr"], pr.get("headRefName"), e["branch"]))  # noqa: UP031
+            raise Stop(i18n.t("merge.pr_branch", n=e["pr"], branch=pr.get("headRefName"), want=e["branch"]))
 
     # --- step 1: main into the branch ---
     def merge_in(self, wt, base_ref, br, label, mode="real", env=None):
         pre = self.rev(wt, "HEAD")
         none = {"head": pre, "push": False, "resolved": [], "auto": [], "golden": False}
         if self.is_ancestor(wt, base_ref, "HEAD"):
-            return dict(none, note=f"{label} is in {br} already: its head stays")
+            return dict(none, note=i18n.t("merge.in_already", what=label, branch=br))
         m7 = (self.rev(wt, base_ref) or base_ref)[:7]
         code, out, err = self.git(wt, "merge", "--no-ff", "--no-commit", base_ref, env=env)
         files = self.unmerged(wt)
         if code != 0 and not files:
             self.git(wt, "merge", "--abort")
-            raise Stop(f"git merge of {label} into {br} failed: {clip(err or out, 200)}")
+            raise Stop(i18n.t("merge.git_merge_failed", what=label, branch=br, why=clip(err or out, 200)))
         try:
             got = self.resolve(wt, files, mode)
             got["auto"] += self.regenerate(wt, got, mode)
@@ -1170,7 +1195,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 self.after_resolve(wt, br)
             left = self.unmerged(wt)
             if left:
-                raise Stop("conflicts left: {}".format(", ".join(left)), files=left)
+                raise Stop(i18n.t("merge.conflicts_left", files=", ".join(left)), files=left)
             msg = f"Merge {label} ({m7}) into {br}"
             if got["auto"]:
                 msg += "\n\nResolved by the merge queue:\n" + "\n".join(f"- {x}" for x in got["auto"])
@@ -1182,18 +1207,18 @@ class Rider(TrialsMixin, WorktreesMixin):
             finally:
                 os.remove(mfile)
             if code != 0:
-                raise Stop(f"the merge commit failed: {clip(err or out, 200)}")
+                raise Stop(i18n.t("merge.commit_failed", why=clip(err or out, 200)))
         except Stop:
             self.git(wt, "merge", "--abort")
             raise
         if self.git(wt, "diff", "--quiet", pre, "HEAD")[0] == 0:  # a chain: the branch holds main's content already
             self.git(wt, "reset", "-q", "--hard", pre)
             what = "main" if label == f"{self.remote}/{self.base}" else label
-            return dict(none, note=f"{what} adds nothing to {br}: its head stays", resolved=got["prepared"])
+            return dict(none, note=i18n.t("merge.adds_nothing", what=what, branch=br), resolved=got["prepared"])
         return {
             "head": self.rev(wt, "HEAD"),
             "push": True,
-            "note": f"merged {label} ({m7}) into {br}",
+            "note": i18n.t("merge.merged_into", what=label, sha=m7, branch=br),
             "resolved": got["prepared"],
             "auto": got["auto"],
             "golden": got["golden"],
@@ -1210,22 +1235,18 @@ class Rider(TrialsMixin, WorktreesMixin):
                 stops.append(
                     (
                         f,
-                        "conflict in {}: one side deleted it ({} / {}): no prepared resolution covers that".format(
-                            f, (o or "—")[:12], (t or "—")[:12]
-                        ),
+                        i18n.t("merge.conflict_deleted", file=f, ours=(o or "—")[:12], theirs=(t or "—")[:12]),
                     )
                 )
                 continue
             it = res.find(o, t)
             if it is not None:
                 if it["file"] != f:
-                    stops.append(
-                        (f, "the prepared resolution {}… is for {}, not {}".format(it["key"][:25], it["file"], f))
-                    )
+                    stops.append((f, i18n.t("merge.res_other_file", name=it["key"][:25], its=it["file"], file=f)))
                     continue
                 shutil.copyfile(res.file_of(it), os.path.join(wt, f))
                 if self.git(wt, "add", "--", f)[0] != 0:
-                    raise Stop(f"git add {f} failed after the resolution", files=[f])
+                    raise Stop(i18n.t("merge.add_failed_res", file=f), files=[f])
                 got["prepared"].append(f)
                 continue
             rule = mergeauto.rule_of(f, auto, self.cfg)
@@ -1237,11 +1258,11 @@ class Rider(TrialsMixin, WorktreesMixin):
             elif rule in ("generated", "snapshot", "golden"):
                 test = mergeauto.snapshot_test(f, self.cfg) if rule == "snapshot" else None
                 if rule == "snapshot" and not os.path.isfile(os.path.join(wt, test)):
-                    why = f"no {test} beside the snapshot to update it with"
+                    why = i18n.t("merge.no_snapshot_test", test=test)
                 elif (
                     self.git(wt, "checkout", "-q", "--theirs", "--", f)[0] != 0 or self.git(wt, "add", "--", f)[0] != 0
                 ):
-                    why = f"git checkout --theirs {f} failed"
+                    why = i18n.t("merge.theirs_failed", file=f)
                 elif rule == "generated":
                     got["generated"] = True
                 elif rule == "snapshot":
@@ -1265,14 +1286,19 @@ class Rider(TrialsMixin, WorktreesMixin):
                 stops.append(
                     (
                         f,
-                        i18n.typed(
-                            "no prepared resolution for {} ({} / {}): {depot2} merge resolve add {} --ours {} "
-                            "--theirs {} --from <the resolved file>{}"
-                        ).format(f, o[:12], t[:12], f, o, t, f" ({why})" if why else ""),
+                        i18n.t(
+                            "merge.no_resolution",
+                            file=f,
+                            o=o[:12],
+                            th=t[:12],
+                            ours=o,
+                            theirs=t,
+                            why=f" ({why})" if why else "",
+                        ),
                     )
                 )
         if stops:
-            more = "; also: {}".format("; ".join(r for _, r in stops[1:])) if len(stops) > 1 else ""
+            more = i18n.t("merge.also", more="; ".join(r for _, r in stops[1:])) if len(stops) > 1 else ""
             raise Stop(stops[0][1] + more, files=[f for f, _ in stops])
         return got
 
@@ -1285,9 +1311,9 @@ class Rider(TrialsMixin, WorktreesMixin):
         tmps = [os.path.join(wt, x) for x in names if x != "."]
         try:
             if code != 0:
-                return f"git checkout-index failed: {clip(err, 120)}", None
+                return i18n.t("merge.union_index", why=clip(err, 120)), None
             if len(names) != 3 or "." in names:
-                return "a side has no such file (both added it, or one took it away)", None
+                return i18n.t("merge.union_side"), None
             b, o, t = (os.path.join(wt, x) for x in names)
             code, out, err = self.git(
                 wt,
@@ -1305,22 +1331,22 @@ class Rider(TrialsMixin, WorktreesMixin):
                 t,
             )
             if code is None or code >= 128:
-                return f"git merge-file failed: {clip(err or out, 120)}", None
+                return i18n.t("merge.union_merge_file", why=clip(err or out, 120)), None
             with open(o, "rb") as fh:
                 raw = fh.read()
             try:
                 text = raw.decode("utf-8")
             except UnicodeDecodeError:
-                return "not UTF-8 text", None
+                return i18n.t("merge.union_utf8"), None
             joined, n = mergeauto.union(text)
             if joined is None:
                 return n, None
             if mergeauto.TAG in joined or (code < 127 and n != code):  # markers it did not read (CRLF, …): never kept
-                return "its conflict markers were not all read (%d of %d)" % (n, code), None  # noqa: UP031
+                return i18n.t("merge.union_markers", n=n, of=code), None
             with open(os.path.join(wt, f), "wb") as fh:
                 fh.write(joined.encode("utf-8"))
             if self.git(wt, "add", "--", f)[0] != 0:
-                return f"git add {f} failed", None
+                return i18n.t("merge.add_failed", file=f), None
             return None, "%s: both sides only added (%d place%s): the branch's lines, then main's" % (  # noqa: UP031
                 f,
                 n,
@@ -1343,11 +1369,12 @@ class Rider(TrialsMixin, WorktreesMixin):
             code, out, err = self.sh.run(argv, cwd=wt, timeout=int(self.m.get("generate_timeout_s") or 1800))
             if code != 0:
                 raise Stop(
-                    "{}: main's side, then `{}` is red ({}): {}".format(
-                        snap,
-                        " ".join(argv),
-                        "timeout" if code is None else "exit %d" % code,  # noqa: UP031
-                        clip((out + err)[-300:], 200),
+                    i18n.t(
+                        "merge.snapshot_red",
+                        file=snap,
+                        cmd=" ".join(argv),
+                        how=exit_text(code),
+                        why=clip((out + err)[-300:], 200),
                     ),
                     files=[snap],
                 )
@@ -1364,11 +1391,12 @@ class Rider(TrialsMixin, WorktreesMixin):
             if code != 0:
                 if got["generated"]:
                     raise Stop(
-                        "{}: main's side, then `{}` fails ({}): {}".format(
-                            c["file"],
-                            " ".join(argv),
-                            "timeout" if code is None else "exit %d" % code,  # noqa: UP031
-                            clip((out + err)[-300:], 200),
+                        i18n.t(
+                            "merge.generated_fails",
+                            file=c["file"],
+                            cmd=" ".join(argv),
+                            how=exit_text(code),
+                            why=clip((out + err)[-300:], 200),
                         ),
                         files=[c["file"]],
                     )
@@ -1394,9 +1422,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         code, out, err = self.git(repo, "worktree", "add", "-q", "--detach", tw, sha)
         if code != 0:
             shutil.rmtree(tmp, ignore_errors=True)
-            raise Stop(
-                "no throwaway worktree for the {} at {}: {}".format(what, (sha or "?")[:7], clip(err or out, 160))
-            )
+            raise Stop(i18n.t("merge.no_scratch", what=what, sha=(sha or "?")[:7], why=clip(err or out, 160)))
         nm = next(
             (
                 p
@@ -1425,7 +1451,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             return {
                 "head": pre,
                 "push": False,
-                "note": f"{main_ref} is in {br} already: its head stays",
+                "note": i18n.t("merge.in_already", what=main_ref, branch=br),
                 "resolved": [],
                 "auto": [],
                 "golden": False,
@@ -1435,9 +1461,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         if res["push"]:
             code, out, err = self.git(wt, "merge", "-q", "--ff-only", res["head"])
             if code != 0:
-                raise Stop(
-                    "{}: the fast-forward to the merge {} failed: {}".format(br, res["head"][:7], clip(err or out, 200))
-                )
+                raise Stop(i18n.t("merge.ff_failed", branch=br, sha=res["head"][:7], why=clip(err or out, 200)))
         return res
 
     def after_resolve(self, wt, br):
@@ -1446,11 +1470,12 @@ class Rider(TrialsMixin, WorktreesMixin):
             code, out, err = self.sh.run(argv, cwd=wt, timeout=int(self.m["after_resolve_timeout_s"]))
             if code != 0:
                 raise Stop(
-                    "after the prepared resolution on {}, `{}` fails ({}): {}".format(
-                        br,
-                        " ".join(argv),
-                        "timeout" if code is None else "exit %d" % code,  # noqa: UP031
-                        clip((err or out)[-300:], 200),
+                    i18n.t(
+                        "merge.after_resolve_fails",
+                        branch=br,
+                        cmd=" ".join(argv),
+                        how=exit_text(code),
+                        why=clip((err or out)[-300:], 200),
                     )
                 )
 
@@ -1461,15 +1486,15 @@ class Rider(TrialsMixin, WorktreesMixin):
         if self.m.get("scan") is False:  # the project chose to push without a scan
             return True
         if not self.m.get("scan"):
-            raise Stop("merge.scan is not set: a scan command (its last line CLEAN), or false to push without one")
+            raise Stop(i18n.t("merge.scan_not_set"))
         argv = argv_of([self.m["scan"], *list(self.m["scan_args"])], worktree=wt)
         if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
-            raise Stop(f"no private scan {argv[0]} (merge.scan): no push")
+            raise Stop(i18n.t("merge.no_scan", scan=argv[0]))
         code, out, _ = self.sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=int(self.m["scan_timeout_s"]))
         if code is None:
-            raise Stop("the private scan of %s took over %d s: no push" % (br, int(self.m["scan_timeout_s"])))  # noqa: UP031
+            raise Stop(i18n.t("merge.scan_timeout", name=br, s=int(self.m["scan_timeout_s"])))
         if not is_clean(out):  # its lines name private things: only the verdict is shown
-            raise Stop("the private scan of {} is not CLEAN: no push (run it by hand: {})".format(br, " ".join(argv)))
+            raise Stop(i18n.t("merge.scan_not_clean", branch=br, cmd=" ".join(argv)))
         return True
 
     def step_sync(self, e):
@@ -1479,43 +1504,42 @@ class Rider(TrialsMixin, WorktreesMixin):
         if pr["state"] == "MERGED":
             self.say(
                 eid,
-                "#%d is merged already (%s): the queue takes its merge commit"  # noqa: UP031
-                % (
-                    e["pr"],
-                    ((pr.get("mergeCommit") or {}).get("oid") or "?")[:7],
-                ),
+                i18n.t("merge.merged_already", pr=e["pr"], sha=((pr.get("mergeCommit") or {}).get("oid") or "?")[:7]),
             )
             return "merge"
         self.gates(e)
         if not os.path.isdir(wt):
-            raise Stop(f"no worktree {wt} (git -C {self.clone} worktree add {wt} {br})")
+            raise Stop(i18n.t("merge.no_worktree", wt=wt, clone=self.clone, branch=br))
         cur = self.git(wt, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
         if cur != br:
-            raise Stop("the worktree %s is on %s, not %s" % (wt, cur or "a detached HEAD", br))  # noqa: UP031
+            raise Stop(i18n.t("merge.wt_on_other", wt=wt, on=cur or i18n.t("merge.detached"), branch=br))
         dirty, causes = self.dirty(wt, eid)
         if dirty:
             raise Stop(
-                "the worktree of %s is dirty: %s%s"  # noqa: UP031
-                % (br, clip("; ".join(dirty), 160), "".join(" — " + c for c in causes))
+                i18n.t(
+                    "merge.wt_dirty",
+                    branch=br,
+                    files=clip("; ".join(dirty), 160),
+                    causes="".join(" — " + c for c in causes),
+                )
             )
         code, _, err = self.git(wt, "fetch", "-q", self.remote, timeout=300)
         if code != 0:
-            raise Stop(f"git fetch in {wt} failed: {clip(err, 160)}")
+            raise Stop(i18n.t("merge.fetch_failed", wt=wt, why=clip(err, 160)))
         head, ob = self.rev(wt, "HEAD"), self.rev(wt, f"{self.remote}/{br}")
         if not ob:
-            raise Stop("no %s/%s" % (self.remote, br))  # noqa: UP031
+            raise Stop(i18n.t("merge.no_remote_branch", ref=f"{self.remote}/{br}"))
         if pr.get("headRefOid"):
             shown, why = self.pr_head(e["pr"], ob, pr)
             if shown != ob:
                 raise Stop(
-                    "PR #%d's head on GitHub is %s, %s/%s is %s%s"  # noqa: UP031
-                    % (
-                        e["pr"],
-                        (shown or "?")[:7],
-                        self.remote,
-                        br,
-                        ob[:7],
-                        " (%d looks, %d s apart, one call each; the last failed: %s)" % (HEAD_LOOKS, self.look_s(), why)  # noqa: UP031
+                    i18n.t(
+                        "merge.head_on_github",
+                        pr=e["pr"],
+                        shown=(shown or "?")[:7],
+                        ref=f"{self.remote}/{br}",
+                        sha=ob[:7],
+                        looks=i18n.t("merge.looks_failed", n=HEAD_LOOKS, s=f"{self.look_s():g}", why=why)
                         if why
                         else "",
                     )
@@ -1524,19 +1548,25 @@ class Rider(TrialsMixin, WorktreesMixin):
         if head != ob:
             if self.is_ancestor(wt, head, ob):
                 if self.git(wt, "merge", "-q", "--ff-only", f"{self.remote}/{br}")[0] != 0:
-                    raise Stop(f"git merge --ff-only {self.remote}/{br} failed in {wt}")
-                self.say(eid, f"{br}: fast-forwarded to {self.remote}/{br} ({ob[:7]})")
+                    raise Stop(i18n.t("merge.ff_only_failed", ref=f"{self.remote}/{br}", wt=wt))
+                self.say(eid, i18n.t("merge.fast_forwarded", branch=br, ref=f"{self.remote}/{br}", sha=ob[:7]))
             elif self.is_ancestor(wt, ob, head):
                 ahead = self.git(wt, "log", "--first-parent", "--format=%h %s", f"{self.remote}/{br}..HEAD")[
                     1
                 ].splitlines()
                 self.say(
                     eid,
-                    "%s: the local head %s is %d commit(s) ahead of %s/%s (%s): pushed after the scan, not "  # noqa: UP031
-                    "waited for" % (br, head[:7], len(ahead), self.remote, br, clip("; ".join(ahead), 200)),
+                    i18n.t(
+                        "merge.local_ahead",
+                        branch=br,
+                        head=head[:7],
+                        n=len(ahead),
+                        ref=f"{self.remote}/{br}",
+                        commits=clip("; ".join(ahead), 200),
+                    ),
                 )
             else:
-                raise Stop(f"{br} and {self.remote}/{br} have diverged ({head[:7]} / {ob[:7]})")
+                raise Stop(i18n.t("merge.diverged", branch=br, ref=f"{self.remote}/{br}", head=head[:7], sha=ob[:7]))
         main_ref = f"{self.remote}/{self.base}"
         res = self.sync(wt, br, main_ref)
         if e.get("nudge_due") and not (res["push"] or ahead):  # a merge GitHub holds of this head: a fresh head
@@ -1544,16 +1574,20 @@ class Rider(TrialsMixin, WorktreesMixin):
                 wt, "commit", "--allow-empty", "-q", "-m", "Empty commit: a fresh head for the merge GitHub holds"
             )
             if code != 0:
-                raise Stop(f"the empty commit on {br} failed: {clip(err, 200)}")
-            res = dict(res, head=self.rev(wt, "HEAD"), note="an empty commit on its head: a fresh head for the merge")
+                raise Stop(i18n.t("merge.empty_commit_failed", branch=br, why=clip(err, 200)))
+            res = dict(res, head=self.rev(wt, "HEAD"), note=i18n.t("merge.empty_commit"))
             ahead = [res["head"]]
         for f in res["resolved"]:
-            self.say(eid, f"resolved {f} from the prepared resolution")
+            self.say(eid, i18n.t("merge.resolved_prepared", file=f))
         if res["auto"]:  # the journal's line: what the queue resolved by itself, and how (one merge commit)
             self.say(
                 eid,
-                "the queue resolved in the merge of {} ({}) into {}: {}".format(
-                    main_ref, (self.rev(wt, main_ref) or "?")[:7], br, "; ".join(res["auto"])
+                i18n.t(
+                    "merge.resolved_auto",
+                    what=main_ref,
+                    sha=(self.rev(wt, main_ref) or "?")[:7],
+                    branch=br,
+                    how="; ".join(res["auto"]),
                 ),
             )
         if res.get("golden"):  # kept before the push: a stop at the scan or the push re-records it on the resume
@@ -1578,13 +1612,17 @@ class Rider(TrialsMixin, WorktreesMixin):
                 wt,
                 br,
                 res["head"],
-                "%s, CI anew"
-                % (
-                    "pushed {} ({}) into {}: {}".format(
-                        main_ref, (self.rev(wt, main_ref) or "?")[:7], br, res["head"][:7]
+                i18n.t(
+                    "merge.ci_anew",
+                    what=i18n.t(
+                        "merge.pushed_main",
+                        what=main_ref,
+                        sha=(self.rev(wt, main_ref) or "?")[:7],
+                        branch=br,
+                        head=res["head"][:7],
                     )
                     if res["push"]
-                    else "pushed the local head of {}: {} ({})".format(br, res["head"][:7], res["note"])
+                    else i18n.t("merge.pushed_local", branch=br, head=res["head"][:7], note=res["note"]),
                 ),
                 trial=not regolden,
             )
@@ -1599,7 +1637,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 eid,
                 "golden_done",
                 golden_pending=None,
-                say="{} has a {} of its own since {}: no re-record".format(br, g.get("file"), pend[:7]),
+                say=i18n.t("merge.golden_own", branch=br, file=g.get("file"), sha=pend[:7]),
             )
         return "ci"
 
@@ -1612,31 +1650,23 @@ class Rider(TrialsMixin, WorktreesMixin):
                 eid,
                 "golden",
                 golden_pending=head,
-                say="{}: main's {} is in {}: re-recorded on it: `{}`".format(
-                    br, g.get("file"), head[:7], " ".join(argv)
-                ),
+                say=i18n.t("merge.golden_rerecord", branch=br, file=g.get("file"), head=head[:7], cmd=" ".join(argv)),
             )
             code, out, err = self.sh.run(argv, cwd=wt, timeout=int(self.m.get("golden_timeout_s") or 5400))
             name = os.path.basename(g.get("file") or "golden.json")
             got = sorted(os.path.join(d, f) for d, _, fs in os.walk(out_dir) for f in fs if f == name)
             if code != 0 or len(got) != 1:
                 raise Stop(
-                    i18n.typed(
-                        "the re-record of %s on %s @ %s failed (%s, %d %s): %s — main's %s is in the branch: re-record "
-                        "it, commit, push, then `{depot2} merge resume %d` (on the resume the queue tries it again "
-                        "while the branch has no %s of its own)"
-                    )
-                    % (
-                        g.get("file"),
-                        br,
-                        head[:7],
-                        "timeout" if code is None else "exit %d" % code,  # noqa: UP031
-                        len(got),
-                        name,
-                        clip((err or out)[-300:], 160),
-                        g.get("file"),
-                        self.entry(eid)["pr"],
-                        name,
+                    i18n.t(
+                        "merge.golden_failed",
+                        file=g.get("file"),
+                        branch=br,
+                        head=head[:7],
+                        how=exit_text(code),
+                        n=len(got),
+                        name=name,
+                        why=clip((err or out)[-300:], 160),
+                        pr=self.entry(eid)["pr"],
                     )
                 )
             shutil.copyfile(got[0], os.path.join(wt, g["file"]))
@@ -1645,13 +1675,11 @@ class Rider(TrialsMixin, WorktreesMixin):
                     self.git(wt, "add", "--", g["file"])[0] != 0
                     or self.git(wt, "commit", "-q", "-m", "Re-record {} on the merge".format(g["file"]))[0] != 0
                 ):
-                    raise Stop("the commit of the re-recorded {} on {} failed".format(g["file"], br))
+                    raise Stop(i18n.t("merge.golden_commit_failed", file=g["file"], branch=br))
                 new = self.rev(wt, "HEAD")
-                self.push(
-                    eid, wt, br, new, "re-recorded {} on the merge: {}, CI anew".format(g["file"], new[:7]), trial=True
-                )
+                self.push(eid, wt, br, new, i18n.t("merge.golden_pushed", file=g["file"], sha=new[:7]), trial=True)
             else:
-                self.say(eid, "the re-recorded {} is main's: nothing to commit".format(g["file"]))
+                self.say(eid, i18n.t("merge.golden_same", file=g["file"]))
             self.update(eid, "golden_done", golden_pending=None)
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
@@ -1666,7 +1694,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.trial_with_push(eid, wt, br, head)
         code, _, err = self.git(wt, "push", "-q", self.remote, br, timeout=300)
         if code != 0:
-            raise Stop(f"git push of {br} failed: {clip(err, 200)}")
+            raise Stop(i18n.t("merge.push_failed", branch=br, why=clip(err, 200)))
         self.update(eid, "pushed", head=head, pushed=True, say=say)
 
     def pr_head(self, n, sha, pr):
@@ -1677,7 +1705,9 @@ class Rider(TrialsMixin, WorktreesMixin):
         if pr.get("headRefOid") == sha:
             return sha, None
         self.sleep(self.look_s())
-        seen, why = self.look_until(n, "headRefOid", lambda p: p.get("headRefOid") == sha, "the PR's head", HEAD_LOOKS)
+        seen, why = self.look_until(
+            n, "headRefOid", lambda p: p.get("headRefOid") == sha, i18n.t("merge.the_pr_head"), HEAD_LOOKS
+        )
         return (seen or pr).get("headRefOid"), why
 
     def remote_head(self, wt, br):
@@ -1713,12 +1743,12 @@ class Rider(TrialsMixin, WorktreesMixin):
                 else:
                     kind, text = (
                         "github",
-                        "no %s run for %s @ %s after %d min"  # noqa: UP031
-                        % (
-                            m["ci_workflow"],
-                            branch,
-                            sha[:7],
-                            int((now - t0) // 60),
+                        i18n.t(
+                            "merge.no_run_after",
+                            workflow=m["ci_workflow"],
+                            branch=branch,
+                            sha=sha[:7],
+                            min=int((now - t0) // 60),
                         ),
                     )
             if kind == "green":
@@ -1729,7 +1759,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     pending_since = self.clock()
                     self.sleep(poll)
                     continue
-                raise Stop(f"{what}: {text}")
+                raise Stop(i18n.t("merge.what_text", what=what, text=text))
             if kind == "github":
                 g = self.github(eid, text, rid, rerunnable)
                 last = epoch(g.get("last_rerun") or g["since"]) or now
@@ -1740,7 +1770,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     and g.get("reruns", 0) < int(m["github_reruns_max"])
                     and now - last >= float(after) * 60
                 ):
-                    self.do_rerun(eid, rid, f"the timer ({after} min)")
+                    self.do_rerun(eid, rid, i18n.t("merge.the_timer", min=after))
                 elif now - (epoch(g["since"]) or now) >= float(m["github_wait_max_min"]) * 60:
                     raise GithubExit
                 pending_since = now
@@ -1748,7 +1778,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 if self.github_over(eid):
                     pending_since = now
                 if now - pending_since > float(timeout_min) * 60:
-                    raise Stop("%s still not done after %d min" % (what, int(timeout_min)))  # noqa: UP031
+                    raise Stop(i18n.t("merge.not_done_after", what=what, min=int(timeout_min)))
             self.sleep(0 if self.presync(eid) else poll)  # the wait builds the next PRs' trials (mergetrials.py)
 
     def ci_net_rerun(self, eid, rid, what):
@@ -1765,17 +1795,14 @@ class Rider(TrialsMixin, WorktreesMixin):
             return False
         code, out, err = self.gh("run", "rerun", k, "--failed", "-R", self.repo)
         if code != 0:
-            self.say(
-                eid, f"gh run rerun {k} --failed (the network failed it: «{hit}») refused: {clip(err or out, 160)}"
-            )
+            self.say(eid, i18n.t("merge.net_rerun_refused", run=k, hit=hit, why=clip(err or out, 160)))
             return False
         done[k] = int(done.get(k) or 0) + 1
         self.update(
             eid,
             "ci_net_rerun",
             ci_net=done,
-            say="%s failed only on the network («%s» in its failed log): "  # noqa: UP031
-            "gh run rerun %s --failed (%d of %d)" % (what, hit, k, done[k], mx),
+            say=i18n.t("merge.net_rerun", what=what, hit=hit, run=k, i=done[k], n=mx),
         )
         return True
 
@@ -1795,7 +1822,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             "github",
             status="github",
             github=g,
-            say="waiting for GitHub: {}{} (not a failure)".format(text, f"; githubstatus: {st}" if st else ""),
+            say=i18n.t("merge.github_wait", text=text, status=f"; githubstatus: {st}" if st else ""),
         )
         return g
 
@@ -1808,7 +1835,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             "github_over",
             status="riding",
             github=None,
-            say="GitHub is back: {}".format((e.get("github") or {}).get("reason")),
+            say=i18n.t("merge.github_back", reason=(e.get("github") or {}).get("reason")),
         )
         return True
 
@@ -1833,7 +1860,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         e = self.entry(eid)
         g = dict(e.get("github") or {})
         if code != 0:
-            self.say(eid, f"gh run rerun {rid} --failed ({why}) refused: {clip(err or out, 160)}")
+            self.say(eid, i18n.t("merge.rerun_refused", run=rid, why=why, err=clip(err or out, 160)))
             g["last_rerun"] = stamp(self.clock())  # not again at once
             self.update(eid, "rerun_refused", github=g)
             return False
@@ -1842,13 +1869,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             eid,
             "rerun",
             github=g,
-            say="gh run rerun %s --failed (%s, %d of %s)"  # noqa: UP031
-            % (
-                rid,
-                why,
-                g["reruns"],
-                self.m["github_reruns_max"],
-            ),
+            say=i18n.t("merge.rerun", run=rid, why=why, i=g["reruns"], n=self.m["github_reruns_max"]),
         )
         return True
 
@@ -1860,7 +1881,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         """One poll of the runs for one fallback → True while it holds the poll (its cancel not landed, its rerun
         not seen yet): the runs' verdict waits for it.
         """
-        c = self.m.get(FALLBACKS[key][0])
+        c = self.m.get(FALLBACKS[key])
         if not c:
             return False
         fb = self.entry(eid).get(key + "_runner")
@@ -1899,14 +1920,14 @@ class Rider(TrialsMixin, WorktreesMixin):
         return self.gh("variable", "set", var, "--body", labels_json(labels), "-R", self.repo)
 
     def fb_switch(self, eid, key, c, r, dep, now):
-        what, field = FALLBACKS[key][1], key + "_runner"
+        what, field = i18n.t("merge.fb_what." + key), key + "_runner"
         try:
             rs = self.runners()
         except MergeError as ex:
             self.fb_note(
                 eid,
                 key,
-                "the runners unreadable ({}): {} waits for {}".format(clip(ex, 120), what, label_names(c["main"])),
+                i18n.t("merge.fb_unreadable", why=clip(ex, 120), what=what, main=label_names(c["main"])),
             )
             return False
 
@@ -1921,8 +1942,8 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.fb_note(
                 eid,
                 key,
-                "no {} runner online, and no {} one either: {} waits".format(
-                    label_names(c["main"]), label_names(c["fallback"]), what
+                i18n.t(
+                    "merge.fb_none_online", main=label_names(c["main"]), spare=label_names(c["fallback"]), what=what
                 ),
             )
             return False
@@ -1948,23 +1969,23 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.update(
                 eid,
                 field + "_refused",
-                say="gh variable set {} refused ({}): {} waits for {}".format(
-                    c["var"], fb["var_refused"], what, label_names(c["main"])
+                say=i18n.t(
+                    "merge.fb_set_refused", var=c["var"], why=fb["var_refused"], what=what, main=label_names(c["main"])
                 ),
                 **{field: fb},
             )
             return False
         self.say(
             eid,
-            "no %s runner online, «%s» queued %d+ min: %s → %s (%s), gh run cancel %s, then rerun --failed"  # noqa: UP031
-            % (
-                label_names(c["main"]),
-                dep.get("name"),
-                waited,
-                c["var"],
-                labels_json(c["fallback"]),
-                ", ".join(spare),
-                rid,
+            i18n.t(
+                "merge.fb_switch",
+                main=label_names(c["main"]),
+                job=dep.get("name"),
+                min=waited,
+                var=c["var"],
+                to=labels_json(c["fallback"]),
+                spare=", ".join(spare),
+                run=rid,
             ),
         )
         code, out, err = self.gh("run", "cancel", str(rid), "-R", self.repo)
@@ -1973,10 +1994,10 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.update(
                 eid,
                 key + "_cancel_refused",
-                say="gh run cancel {} refused: {}".format(rid, fb["cancel_refused"]),
+                say=i18n.t("merge.fb_cancel_say", run=rid, why=fb["cancel_refused"]),
                 **{field: fb},
             )
-            self.fb_back(eid, key, fb, "the cancel was refused")
+            self.fb_back(eid, key, fb, i18n.t("merge.fb_cancel_why"))
             return False
         self.github(eid, fb_reason(fb, key), rid, False)
         return True
@@ -1989,7 +2010,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         if int(r.get("attempt") or 1) > int(fb["attempt"]):  # the rerun is GitHub's now: back once it is over
             if done:
                 self.fb_back(
-                    eid, key, fb, "run {}, attempt {}: {}".format(fb["run"], r.get("attempt"), r.get("conclusion"))
+                    eid,
+                    key,
+                    fb,
+                    i18n.t("merge.fb_attempt", run=fb["run"], attempt=r.get("attempt"), result=r.get("conclusion")),
                 )
             return False
         acted = False
@@ -1997,7 +2021,11 @@ class Rider(TrialsMixin, WorktreesMixin):
             tries = int(fb.get("rerun_refused") or 0)
             if tries >= int(self.m["github_reruns_max"]):
                 return False  # refused every time: the wait for GitHub decides (`merge rerun` by hand)
-            acted = self.do_rerun(eid, fb["run"], "{} to {}".format(FALLBACKS[key][1], label_names(fb["to"])))
+            acted = self.do_rerun(
+                eid,
+                fb["run"],
+                i18n.t("merge.fb_rerun_why", what=i18n.t("merge.fb_what." + key), to=label_names(fb["to"])),
+            )
             fb = dict(fb, **({"rerun": stamp(self.clock())} if acted else {"rerun_refused": tries + 1}))
             self.update(eid, key + ("_rerun" if acted else "_rerun_refused"), **{key + "_runner": fb})
         self.github(eid, fb_reason(fb, key), fb["run"], False)  # (said once: the same reason is no change)
@@ -2013,9 +2041,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.update(
                 eid,
                 field + "_back_refused",
-                say="gh variable set {} refused ({}): set it back by hand: {}".format(
-                    fb["var"], fb["back_error"], back_command(fb)
-                ),
+                say=i18n.t("merge.fb_back_refused", var=fb["var"], why=fb["back_error"], cmd=back_command(fb)),
                 **{field: fb},
             )
             return
@@ -2023,7 +2049,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         self.update(
             eid,
             field + "_back",
-            say="{} → {} again ({})".format(fb["var"], labels_json(fb["back_to"]), why),
+            say=i18n.t("merge.fb_back_say", var=fb["var"], to=labels_json(fb["back_to"]), why=why),
             **{field: fb},
         )
 
@@ -2036,30 +2062,35 @@ class Rider(TrialsMixin, WorktreesMixin):
             if remote and remote != head:
                 self.say(
                     e["id"],
-                    "{}/{} is {}, not the head {}: back to the sync, which pushes it".format(
-                        self.remote, e["branch"], remote[:7], head[:7]
+                    i18n.t(
+                        "merge.remote_not_head",
+                        ref="{}/{}".format(self.remote, e["branch"]),
+                        sha=remote[:7],
+                        head=head[:7],
                     ),
                 )
                 return "sync"
         self.wait_runs(
-            e["id"], e["branch"], head, float(self.m["ci_timeout_min"]), "CI of {} @ {}".format(e["branch"], head[:7])
+            e["id"],
+            e["branch"],
+            head,
+            float(self.m["ci_timeout_min"]),
+            i18n.t("merge.ci_of", branch=e["branch"], head=head[:7]),
         )
-        self.say(e["id"], "CI green on %s @ %s" % (e["branch"], head[:7]))  # noqa: UP031
+        self.say(e["id"], i18n.t("merge.ci_green", branch=e["branch"], head=head[:7]))
         # its trial after its own CI, never beside it: a CI that marks a tree its full run tested then has the trial's
         # run reuse that, rather than two full runs of one tree at once
         trial = self.own_trial(e)
         if trial:  # one rule: it merges only when the full run of its tree is green (a red one stops the queue)
-            what = (
-                "the full run of #%d's tree %s on its trial %s @ %s"  # noqa: UP031
-                % (
-                    e["pr"],
-                    (trial.get("tree") or "?")[:7],
-                    trial["branch"],
-                    trial["sha"][:7],
-                )
+            what = i18n.t(
+                "merge.full_run",
+                n=e["pr"],
+                tree=(trial.get("tree") or "?")[:7],
+                branch=trial["branch"],
+                sha=trial["sha"][:7],
             )
             self.wait_runs(e["id"], trial["branch"], trial["sha"], float(self.m["ci_timeout_min"]), what, newest=True)
-            self.say(e["id"], "%s: green" % what)  # noqa: UP031
+            self.say(e["id"], i18n.t("merge.green", what=what))
         return "merge"
 
     # --- step 3: the merge, then the stack ---
@@ -2069,16 +2100,9 @@ class Rider(TrialsMixin, WorktreesMixin):
         if pr["state"] != "MERGED":
             self.check_pr(e, pr)
             if not e.get("head"):
-                raise Stop("#%d has no tested head" % n)  # noqa: UP031
+                raise Stop(i18n.t("merge.no_tested_head", n=n))
             if pr.get("headRefOid") != e["head"]:
-                raise Stop(
-                    "PR #%d's head moved: %s, not the %s CI tested"  # noqa: UP031
-                    % (
-                        n,
-                        (pr.get("headRefOid") or "?")[:7],
-                        e["head"][:7],
-                    )
-                )
+                raise Stop(i18n.t("merge.head_moved", n=n, sha=(pr.get("headRefOid") or "?")[:7], head=e["head"][:7]))
             self.gates(e)
             self.alive(eid)
             code, out, err, stuck = self.pr_merge(n, e["head"])
@@ -2086,24 +2110,21 @@ class Rider(TrialsMixin, WorktreesMixin):
                 return self.nudge(e, clip(err or out, 200))
             if code != 0:
                 raise Stop(
-                    self.net_gave_up("the merge of #%d" % n, code, out, err)  # noqa: UP031
-                    or "the merge of #%d was refused: %s" % (n, clip(err or out, 200))  # noqa: UP031
+                    self.net_gave_up(i18n.t("merge.the_merge_of", n=n), code, out, err)
+                    or i18n.t("merge.merge_refused", n=n, why=clip(err or out, 200))
                 )
             pr, why = self.look_merged(n, pr)
             if why:
-                raise Stop(
-                    "#%d is merged, but GitHub did not show its merge commit: %d looks, %d s apart, one call "  # noqa: UP031
-                    "each; the last failed (%s)" % (n, MERGED_LOOKS, self.look_s(), why)
-                )
+                raise Stop(i18n.t("merge.merged_no_commit", n=n, looks=MERGED_LOOKS, s=f"{self.look_s():g}", why=why))
         sha = (pr.get("mergeCommit") or {}).get("oid")
         if pr["state"] != "MERGED" or not sha:
-            raise Stop("#%d: no merge commit after the merge (%s)" % (n, pr["state"]))  # noqa: UP031
+            raise Stop(i18n.t("merge.no_merge_commit", n=n, state=pr["state"]))
         e = self.update(
             eid,
             "merged_pr",
             merged={"sha": sha, "ts": stamp(self.clock())},
             sha=sha,
-            say="#%d merged as %s" % (n, sha[:7]),  # noqa: UP031
+            say=i18n.t("merge.merged_as", n=n, sha=sha[:7]),
         )
         for line in self.stack_done(e, sha):
             self.say(eid, line)
@@ -2134,15 +2155,22 @@ class Rider(TrialsMixin, WorktreesMixin):
                     break
                 continue
             why = (
-                "no answer in time"
+                i18n.t("merge.no_answer")
                 if code is None
-                else "exit %s: %s" % (code, clip(err or out, 140))  # noqa: UP031
+                else i18n.t("merge.exit_why", code=code, why=clip(err or out, 140))
                 if code
-                else "not JSON: %s" % clip(out, 120)  # noqa: UP031
+                else i18n.t("merge.not_json", out=clip(out, 120))
             )
             self.out(
-                "#%d: look %d of %d at %s failed (%s)%s"  # noqa: UP031
-                % (n, i + 1, looks, what, why, ": again in %d s" % pause if i + 1 < looks else "")  # noqa: UP031
+                i18n.t(
+                    "merge.look_failed",
+                    n=n,
+                    i=i + 1,
+                    of=looks,
+                    what=what,
+                    why=why,
+                    again=i18n.t("merge.again_in", s=f"{pause:g}") if i + 1 < looks else "",
+                )
             )
         return seen, why
 
@@ -2155,7 +2183,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             n,
             "state,mergeCommit",
             lambda p: p.get("state") == "MERGED" and bool((p.get("mergeCommit") or {}).get("oid")),
-            "the merged PR",
+            i18n.t("merge.the_merged_pr"),
             MERGED_LOOKS,
         )
         return (dict(pr, **seen) if seen else pr), why
@@ -2174,7 +2202,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             code, out, err = self.gh("pr", "merge", str(n), "-R", self.repo, "--merge", "--match-head-commit", head)
             text = "{}\n{}".format(err or "", out or "")
             if code != 0 and flaky and mergeauto.STUCK_MERGE_RE.search(text):
-                self.out(f"gh pr merge {n}: {clip(err or out, 160)} after a transient failure: the PR looked at again")
+                self.out(i18n.t("merge.stuck_look", n=n, why=clip(err or out, 160)))
                 self.sleep(pause)
                 if self.merged_look(n):
                     return 0, "", "", False
@@ -2182,7 +2210,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             if code == 0 or i == tries or not mergeauto.is_net(code, text):
                 return code, out, err, False
             flaky = True
-            self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=", the PR looked at first")  # noqa: UP031
+            self.net_again("gh pr merge %d" % n, code, out, err, i, tries, pause, looked=i18n.t("merge.looked_first"))  # noqa: UP031
             self.sleep(pause)
             if self.merged_look(n):
                 return 0, "", "", False
@@ -2193,7 +2221,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         looked, pr_out, _ = self.gh("pr", "view", str(n), "-R", self.repo, "--json", "state", net=False)
         try:
             if looked == 0 and (json.loads(pr_out or "null") or {}).get("state") == "MERGED":
-                self.out("gh pr merge %d: merged after all (the PR looked at)" % n)  # noqa: UP031
+                self.out(i18n.t("merge.merged_after_all", n=n))
                 return True
         except (ValueError, AttributeError):
             pass
@@ -2208,17 +2236,13 @@ class Rider(TrialsMixin, WorktreesMixin):
         """
         n, done, most = e["pr"], int(e.get("nudges") or 0), int(self.m.get("merge_nudges") or 0)
         if done >= most:
-            raise Stop(
-                f"the merge of #{n} is stuck on GitHub: «{why}» after a transient failure, after {done} fresh "
-                f"head(s) (merge.merge_nudges {most}): look at the PR on GitHub, then `{i18n.command()} merge resume {n}`"
-            )
+            raise Stop(i18n.t("merge.stuck", n=n, why=why, done=done, most=most))
         self.update(
             e["id"],
             "nudge",
             nudges=done + 1,
             nudge_due=True,
-            say=f"GitHub holds the merge of #{n} @ {e['head'][:7]} in progress («{why}» after a transient failure): "
-            f"a fresh head, then CI and the merge again ({done + 1} of {most}, merge.merge_nudges)",
+            say=i18n.t("merge.nudge", n=n, head=e["head"][:7], why=why, i=done + 1, most=most),
         )
         return "sync"
 
@@ -2232,17 +2256,19 @@ class Rider(TrialsMixin, WorktreesMixin):
         try:
             o, car = find_object(self.state, self.cfg, e["pr"], e["branch"])
         except MergeError as ex:
-            self.say(e["id"], f"no stack object by its branch: {ex}")
+            self.say(e["id"], i18n.t("merge.link_failed", why=ex))
             return e
         if o is None and car is None:
             return e
-        what = " and ".join(x for x in (o["id"] if o else None, f"car {car}" if car else None) if x)
+        what = i18n.t("merge.and").join(
+            x for x in (o["id"] if o else None, i18n.t("merge.car_ref", car=car) if car else None) if x
+        )
         return self.update(
             e["id"],
             "linked",
             st=o["id"] if o else None,
             car=car,
-            say=f"#{e['pr']} by its branch {e['branch']} (its entry named none): {what}",
+            say=i18n.t("merge.linked", pr=e["pr"], branch=e["branch"], what=what),
         )
 
     def stack_done(self, e, sha):
@@ -2262,10 +2288,10 @@ class Rider(TrialsMixin, WorktreesMixin):
             if oid and stk._dep_open(oid):
                 o = stk.get(oid)
                 if o.get("lock"):
-                    return ["{} is locked ({}): stack done by hand once it is lifted".format(oid, o["lock"]["id"])]
+                    return [i18n.t("merge.done_locked", st=oid, lock=o["lock"]["id"])]
                 by = "merge run ({})".format(e["id"])
                 stk.done(oid, reason, outcome="merged", by=by)
-                out.append(f"stack done {oid} --car merged ({reason})")
+                out.append(i18n.t("merge.stack_done", st=oid, reason=reason))
                 out += Tracks(self.state, self.cfg).on_stack("done", oid, reason=reason, car_status="merged", by=by)
                 if o["where"] == "slot":
                     out += freed_slot_lines(self.state, self.cfg)
@@ -2277,9 +2303,9 @@ class Rider(TrialsMixin, WorktreesMixin):
                     out.append(i18n.t("merge.car_merged", car=e["car"], reason=reason))
                     out += tr.stage_lines
             elif oid:
-                out.append(f"{oid} left the stack already: no stack done")
+                out.append(i18n.t("merge.left_stack", st=oid))
             else:
-                out.append("no stack object: no stack done")
+                out.append(i18n.t("merge.no_stack_object"))
             self.state.commit("team: merge %s #%d: stack done" % (e["id"], e["pr"]))  # noqa: UP031
         return out
 
@@ -2292,8 +2318,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             self.base,
             sha,
             float(self.m["deploy_timeout_min"]),
-            "CI/CD of %s @ %s (#%d merged)"  # noqa: UP031
-            % (self.base, sha[:7], n),
+            i18n.t("merge.cicd_of", base=self.base, sha=sha[:7], n=n),
             deploy=True,
         )
         run = ([r for r in runs if r.get("event") == "push"] or runs)[0]
@@ -2309,18 +2334,10 @@ class Rider(TrialsMixin, WorktreesMixin):
             eid,
             "deploy",
             deploy=d,
-            say="CI/CD %s %s; #%d deploy %s; #%d site %s"  # noqa: UP031
-            % (
-                sha[:7],
-                run.get("conclusion"),
-                n,
-                dep_c,
-                n,
-                site,
-            ),
+            say=i18n.t("merge.deploy_say", sha=sha[:7], result=run.get("conclusion"), n=n, deploy=dep_c, site=site),
         )
         if site not in [str(x) for x in self.m["site_ok"]]:
-            raise Stop("after #%d's deploy the site answers %s" % (n, site))  # noqa: UP031
+            raise Stop(i18n.t("merge.site_answers", n=n, site=site))
         return "smoke"
 
     def site(self):
@@ -2336,16 +2353,20 @@ class Rider(TrialsMixin, WorktreesMixin):
         dep = (e.get("deploy") or {}).get("deploy_job")
         cmd = self.m.get("smoke")
         if dep != "success" or not cmd:
-            why = f"no deploy (deploy {dep}): nothing new to see" if dep != "success" else "merge.smoke is off"
-            self.update(eid, "smoke", smoke={"ok": None, "summary": why}, say="#%d smoke skipped: %s" % (n, why))  # noqa: UP031
+            why = i18n.t("merge.smoke_no_deploy", deploy=dep) if dep != "success" else i18n.t("merge.smoke_off")
+            self.update(
+                eid, "smoke", smoke={"ok": None, "summary": why}, say=i18n.t("merge.smoke_skipped_say", n=n, why=why)
+            )
             return "usage"
         code, out, _ = self.sh.run(
             argv_of(cmd), cwd=self.clone if os.path.isdir(self.clone) else None, timeout=int(self.m["smoke_timeout_s"])
         )
         ok, summary = smoke_verdict(self.cfg, code, out)
-        self.update(eid, "smoke", smoke={"ok": ok, "summary": summary}, say="#%d smoke: %s" % (n, summary))  # noqa: UP031
+        self.update(
+            eid, "smoke", smoke={"ok": ok, "summary": summary}, say=i18n.t("merge.smoke_say", n=n, summary=summary)
+        )
         if not ok:
-            raise Stop("smoke after #%d's deploy: %s" % (n, summary))  # noqa: UP031
+            raise Stop(i18n.t("merge.smoke_failed", n=n, summary=summary))
         return "usage"
 
     def ff_clone(self, eid):
@@ -2358,14 +2379,18 @@ class Rider(TrialsMixin, WorktreesMixin):
         if cur != self.base or dirty:
             self.say(
                 eid,
-                "the main clone %s is %s: not fast-forwarded%s"  # noqa: UP031
-                % (c, "dirty" if dirty else "on " + (cur or "?"), "".join(" — " + x for x in causes)),
+                i18n.t(
+                    "merge.clone_not_ff",
+                    clone=c,
+                    how=i18n.t("merge.clone_dirty") if dirty else i18n.t("merge.clone_on", branch=cur or "?"),
+                    causes="".join(" — " + x for x in causes),
+                ),
             )
             return
         if self.git(c, "merge", "-q", "--ff-only", f"{self.remote}/{self.base}")[0] == 0:
-            self.say(eid, "the main clone → {}".format((self.rev(c, "HEAD") or "?")[:7]))
+            self.say(eid, i18n.t("merge.clone_ff", sha=(self.rev(c, "HEAD") or "?")[:7]))
         else:
-            self.say(eid, f"the main clone {c}: no fast-forward to {self.remote}/{self.base}")
+            self.say(eid, i18n.t("merge.clone_no_ff", clone=c, ref=f"{self.remote}/{self.base}"))
 
     # --- step 6: the plugins' after_merge lines ---
     def step_usage(self, e):
@@ -2386,8 +2411,10 @@ class Rider(TrialsMixin, WorktreesMixin):
             e["id"],
             "usage",
             usage=u,
-            say="after the merge: {}{}".format(
-                "; ".join(u["lines"]) or "nothing", " ({})".format(u["error"]) if u.get("error") else ""
+            say=i18n.t(
+                "merge.after_merge",
+                lines="; ".join(u["lines"]) or i18n.t("merge.nothing"),
+                error=" ({})".format(u["error"]) if u.get("error") else "",
             ),
         )
         return
@@ -2399,21 +2426,19 @@ class Rider(TrialsMixin, WorktreesMixin):
         """
         q = MergeQueue(self.state)
         items = q.entries(open_only=True)
-        L = ["DRY RUN: the merge queue's plan (no push, no merge, the depot unchanged)"]
+        L = [i18n.t("merge.plan_title")]
         if not items:
-            return [*L, "the merge queue is empty"]
-        L.append(f"runner: {runner_cell(self.state)}")
+            return [*L, i18n.t("merge.queue_empty")]
+        L.append(i18n.t("merge.plan_runner", runner=runner_cell(self.state)))
         st = q.stopped()
         if st is not None:
             L.append(
-                "STOPPED at %s #%d: %s — the runner rides nothing until `merge resume %d` or `merge drop %d`; "  # noqa: UP031
-                "below, the plan after that"
-                % (st["id"], st["pr"], (st.get("stop") or {}).get("reason"), st["pr"], st["pr"])
+                i18n.t("merge.plan_stopped", id=st["id"], pr=st["pr"], reason=(st.get("stop") or {}).get("reason"))
             )
         if not os.path.isdir(self.clone):
-            return [*L, f"no main clone {self.clone} (merge.clone)"]
+            return [*L, i18n.t("merge.plan_no_clone", clone=self.clone)]
         if self.git(self.clone, "fetch", "-q", self.remote, timeout=300)[0] != 0:
-            L.append("warning: git fetch failed: the plan reads the refs as they were")
+            L.append(i18n.t("merge.plan_fetch_failed"))
         main_ref = f"{self.remote}/{self.base}"
         sim_main = self.rev(self.clone, main_ref)
         tmp = tempfile.mkdtemp(prefix="merge-plan-")
@@ -2426,18 +2451,14 @@ class Rider(TrialsMixin, WorktreesMixin):
         }
         try:
             if self.git(self.clone, "worktree", "add", "-q", "--detach", sim, sim_main)[0] != 0:
-                return [*L, f"could not make a throwaway worktree in {tmp}"]
+                return [*L, i18n.t("merge.plan_no_scratch", dir=tmp)]
             label, ahead, bases = main_ref, [], [("main", sim_main)]
             if self.depth() > 0:
-                L.append(
-                    "trials: the %d PR(s) after the one riding are tried on top of it on %s<PR> while it rides "  # noqa: UP031
-                    "(merge.presync_depth); a stop of it throws them away; the one riding has its own: a PR merges "
-                    "only when the full run of its tree is green" % (self.depth(), self.m.get("trial_prefix"))
-                )
+                L.append(i18n.t("merge.plan_trials", n=self.depth(), prefix=self.m.get("trial_prefix")))
             for i, e in enumerate(items, 1):
                 L.append("")
                 L += self.plan_one(i, e, sim, sim_main, label, ident, bases=bases, prev=ahead[-1] if ahead else None)
-                if L[-1].startswith("  → simulated merge "):
+                if L[-1].startswith(SIMULATED):
                     sim_main = L[-1].split()[-1]
                     ahead.append("#%d" % e["pr"])  # noqa: UP031
                     label = "{} + {}".format(main_ref, " + ".join(ahead))
@@ -2470,11 +2491,12 @@ class Rider(TrialsMixin, WorktreesMixin):
         except MergeError as ex:
             return [*L, f"  gh: {ex}"]
         L.append(
-            "  PR: {}{}, head {}, into {}".format(
-                pr["state"],
-                ", draft" if pr.get("isDraft") else "",
-                (pr.get("headRefOid") or "?")[:7],
-                pr.get("baseRefName"),
+            i18n.t(
+                "merge.plan_pr",
+                state=pr["state"],
+                draft=i18n.t("merge.plan_draft") if pr.get("isDraft") else "",
+                head=(pr.get("headRefOid") or "?")[:7],
+                base=pr.get("baseRefName"),
             )
         )
         stk, tr = Stack(self.state, self.cfg), Tracks(self.state, self.cfg)
@@ -2482,39 +2504,32 @@ class Rider(TrialsMixin, WorktreesMixin):
             o = stk.get(e["st"])
             t, c = tr.car_by_stack(e["st"])
             L.append(
-                "  stack: {} ({}){}{}".format(
-                    e["st"],
-                    WHERE_LABELS.get(o["where"], o["where"]),
-                    ", car {}:{}".format(t["id"], c["n"]) if c else "",
-                    ", LOCKED {}: {}".format(o["lock"]["id"], o["lock"]["condition"]) if o.get("lock") else "",
+                i18n.t(
+                    "merge.plan_stack",
+                    st=e["st"],
+                    where=WHERE_LABELS.get(o["where"], o["where"]),
+                    car=i18n.t("merge.plan_stack_car", car="{}:{}".format(t["id"], c["n"])) if c else "",
+                    lock=i18n.t("merge.plan_stack_lock", lock=o["lock"]["id"], condition=o["lock"]["condition"])
+                    if o.get("lock")
+                    else "",
                 )
             )
         elif e.get("car"):
-            L.append("  stack: no object; car {} (parked)".format(e["car"]))
+            L.append(i18n.t("merge.plan_stack_parked", car=e["car"]))
         else:
-            L.append("  stack: %s" % ("{} has left the stack".format(e["st"]) if e.get("st") else "no object"))
+            L.append(i18n.t("merge.plan_stack_left", st=e["st"]) if e.get("st") else i18n.t("merge.plan_stack_none"))
         try:
             self.gates(e)
         except Stop as s:
-            L.append(f"  STOP at the gate: {s.reason}")
+            L.append(i18n.t("merge.plan_gate_stop", reason=s.reason))
         if e.get("merged"):
-            return [
-                *L,
-                "  merged already as {}: the runner goes on with the deploy, smoke and usage".format(
-                    e["merged"]["sha"][:7]
-                ),
-            ]
+            return [*L, i18n.t("merge.plan_merged_already", sha=e["merged"]["sha"][:7])]
         if pr["state"] == "MERGED":
-            return [
-                *L,
-                "  merged on GitHub already ({}): the runner takes its merge commit".format(
-                    ((pr.get("mergeCommit") or {}).get("oid") or "?")[:7]
-                ),
-            ]
+            return [*L, i18n.t("merge.plan_merged_github", sha=((pr.get("mergeCommit") or {}).get("oid") or "?")[:7])]
         head0 = self.rev(self.clone, f"{self.remote}/{br}") or pr.get("headRefOid")
         ahead = False
         if not os.path.isdir(wt):
-            L.append(f"  worktree: none at {wt} — the real run stops here")
+            L.append(i18n.t("merge.plan_wt_none", wt=wt))
         else:
             cur = self.git(wt, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
             said = []
@@ -2524,23 +2539,30 @@ class Rider(TrialsMixin, WorktreesMixin):
             if local == ob:
                 rel = f"= {self.remote}/{br}"
             elif local and ob and self.is_ancestor(wt, local, ob):
-                rel = f"behind {self.remote}/{br} (fast-forward)"
+                rel = i18n.t("merge.plan_behind", ref=f"{self.remote}/{br}")
             elif local and ob and self.is_ancestor(wt, ob, local):
                 ahead, head0 = True, local
-                rel = "{} ahead of {}/{} by {} commit(s): the real run pushes it after the scan".format(
-                    local[:7], self.remote, br, self.git(wt, "rev-list", "--count", f"{ob}..{local}")[1].strip()
+                rel = i18n.t(
+                    "merge.plan_ahead",
+                    head=local[:7],
+                    ref=f"{self.remote}/{br}",
+                    n=self.git(wt, "rev-list", "--count", f"{ob}..{local}")[1].strip(),
                 )
             else:
-                rel = "diverged from {}/{} ({} / {}) — the real run stops here".format(
-                    self.remote, br, (local or "?")[:7], (ob or "?")[:7]
+                rel = i18n.t(
+                    "merge.plan_diverged", ref=f"{self.remote}/{br}", head=(local or "?")[:7], sha=(ob or "?")[:7]
                 )
             L.append(
-                "  worktree: {}, on {}, {}, {}".format(
-                    wt, cur or "?", "DIRTY — the real run stops here" if dirty else "clean", rel
+                i18n.t(
+                    "merge.plan_wt",
+                    wt=wt,
+                    on=cur or "?",
+                    state=i18n.t("merge.plan_dirty") if dirty else i18n.t("merge.plan_clean"),
+                    rel=rel,
                 )
             )
         if not head0 or self.git(sim, "checkout", "-q", "--detach", head0)[0] != 0:
-            return [*L, f"  no {self.remote}/{br} to try"]
+            return [*L, i18n.t("merge.plan_nothing_to_try", ref=f"{self.remote}/{br}")]
         trial = self.plan_trial(e, label, prev)
         try:
             res = self.merge_in(sim, sim_main, br, label, "plan", env=ident)
@@ -2549,53 +2571,39 @@ class Rider(TrialsMixin, WorktreesMixin):
             conflicts = ", ".join(i18n.t("merge.conflict_with", other=c["with"], file=c["file"]) for c in who)
             return (
                 L
-                + [f"  STOP: {s.reason}"]
+                + [i18n.t("merge.plan_stop", reason=s.reason)]
                 + (["  " + i18n.t("merge.conflict_n", n=n, conflicts=conflicts)] if who else [])
                 + trial
-                + ["  (a failure stops the queue: the PRs after it would not ride; below, without this PR)"]
+                + [i18n.t("merge.plan_failure_stops")]
             )
         try:
             kind, text, _, _ = classify(self.runs(br, head0), self.jobs, self.clock(), float(self.m["queued_max_min"]))
         except MergeError as ex:
             kind, text = "?", str(ex)
-        ci = "CI on {}: {}{}".format(
-            head0[:7],
-            {
-                "green": "green",
-                "failed": "FAILED",
-                "github": "waiting for GitHub",
-                "pending": "running",
-                "none": "no run",
-            }.get(kind, kind),
-            "" if kind == "green" else f" ({text})",
+        ci = i18n.t(
+            "merge.plan_ci",
+            head=head0[:7],
+            kind=i18n.t("merge.plan_ci_kind." + kind) if kind in CI_KINDS else kind,
+            text="" if kind == "green" else f" ({text})",
         )
         if res["push"]:
             L.append(
-                "  sync: would merge {} into {} with a merge commit{}{}; private scan; git push {} {}; CI anew on "
-                "the new head (now: {})".format(
-                    label,
-                    br,
-                    "; resolved from the prepared resolutions: "
-                    + ", ".join(res["resolved"])
-                    + " (then merge.after_resolve)"
-                    if res["resolved"]
-                    else "",
-                    "; the queue resolves by itself: " + "; ".join(res["auto"]) if res["auto"] else "",
-                    self.remote,
-                    br,
-                    ci,
+                i18n.t(
+                    "merge.plan_sync",
+                    what=label,
+                    branch=br,
+                    resolved=i18n.t("merge.plan_resolved", files=", ".join(res["resolved"])) if res["resolved"] else "",
+                    auto=i18n.t("merge.plan_auto", how="; ".join(res["auto"])) if res["auto"] else "",
+                    remote=self.remote,
+                    ci=ci,
                 )
             )
         elif ahead:
-            L.append(
-                "  sync: {}; the local head is not on GitHub: private scan, git push {} {}, CI on it".format(
-                    res["note"], self.remote, br
-                )
-            )
+            L.append(i18n.t("merge.plan_sync_local", note=res["note"], remote=self.remote, branch=br))
         else:
-            L.append("  sync: {} — no push; {}".format(res["note"], ci))
+            L.append(i18n.t("merge.plan_sync_none", note=res["note"], ci=ci))
         L += trial
-        L.append("  merge: gh pr merge %d --merge --match-head-commit <the head CI tested>" % n)  # noqa: UP031
+        L.append(i18n.t("merge.plan_merge", n=n))
         after = []
         st, car = e.get("st"), e.get("car")
         if not st and not car:  # the ones of its branch, as the merge's stack done finds them (link)
@@ -2605,14 +2613,16 @@ class Rider(TrialsMixin, WorktreesMixin):
         if st and stk._dep_open(st):
             t, c = tr.car_by_stack(st)
             after.append(
-                "stack done {} --car merged{}".format(
-                    st, i18n.t("merge.plan_car_merged", car="{}:{}".format(t["id"], c["n"])) if c else ""
+                i18n.t(
+                    "merge.plan_stack_done",
+                    st=st,
+                    car=i18n.t("merge.plan_car_merged", car="{}:{}".format(t["id"], c["n"])) if c else "",
                 )
             )
         elif car:
             after.append(i18n.t("merge.plan_parked_merged", car=car))
-        after.append(f"CI/CD of the merge commit on {self.base}, the deploy job, the site, smoke; the plugins' lines")
-        L.append("  after: " + "; ".join(after))
+        after.append(i18n.t("merge.plan_after_cicd", base=self.base))
+        L.append(i18n.t("merge.plan_after", what="; ".join(after)))
         # the PR merged on top of the simulated main: what the next PR would see
         if (
             self.git(sim, "checkout", "-q", "--detach", sim_main)[0] != 0
@@ -2620,8 +2630,8 @@ class Rider(TrialsMixin, WorktreesMixin):
             != 0
         ):
             self.git(sim, "merge", "--abort")
-            return L + ["  (the simulated merge of #%d into main failed: the next PRs are tried without it)" % n]  # noqa: RUF005, UP031
-        return L + ["  → simulated merge of #%d: %s" % (n, self.rev(sim, "HEAD"))]  # noqa: RUF005, UP031
+            return [*L, i18n.t("merge.plan_sim_failed", n=n)]
+        return [*L, SIMULATED + i18n.t("merge.plan_simulated", n=n, sha=self.rev(sim, "HEAD"))]
 
     def plan_trial(self, e, label, prev):
         """The dry run's line for e's trial: built while the PR ahead rides (the first one: its head, at its CI
@@ -2630,22 +2640,20 @@ class Rider(TrialsMixin, WorktreesMixin):
         if self.depth() <= 0:
             return []
         name = self.trial_branch(e["pr"])
-        now = trial_brief(e["pr"], e["trial"]) if e.get("trial") else "none yet"
-        turn = (
-            "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is "  # noqa: UP031
-            "the same; else its head on %s anew)" % name
-        )
+        now = trial_brief(e["pr"], e["trial"]) if e.get("trial") else i18n.t("merge.plan_trial_none")
         if not prev:
-            return [
-                "  trial: %s = its head after the sync: pushed with the sync's push and before it, which waits until "  # noqa: UP031
-                "its run tests (merge.trial_lead_s at most), or, when the sync pushes nothing, as it is at its CI step "
-                "(GitHub has it: no scan of its own); it merges only when the full run of its tree there is green, "
-                "with its own CI; now: %s" % (name, now)
-            ]
+            return [i18n.t("merge.plan_trial_own", name=name, now=now)]
         return [
-            "  trial: %s = #%d + (%s), built while %s rides (the merge as above, the private scan of what it "  # noqa: UP031
-            "carries, git push %s %s; CI on it); %s; now: %s"
-            % (name, e["pr"], label, prev, self.remote, name, turn, now)
+            i18n.t(
+                "merge.plan_trial",
+                name=name,
+                pr=e["pr"],
+                label=label,
+                prev=prev,
+                remote=self.remote,
+                turn=i18n.t("merge.plan_trial_turn", name=name),
+                now=now,
+            )
         ]
 
 
@@ -2665,9 +2673,7 @@ def find_object(state, cfg, n, br=None):
     objs = [o for o in stk.objects() if o.get("pr") == n]
     tr = Tracks(state, cfg)
     if len(objs) > 1:
-        raise MergeError(
-            "PR #%d is the PR of %s: one object per PR (stack set … --pr)" % (n, ", ".join(o["id"] for o in objs))  # noqa: UP031
-        )
+        raise MergeError(i18n.t("merge.pr_of_many", n=n, objs=", ".join(o["id"] for o in objs)))
 
     def open_cars(match):
         return [(t, c) for t in tr.tracks() for c in t["cars"] if match(c) and c["status"] not in ("merged", "dropped")]
@@ -2683,11 +2689,7 @@ def find_object(state, cfg, n, br=None):
 
         objs = [o for o in stk.objects() if of_branch(o)]
         if len(objs) > 1:
-            raise MergeError(
-                "{} is the branch of {}: one object per branch (stack set … --pr {})".format(
-                    br, ", ".join(o["id"] for o in objs), n
-                )
-            )
+            raise MergeError(i18n.t("merge.branch_of_many", branch=br, objs=", ".join(o["id"] for o in objs), n=n))
     if objs:
         t, c = tr.car_by_stack(objs[0]["id"])
         return objs[0], ("{}:{}".format(t["id"], c["n"]) if c else None)
@@ -2721,32 +2723,33 @@ def move(state, cfg, ref, at):
     q = MergeQueue(state)
     e = q.get(ref)
     if e["status"] not in ("waiting", "stopped"):
-        raise MergeError(
-            "%s #%d is %s: only a waiting or stopped entry moves" % (e["id"], e["pr"], STATUS_LABELS[e["status"]])  # noqa: UP031
-        )
+        raise MergeError(i18n.t("merge.move_not_open", id=e["id"], pr=e["pr"], status=STATUS_LABELS[e["status"]]))
     if int(at) < 1:
-        raise MergeError("--at is a place from 1")
+        raise MergeError(i18n.t("merge.at_from_1"))
     was = [x["id"] for x in q.entries(open_only=True)].index(e["id"]) + 1
     n = place(q, e, at)
-    log_line(e, "moved: place %d → %d" % (was, n))  # noqa: UP031
+    log_line(e, i18n.t("merge.moved_log", was=was, now=n))
     q.save("move", e["id"], at=n, was=was)
-    lines = ["%s #%d: place %d → %d in the merge queue" % (e["id"], e["pr"], was, n)]  # noqa: UP031
+    lines = [i18n.t("merge.moved", id=e["id"], pr=e["pr"], was=was, now=n)]
     if n > int(at):
-        lines.append(
-            "note: ahead of it the runner holds what rides or waits for GitHub: place %d is the first free" % n  # noqa: UP031
-        )
+        lines.append(i18n.t("merge.moved_note", n=n))
     return e, lines
 
 
 def fallback_notes(e):
     """An entry no longer watched while a runner fallback of its (FALLBACKS) is not set back: what to do by hand."""
     lines = []
-    for key, (_, what) in FALLBACKS.items():
+    for key in FALLBACKS:
         fb = e.get(key + "_runner") or {}
         if fb and not fb.get("back"):
             lines.append(
-                "note: {} is still {} ({}'s fallback, run {}): once that run is over, {}".format(
-                    fb.get("var"), labels_json(fb.get("to") or []), what, fb.get("run"), back_command(fb)
+                i18n.t(
+                    "merge.fb_note",
+                    var=fb.get("var"),
+                    to=labels_json(fb.get("to") or []),
+                    what=i18n.t("merge.fb_what." + key),
+                    run=fb.get("run"),
+                    cmd=back_command(fb),
                 )
             )
     return lines
@@ -2754,21 +2757,16 @@ def fallback_notes(e):
 
 def handoff(state, cfg, ref, reason):
     if not (reason or "").strip():
-        raise MergeError("handoff needs --reason")
+        raise MergeError(i18n.t("merge.reason_needed", cmd="handoff"))
     q = MergeQueue(state)
     e = q.get(ref)
     if not e.get("merged"):
-        raise MergeError(
-            "%s #%d is not merged: a handoff is for a merged PR whose ride did not end (an open one "  # noqa: UP031
-            "waits, `merge drop` takes it out)" % (e["id"], e["pr"])
-        )
+        raise MergeError(i18n.t("merge.handoff_not_merged", id=e["id"], pr=e["pr"]))
     if e["status"] not in OPEN:
-        raise MergeError(
-            "%s #%d is %s: only an open entry is handed off" % (e["id"], e["pr"], STATUS_LABELS[e["status"]])  # noqa: UP031
-        )
+        raise MergeError(i18n.t("merge.handoff_not_open", id=e["id"], pr=e["pr"], status=STATUS_LABELS[e["status"]]))
     lines = []
     if e["status"] in ("riding", "github") and Rider(state, cfg).lock_held():
-        lines.append("note: the runner rides it now: it stops watching it at its next step")
+        lines.append(i18n.t("merge.handoff_riding"))
     lines += fallback_notes(e)
     e.update(
         status="merged",
@@ -2777,17 +2775,23 @@ def handoff(state, cfg, ref, reason):
         github=None,
         handoff={"ts": stamp(), "reason": reason.strip(), "step": (e.get("stop") or {}).get("step") or e.get("step")},
     )
-    log_line(e, f"handed off: its deploy rides with the next merge ({reason})")
+    log_line(e, i18n.t("merge.handoff_log", reason=reason))
     q.save("handoff", e["id"], reason=reason)
     from .modules.railway.cars.labels import stage_name
 
     return (
         e,
-        [  # noqa: RUF005
-            "%s #%d (merged as %s) is no longer watched: its deploy rides with the next merge; «%s» until "  # noqa: UP031
-            "that one arrives (%s)" % (e["id"], e["pr"], e["merged"]["sha"][:7], stage_name("rolling"), reason)
-        ]
-        + lines,
+        [
+            i18n.t(
+                "merge.handoff_done",
+                id=e["id"],
+                pr=e["pr"],
+                sha=e["merged"]["sha"][:7],
+                stage=stage_name("rolling"),
+                reason=reason,
+            ),
+            *lines,
+        ],
     )
 
 
@@ -2800,35 +2804,29 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
     q = MergeQueue(state)
     live = [e for e in q.entries(open_only=True) if e["pr"] == n]
     if live:
-        raise MergeError(
-            "PR #%d is in the merge queue already (%s, %s)" % (n, live[0]["id"], STATUS_LABELS[live[0]["status"]])  # noqa: UP031
-        )
+        raise MergeError(i18n.t("merge.queued_already", n=n, id=live[0]["id"], status=STATUS_LABELS[live[0]["status"]]))
     r = Rider(state, cfg, sh=sh)
     pr = r.pr_view(n)
     if pr["state"] != "OPEN":
-        raise MergeError("PR #%d is %s" % (n, pr["state"]))  # noqa: UP031
+        raise MergeError(i18n.t("merge.pr_state", n=n, state=pr["state"]))
     if pr.get("isDraft"):
-        raise MergeError("PR #%d is a draft" % n)  # noqa: UP031
+        raise MergeError(i18n.t("merge.pr_draft", n=n))
     if pr.get("baseRefName") != r.base:
-        raise MergeError("PR #%d goes into %s, not %s" % (n, pr.get("baseRefName"), r.base))  # noqa: UP031
+        raise MergeError(i18n.t("merge.pr_base", n=n, base=pr.get("baseRefName"), want=r.base))
     br = pr["headRefName"]
     o, car = find_object(state, cfg, n, br)
     lines = []
     if o is not None:
         if o.get("branch") and o["branch"] != br:
-            raise MergeError("%s's branch is %s, PR #%d's is %s" % (o["id"], o["branch"], n, br))  # noqa: UP031
+            raise MergeError(i18n.t("merge.obj_branch", st=o["id"], branch=o["branch"], n=n, pr_branch=br))
         if o.get("lock"):
-            raise MergeError(
-                "{} is locked ({}: {}): a locked object does not merge".format(
-                    o["id"], o["lock"]["id"], o["lock"]["condition"]
-                )
-            )
+            raise MergeError(i18n.t("merge.locked", st=o["id"], lock=o["lock"]["id"], condition=o["lock"]["condition"]))
     tr = Tracks(state, cfg)
     t, c = tr.car(car) if car else (None, None)
     if c is not None:
         b = tr.coupling_blockers(t, c)  # a locomotive's: the cars it pulls merge with it
         if b:
-            raise MergeError("{} waits for {}: its PR is blocked, not ready to merge".format(car, ", ".join(b)))
+            raise MergeError(i18n.t("merge.waits_for", ref=car, cars=", ".join(b)))
     from . import gates, marks
 
     reading, forced = None, None
@@ -2871,7 +2869,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
     from .stack import Stack
 
     if at is not None and int(at) < 1:
-        raise MergeError("--at is a place from 1")
+        raise MergeError(i18n.t("merge.at_from_1"))
     k = check(state, cfg, pr_n, word, sh=sh, force=force, why=why)
     n, q, pr, br, o, car, tr, c = k.n, k.q, k.pr, k.br, k.o, k.car, k.tr, k.c
     reading, forced, lines = k.reading, k.forced, k.lines
@@ -2905,7 +2903,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         e["principles"] = marks.compact(reading.verdict)
     if forced:
         e["forced"] = {"why": why, "gates": forced}
-    log_line(e, f"added on the owner's word: «{word}»")
+    log_line(e, i18n.t("merge.added_log", word=word))
     e["prev_stage"] = Stack(state, cfg).stage_of(o) if o is not None else tr.stage_of(c) if c is not None else None
     q.data["entries"].append(e)
     where = place(q, e, at) if at is not None else len(q.entries(open_only=True))
@@ -2922,16 +2920,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         why=why if forced else None,
         gates=forced,
     )
-    lines.append(
-        "%s: PR #%d (%s) is in the merge queue, place %d; the owner's word: «%s»"  # noqa: UP031
-        % (
-            eid,
-            n,
-            br,
-            where,
-            word,
-        )
-    )
+    lines.append(i18n.t("merge.added", id=eid, n=n, branch=br, place=where, word=word))
     if forced:
         lines.append(i18n.t("merge.forced", id=eid, why=why, gates=gates.gates_text(forced)))
     lines += on_the_tracks(
@@ -2946,25 +2935,18 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
     if o is not None:
         status = i18n.t("merge.st_status", id=eid)
         Stack(state, cfg).set(o["id"], status=status)
-        lines.append("{} → {}{}".format(o["id"], status, f" — car {car}" if car else ""))
+        lines.append("{} → {}{}".format(o["id"], status, i18n.t("merge.status_car", car=car) if car else ""))
         if o["where"] == "slot":
-            lines.append(
-                "note: %s is on a line: its agent must be done with %s before the ride (a dirty worktree "  # noqa: UP031
-                "stops it)" % (o["id"], wt)
-            )
+            lines.append(i18n.t("merge.on_a_line", st=o["id"], wt=wt))
     elif car:
-        lines.append(f"no stack object: car {car} (parked) is marked merged after the merge")
+        lines.append(i18n.t("merge.parked_marked", car=car))
     else:
-        lines.append("no stack object with PR #%d: no stack done after the merge" % n)  # noqa: UP031
+        lines.append(i18n.t("merge.no_object_pr", n=n))
     if reading is not None:
         reading.save("merge add")  # read fresh from the disk: after the stage rows and the object's status wrote
     if not os.path.isdir(wt):
-        lines.append(f"warning: no worktree {wt} yet: the ride stops there")
-    lines.append(
-        i18n.typed(
-            "ride: {depot2} merge run (one runner; in the background) — dry run first: {depot2} merge run --dry-run"
-        )
-    )
+        lines.append(i18n.t("merge.no_worktree_yet", wt=wt))
+    lines.append(i18n.t("merge.ride_hint"))
     return e, lines
 
 
@@ -2998,7 +2980,7 @@ def restore_status(state, cfg, e):
         o = stk.get(e["st"])
         if i18n.matches(o.get("status"), "merge.st_status"):  # the status `add` gave it, in any language
             stk.set(e["st"], status=e.get("prev_status") or "PR #%d" % e["pr"])  # noqa: UP031
-            return ["{}: its status is back: {}".format(e["st"], e.get("prev_status") or "PR #%d" % e["pr"])]  # noqa: UP031
+            return [i18n.t("merge.status_back", st=e["st"], status=e.get("prev_status") or "PR #%d" % e["pr"])]  # noqa: UP031
     return []
 
 
@@ -3006,27 +2988,27 @@ def resume(state, cfg, ref=None, reason=None):
     q = MergeQueue(state)
     e = q.get(ref) if ref else q.stopped()
     if e is None:
-        raise MergeError("the merge queue is not stopped")
+        raise MergeError(i18n.t("merge.not_stopped"))
     if e["status"] != "stopped":
-        raise MergeError("%s #%d is %s, not stopped" % (e["id"], e["pr"], STATUS_LABELS[e["status"]]))  # noqa: UP031
+        raise MergeError(i18n.t("merge.entry_not_stopped", id=e["id"], pr=e["pr"], status=STATUS_LABELS[e["status"]]))
     stop = e.get("stop") or {}
     step = "deploy" if e.get("merged") else None
     e.update(status="waiting", stop=None, step=step, step_since=None, nudges=None, nudge_due=None)
     log_line(
         e,
-        "resumed{} (it stopped at {}: {})".format(
-            ": " + reason if reason else "", stop.get("step"), stop.get("reason")
+        i18n.t(
+            "merge.resumed_log", reason=": " + reason if reason else "", step=stop.get("step"), why=stop.get("reason")
         ),
     )
     q.save("resume", e["id"], reason=reason, step=step)
     return (
         e,
         [
-            i18n.typed("%s #%d waits again, %s; the queue goes on: {depot2} merge run")
-            % (
-                e["id"],
-                e["pr"],
-                "from the deploy (merged as {})".format(e["merged"]["sha"][:7]) if step else "from the start",
+            i18n.t(
+                "merge.resumed",
+                id=e["id"],
+                pr=e["pr"],
+                where=i18n.t("merge.from_deploy", sha=e["merged"]["sha"][:7]) if step else i18n.t("merge.from_start"),
             )
         ],
     )
@@ -3034,29 +3016,26 @@ def resume(state, cfg, ref=None, reason=None):
 
 def drop(state, cfg, ref, reason):
     if not (reason or "").strip():
-        raise MergeError("drop needs --reason")
+        raise MergeError(i18n.t("merge.reason_needed", cmd="drop"))
     q = MergeQueue(state)
     e = q.get(ref)
     if e["status"] not in OPEN:
-        raise MergeError("%s #%d is %s: only an open entry is dropped" % (e["id"], e["pr"], STATUS_LABELS[e["status"]]))  # noqa: UP031
+        raise MergeError(i18n.t("merge.drop_not_open", id=e["id"], pr=e["pr"], status=STATUS_LABELS[e["status"]]))
     lines = []
     if e.get("merged"):
-        lines.append(
-            "note: #%d is merged already (%s): drop only stops watching it (its deploy riding with the next "  # noqa: UP031
-            "merge: `merge handoff %d --reason …`)" % (e["pr"], e["merged"]["sha"][:7], e["pr"])
-        )
+        lines.append(i18n.t("merge.drop_merged", pr=e["pr"], sha=e["merged"]["sha"][:7]))
     elif e["status"] in ("riding", "github") and Rider(state, cfg).lock_held():
-        lines.append("note: the runner rides it now: it stops before the merge")
+        lines.append(i18n.t("merge.drop_riding"))
     lines += fallback_notes(e)
     e.update(status="dropped", dropped={"ts": stamp(), "reason": reason.strip()})
-    log_line(e, f"dropped: {reason}")
+    log_line(e, i18n.t("merge.dropped_log", reason=reason))
     q.save("drop", e["id"], reason=reason)
     if not e.get("merged"):
         lines += restore_status(state, cfg, e)
         lines += on_the_tracks(
             state, cfg, e, back_stage(state, cfg, e), i18n.t("merge.why_dropped", reason=reason.strip()), "merge drop"
         )
-    return e, ["%s #%d left the merge queue: %s" % (e["id"], e["pr"], reason)] + lines  # noqa: RUF005, UP031
+    return e, [i18n.t("merge.dropped", id=e["id"], pr=e["pr"], reason=reason), *lines]
 
 
 def rerun(state, cfg, ref, sh=None):
@@ -3064,28 +3043,23 @@ def rerun(state, cfg, ref, sh=None):
     e = q.get(ref)
     g = e.get("github") or {}
     if e["status"] != "github" or not g.get("run"):
-        raise MergeError(
-            "%s #%d is %s: nothing GitHub left unstarted to rerun" % (e["id"], e["pr"], STATUS_LABELS[e["status"]])  # noqa: UP031
-        )
+        raise MergeError(i18n.t("merge.rerun_nothing", id=e["id"], pr=e["pr"], status=STATUS_LABELS[e["status"]]))
     r = Rider(state, cfg, sh=sh)
     code, out, err = r.gh("run", "rerun", str(g["run"]), "--failed", "-R", r.repo)
     if code != 0:
-        raise MergeError(
-            "gh run rerun {} --failed: {} (a run still queued has nothing to rerun: wait, or "
-            "gh run cancel {} first)".format(g["run"], clip(err or out, 200), g["run"])
-        )
+        raise MergeError(i18n.t("merge.rerun_failed", run=g["run"], why=clip(err or out, 200)))
     g = dict(g, reruns=int(g.get("reruns", 0)) + 1, last_rerun=stamp())
     e["github"] = g
-    log_line(e, "gh run rerun {} --failed (by hand)".format(g["run"]))
+    log_line(e, i18n.t("merge.rerun_log", run=g["run"]))
     q.save("rerun", e["id"], run=g["run"])
     return e, [
-        "gh run rerun %s --failed: %s #%d (rerun %d)%s"  # noqa: UP031
-        % (
-            g["run"],
-            e["id"],
-            e["pr"],
-            g["reruns"],
-            "" if r.lock_held() else i18n.typed("; the runner is not running: {depot2} merge run"),
+        i18n.t(
+            "merge.rerun_done",
+            run=g["run"],
+            id=e["id"],
+            pr=e["pr"],
+            n=g["reruns"],
+            idle="" if r.lock_held() else i18n.t("merge.runner_not_running"),
         )
     ]
 
@@ -3147,7 +3121,7 @@ def idle_how(st):
     """(why, what starts it again) when no runner rides the queue: why is None but for a stopped queue."""
     if st is not None:
         return i18n.t("merge.stopped_at", pr=st["pr"]), i18n.t("merge.resume_or_drop", pr=st["pr"])
-    return None, i18n.typed("`{depot2} merge run --ensure`")
+    return None, i18n.t("merge.ensure_cmd")
 
 
 def runner_cell(state, s=None):
@@ -3526,7 +3500,7 @@ def report_entry(e):
                 + (ls.get("summary") or "")
             )
         )
-    so = [x for x in e.get("log") or [] if " stack done " in x or RE_LOG_MERGED.search(x) or "no stack" in x]
+    so = [x for x in e.get("log") or [] if is_stack_line(x)]
     if so:
         L.append(i18n.t("merge.report_stack", line=so[-1].split(" ", 1)[1]))
     w = e.get("wt")

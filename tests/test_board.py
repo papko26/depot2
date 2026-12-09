@@ -740,7 +740,7 @@ class MergePlaceTest(MergeBase):
         self.team("merge", "add", "302", "--word", "302 мердж")
         rc, out, err = self.team("merge", "add", "303", "--word", "303 — сначала фикс", "--at", "1")
         self.assertEqual(rc, 0, err)
-        self.assertIn("PR #303 (feat-c) is in the merge queue, place 1", out)
+        self.assertIn("PR #303 (feat-c) в мердж-очереди, место 1", out)
 
         def order():
             return [e["pr"] for e in self.q().entries(open_only=True)]
@@ -748,14 +748,14 @@ class MergePlaceTest(MergeBase):
         self.assertEqual(order(), [303, 301, 302])
         rc, out, _ = self.team("merge", "move", "302", "--at", "2")
         self.assertEqual(rc, 0)
-        self.assertIn("mq-0002 #302: place 3 → 2", out)
+        self.assertIn("mq-0002 #302: место 3 → 2", out)
         self.assertEqual(order(), [303, 302, 301])
         q = self.q()
         q.get(303)["status"] = "riding"
         q.save("test", "mq-0003")
         rc, out, _ = self.team("merge", "move", "301", "--at", "1")
-        self.assertIn("place 3 → 2", out)
-        self.assertIn("the runner holds what rides", out)
+        self.assertIn("место 3 → 2", out)
+        self.assertIn("исполнитель держит то, что едет", out)
         self.assertEqual(order(), [303, 301, 302])
         self.assertEqual(self.team("merge", "move", "303", "--at", "3")[0], 1)  # a ride does not move
 
@@ -773,8 +773,8 @@ class MergePlaceTest(MergeBase):
         self.assertEqual(self.team("merge", "handoff", "302", "--reason", "x")[0], 1)  # not merged
         rc, out, err = self.team("merge", "handoff", "301", "--reason", "main красный: нестабильный тест")
         self.assertEqual(rc, 0, err)
-        self.assertIn("mq-0001 #301 (merged as ", out)
-        self.assertIn("its deploy rides with the next merge", out)
+        self.assertIn("mq-0001 #301 (влит как ", out)
+        self.assertIn("его выкатка поедет со следующим мерджем", out)
         e = self.entry(301)
         self.assertEqual((e["status"], e["handoff"]["reason"]), ("merged", "main красный: нестабильный тест"))
         self.assertEqual(car_queries.entry_stage(e), "rolling")
