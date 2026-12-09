@@ -328,10 +328,12 @@ class CommandTest(unittest.TestCase):
             for v in variants(m)
             if rx.search(v)
         ]
-        # agents.py's own messages (English, not in the catalogs yet) still type it: they move with that file's turn
+        # agents.py's own messages (English, not in the catalogs yet) still type it, and so do its parts (agentsqueue.py,
+        # agentshand.py): they move with that file's turn
+        own = {os.path.join("depot2", n) for n in ("agents.py", "agentsqueue.py", "agentshand.py")}
         for path in glob.glob(os.path.join(PKG, "**", "*.py"), recursive=True):
             rel = os.path.relpath(path, ROOT)
-            if os.sep + "catalogs" + os.sep in path or rel == os.path.join("depot2", "agents.py"):
+            if os.sep + "catalogs" + os.sep in path or rel in own:
                 continue
             with open(path, encoding="utf-8") as f:
                 tree = ast.parse(f.read())

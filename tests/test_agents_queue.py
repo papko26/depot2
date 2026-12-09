@@ -19,6 +19,7 @@ from depot2.agents import read_transcript, windows_of
 from depot2.tracks import Tracks
 
 RUN = "d4e5f6a7b8c9d0e1f"
+CLOCKED = ("depot2.agents", "depot2.agentsqueue", "depot2.agentshand", "depot2.agentstables")  # every now_iso of a run
 T0 = datetime.datetime(2015, 11, 20, 10, 0, tzinfo=datetime.UTC)
 
 
@@ -27,7 +28,7 @@ def at(m, s=0):
 
 
 class Clock:
-    """The depot's now (agents.now_iso): minutes after T0."""
+    """The depot's now (now_iso in CLOCKED): minutes after T0."""
 
     def __init__(self) -> None:
         self.m = 0
@@ -40,9 +41,10 @@ class QueueBase(AgentsBase):
     def setUp(self):
         super().setUp()
         self.clock = Clock()
-        p = mock.patch("depot2.agents.now_iso", self.clock)
-        p.start()
-        self.addCleanup(p.stop)
+        for mod in CLOCKED:
+            p = mock.patch(mod + ".now_iso", self.clock)
+            p.start()
+            self.addCleanup(p.stop)
         self.n = 0
 
     def turns(self, times, finished, ctx=10000, run=RUN):
