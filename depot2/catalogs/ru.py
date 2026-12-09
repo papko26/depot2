@@ -24,7 +24,7 @@ MESSAGES = {
     ),
     # --- приоритет (priority.py) ---
     "priority.means": (
-        "приоритет 1-10 (10 — важнее всего, по умолчанию 5): `depot2 priority ID N` или `--priority N` "
+        "приоритет 1-10 (10 — важнее всего, по умолчанию 5): `{depot2} priority ID N` или `--priority N` "
         "у add/set; свободный путь берёт по приоритету поезда, затем вагона, при равенстве — по порядку"
     ),
     # --- слово автора (первые строки README; конец `depot2 --help`) ---
@@ -53,7 +53,7 @@ MESSAGES = {
     "decisions.round_point": "раунд {round} п. {point}",
     "decisions.links": "связи: {links}",
     "decisions.empty": "(пусто)",
-    "decisions.footer": "Пишет их `depot2 decide`; эта команда только читает (`--grep СЛОВА`, `--limit N`, `--json`).",
+    "decisions.footer": "Пишет их `{depot2} decide`; эта команда только читает (`--grep СЛОВА`, `--limit N`, `--json`).",
     # --- the effort (effort.py) ---
     "effort.legend": (
         "Effort — %UW, доля окна расхода; в скобках MTok, млн токенов «эквивалента ввода» (ввод x1, "
@@ -124,13 +124,13 @@ MESSAGES = {
         "приоритет 5 (по умолчанию): поездов {trains}, вагонов треков {cars}, объектов стека "
         "{stack}, стека команды {tstack} (объект вагона — как у его вагона)"
     ),
-    "migrate.arrivals_by": "depot2 migrate (схема 5)",
+    "migrate.arrivals_by": "{depot2} migrate (схема 5)",
     "migrate.head_5": (
         "миграция данных депо: схема 4 → 5 (вагоны «в пути», слитые мимо мердж-очереди до её последней "
         "выкатки, → «прибыл»)"
     ),
     "migrate.arr_planned": (
-        "вагоны «в пути» до последней выкатки — после шагов выше (список: depot2 migrate --dry-run на схеме 4)"
+        "вагоны «в пути» до последней выкатки — после шагов выше (список: {depot2} migrate --dry-run на схеме 4)"
     ),
     "migrate.arr_last": (
         "последняя выкатка мердж-очереди: #{pr} ({id}), слит {at}; вагонов «в пути» до неё, слитых мимо очереди: {n}"
@@ -158,7 +158,7 @@ MESSAGES = {
     "migrate.queue_others": "ещё треки с этим именем, оставлены как есть: {ids}",
     "migrate.queue_first": "первые: {list}",
     "migrate.queues_planned": "треки — как они на диске сейчас (шаги выше ещё не записаны)",
-    "migrate.queue_by": "depot2 migrate (схема 6)",
+    "migrate.queue_by": "{depot2} migrate (схема 6)",
     "migrate.queue_why": "из {id} (прежние очереди → треки)",
     "migrate.queue_track_note": (
         "прежняя очередь {queue} ({prefix}-NNNN), перенесена сюда миграцией данных "
@@ -174,7 +174,7 @@ MESSAGES = {
         "траты по расшифровкам: ходы, что прежняя запись (один раз, при первой сдаче) не взяла — "
         "продолжения после сдачи — на их вагоны, один раз"
     ),
-    "migrate.spend_planned": "траты — после шагов выше (depot2 migrate --dry-run ещё раз, когда они записаны)",
+    "migrate.spend_planned": "траты — после шагов выше ({depot2} migrate --dry-run ещё раз, когда они записаны)",
     "migrate.spend_none": "дописывать нечего: каждый запуск записан по ходам",
     "migrate.spend_same": "дописывать нечего; запусков, которым — только booked_upto: {same}",
     "migrate.spend_total": (
@@ -186,7 +186,7 @@ MESSAGES = {
     "migrate.spend_skipped": "пропущено ({n}):",
     "migrate.spend_skip": "- {id} ({car}): {why}",
     "migrate.spend_why": "дочтено по расшифровке",
-    "migrate.spend_by": "depot2 migrate (траты)",
+    "migrate.spend_by": "{depot2} migrate (траты)",
     "migrate.spend_no_log": "расшифровки нет (не привязан)",
     "migrate.spend_lost": "файла расшифровки нет: {path}",
     "migrate.spend_empty": "в расшифровке нет ходов",
@@ -204,14 +204,14 @@ MESSAGES = {
     "board.where.track": "на треке",
     "board.where.merge": "мердж-очередь",
     "board.legend": (
-        "Колонки — этапы вагона (Kanban); вагон целиком — `depot2 car show ID`. Лимиты мягкие: сборка — "
+        "Колонки — этапы вагона (Kanban); вагон целиком — `{depot2} car show ID`. Лимиты мягкие: сборка — "
         "пути (stack.slots), приёмка — места пост-стека (stack.post_max); их держат и вагоны, что уже "
         "встали в очередь с пути или из пост-стека. Сверх лимита и мимо ворот (DoR — вход в сборку, DoD — "
         "вход в приёмку) — только `--force --why «…»`, в истории этапа — forced (⚑). Документация — "
         "необязательный этап после сборки: держит путь сборки; вагону, которому она нужна (`tracks car "
         "set --docs yes` или строка эскиза «Документация: нужна»), DoD не даёт в приёмку прямо из сборки "
-        "— сперва `depot2 car stage ID docs`. У вагона: «брак N» — возвратов в сборку, «рекламаций N» — "
-        "дефектов на проде, «ремонт» — вагон-ремонт (`depot2 claims`)."
+        "— сперва `{depot2} car stage ID docs`. У вагона: «брак N» — возвратов в сборку, «рекламаций N» — "
+        "дефектов на проде, «ремонт» — вагон-ремонт (`{depot2} claims`)."
     ),
     "board.why_repair": "ремонт, вне очереди",
     "board.why_autostart": "автозапуск",
@@ -222,13 +222,13 @@ MESSAGES = {
     "board.slots_table": "| Путь | Вагон | Что | Поезд | Трек | На пути | Ворота дальше |",
     "board.slot_free_row": "| {n} | свободен | — | — | — | — | — |",
     "board.more": "… и ещё {n}",
-    "board.next": "Дальше (`depot2 trains next`): {parts}.",
-    "board.next_none": "Дальше (`depot2 trains next`): никого.",
+    "board.next": "Дальше (`{depot2} trains next`): {parts}.",
+    "board.next_none": "Дальше (`{depot2} trains next`): никого.",
     "board.heading": "## Доска",
     "board.stages_table": "| Этап | Вагонов | Лимит | Дольше всех на этапе |",
     "board.empty": "(пусто)",
     "board.cars_table": "| Вагон | Приоритет | Что | Поезд | Трек | Размер | Где | На этапе | Ворота дальше |",
-    "board.more_limit": "… и ещё {n} (`depot2 board --limit 0`).",
+    "board.more_limit": "… и ещё {n} (`{depot2} board --limit 0`).",
     "board.next_state.now": "сейчас (свободный путь берёт)",
     "board.next_state.next": "когда освободится путь",
     "board.next_state.gated": "ждут ворот DoR",
@@ -242,7 +242,7 @@ MESSAGES = {
     "board.where_in_merge": "мердж-очередь {id}",
     "board.gate_passed": "{name} пройдены",
     "board.summary": (
-        "Доска (`depot2 board`): {counts}; стек — её вид: сборка, документация, приёмка, в очереди "
+        "Доска (`{depot2} board`): {counts}; стек — её вид: сборка, документация, приёмка, в очереди "
         "(мердж-очередь) и очередь стека."
     ),
     # --- returns and claims (claims.py) ---
@@ -254,7 +254,7 @@ MESSAGES = {
     "claims.bad_ref": "{what} — это st-NNNN, tr-NNNN:N или #PR, не {text}",
     "claims.not_on_prod": (
         "{ref} на этапе «{stage}», не на проде (рекламация — на прибывший вагон; брак до мерджа — "
-        "возврат в сборку, «доработать»: depot2 stack start из пост-стека)"
+        "возврат в сборку, «доработать»: {depot2} stack start из пост-стека)"
     ),
     "claims.of_and_bug": "--of {of} — не вагон (st-NNNN, tr-NNNN:N, #PR), и --bug {bug}: баг — один",
     "claims.of_needed": "--of: виновник (st-NNNN, tr-NNNN:N, #PR) или id бага из BUGS.md",
@@ -268,17 +268,17 @@ MESSAGES = {
     "claims.added_ref": "{id} — ремонт {ref}: голова очереди стека ({n}/{max}), автозапуск да, этап эскиз",
     "claims.added_ref_no_brief": (
         "{id} — ремонт {ref}: голова очереди стека ({n}/{max}), автозапуск да, этап эскиз; "
-        "брифа нет — DoR ждёт его (depot2 stack set {id} --brief …)"
+        "брифа нет — DoR ждёт его ({depot2} stack set {id} --brief …)"
     ),
     "claims.added_noref": (
         "{id} — ремонт (виновник не найден): голова очереди стека ({n}/{max}), автозапуск да, этап эскиз"
     ),
     "claims.added_noref_no_brief": (
         "{id} — ремонт (виновник не найден): голова очереди стека ({n}/{max}), автозапуск "
-        "да, этап эскиз; брифа нет — DoR ждёт его (depot2 stack set {id} --brief …)"
+        "да, этап эскиз; брифа нет — DoR ждёт его ({depot2} stack set {id} --brief …)"
     ),
     "claims.claim_added": "{ref}: рекламация №{n} (ремонт {repair}); рекламаций теперь {claims}",
-    "claims.culprit_later": "виновник найдётся — depot2 repair link {id} --of <st-…|tr-…:N|#PR>",
+    "claims.culprit_later": "виновник найдётся — {depot2} repair link {id} --of <st-…|tr-…:N|#PR>",
     "claims.bugs_md": "BUGS.md: в строке {bug}, в «куда», — {id}",
     "claims.forced": "{id}: проверки пройдены с --force ({why}): {gates}",
     "claims.self_repair": "{ref} — сам себе не ремонт",
@@ -297,8 +297,8 @@ MESSAGES = {
     "claims.claims_head": "Рекламаций: {n}:",
     "claims.repair_fixes": "Ремонт: чинит {of}.",
     "claims.repair_fixes_bug": "Ремонт: чинит {of}, баг {bug} (BUGS.md).",
-    "claims.repair_nocul": "Ремонт: виновник не найден (depot2 repair link {ref} --of …).",
-    "claims.repair_nocul_bug": "Ремонт: виновник не найден (depot2 repair link {ref} --of …), баг {bug} (BUGS.md).",
+    "claims.repair_nocul": "Ремонт: виновник не найден ({depot2} repair link {ref} --of …).",
+    "claims.repair_nocul_bug": "Ремонт: виновник не найден ({depot2} repair link {ref} --of …), баг {bug} (BUGS.md).",
     "claims.fixes_line": "Чинит рекламации: {list}.",
     "claims.bad_day": "--{name} — дата YYYY-MM-DD, не {text}",
     "claims.period_all": "за всё время",
@@ -308,7 +308,7 @@ MESSAGES = {
     "claims.report_head": "## Брак и рекламации — {period}",
     "claims.report_means": (
         "Брак — вагон вернулся в сборку после сдачи (из приёмки, «доработать», или с путей). "
-        "Рекламация — дефект на проде после «прибыл»: вагон-ремонт (`depot2 repair add --of …`)."
+        "Рекламация — дефект на проде после «прибыл»: вагон-ремонт (`{depot2} repair add --of …`)."
     ),
     "claims.report_total": (
         "Итого: брак {returns}, рекламаций {claims} — у {cars} вагонов; ремонтов {repairs} (в работе {open})."
@@ -350,14 +350,14 @@ MESSAGES = {
     ),
     "agents.st_stopped": "остановлен {at}: {why}",
     "agents.st_finished_at": "закончил {at}",
-    "agents.st_unattached": "не привязан (depot2 agents attach {id} <run id>)",
+    "agents.st_unattached": "не привязан ({depot2} agents attach {id} <run id>)",
     "agents.st_lost": "транскрипт не найден: {path}",
     "agents.st_finished_by_user": "закончил (остановлен пользователем)",
     "agents.st_silent": "молчит {age}",
     "agents.st_background": (
         "ждёт фон {age}: своих фоновых задач открыто — {n}; продолжит, когда они отчитаются (settle его не закрывает)"
     ),
-    "agents.st_unsettled": "{was}, не сведён: на вагон ещё не записано {mtok} — чтение не пишет (depot2 agents settle)",
+    "agents.st_unsettled": "{was}, не сведён: на вагон ещё не записано {mtok} — чтение не пишет ({depot2} agents settle)",
     "agents.slot_n": "П{n}",
     "agents.post_n": "ПС{n}",
     "agents.booked_finished": "{id} закончил: на вагон {car} записано {mtok} (всего на вагоне {total})",
@@ -371,21 +371,21 @@ MESSAGES = {
     ),
     "agents.role_docs_stage": (
         "роль «{role}»: вагон на этапе «{stage}», а роль берёт этап «{docs}» (он держит путь "
-        "сборки): depot2 car stage {ref} docs"
+        "сборки): {depot2} car stage {ref} docs"
     ),
     "agents.role_docs_slot": (
-        "роль «{role}»: этап «{docs}» держит путь сборки, а {st} не на пути; на путь — depot2 "
-        "tracks car stack {ref} --start, затем depot2 car stage {ref} docs"
+        "роль «{role}»: этап «{docs}» держит путь сборки, а {st} не на пути; на путь — {depot2} "
+        "tracks car stack {ref} --start, затем {depot2} car stage {ref} docs"
     ),
     "agents.role_stages": "роль «{role}»: вагон на этапе «{stage}», а роль берёт этапы: {stages}",
     "agents.no_usage": "нет показания окна расхода: --usage X (доля или %), стоп {stop} (usage.stop_at)",
     "agents.over_stop": "окно {usage} ≥ стоп {stop} (usage.stop_at)",
-    "agents.busy": "{id} ({role}) уже на вагоне: {words}; закончить — depot2 agents stop {id} --why «…»",
+    "agents.busy": "{id} ({role}) уже на вагоне: {words}; закончить — {depot2} agents stop {id} --why «…»",
     "agents.target": "агент: {role}",
     "agents.by_orchestrator": "оркестратор",
     "agents.heading": "## Агенты",
     "agents.none": "Живых агентов нет.",
-    "agents.none_live": "Живых агентов нет (`depot2 agents --all`: все).",
+    "agents.none_live": "Живых агентов нет (`{depot2} agents --all`: все).",
     "agents.table": (
         "| Агент | Вагон | Роль | Кто | Начал | Состояние | Ходов | Потрачено | Последнее действие | Путь |"
     ),
@@ -417,15 +417,15 @@ MESSAGES = {
     "agents.cell": "агент {id} ({role}): {state}",
     "agents.cell_last": "агент {id} ({role}): {state}; последнее — {action} ({at})",
     "agents.where_queue": "очередь",
-    "agents.st_waiting": "сдал {car}; дальше — {next} (depot2 agents next {id})",
+    "agents.st_waiting": "сдал {car}; дальше — {next} ({depot2} agents next {id})",
     "agents.st_given": "ждёт сообщения: {car} отдан в {at} (agents {by})",
     "agents.lead_tail": "снова локомотив {car}, его хвост",
     "agents.st_siding": (
-        "на запасном пути: сцепленные вагоны прибыли ({n}/{cap}), тянуть может ещё — следующий вагон: depot2 "
+        "на запасном пути: сцепленные вагоны прибыли ({n}/{cap}), тянуть может ещё — следующий вагон: {depot2} "
         "agents carry {id} REF"
     ),
     "agents.booked_part": "{id}: на вагон {car} записано {mtok} за ходов {turns} (всего на вагоне {total})",
-    "agents.busy_queued": "{ref} в очереди {id}, не начат: depot2 agents uncarry {id} {ref} --why «…»",
+    "agents.busy_queued": "{ref} в очереди {id}, не начат: {depot2} agents uncarry {id} {ref} --why «…»",
     "agents.over_ctx": "контекст {now} > потолок {max} (agents.ctx_max): остаток {id} — свежему агенту: {cmd}",
     "agents.own_branch": "{ref}: {what} — не его локомотива ({lead}): у агента одна ветка и один PR",
     "agents.own_branch_b": "ветка {branch}",
@@ -448,7 +448,7 @@ MESSAGES = {
     "agents.show_took": "- запуск взят у {other} с хода {n}",
     "agents.show_passed": "- его запуск продолжен в {to}",
     "agents.state.paused": "пауза",
-    "agents.st_paused": "пауза с {at}: {why} — {now} (depot2 agents resume {id})",
+    "agents.st_paused": "пауза с {at}: {why} — {now} ({depot2} agents resume {id})",
     "agents.paused_rests": "сдал",
     "agents.paused_works": "доводит до коммита",
     "agents.st_handed": "передан {to} {at}: {why}",
@@ -466,7 +466,7 @@ MESSAGES = {
     "agents.target_hand": "остаток {ref} → {to}",
     "agents.fresh": "свежий агент",
     "agents.hand_works": (
-        "{id} ещё работает (последняя строка {at}): поставь на паузу и дождись сдачи — depot2 agents "
+        "{id} ещё работает (последняя строка {at}): поставь на паузу и дождись сдачи — {depot2} agents "
         "pause {id} --why «…»"
     ),
     "agents.booked_handed": "{id} передан: на вагон {car} записано {mtok} (всего на вагоне {total})",
@@ -492,7 +492,7 @@ MESSAGES = {
         "После каждого вагона: коммиты (его номер в заголовке каждого), пуш, короткий отчёт; потом жди "
         "следующего сообщения. Сам вагон не начинай."
     ),
-    "agents.show_paused": "- пауза с {at}: {why} ({by}); depot2 agents resume {id}",
+    "agents.show_paused": "- пауза с {at}: {why} ({by}); {depot2} agents resume {id}",
     "agents.show_hand_from": "- остаток локомотива принят у {other} ({why})",
     "agents.show_hand_to": "- остаток передан {to}",
     # --- the command line (cli.py) ---
@@ -503,13 +503,13 @@ MESSAGES = {
         "--stage при добавлении — тележка, эскиз или проект (bogie, sketch, project), не «{stage}»; "
         "дальше вагон двигают его команды"
     ),
-    "cli.question_open": "{car}: вопрос {n} открыт: {q} (DoR ждёт ответа: depot2 car answer {id} {n} --answer «…»)",
+    "cli.question_open": "{car}: вопрос {n} открыт: {q} (DoR ждёт ответа: {depot2} car answer {id} {n} --answer «…»)",
     "cli.question_closed": "{car}: вопрос {n} закрыт: {answer}",
     "cli.project_required": "{car}: проект обязателен: {why}",
     "cli.project_required_off": "{car}: отметка «проект обязателен» снята",
     "cli.priority_show": "{ref}: приоритет {cell} ({min}-{max}, 10 — важнее всего; по умолчанию {default})",
     "cli.agent_started": (
-        "{id} — {role}, {car} ({by}): теперь запусти агента; его id запуска — depot2 agents attach {id} <run id>"
+        "{id} — {role}, {car} ({by}): теперь запусти агента; его id запуска — {depot2} agents attach {id} <run id>"
     ),
     "cli.agent_files": "файлы прогона: {path}",
     "cli.agent_rules": "правила: {paths}",
@@ -525,19 +525,19 @@ MESSAGES = {
     "cli.agent_uncarried": "{id}: {ref} убран из очереди ({why}); осталось {left}",
     "cli.agent_say": "сообщение запуску {to} (SendMessage):",
     "cli.agent_say_no_run": "{id} (ещё не привязан)",
-    "cli.agent_paused": "{id}: пауза ({why}), путь за ним; работу снова даёт depot2 agents resume {id} --usage N",
+    "cli.agent_paused": "{id}: пауза ({why}), путь за ним; работу снова даёт {depot2} agents resume {id} --usage N",
     "cli.agent_paused_rests": "он уже сдал: сообщение не нужно",
     "cli.agent_resumed": "{id}: снова в работе — в руках {car} ({role}); в очереди {left}",
     "cli.agent_handed": (
         "{id} → {to}: остаток локомотива {car} — сдано {done}, в руках {hands}, в очереди {left}; {id} остановлен"
     ),
     "cli.agent_hand_fresh": (
-        "сдача для свежего агента (запусти его с этим текстом, затем depot2 agents attach {id} <id запуска>):"
+        "сдача для свежего агента (запусти его с этим текстом, затем {depot2} agents attach {id} <id запуска>):"
     ),
     "cli.check_either": "либо --from-pr (строки из PR), либо одна отметка вручную (N ок|не касается|нарушен)",
-    "cli.checks_empty": "третья проверка пуста: принципов с check: true нет (depot2 principles checks)",
+    "cli.checks_empty": "третья проверка пуста: принципов с check: true нет ({depot2} principles checks)",
     "in.cli.principle_letter": r"а",
-    "cli.no_principle": "принципа {n} нет в третьей проверке; есть: {labels} (depot2 principles checks)",
+    "cli.no_principle": "принципа {n} нет в третьей проверке; есть: {labels} ({depot2} principles checks)",
     "cli.none_word": "никаких",
     "cli.bad_mark": "отметка — ок, не касается или нарушен (ok, n/a, bad), не «{word}»",
     "cli.mark_by_hand": "{ref}: принцип {label} — {mark} вручную",
@@ -562,23 +562,23 @@ MESSAGES = {
     "cli.queues_migrate": "перенесено: {n} записей и объектов",
     "cli.migrate_manual": (
         "депо ждёт migrate: его данные — схема {old}, этот depot2 читает {new}, а migrate.auto выключен: ничего не "
-        "записано. `depot2 migrate --dry-run`, затем `depot2 migrate` (шаг человека), затем команду ещё раз"
+        "записано. `{depot2} migrate --dry-run`, затем `{depot2} migrate` (шаг человека), затем команду ещё раз"
     ),
     "cli.migrate_pending": (
         "депо ждёт migrate: его данные — схема {old}, этот depot2 читает {new}. Чтение ничего не "
-        "пишет и до тех пор ничего не показывает: `depot2 migrate` или любая пишущая команда "
+        "пишет и до тех пор ничего не показывает: `{depot2} migrate` или любая пишущая команда "
         "сначала приводят данные к сегодняшнему виду"
     ),
     "cli.train_state_arrived": (
-        "arrived (прибыл) не достигается через trains state: depot2 trains done NAME (каждый вагон влит или снят; "
+        "arrived (прибыл) не достигается через trains state: {depot2} trains done NAME (каждый вагон влит или снят; "
         "мимо ворот — --force --why «…»)"
     ),
     "cli.train_state_scrapped": (
-        "scrapped (списан) не достигается через trains state: depot2 trains drop NAME --why «…»"
+        "scrapped (списан) не достигается через trains state: {depot2} trains drop NAME --why «…»"
     ),
     "cli.train_state_bad": (
         "поезд переходит в design, impl или merge (дизайн, имплементация, мердж-очередь), получено {text}; прибывает "
-        "по depot2 trains done NAME, списывается по trains drop NAME --why «…»"
+        "по {depot2} trains done NAME, списывается по trains drop NAME --why «…»"
     ),
     # --- справка командной строки (cli.py; язык конфига читается до сборки парсера) ---
     "cli.help.queues_json": "записи как данные (вкладка веба «Очереди»)",
@@ -1076,7 +1076,7 @@ MESSAGES = {
     ),
     "cli.cmd.queues.migrate": (
         "разово, повторно безопасно: autostart = no в стеке записывается явно, этап каждого вагона (приоритеты и "
-        "прежние очереди — `depot2 migrate`)"
+        "прежние очереди — `{depot2} migrate`)"
     ),
     "cli.arg.queues.migrate.dry-run": "напечатать, что перенесла бы, ничего не писать",
     "cli.cmd.artifacts": (
@@ -1237,9 +1237,9 @@ MESSAGES = {
     ),
     "cli.error": "ошибка: {error}",
     "cli.fatal": "ФАТАЛЬНО: {error}",
-    "cli.no_state": "нет состояния в {root} (запустите: depot2 init)",
+    "cli.no_state": "нет состояния в {root} (запустите: {depot2} init)",
     "cli.exists_new_folder": "{path} уже есть: назовите новую папку",
-    "cli.db_uninitialized": "Создайте депо SQLite: depot2 init",
+    "cli.db_uninitialized": "Создайте депо SQLite: {depot2} init",
     "cli.search_rebuild_alone": "--rebuild нельзя сочетать с запросом или --vector",
     "cli.search_embeddings_rebuild": "--embeddings требует --rebuild",
     "cli.search_query": "Нужен поисковый запрос или --rebuild",
@@ -1257,11 +1257,11 @@ MESSAGES = {
     "cli.refund_nothing_back": "в {round} ничего не открыто: его ставки ({n}) уже вернулись ({first} … {last})",
     "cli.refund_auto_done": (
         "ставок {n}, токенов {tokens} вернулось в {round} (auto_refund: не действие владельца, без рефлексии). "
-        "Пересоберите отчёт: depot2 report --round {round}"
+        "Пересоберите отчёт: {depot2} report --round {round}"
     ),
     "cli.not_run": "не проводился",
     "cli.brainstorm_line": "{id} {status} {who} ({round}, {ran}): {topic}",
-    "cli.brainstorm_run": "    запуск: depot2 round --kind brainstorm --brainstorm {id}   (тема {file})",
+    "cli.brainstorm_run": "    запуск: {depot2} round --kind brainstorm --brainstorm {id}   (тема {file})",
     "cli.brainstorms_none": "одобренных брейнштормов нет",
     "cli.brainstorms_none_all": "брейнштормов нет",
     "cli.brainstorm_not_cancellable": "{id} — {status}: отменяется только одобренный брейншторм, который не проводился",
@@ -1280,8 +1280,8 @@ MESSAGES = {
     "cli.spent_or_transcript": "укажите --spent-mtok или --transcript, не оба",
     "cli.transcript_mtok": "{path}: {mtok} MTok из транскрипта",
     "cli.closed_car_object": (
-        "{oid} — объект {car}, а он {status}: stack {act} нельзя — объект остался лишним, закройте его: depot2 stack "
-        "done {oid} --car {car_status} --reason «…»; новая работа — новый вагон (depot2 tracks car add)"
+        "{oid} — объект {car}, а он {status}: stack {act} нельзя — объект остался лишним, закройте его: {depot2} stack "
+        "done {oid} --car {car_status} --reason «…»; новая работа — новый вагон ({depot2} tracks car add)"
     ),
     "cli.stack_added": "{id} добавлен в очередь ({n}/{max}), autostart {autostart}, {priority}",
     "cli.stack_back_queue": "{id} ← пост-стек, назад в работу: свободного пути нет ({used}/{slots}), в голову очереди",
@@ -1309,7 +1309,7 @@ MESSAGES = {
     "cli.stack_parked_free": "{id} отложен: ушёл из стека, путь свободен ({used}/{slots})",
     "cli.stack_parked_queue": (
         "{id} отложен: путь → голова очереди, ветка, PR и статус сохранены ({used}/{slots}); освободившийся путь сам "
-        "его не берёт: depot2 stack start {id}"
+        "его не берёт: {depot2} stack start {id}"
     ),
     "cli.unlock_met": "{id}: {lock} снята (условие выполнено)",
     "cli.unlock_owner": "{id}: {lock} снята (владелец)",
@@ -1352,10 +1352,10 @@ MESSAGES = {
         "разделов"
     ),
     "cli.principles_read_only": (
-        "{path} теперь собирается из депо и только для чтения (chmod a-w): меняйте через depot2 principles"
+        "{path} теперь собирается из депо и только для чтения (chmod a-w): меняйте через {depot2} principles"
     ),
     "cli.principles_drift_render": (
-        "{path} правили руками ({drift}): перенесите правку через depot2 principles set|add или запишите сборку депо "
+        "{path} правили руками ({drift}): перенесите правку через {depot2} principles set|add или запишите сборку депо "
         "поверх: principles render --overwrite"
     ),
     "cli.principles_drift_set": (
@@ -1395,6 +1395,10 @@ MESSAGES = {
     "cli.unrecognized": "неизвестные аргументы: {args}",
     "cli.unrecognized_quote": '{msg} — если «{value}» относится к {opt}, значение — в кавычках: {opt} "{words}"',
     # --- проверки и предупреждения конфига (config.py) ---
+    "config.command": (
+        "command — как набирается команда (depot2 или своя точка входа проекта, например python3 tools/run.py): "
+        "одна строка, без фигурных скобок, <, >, & и кавычек"
+    ),
     "config.repo_unset": 'repo не задан: проект на GitHub, owner/name (config.json "repo" или --set repo=…)',
     "config.set_bad": "--set ждёт key=value, получено {item}",
     "config.obsolete": "{where}: {name} устарел (платных проходов больше нет) и не читается; уберите его",
@@ -1517,27 +1521,27 @@ MESSAGES = {
     "stages.hand_why": "выкачен с #{pr} ({id}): слит руками раньше",
     "stages.arrive_hint": (
         "«прибыл» поставит следующая выкатка мердж-очереди: она берёт всё, что слито раньше неё; "
-        "вручную (выкатка уже прошла) — depot2 car stage {ref} arrived --why «выкачен с #N …»"
+        "вручную (выкатка уже прошла) — {depot2} car stage {ref} arrived --why «выкачен с #N …»"
     ),
     "stages.no_object": "нет объекта {ref} в стеке",
     "stages.left_no_record": "{ref} вышел из стека без записи объекта",
     "stages.bad_ref": "вагон — это st-NNNN или tr-NNNN:N; не {ref!r}",
     "stages.label_object": "{car} (объект {obj})",
-    "stages.owned_queued": "на этап «в очереди» ставит мердж-очередь: depot2 merge add <PR> --word «слова владельца»",
+    "stages.owned_queued": "на этап «в очереди» ставит мердж-очередь: {depot2} merge add <PR> --word «слова владельца»",
     "stages.owned_back_to_brief": (
-        "{oid} {where}: назад к брифу — depot2 stack done {oid} --car back (вагон) или stack park {oid}"
+        "{oid} {where}: назад к брифу — {depot2} stack done {oid} --car back (вагон) или stack park {oid}"
     ),
-    "stages.owned_obj_build": "сборка — depot2 stack start {oid}",
-    "stages.owned_obj_acceptance": "приёмка — depot2 stack post {oid}",
+    "stages.owned_obj_build": "сборка — {depot2} stack start {oid}",
+    "stages.owned_obj_acceptance": "приёмка — {depot2} stack post {oid}",
     "stages.owned_obj_rolling": (
-        "в пути — после мерджа: depot2 stack done {oid} --car merged --reason «…» (или мердж-очередь)"
+        "в пути — после мерджа: {depot2} stack done {oid} --car merged --reason «…» (или мердж-очередь)"
     ),
-    "stages.owned_obj_arrived": "прибыл — depot2 stack done {oid} --car merged --reason «…» (без PR) или мердж-очередь",
-    "stages.owned_obj_scrapped": "списан — depot2 stack done {oid} --car dropped --reason «…»",
-    "stages.owned_car_build": "сборка — depot2 tracks car stack {ref} --start",
-    "stages.owned_car_acceptance": "приёмка — пост-стек: depot2 tracks car stack {ref}, затем stack post",
-    "stages.owned_car_rolling": "в пути — depot2 tracks car set {ref} --status merged",
-    "stages.owned_car_scrapped": "списан — depot2 tracks car set {ref} --status dropped --note «…»",
+    "stages.owned_obj_arrived": "прибыл — {depot2} stack done {oid} --car merged --reason «…» (без PR) или мердж-очередь",
+    "stages.owned_obj_scrapped": "списан — {depot2} stack done {oid} --car dropped --reason «…»",
+    "stages.owned_car_build": "сборка — {depot2} tracks car stack {ref} --start",
+    "stages.owned_car_acceptance": "приёмка — пост-стек: {depot2} tracks car stack {ref}, затем stack post",
+    "stages.owned_car_rolling": "в пути — {depot2} tracks car set {ref} --status merged",
+    "stages.owned_car_scrapped": "списан — {depot2} tracks car set {ref} --status dropped --note «…»",
     "stages.owned_left": "{ref} вышел из стека: вручную — только «в пути» → «прибыл»",
     "stages.next_arrive_mq": "Дальше: «прибыл» поставит мердж-очередь, когда {id} #{pr} выкатится.",
     "stages.next_line": "Дальше: {hint}.",
@@ -1562,7 +1566,7 @@ MESSAGES = {
     "stages.questions": "Вопросы:",
     "stages.question_answered": "- {n}. {q} — ответ ({at}): {answer}",
     "stages.question_open": "- {n}. {q} — открыт",
-    "stages.show_priority": "Приоритет: {p} (1-10, 10 — важнее всего; `depot2 priority {ref} N`).",
+    "stages.show_priority": "Приоритет: {p} (1-10, 10 — важнее всего; `{depot2} priority {ref} N`).",
     "stages.show_track": "Трек: {track} {title}. Поезд: {train}.",
     "stages.show_old_ref": "{ref} — старый номер: вагон перенесён, теперь {now}.",
     "stages.show_moved": "Перенесён: {src} → {to} ({at}{why}).",
@@ -1570,13 +1574,13 @@ MESSAGES = {
     "stages.show_left": "Вышел из стека.",
     "stages.show_route": "Отсюда по маршруту: {allowed}.",
     "stages.show_route_rides": (
-        "По маршруту — едет за {lead}: этап двигает локомотив (depot2 car stage {lead} …); "
+        "По маршруту — едет за {lead}: этап двигает локомотив ({depot2} car stage {lead} …); "
         "отдельно — только с --force --why «…»."
     ),
     "stages.show_notes": "Заметки:",
     "stages.show_history": "История этапов:",
     "stages.show_no_history_left": "- (истории нет: этап по месту вагона)",
-    "stages.show_no_history": "- (истории нет: этап по месту вагона; записать его — depot2 queues migrate)",
+    "stages.show_no_history": "- (истории нет: этап по месту вагона; записать его — {depot2} queues migrate)",
     "stages.show_obj_history": "История объекта {id}:",
     "stages.show_spend": "Потрачено: {spent}. Контекст: {ctx}.",
     "stages.ctx_now": "сейчас {n} ({by})",
@@ -1603,10 +1607,10 @@ MESSAGES = {
     "tracks.taken_pointer": "номер занят: {track}:{n} — вагон «{title}» перенесён в {to}",
     "tracks.closed_note": (
         "warning: {track}:{n} «{title}» — {status}, этап «{stage}»: запись идёт в закрытый вагон; "
-        "новый вагон — depot2 tracks car add {track} --title …"
+        "новый вагон — {depot2} tracks car add {track} --title …"
     ),
     "tracks.marks_head": (
-        "Оценка по принципам (`depot2 tracks car check <вагон>`; ворота — приоритет 1, балл — приоритет 2):"
+        "Оценка по принципам (`{depot2} tracks car check <вагон>`; ворота — приоритет 1, балл — приоритет 2):"
     ),
     "tracks.why_dropped": "снят",
     "tracks.why_merged_before": "слит до учёта этапов — на проде",
@@ -1653,13 +1657,13 @@ MESSAGES = {
         "он прибыл (слит): его PR в main под этим номером; переносится только в трек-архив "
         "{archive}; новая работа — новый вагон (tracks car add)"
     ),
-    "tracks.blocker_closed": "трек {track} ({state}) не берёт вагонов; `depot2 tracks reopen {track}` открывает его",
+    "tracks.blocker_closed": "трек {track} ({state}) не берёт вагонов; `{depot2} tracks reopen {track}` открывает его",
     "tracks.closed_state": "закрыт {at}",
     "tracks.closed_state_why": "закрыт {at}: {why}",
-    "tracks.closed_no_car": "{track} ({state}) не берёт новых вагонов; `depot2 tracks reopen {track}` открывает его",
+    "tracks.closed_no_car": "{track} ({state}) не берёт новых вагонов; `{depot2} tracks reopen {track}` открывает его",
     "tracks.archive_off": "трека-архива нет: задайте tracks.archive (tr-NNNN) в конфиге",
     "tracks.archive_missing": (
-        "tracks.archive называет {archive}, а такого трека нет: `depot2 tracks add` создаёт трек, его номер — туда"
+        "tracks.archive называет {archive}, а такого трека нет: `{depot2} tracks add` создаёт трек, его номер — туда"
     ),
     "tracks.already_closed": "{track} уже закрыт ({state})",
     "tracks.archive_stays_open": (
@@ -1669,15 +1673,15 @@ MESSAGES = {
         "{track} не закрывается: открытые вагоны — {cars}; сначала каждый довести (stack done, tracks "
         "car set --status) или перенести в другой трек (tracks car move REF --to tr-NNNN)"
     ),
-    "tracks.no_archive_closed": "трек-архив {archive} ({state}) не берёт вагонов: сначала `depot2 tracks reopen {archive}`",
+    "tracks.no_archive_closed": "трек-архив {archive} ({state}) не берёт вагонов: сначала `{depot2} tracks reopen {archive}`",
     "tracks.close_stuck": "{track} не закрывается: эти вагоны не переносятся в архив — {cars}; ничего не перенесено",
     "tracks.archive_why": "его трек {track} закрыт",
     "tracks.archived": (
         "{track}: в архив {archive} перенесено вагонов: {n}, каждый со всей историей; старые номера находят их"
     ),
     "tracks.closed_line": (
-        "{track} закрыт: в списках не показывается (`depot2 tracks --all` показывает), новых вагонов "
-        "не берёт; `depot2 tracks reopen {track}` открывает его"
+        "{track} закрыт: в списках не показывается (`{depot2} tracks --all` показывает), новых вагонов "
+        "не берёт; `{depot2} tracks reopen {track}` открывает его"
     ),
     "tracks.not_closed": "{track} не закрыт: открывать нечего",
     "tracks.moved": (
@@ -1704,7 +1708,7 @@ MESSAGES = {
     "tracks.on_requeue": "{ref} → готов ({oid} в голове очереди стека, на доработку; PR #{pr})",
     "tracks.on_back": (
         "{ref} → {status}, назад на трек как был: бриф и ветка при нём, связь со стеком снята "
-        "({oid} вышел); снова в стек: depot2 tracks car stack {ref}"
+        "({oid} вышел); снова в стек: {depot2} tracks car stack {ref}"
     ),
     "tracks.open_n": "открыто {n}",
     "tracks.in_trains": "в поездах: {names}",
@@ -1712,9 +1716,9 @@ MESSAGES = {
     "tracks.md_heading": "## Треки",
     "tracks.md_header": "| № | Трек | Вагонов (готово / всего) | Effort (ожидаемо / потрачено) | Состояние | Этапы вагонов |",
     "tracks.md_empty": "| — | (пусто) | | | | |",
-    "tracks.md_hidden": "Пройденных треков не показано: {n} (`depot2 tracks --all`).",
-    "tracks.md_hidden_closed": "Закрытых треков не показано: {n} (`depot2 tracks --all`).",
-    "tracks.md_legend": "Трек — тема и её вагоны; кто за кем едет и сколько путей берёт — поезда (`depot2 trains --md`).",
+    "tracks.md_hidden": "Пройденных треков не показано: {n} (`{depot2} tracks --all`).",
+    "tracks.md_hidden_closed": "Закрытых треков не показано: {n} (`{depot2} tracks --all`).",
+    "tracks.md_legend": "Трек — тема и её вагоны; кто за кем едет и сколько путей берёт — поезда (`{depot2} trains --md`).",
     "tracks.car_md_heading": "## Трек {id} {title}",
     "tracks.car_md_state": "Состояние: {state}. Effort (ожидаемо / потрачено): {effort}.",
     "tracks.car_md_header": (
@@ -1741,9 +1745,9 @@ MESSAGES = {
     "tracks.dropped_n": "(+{n} снят)",
     "tracks.stage_legend": (
         "Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → в очереди → в пути "
-        "→ прибыл, или списан; документация — `depot2 car stage tr-…:N docs`, нужна ли — "
+        "→ прибыл, или списан; документация — `{depot2} car stage tr-…:N docs`, нужна ли — "
         "`tracks car set --docs yes|no` или строка эскиза «Документация: нужна»; история — "
-        "`depot2 car show tr-…:N`."
+        "`{depot2} car show tr-…:N`."
     ),
     "tracks.post_item": "{id}{car} PR #{pr} (CI {ci}, ждёт {age})",
     "tracks.post_line": "Пост-стек — ждут мерджа владельца ({n}/{cap}, путь не держат): {items}.",
@@ -1776,12 +1780,12 @@ MESSAGES = {
     "trains.after": "после {text}",
     "trains.no_pr": "{ref}: нет PR",
     "trains.gate_all_closed": "в «{state}»: все вагоны закрыты",
-    "trains.gate_passed": "в «{state}»: ворота пройдены — `depot2 trains state {name} {to}`",
-    "trains.gate_passed_owner": "в «{state}»: ворота пройдены — `depot2 trains state {name} {to}` (слово владельца)",
-    "trains.gate_passed_word": "в «{state}»: ворота пройдены — `depot2 trains state {name} {to}` --word «…»",
+    "trains.gate_passed": "в «{state}»: ворота пройдены — `{depot2} trains state {name} {to}`",
+    "trains.gate_passed_owner": "в «{state}»: ворота пройдены — `{depot2} trains state {name} {to}` (слово владельца)",
+    "trains.gate_passed_word": "в «{state}»: ворота пройдены — `{depot2} trains state {name} {to}` --word «…»",
     "trains.gate_waits": "в «{state}» ждёт: {miss}",
     "trains.slot_only_impl": (
-        "поезд {name} — «{state}»: его вагоны берут путь только в «имплементации» (`depot2 trains state {name} impl`)"
+        "поезд {name} — «{state}»: его вагоны берут путь только в «имплементации» (`{depot2} trains state {name} impl`)"
     ),
     "trains.slots_full": "поезд {name} держит путей уже {busy} из {n} ({cars})",
     "trains.why_parked": "запаркован: {reason}",
@@ -1792,10 +1796,10 @@ MESSAGES = {
     "trains.state_moved_forced": "{name}: «{was}» → «{to}» (ворота с --force: {gates})",
     "trains.pr_queued_already": "{ref}: PR #{n} в мердж-очереди уже",
     "trains.enqueue_failed": "{name}: в «мердж-очередь» не встал — {ref}: {said}\n{back}\nСостояние поезда — «{state}», как было.",
-    "trains.off_hint": "или снять с поезда: `depot2 trains car drop {name} {ref} --why «…»`",
-    "trains.plan_no_pr": "{ref}: нет PR — `depot2 tracks car set {ref} --pr N`, {off}",
-    "trains.plan_same_pr": "{ref}: PR #{n} — тот же, что у {other}: `depot2 tracks car set {ref} --pr N`, {off}",
-    "trains.plan_refused": "{ref}: {said} — поправить PR или вагон (другой PR: `depot2 tracks car set {ref} --pr N`), {off}",
+    "trains.off_hint": "или снять с поезда: `{depot2} trains car drop {name} {ref} --why «…»`",
+    "trains.plan_no_pr": "{ref}: нет PR — `{depot2} tracks car set {ref} --pr N`, {off}",
+    "trains.plan_same_pr": "{ref}: PR #{n} — тот же, что у {other}: `{depot2} tracks car set {ref} --pr N`, {off}",
+    "trains.plan_refused": "{ref}: {said} — поправить PR или вагон (другой PR: `{depot2} tracks car set {ref} --pr N`), {off}",
     "trains.plan_not_ready": (
         "{name}: в «мердж-очередь» встаёт весь поезд или ничего — не готовы {bad} из {all} "
         "вагонов:\n{list}\nНичего не записано: очередь и поезд как были."
@@ -1804,7 +1808,7 @@ MESSAGES = {
     "trains.take_back_nothing": "Откатывать нечего: до него этот вызов в очередь ничего не поставил.",
     "trains.take_back_head": "Откачено ({why}):",
     "trains.take_back_dropped": "- {ref}: {id} PR #{pr} снят с мердж-очереди",
-    "trains.take_back_failed": "- {ref}: {id} PR #{pr} не снят ({err}) — снять руками: `depot2 merge drop {pr} --reason «{why}»`",
+    "trains.take_back_failed": "- {ref}: {id} PR #{pr} не снят ({err}) — снять руками: `{depot2} merge drop {pr} --reason «{why}»`",
     "trains.renamed_car": "поезд {name}: {old} → {new}, на том же месте ({pos})",
     "trains.renamed_after": "поезд {name}: старт после {old} → после {new}",
     "trains.taken_by_hand": "note: поезд {name} — «{state}»: {ref} взят на путь вручную",
@@ -1850,9 +1854,9 @@ MESSAGES = {
     "trains.unpriced": "вагонов без оценки: {n}",
     "trains.states_legend": (
         "Поезд: дизайн → имплементация → мердж-очередь → прибыл, или списан; ворота — "
-        "`depot2 trains state ИМЯ impl|merge` (с --force --why «…» мимо них), назад — без ворот."
+        "`{depot2} trains state ИМЯ impl|merge` (с --force --why «…» мимо них), назад — без ворот."
     ),
-    "trains.freed_repair": "{id} (ремонт, вне очереди) — `depot2 stack start {id}`",
+    "trains.freed_repair": "{id} (ремонт, вне очереди) — `{depot2} stack start {id}`",
     "trains.freed_pick": "{track}:{n} (поезд {train} {tp}, вагон {cp}) — `{cmd}`",
     "trains.freed_takes": "Свободный путь берёт (trains next): {list}",
     "trains.freed_nothing": "Свободный путь (trains next): с автозапуском брать нечего",
@@ -1903,13 +1907,13 @@ MESSAGES = {
     "gates.docs_word.passed": "этап пройден",
     "gates.docs_word.skipped": "этапа не было",
     "gates.size_l": "размер L",
-    "gates.checks_missing": "в брифе нет разделов трёх проверок: {sections} (depot2 principles checks)",
+    "gates.checks_missing": "в брифе нет разделов трёх проверок: {sections} ({depot2} principles checks)",
     "gates.checks_no_brief": "три проверки: нет брифа, нечего проверить",
     "gates.no_brief": "нет брифа",
     "gates.brief_not_found": "бриф не найден: {path}",
     "gates.open_questions": "открытые вопросы: {n} ({list})",
     "gates.after_unmet": "after не выполнен: {blockers}",
-    "gates.project_required": "проект обязателен ({need}), этапа «проект» не было (depot2 car stage … project)",
+    "gates.project_required": "проект обязателен ({need}), этапа «проект» не было ({depot2} car stage … project)",
     "gates.post_full_slot": (
         "пост-стек полон ({used}/{cap}): {oid} остаётся на пути; сначала владелец вливает один (stack done) или один "
         "уходит назад в работу (stack start)"
@@ -1940,12 +1944,12 @@ MESSAGES = {
         "Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → в очереди → в пути → "
         "прибыл, или списан; документация держит путь сборки, а вагон, которому она нужна (`tracks "
         "car set --docs yes` или строка эскиза «Документация: нужна»), идёт в приёмку только через "
-        "неё (`depot2 car stage ID docs`); история — `depot2 car show ID`."
+        "неё (`{depot2} car stage ID docs`); история — `{depot2} car show ID`."
     ),
     "in.stack.yes": r"да",
     "in.stack.no": r"нет",
     "stack.queue_full": (
-        "очередь полна ({n}): место освобождает depot2 stack done ID --reason «…» (что уже не нужно) "
+        "очередь полна ({n}): место освобождает {depot2} stack done ID --reason «…» (что уже не нужно) "
         "или stack start ID (голова очереди — на путь)"
     ),
     "stack.running": "агент работает",
@@ -1995,7 +1999,7 @@ MESSAGES = {
     "stack.legend_lock": "Замок: {means}.",
     "stack.legend_autostart": "Автозапуск: {means}.",
     "stack.legend_priority": "Приоритет: {means}.",
-    "stack.marks_head": "Оценка по принципам (`depot2 tracks car check <вагон>`; ворота — приоритет 1, балл — приоритет 2):",
+    "stack.marks_head": "Оценка по принципам (`{depot2} tracks car check <вагон>`; ворота — приоритет 1, балл — приоритет 2):",
     "stack.ci.green": "зелёный",
     "stack.ci.red": "красный",
     "stack.ci.running": "идёт",
@@ -2172,7 +2176,7 @@ MESSAGES = {
     "rules.heading": "## Правила для сборщиков ({ts})",
     "rules.none": "Правил нет: rules.files в конфиге не называет ни одного файла (README «Rules for builders»).",
     "rules.summary": (
-        "Файлов {n} (rules.files), показано {shown}. Только чтение; тексты — `depot2 rules --json` и "
+        "Файлов {n} (rules.files), показано {shown}. Только чтение; тексты — `{depot2} rules --json` и "
         "вкладка «Правила» веб-вида."
     ),
     "rules.header": "| Заголовок | Файл | Размер | Дата |",
@@ -2184,13 +2188,13 @@ MESSAGES = {
     "queues.ov.heading": "## Очереди ({ts})",
     "queues.ov.header": "| Очередь | Открыто | Приоритет | Сверху | Команда |",
     "queues.ov.priority_legend": (
-        "Приоритет: открытые по приоритету 1-10 (P10 — важнее всего; `depot2 priority ID N`); "
+        "Приоритет: открытые по приоритету 1-10 (P10 — важнее всего; `{depot2} priority ID N`); "
         "«Сверху» — по нему же; у принципов «Сверху» — принципы третьей проверки (③, "
-        "`depot2 principles checks`)."
+        "`{depot2} principles checks`)."
     ),
     "queues.ov.stages": (
         "Этапы вагонов (стек, открытые вагоны треков; без прибывших и списанных): {counts}; история "
-        "вагона — `depot2 car show ID`."
+        "вагона — `{depot2} car show ID`."
     ),
     # --- добавки раунда: мозговые штурмы и заказы (extras.py) ---
     "extras.brainstorm.approved": "одобрен, ждёт запуска",
@@ -2235,15 +2239,15 @@ MESSAGES = {
     "push.no_dir": "backup.git.scan_pushed_args без {{dir}}: скан не увидел бы того, что уйдёт",
     "push.no_git": "нет git в PATH",
     "push.w_foreign": "⚠ пуш депо: отметка от {source}, а не от этой папки; фоновых пушей нет",
-    "push.w_never_err": "⚠ депо ещё не пушилось в {remote}: {reason} (depot2 backup --status)",
-    "push.w_never": "⚠ депо ещё не пушилось в {remote}: первый пуш — depot2 backup --push",
-    "push.w_failed": "⚠ пуш депо в {remote} не прошёл (не отправлено коммитов: {n}): {reason} (depot2 backup --status)",
+    "push.w_never_err": "⚠ депо ещё не пушилось в {remote}: {reason} ({depot2} backup --status)",
+    "push.w_never": "⚠ депо ещё не пушилось в {remote}: первый пуш — {depot2} backup --push",
+    "push.w_failed": "⚠ пуш депо в {remote} не прошёл (не отправлено коммитов: {n}): {reason} ({depot2} backup --status)",
     "push.w_hung": "⚠ пуш депо в {remote}: фоновый пуш не закончился (лог {log})",
     "push.w_not_started": "⚠ пуш депо не запущен: {reason}",
     "push.w_no_branch": "⚠ пуш депо в {remote}: HEAD не на ветке, пуша нет",
-    "push.started": "· пуш депо в {remote}: коммитов на очереди {n}, запущен в фоне (depot2 backup --status)",
+    "push.started": "· пуш депо в {remote}: коммитов на очереди {n}, запущен в фоне ({depot2} backup --status)",
     "push.started_writes": (
-        "· пуш депо в {remote}: коммитов на очереди {n}, записей в базу {w}, запущен в фоне (depot2 backup --status)"
+        "· пуш депо в {remote}: коммитов на очереди {n}, записей в базу {w}, запущен в фоне ({depot2} backup --status)"
     ),
     "push.bad_export": "backup.git.export {folder}: нужно простое имя папки депо (без точек) или null",
     "push.export_foreign": (
@@ -2267,8 +2271,8 @@ MESSAGES = {
     "push.r_code": "git push: код {code}",
     "push.scan_missing": "нет скана {path} (backup.git.scan): пуша нет",
     "push.scan_timeout": "скан не уложился в {s} с: пуша нет",
-    "push.scan_dirty_push": "скан не CLEAN (то, что уйдёт пушем), пуша нет: запусти скан руками, затем depot2 backup --push",
-    "push.scan_dirty_files": "скан не CLEAN (файлы), пуша нет: запусти скан руками, затем depot2 backup --push",
+    "push.scan_dirty_push": "скан не CLEAN (то, что уйдёт пушем), пуша нет: запусти скан руками, затем {depot2} backup --push",
+    "push.scan_dirty_files": "скан не CLEAN (файлы), пуша нет: запусти скан руками, затем {depot2} backup --push",
     "push.push_timeout": "git push: не уложился в {s} с",
     "push.diverged": "remote разошёлся, нужен владелец",
     "push.refused": "remote отказал: {summary}",
@@ -2325,13 +2329,13 @@ MESSAGES = {
     "backup.v_tar_x": "tar -x: код {code}",
     "backup.v_fsck": "git fsck: код {code}",
     "backup.w_foreign": "⚠ бэкап команды: отметка от {source}, а не от этой папки; фоновых запусков нет",
-    "backup.w_never_err": "⚠ бэкап команды ещё не делался: {reason} (depot2 backup --status)",
-    "backup.w_never": "⚠ бэкап команды ещё не делался: первый запуск — depot2 backup --drive --now",
-    "backup.w_old_err": "⚠ бэкап команды не делался {h} ч: {reason} (depot2 backup --status)",
+    "backup.w_never_err": "⚠ бэкап команды ещё не делался: {reason} ({depot2} backup --status)",
+    "backup.w_never": "⚠ бэкап команды ещё не делался: первый запуск — {depot2} backup --drive --now",
+    "backup.w_old_err": "⚠ бэкап команды не делался {h} ч: {reason} ({depot2} backup --status)",
     "backup.w_hung": "⚠ бэкап команды не делался {h} ч: фоновый запуск не закончился (лог {log})",
     "backup.check_crashed": "⚠ бэкап команды: проверка упала: {kind}: {error}",
     "backup.push_check_crashed": "⚠ пуш депо: проверка упала: {kind}: {error}",
-    "backup.started": "· бэкап команды: последний {h} ч назад, запущен в фоне (depot2 backup --status)",
+    "backup.started": "· бэкап команды: последний {h} ч назад, запущен в фоне ({depot2} backup --status)",
     "backup.not_started": "⚠ бэкап команды не запущен: {reason}",
     # === мердж-очередь, её рабочие копии и пробы, принципы, отметки ===
     # --- оценка по принципам (marks.py) ---
@@ -2343,7 +2347,7 @@ MESSAGES = {
     "marks.section": "Проверка по принципам",
     "marks.format": "`- 20: ок — как сделано`, `- 26: не касается`, `- 4: нарушен — что; взамен …`",
     "marks.legend": (
-        "Оценка по принципам (`depot2 tracks car check <вагон>`): приоритет 1 — ворота (у каждого строка, "
+        "Оценка по принципам (`{depot2} tracks car check <вагон>`): приоритет 1 — ворота (у каждого строка, "
         "ни один не «нарушен»: иначе `stack post` и `merge add` не пускают); приоритет 2 — балл вагона: "
         "ок +1, не касается 0, нарушен -1; нет строки — «не проверен». Источник — раздел «{section}» в "
         "теле PR."
@@ -2357,11 +2361,11 @@ MESSAGES = {
     "marks.score_counts": " (ок {ok} · не касается {na} · нарушен {bad})",
     "marks.score_unchecked": "; не проверены: {labels}",
     "marks.score_unchecked_n": ", не проверено {n}",
-    "marks.text_not_needed": "принципы не нужны (третья проверка пуста: `depot2 principles checks`)",
-    "marks.text_not_read": "не проверен: строк по принципам нет (раздел «{section}» в PR; `depot2 tracks car check`)",
+    "marks.text_not_needed": "принципы не нужны (третья проверка пуста: `{depot2} principles checks`)",
+    "marks.text_not_read": "не проверен: строк по принципам нет (раздел «{section}» в PR; `{depot2} tracks car check`)",
     "marks.cell_not_needed": "не нужны (третья проверка пуста)",
     "marks.md_heading": "## Оценка {ref} по принципам",
-    "marks.md_empty": "Третья проверка пуста: принципов с `check: true` нет (`depot2 principles checks`).",
+    "marks.md_empty": "Третья проверка пуста: принципов с `check: true` нет (`{depot2} principles checks`).",
     "marks.md_gates_passed": "Ворота (приоритет 1): пройдены.",
     "marks.md_gates_failed": "Ворота (приоритет 1): не пройдены: {parts}.",
     "marks.md_score": "Балл (приоритет 2): {score}.",
@@ -2408,7 +2412,7 @@ MESSAGES = {
     "principles.means.1": "у каждого строка, и ни один не «нарушен» — иначе вагон не идёт в приёмку и в мердж",
     "principles.means.2": "ок +1, не касается 0, нарушен -1; нет строки — «не проверен»",
     "principles.banner": (
-        "> Собран из депо (`depot2 principles render`); править через `depot2 principles` "
+        "> Собран из депо (`{depot2} principles render`); править через `{depot2} principles` "
         "(add, set, replace, drop), не руками: между рендерами файл только для чтения."
     ),
     "principles.banner_words": "Собран из депо",
@@ -2430,11 +2434,11 @@ MESSAGES = {
     "principles.title": "Принципы дизайна",
     "principles.import_lossy": "импорт с потерями, ничего не записано: {lost}",
     "principles.md_header": "| Принцип | Раздел | Дата | Слова владельца | Подпункты | Статус |",
-    "principles.md_empty": "| (пусто: `depot2 principles import FILE`) | | | | | |",
+    "principles.md_empty": "| (пусто: `{depot2} principles import FILE`) | | | | | |",
     "principles.md_footer": (
-        "Действуют {n} из {of}{first}; ③ — в третьей проверке (`depot2 principles checks`). Файл: "
-        "{file} — собран из депо (`depot2 principles render`), править через "
-        "`depot2 principles add|set|replace|drop`."
+        "Действуют {n} из {of}{first}; ③ — в третьей проверке (`{depot2} principles checks`). Файл: "
+        "{file} — собран из депо (`{depot2} principles render`), править через "
+        "`{depot2} principles add|set|replace|drop`."
     ),
     "principles.md_first": "; показаны первые {n}",
     "principles.md_no_file": "ещё нет",
@@ -2452,23 +2456,23 @@ MESSAGES = {
         "по строке на каждый принцип ниже: {format} — как сделано, «не касается» или «нарушен» с "
         "тем, что взамен; депо читает эти строки из тела PR и ставит вагону оценку."
     ),
-    "principles.checks_heading": "## Три проверки (`depot2 principles checks`)",
+    "principles.checks_heading": "## Три проверки (`{depot2} principles checks`)",
     "principles.checks_intro": (
         "Каждый эскиз, бриф, PR и раунд команды проходит три проверки; у принципов приоритета 1 — "
         "ворота, у остальных — балл вагона."
     ),
     "principles.checks_third": "3. **{title}** — по строке на каждый принцип: {format}.",
-    "principles.checks_none": "     - (нет: `depot2 principles set pc-… --check yes`)",
+    "principles.checks_none": "     - (нет: `{depot2} principles set pc-… --check yes`)",
     "principles.checks_where": (
         "В брифе — разделы «Сверка с кодом» и «{section}» (ворота DoR, пункт `checks`). В теле "
         "PR — раздел «{section}», по строке на каждый принцип выше: депо читает его при "
         "`stack post` и `merge add` (ворота DoD, пункт `principles`) и ставит вагону оценку — "
-        "ворота и балл (`depot2 tracks car check <вагон>`)."
+        "ворота и балл (`{depot2} tracks car check <вагон>`)."
     ),
     "principles.round_none": "нет",
     "principles.round_no_checks": "принципов с check: true нет",
     "principles.round_line": (
-        "Три проверки (`depot2 principles checks`): (1) слова владельца, (2) «Сверка с кодом», "
+        "Три проверки (`{depot2} principles checks`): (1) слова владельца, (2) «Сверка с кодом», "
         "(3) проверка по принципам — {third}. Сверяйте тему раунда с ними и с принципами ниже; "
         "нарушение называйте прямо, с тем, что взамен."
     ),
@@ -2558,7 +2562,7 @@ MESSAGES = {
     "merge.smoke.skipped": "пропущен",
     "merge.smoke.bad": "НЕ ок",
     "merge.means": (
-        "PR по слову владельца (дословно в депо), по одному, в порядке добавления (`depot2 merge`); провал "
+        "PR по слову владельца (дословно в депо), по одному, в порядке добавления (`{depot2} merge`); провал "
         "останавливает очередь до `merge resume` или `merge drop`; «ждёт GitHub» (задание не стартовало) — "
         "не стоп"
     ),
@@ -2628,14 +2632,14 @@ MESSAGES = {
     "merge.st_status": "в мердж-очереди ({id})",
     "merge.why_dropped": "снят с мердж-очереди: {reason}",
     "merge.stopped_at": "остановлена на #{pr}",
-    "merge.resume_or_drop": "`depot2 merge resume {pr}` или `depot2 merge drop {pr} --reason …`",
+    "merge.resume_or_drop": "`{depot2} merge resume {pr}` или `{depot2} merge drop {pr} --reason …`",
     "merge.runner_working": "работает (pid {pid})",
     "merge.runner_idle_empty": "не запущен, очередь пуста",
     "merge.runner_idle": "не едет, очередь {n}{why} — {how}",
     "merge.ensure_riding": "исполнитель мердж-очереди уже едет (pid {pid}): второго не запускаю",
     "merge.ensure_empty": "мердж-очередь пуста: нечего везти",
     "merge.ensure_stopped": "мердж-очередь остановлена на {id} #{pr}: {reason} — исполнителя не запускаю",
-    "merge.ensure_after_fix": '  после починки: depot2 merge resume {pr}; или: depot2 merge drop {pr} --reason "…"',
+    "merge.ensure_after_fix": '  после починки: {depot2} merge resume {pr}; или: {depot2} merge drop {pr} --reason "…"',
     "merge.ensure_start": "исполнитель не едет{was}, в очереди {n}: запускаю",
     "merge.ensure_stale_lock": " (в замке был pid {pid}, замок свободен)",
     "merge.ensure_started": "исполнитель едет (pid {pid}); лог: {log}",
@@ -2903,7 +2907,7 @@ MESSAGES = {
     "bundle.empty": "(пусто)",
     "bundle.pr_files": "PR #{n}: изменённые файлы ({count})",
     "bundle.pr_files_what": "список файлов PR",
-    "bundle.principles": "Принципы дизайна и три проверки (depot2 principles)",
+    "bundle.principles": "Принципы дизайна и три проверки ({depot2} principles)",
     "bundle.principles_what": "принципы",
     "bundle.title.ballot": "Вопросы бюллетеня",
     "bundle.title.discuss": "Тема обсуждения",
@@ -3102,7 +3106,7 @@ MESSAGES = {
     "report.bs_reason": "- Почему нет: {text}",
     "report.bs_run": (
         "- Тема: `{file}`. Запуск (оркестратор, сразу после этого раунда): "
-        "`depot2 round --kind brainstorm --brainstorm {id}`"
+        "`{depot2} round --kind brainstorm --brainstorm {id}`"
     ),
     "report.orders_head": "## Заказы",
     "report.order_placed": (
@@ -3150,7 +3154,7 @@ MESSAGES = {
     "webui.no_api": "нет такого API: /api/{name}",
     "webui.migrate_pending": (
         "данные депо ждут миграции (схема {old} → {new}): её делает первая пишущая команда "
-        "депо или `depot2 migrate`; показ данных не пишет"
+        "депо или `{depot2} migrate`; показ данных не пишет"
     ),
     "webui.read_failed": (
         "состояние депо сейчас не дочитать ({kind}: {error}); страница повторит при следующем обновлении"
@@ -3270,7 +3274,7 @@ MESSAGES = {
     "web.merge.place": "мердж-очередь: {pos}-й из {total} ({id}, {status})",
     "web.merge.idle": "очередь {n}, исполнитель не едет",
     "web.merge.idle_stopped": (
-        "остановлена на #{pr} (<code>depot2 merge resume {pr}</code> или <code>merge drop</code>)"
+        "остановлена на #{pr} (<code>{depot2} merge resume {pr}</code> или <code>merge drop</code>)"
     ),
     "web.merge.wt_removed": "копия удалена ({mb} MB)",
     "web.merge.wt_kept": "копия не тронута",
@@ -3297,8 +3301,8 @@ MESSAGES = {
     "web.mq.github": "ждёт GitHub на шаге «{step}»: {reason} (с {since}, {age}; перезапусков {reruns})",
     "web.mq.stopped": "остановлен на шаге «{step}», {at} ({ago}): {reason}",
     "web.mq.todo": (
-        "что сделать: после исправления <code>depot2 merge resume {pr}</code>; или "
-        "<code>depot2 merge drop {pr} --reason …</code>"
+        "что сделать: после исправления <code>{depot2} merge resume {pr}</code>; или "
+        "<code>{depot2} merge drop {pr} --reason …</code>"
     ),
     "web.mq.empty": "мердж-очередь пуста",
     "web.mq.none_merged": "очередь ещё не смерджила ни одного PR",
@@ -3355,7 +3359,7 @@ MESSAGES = {
     "web.trains.merge": "мердж-очередь: <b>{n}</b>",
     "web.trains.merge_running": "(едет)",
     "web.trains.ready": "в имплементацию можно: {trains}",
-    "web.trains.none": "живых поездов нет: depot2 trains add --name … --title …",
+    "web.trains.none": "живых поездов нет: {depot2} trains add --name … --title …",
     "web.trains.done_group": "Прибывшие и снятые поезда ({n})",
     "web.trains.at_work": "Составы в работе",
     "web.trains.at_work_note": "вагоны сцеплены за своим локомотивом; цвет — этап",
@@ -3383,7 +3387,7 @@ MESSAGES = {
     "web.slot.n": "путь {n}",
     "web.slot.in_slot": "на пути {age}",
     "web.slot.no_agent": "агента нет",
-    "web.slot.no_agent_car": "агента нет: depot2 agents start {ref} --role build",
+    "web.slot.no_agent_car": "агента нет: {depot2} agents start {ref} --role build",
     "web.slot.and_more": "и ещё {n}",
     "web.slot.over": "⚠ сверх лимита: занято {used} из {max}",
     "web.slot.all_taken": "все заняты: свободно 0 из {max}",
@@ -3399,7 +3403,7 @@ MESSAGES = {
     "web.agent.started": "начал {at}",
     "web.agent.stack": "стек {slot} {object}",
     "web.agent.forced": "⚑ ворота с --force",
-    "web.agent.none": "{id}: нет такого агента (depot2 agents --all)",
+    "web.agent.none": "{id}: нет такого агента ({depot2} agents --all)",
     "web.agent.h": "Агент",
     "web.agent.finished": "Закончил",
     "web.agent.stopped": "Остановлен",
@@ -3448,19 +3452,19 @@ MESSAGES = {
     "web.agents.stop_at": "новый агент — пока окно лимита ниже {pct} % (usage.stop_at)",
     "web.agents.out": "Запасные пути — живые вне путей",
     "web.agents.recent": "Недавние",
-    "web.agents.none_ended": "закончивших агентов ещё нет: depot2 agents --all",
+    "web.agents.none_ended": "закончивших агентов ещё нет: {depot2} agents --all",
     "web.agents.legend": (
         "Состояние: работает — новые строки в транскрипте; молчит — ни строки дольше {silent} мин "
         "(agents.silent_min); ждёт фон — ход кончен, а своя фоновая работа ещё идёт: жив, продолжит, когда "
         "она отчитается; закончил — транскрипт закрыт, траты записаны на вагон (не сведён — "
-        "ещё не записаны: depot2 agents settle); остановлен — "
-        "depot2 agents stop; не привязан — нет depot2 agents attach. Траты — по транскрипту, в %UW "
+        "ещё не записаны: {depot2} agents settle); остановлен — "
+        "{depot2} agents stop; не привязан — нет {depot2} agents attach. Траты — по транскрипту, в %UW "
         "и MTok."
     ),
     "web.dec.count_found": "найдено {n} из {total}",
     "web.dec.none": "решений ещё нет",
     "web.dec.note": (
-        "Новые сверху. Пишет их <code>depot2 decide</code>; здесь только показ (<code>depot2 decisions</code>)."
+        "Новые сверху. Пишет их <code>{depot2} decide</code>; здесь только показ (<code>{depot2} decisions</code>)."
     ),
     "web.q.stopped_at": "остановились на {point}",
     "web.q.points_left": "осталось пунктов {n}: {points}",
@@ -3514,11 +3518,11 @@ MESSAGES = {
     "web.pc.active": "действуют <b>{n}</b>",
     "web.pc.replaced": "заменено {n}",
     "web.pc.dropped": "снято {n}",
-    "web.pc.third": "третья проверка: {checks} (<code>depot2 principles checks</code>)",
+    "web.pc.third": "третья проверка: {checks} (<code>{depot2} principles checks</code>)",
     "web.pc.none": "нет",
-    "web.pc.file": "файл собран из депо: <code>{file}</code>, правка — <code>depot2 principles</code>",
-    "web.pc.no_file": "в депо ещё нет принципов: <code>depot2 principles import FILE</code>",
-    "web.pc.third_title": "третья проверка: depot2 principles checks",
+    "web.pc.file": "файл собран из депо: <code>{file}</code>, правка — <code>{depot2} principles</code>",
+    "web.pc.no_file": "в депо ещё нет принципов: <code>{depot2} principles import FILE</code>",
+    "web.pc.third_title": "третья проверка: {depot2} principles checks",
     "web.pc.gates": "ворота",
     "web.pc.score": "балл",
     "web.pc.words": "слов владельца: {n}",
@@ -3584,7 +3588,7 @@ MESSAGES = {
     "web.panel.train": "Поезд",
     "web.panel.none": "нет",
     "web.panel.prio": "Приоритет",
-    "web.panel.prio_hint": "из 10 (10 — важнее всего): <code>depot2 priority {ref} N</code>",
+    "web.panel.prio_hint": "из 10 (10 — важнее всего): <code>{depot2} priority {ref} N</code>",
     "web.panel.size": "Размер",
     "web.panel.effort": "Effort (оценка / факт)",
     "web.panel.status": "Статус",
@@ -3670,12 +3674,12 @@ MESSAGES = {
     "loco.self": "{lead} — это сам локомотив",
     "loco.already": "{ref} уже едет за {lead}",
     "loco.other_lead": (
-        "{ref} едет за {other}: вагон едет за одним локомотивом (сначала depot2 tracks car uncarry "
+        "{ref} едет за {other}: вагон едет за одним локомотивом (сначала {depot2} tracks car uncarry "
         "{other} {ref} --why «…»)"
     ),
     "loco.is_lead": "{ref} сам локомотив (тянет {n}): локомотив не прицепляют",
     "loco.car_done": "{ref} — {status}: тянуть нечего",
-    "loco.own_object": ("у {ref} свой объект стека {st}: он едет сам (сначала depot2 stack done {st} --car back)"),
+    "loco.own_object": ("у {ref} свой объект стека {st}: он едет сам (сначала {depot2} stack done {st} --car back)"),
     "loco.own_run": "{ref} — {status} сам по себе: он едет сам",
     "loco.own_pr": (
         "у {ref} свой PR #{pr}: у локомотива один PR ({lead}); сцепленный, он берёт PR {lead}, а #{pr} "
@@ -3699,7 +3703,7 @@ MESSAGES = {
         "{ref}: своя ветка {branch}, не {lead} — с --force ({why}); agents next даст его прогону тоже только с --force"
     ),
     "loco.other_area": (
-        "другая область: у {ref} «{area}», {lead} тянет «{lead_area}» (depot2 tracks car set REF --area …)"
+        "другая область: у {ref} «{area}», {lead} тянет «{lead_area}» ({depot2} tracks car set REF --area …)"
     ),
     "loco.size": "размер {size}: {ref} — локомотив тянет {sizes} (locomotive.sizes)",
     "loco.no_size": "не задан",
@@ -3737,31 +3741,31 @@ MESSAGES = {
     "tracks.lead_scrapped_why": "его локомотив {lead} списан",
     "tracks.lead_scrapped_left": "{ref} отцеплен от списанного {lead}: назад на свой трек, {status}, «{stage}»",
     "tracks.rides_status": (
-        "{ref} едет за {lead}: его статус — за локомотивом (ехать самому: depot2 tracks car "
+        "{ref} едет за {lead}: его статус — за локомотивом (ехать самому: {depot2} tracks car "
         "uncarry {lead} {ref} --why «…»)"
     ),
     "tracks.rides_stack": (
-        "{ref} едет за {lead}: в стек идёт с локомотивом (depot2 tracks car stack {lead}); ехать "
-        "самому: depot2 tracks car uncarry {lead} {ref} --why «…»"
+        "{ref} едет за {lead}: в стек идёт с локомотивом ({depot2} tracks car stack {lead}); ехать "
+        "самому: {depot2} tracks car uncarry {lead} {ref} --why «…»"
     ),
     "tracks.why_with_model": "--why — вместе с --model или --effort",
     "tracks.model_needs_why": "не по умолчанию — только с причиной: {what} — --why «…»",
     "tracks.default_word": "по умолчанию",
     "tracks.status_rides": "за {lead}: {status}",
     "stages.rides": (
-        "{ref} едет за {lead}: его этап — за локомотивом (depot2 car stage {lead} …); --force --why «…» "
+        "{ref} едет за {lead}: его этап — за локомотивом ({depot2} car stage {lead} …); --force --why «…» "
         "двигает его отдельно"
     ),
     "trains.what_lead": "[локомотив, тянет {k}/{n}] {title}",
     "trains.what_rides": "↳ {title} (за {lead})",
     "trains.locos_head": "Локомотивы:",
     "agents.rides_build": (
-        "{ref} едет за {lead}: его собирают в запуске локомотива (depot2 agents start {lead} --role build)"
+        "{ref} едет за {lead}: его собирают в запуске локомотива ({depot2} agents start {lead} --role build)"
     ),
     "agents.own_branch_rides": "он едет за {lead}",
     "agents.lead_not_queued": "{ref} не поставлен в очередь: {why}",
     "agents.lead_delivered": (
-        "{ref} не поставлен в очередь: сдан прогоном {by} ({at}); дать его снова — depot2 agents carry {id} {ref}"
+        "{ref} не поставлен в очередь: сдан прогоном {by} ({at}); дать его снова — {depot2} agents carry {id} {ref}"
     ),
     "cli.agent_model": "{car}: модель {model}, усилие {effort} (чем его лучше исполнять)",
     "cli.agent_lead_queue": "{id}: вагоны, которые тянет его локомотив, — его очередь ({n}): {cars}",

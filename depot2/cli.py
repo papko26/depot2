@@ -2225,7 +2225,7 @@ def _fill_help(ap, cmd=None):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="depot2", description=t("cli.description"), epilog=t("about.note"))
+    ap = argparse.ArgumentParser(prog=i18n.command(), description=t("cli.description"), epilog=t("about.note"))
     ap.add_argument(
         "--state",
         default=os.environ.get("DEPOT2_STATE", config.DEFAULT_STATE),

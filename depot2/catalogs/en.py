@@ -19,7 +19,7 @@ MESSAGES = {
     ),
     # --- the priority (priority.py) ---
     "priority.means": (
-        "priority 1-10 (10 is the most important, 5 by default): `depot2 priority ID N` or `--priority N` "
+        "priority 1-10 (10 is the most important, 5 by default): `{depot2} priority ID N` or `--priority N` "
         "on add/set; a free line takes by the train's priority, then the car's, on a tie in order"
     ),
     # --- the author's note (README's first lines; the end of `depot2 --help`) ---
@@ -52,7 +52,7 @@ MESSAGES = {
     "decisions.round_point": "round {round} point {point}",
     "decisions.links": "links: {links}",
     "decisions.empty": "(empty)",
-    "decisions.footer": "`depot2 decide` writes them; this command only reads (`--grep WORDS`, `--limit N`, `--json`).",
+    "decisions.footer": "`{depot2} decide` writes them; this command only reads (`--grep WORDS`, `--limit N`, `--json`).",
     # --- the effort (effort.py) ---
     "effort.legend": (
         "Effort — %UW, a share of the usage window; in brackets MTok, million tokens of «input "
@@ -124,13 +124,13 @@ MESSAGES = {
         "priority 5 (the default): trains {trains}, track cars {cars}, stack objects {stack}, "
         "team stack {tstack} (a car's object — as its car)"
     ),
-    "migrate.arrivals_by": "depot2 migrate (schema 5)",
+    "migrate.arrivals_by": "{depot2} migrate (schema 5)",
     "migrate.head_5": (
         "depot data migration: schema 4 → 5 (cars «rolling», merged past the merge queue before its "
         "last rollout, → «arrived»)"
     ),
     "migrate.arr_planned": (
-        "cars «rolling» before the last rollout — after the steps above (the list: depot2 migrate "
+        "cars «rolling» before the last rollout — after the steps above (the list: {depot2} migrate "
         "--dry-run on schema 4)"
     ),
     "migrate.arr_last": (
@@ -160,7 +160,7 @@ MESSAGES = {
     "migrate.queue_others": "more tracks of that name, left as they are: {ids}",
     "migrate.queue_first": "the first: {list}",
     "migrate.queues_planned": "the tracks as they are on the disk now (the steps above are not written yet)",
-    "migrate.queue_by": "depot2 migrate (schema 6)",
+    "migrate.queue_by": "{depot2} migrate (schema 6)",
     "migrate.queue_why": "from {id} (the queues of before → tracks)",
     "migrate.queue_track_note": (
         "the {queue} queue of before ({prefix}-NNNN), moved here by the data migration "
@@ -176,7 +176,7 @@ MESSAGES = {
         "the spend by the runs' transcripts: the turns the bookings of before (once, at a run's "
         "first end) left out — a run resumed after its hand-back — on its car, once"
     ),
-    "migrate.spend_planned": "the spend — after the steps above (depot2 migrate --dry-run again once they are written)",
+    "migrate.spend_planned": "the spend — after the steps above ({depot2} migrate --dry-run again once they are written)",
     "migrate.spend_none": "nothing left out: every run is booked by its turns",
     "migrate.spend_same": "nothing left out; runs that get booked_upto alone: {same}",
     "migrate.spend_total": (
@@ -188,7 +188,7 @@ MESSAGES = {
     "migrate.spend_skipped": "skipped ({n}):",
     "migrate.spend_skip": "- {id} ({car}): {why}",
     "migrate.spend_why": "read on from the transcript",
-    "migrate.spend_by": "depot2 migrate (spend)",
+    "migrate.spend_by": "{depot2} migrate (spend)",
     "migrate.spend_no_log": "no transcript (never attached)",
     "migrate.spend_lost": "the transcript is not there: {path}",
     "migrate.spend_empty": "the transcript has no turns",
@@ -206,15 +206,15 @@ MESSAGES = {
     "board.where.track": "on the track",
     "board.where.merge": "merge queue",
     "board.legend": (
-        "Columns are the car's stages (Kanban); the whole car — `depot2 car show ID`. The limits are "
+        "Columns are the car's stages (Kanban); the whole car — `{depot2} car show ID`. The limits are "
         "soft: the build — the lines (stack.slots), the acceptance — the post-stack's places "
         "(stack.post_max); the cars already queued from a line or the post-stack hold them too. Past a "
         "limit or a gate (DoR — into the build, DoD — into the acceptance) only with `--force --why "
         "«…»`; the stage's history marks it forced (⚑). The docs are an optional stage after the build: "
         "they hold a build line; a car that needs them (`tracks car set --docs yes` or the sketch's line "
         "«Docs: needed») is not let into the acceptance straight from the build by its DoD — first "
-        "`depot2 car stage ID docs`. On a car: «defect N» — returns to the build, «claims N» — defects "
-        "in production, «repair» — a repair car (`depot2 claims`)."
+        "`{depot2} car stage ID docs`. On a car: «defect N» — returns to the build, «claims N» — defects "
+        "in production, «repair» — a repair car (`{depot2} claims`)."
     ),
     "board.why_repair": "repair, out of turn",
     "board.why_autostart": "autostart",
@@ -225,13 +225,13 @@ MESSAGES = {
     "board.slots_table": "| Line | Car | What | Train | Track | On the line | Next gate |",
     "board.slot_free_row": "| {n} | free | — | — | — | — | — |",
     "board.more": "… and {n} more",
-    "board.next": "Next (`depot2 trains next`): {parts}.",
-    "board.next_none": "Next (`depot2 trains next`): nobody.",
+    "board.next": "Next (`{depot2} trains next`): {parts}.",
+    "board.next_none": "Next (`{depot2} trains next`): nobody.",
     "board.heading": "## Board",
     "board.stages_table": "| Stage | Cars | Limit | Longest on the stage |",
     "board.empty": "(empty)",
     "board.cars_table": "| Car | Priority | What | Train | Track | Size | Where | On the stage | Next gate |",
-    "board.more_limit": "… and {n} more (`depot2 board --limit 0`).",
+    "board.more_limit": "… and {n} more (`{depot2} board --limit 0`).",
     "board.next_state.now": "now (a free line takes)",
     "board.next_state.next": "when a line frees",
     "board.next_state.gated": "waiting for the DoR gate",
@@ -245,7 +245,7 @@ MESSAGES = {
     "board.where_in_merge": "merge queue {id}",
     "board.gate_passed": "{name} passed",
     "board.summary": (
-        "Board (`depot2 board`): {counts}; the stack is a view of it: build, docs, acceptance, queued "
+        "Board (`{depot2} board`): {counts}; the stack is a view of it: build, docs, acceptance, queued "
         "and the stack queue."
     ),
     # --- returns and claims (claims.py) ---
@@ -257,7 +257,7 @@ MESSAGES = {
     "claims.bad_ref": "{what} is st-NNNN, tr-NNNN:N or #PR, not {text}",
     "claims.not_on_prod": (
         "{ref} is on the stage «{stage}», not in production (a claim is for an arrived car; a "
-        "defect before the merge is a return to the build, «rework»: depot2 stack start from the "
+        "defect before the merge is a return to the build, «rework»: {depot2} stack start from the "
         "post-stack)"
     ),
     "claims.of_and_bug": "--of {of} is not a car (st-NNNN, tr-NNNN:N, #PR), and --bug {bug}: one bug only",
@@ -272,18 +272,18 @@ MESSAGES = {
     "claims.added_ref": "{id} — repair {ref}: the head of the stack queue ({n}/{max}), autostart yes, stage sketch",
     "claims.added_ref_no_brief": (
         "{id} — repair {ref}: the head of the stack queue ({n}/{max}), autostart yes, stage "
-        "sketch; no brief — the DoR waits for it (depot2 stack set {id} --brief …)"
+        "sketch; no brief — the DoR waits for it ({depot2} stack set {id} --brief …)"
     ),
     "claims.added_noref": (
         "{id} — repair (culprit not found): the head of the stack queue ({n}/{max}), autostart yes, stage sketch"
     ),
     "claims.added_noref_no_brief": (
         "{id} — repair (culprit not found): the head of the stack queue ({n}/{max}), "
-        "autostart yes, stage sketch; no brief — the DoR waits for it (depot2 stack set "
+        "autostart yes, stage sketch; no brief — the DoR waits for it ({depot2} stack set "
         "{id} --brief …)"
     ),
     "claims.claim_added": "{ref}: claim №{n} (repair {repair}); claims now {claims}",
-    "claims.culprit_later": "when the culprit is found — depot2 repair link {id} --of <st-…|tr-…:N|#PR>",
+    "claims.culprit_later": "when the culprit is found — {depot2} repair link {id} --of <st-…|tr-…:N|#PR>",
     "claims.bugs_md": "BUGS.md: in the row {bug}, under «where to», — {id}",
     "claims.forced": "{id}: checks passed with --force ({why}): {gates}",
     "claims.self_repair": "{ref} cannot be its own repair",
@@ -302,8 +302,8 @@ MESSAGES = {
     "claims.claims_head": "Claims: {n}:",
     "claims.repair_fixes": "Repair: fixes {of}.",
     "claims.repair_fixes_bug": "Repair: fixes {of}, bug {bug} (BUGS.md).",
-    "claims.repair_nocul": "Repair: culprit not found (depot2 repair link {ref} --of …).",
-    "claims.repair_nocul_bug": "Repair: culprit not found (depot2 repair link {ref} --of …), bug {bug} (BUGS.md).",
+    "claims.repair_nocul": "Repair: culprit not found ({depot2} repair link {ref} --of …).",
+    "claims.repair_nocul_bug": "Repair: culprit not found ({depot2} repair link {ref} --of …), bug {bug} (BUGS.md).",
     "claims.fixes_line": "Fixes the claims: {list}.",
     "claims.bad_day": "--{name} is a date YYYY-MM-DD, not {text}",
     "claims.period_all": "all time",
@@ -314,7 +314,7 @@ MESSAGES = {
     "claims.report_means": (
         "A defect — a car came back to the build after it was handed in (from the acceptance, "
         "«rework», or from the queued). A claim — a defect in production after «arrived»: a "
-        "repair car (`depot2 repair add --of …`)."
+        "repair car (`{depot2} repair add --of …`)."
     ),
     "claims.report_total": (
         "Total: defects {returns}, claims {claims} — on {cars} cars; repairs {repairs} ({open} in work)."
@@ -357,7 +357,7 @@ MESSAGES = {
     ),
     "agents.st_stopped": "stopped {at}: {why}",
     "agents.st_finished_at": "finished {at}",
-    "agents.st_unattached": "not attached (depot2 agents attach {id} <run id>)",
+    "agents.st_unattached": "not attached ({depot2} agents attach {id} <run id>)",
     "agents.st_lost": "transcript not found: {path}",
     "agents.st_finished_by_user": "finished (stopped by the user)",
     "agents.st_silent": "silent {age}",
@@ -366,7 +366,7 @@ MESSAGES = {
         "leaves it live)"
     ),
     "agents.st_unsettled": (
-        "{was}, not settled: {mtok} not booked on the car yet — a reading writes nothing (depot2 agents settle)"
+        "{was}, not settled: {mtok} not booked on the car yet — a reading writes nothing ({depot2} agents settle)"
     ),
     "agents.slot_n": "L{n}",
     "agents.post_n": "PS{n}",
@@ -382,21 +382,21 @@ MESSAGES = {
     ),
     "agents.role_docs_stage": (
         "role «{role}»: the car is on the stage «{stage}», and the role takes the stage "
-        "«{docs}» (it holds the build's line): depot2 car stage {ref} docs"
+        "«{docs}» (it holds the build's line): {depot2} car stage {ref} docs"
     ),
     "agents.role_docs_slot": (
         "role «{role}»: the stage «{docs}» holds the build's line, and {st} is not on a line; "
-        "onto a line — depot2 tracks car stack {ref} --start, then depot2 car stage {ref} docs"
+        "onto a line — {depot2} tracks car stack {ref} --start, then {depot2} car stage {ref} docs"
     ),
     "agents.role_stages": "role «{role}»: the car is on the stage «{stage}», and the role takes the stages: {stages}",
     "agents.no_usage": "no usage window reading: --usage X (a share or %), stop {stop} (usage.stop_at)",
     "agents.over_stop": "window {usage} ≥ stop {stop} (usage.stop_at)",
-    "agents.busy": "{id} ({role}) is on the car already: {words}; to end it — depot2 agents stop {id} --why «…»",
+    "agents.busy": "{id} ({role}) is on the car already: {words}; to end it — {depot2} agents stop {id} --why «…»",
     "agents.target": "agent: {role}",
     "agents.by_orchestrator": "orchestrator",
     "agents.heading": "## Agents",
     "agents.none": "No live agents.",
-    "agents.none_live": "No live agents (`depot2 agents --all`: all).",
+    "agents.none_live": "No live agents (`{depot2} agents --all`: all).",
     "agents.table": "| Agent | Car | Role | Who | Started | State | Turns | Spent | Last action | Line |",
     "agents.forced_mark": "gates with --force",
     "agents.legend": (
@@ -425,15 +425,15 @@ MESSAGES = {
     "agents.cell": "agent {id} ({role}): {state}",
     "agents.cell_last": "agent {id} ({role}): {state}; last — {action} ({at})",
     "agents.where_queue": "queue",
-    "agents.st_waiting": "{car} handed in; next — {next} (depot2 agents next {id})",
+    "agents.st_waiting": "{car} handed in; next — {next} ({depot2} agents next {id})",
     "agents.st_given": "waiting for its message: {car} given at {at} (agents {by})",
     "agents.lead_tail": "the locomotive {car} again, its tail",
     "agents.st_siding": (
-        "on a siding: its coupled cars have arrived ({n}/{cap}) and it can pull more — its next car: depot2 agents "
+        "on a siding: its coupled cars have arrived ({n}/{cap}) and it can pull more — its next car: {depot2} agents "
         "carry {id} REF"
     ),
     "agents.booked_part": "{id}: {mtok} booked on the car {car} for {turns} turns (on the car in all {total})",
-    "agents.busy_queued": "{id} has {ref} in its queue, not started: depot2 agents uncarry {id} {ref} --why «…»",
+    "agents.busy_queued": "{id} has {ref} in its queue, not started: {depot2} agents uncarry {id} {ref} --why «…»",
     "agents.over_ctx": "context {now} > ceiling {max} (agents.ctx_max): the rest of {id} goes to a fresh agent — {cmd}",
     "agents.own_branch": "{ref}: {what} — not its locomotive's ({lead}): an agent has one branch and one PR",
     "agents.own_branch_b": "branch {branch}",
@@ -458,7 +458,7 @@ MESSAGES = {
     "agents.show_took": "- the run taken from {other} at its turn {n}",
     "agents.show_passed": "- its run went on in {to}",
     "agents.state.paused": "paused",
-    "agents.st_paused": "paused {at}: {why} — {now} (depot2 agents resume {id})",
+    "agents.st_paused": "paused {at}: {why} — {now} ({depot2} agents resume {id})",
     "agents.paused_rests": "it has handed back",
     "agents.paused_works": "it works on to a commit",
     "agents.st_handed": "handed over to {to} {at}: {why}",
@@ -478,7 +478,7 @@ MESSAGES = {
     "agents.target_hand": "the rest of {ref} → {to}",
     "agents.fresh": "a fresh agent",
     "agents.hand_works": (
-        "{id} still works (its last line {at}): pause it and wait for its hand-back — depot2 agents "
+        "{id} still works (its last line {at}): pause it and wait for its hand-back — {depot2} agents "
         "pause {id} --why «…»"
     ),
     "agents.booked_handed": "{id} handed over: {mtok} booked on the car {car} (on the car in all {total})",
@@ -505,7 +505,7 @@ MESSAGES = {
         "After each car: its commits (its ref in each title), a push, a short report; then wait for "
         "the next message. Start no car by yourself."
     ),
-    "agents.show_paused": "- paused {at}: {why} ({by}); depot2 agents resume {id}",
+    "agents.show_paused": "- paused {at}: {why} ({by}); {depot2} agents resume {id}",
     "agents.show_hand_from": "- the rest of the locomotive taken over from {other} ({why})",
     "agents.show_hand_to": "- its rest handed over to {to}",
     # --- the command line (cli.py) ---
@@ -516,14 +516,14 @@ MESSAGES = {
         "--stage on an add is bogie, sketch or project, not «{stage}»; after that the car's commands move it"
     ),
     "cli.question_open": (
-        "{car}: question {n} open: {q} (the DoR waits for the answer: depot2 car answer {id} {n} --answer «…»)"
+        "{car}: question {n} open: {q} (the DoR waits for the answer: {depot2} car answer {id} {n} --answer «…»)"
     ),
     "cli.question_closed": "{car}: question {n} closed: {answer}",
     "cli.project_required": "{car}: the project is required: {why}",
     "cli.project_required_off": "{car}: the mark «project required» is lifted",
     "cli.priority_show": "{ref}: priority {cell} ({min}-{max}, 10 is the most important; {default} by default)",
     "cli.agent_started": (
-        "{id} — {role}, {car} ({by}): now start the agent; its run id — depot2 agents attach {id} <run id>"
+        "{id} — {role}, {car} ({by}): now start the agent; its run id — {depot2} agents attach {id} <run id>"
     ),
     "cli.agent_files": "the run's files: {path}",
     "cli.agent_rules": "rules: {paths}",
@@ -540,7 +540,7 @@ MESSAGES = {
     "cli.agent_say": "the message to the run {to} (SendMessage):",
     "cli.agent_say_no_run": "of {id} (not attached yet)",
     "cli.agent_paused": (
-        "{id}: paused ({why}), its line kept; it gets its work again by depot2 agents resume {id} --usage N"
+        "{id}: paused ({why}), its line kept; it gets its work again by {depot2} agents resume {id} --usage N"
     ),
     "cli.agent_paused_rests": "it has handed back: no message to send",
     "cli.agent_resumed": "{id}: working again — in its hands {car} ({role}); {left} in its queue",
@@ -549,12 +549,12 @@ MESSAGES = {
         "{left} in its queue; {id} stopped"
     ),
     "cli.agent_hand_fresh": (
-        "the hand-over for a fresh agent (start it with this text, then depot2 agents attach {id} <run id>):"
+        "the hand-over for a fresh agent (start it with this text, then {depot2} agents attach {id} <run id>):"
     ),
     "cli.check_either": "either --from-pr (the PR's lines) or one mark by hand (N ok|n/a|bad)",
-    "cli.checks_empty": "the third check is empty: no principles with check: true (depot2 principles checks)",
+    "cli.checks_empty": "the third check is empty: no principles with check: true ({depot2} principles checks)",
     "in.cli.principle_letter": r"[a-z]",
-    "cli.no_principle": "no principle {n} in the third check; there are: {labels} (depot2 principles checks)",
+    "cli.no_principle": "no principle {n} in the third check; there are: {labels} ({depot2} principles checks)",
     "cli.none_word": "none",
     "cli.bad_mark": "a mark is ok, n/a or bad, not «{word}»",
     "cli.mark_by_hand": "{ref}: principle {label} — {mark} by hand",
@@ -579,20 +579,20 @@ MESSAGES = {
     "cli.queues_migrate": "moved: {n} entries and objects",
     "cli.migrate_manual": (
         "the depot waits for migrate: its data are schema {old}, this depot2 reads {new}, and migrate.auto is off: "
-        "nothing written. `depot2 migrate --dry-run`, then `depot2 migrate` (a person's step), then the command again"
+        "nothing written. `{depot2} migrate --dry-run`, then `{depot2} migrate` (a person's step), then the command again"
     ),
     "cli.migrate_pending": (
         "the depot waits for migrate: its data are schema {old}, this depot2 reads {new}. A reading "
-        "writes nothing and reads nothing until then: `depot2 migrate`, or any command that writes, "
+        "writes nothing and reads nothing until then: `{depot2} migrate`, or any command that writes, "
         "brings the data to today's form first"
     ),
     "cli.train_state_arrived": (
-        "arrived is not reached by trains state: depot2 trains done NAME (every car merged or "
+        "arrived is not reached by trains state: {depot2} trains done NAME (every car merged or "
         "dropped; past the gate: --force --why «…»)"
     ),
-    "cli.train_state_scrapped": "scrapped is not reached by trains state: depot2 trains drop NAME --why «…»",
+    "cli.train_state_scrapped": "scrapped is not reached by trains state: {depot2} trains drop NAME --why «…»",
     "cli.train_state_bad": (
-        "a train moves to design, impl or merge, got {text}; it arrives by depot2 trains done "
+        "a train moves to design, impl or merge, got {text}; it arrives by {depot2} trains done "
         "NAME, is scrapped by trains drop NAME --why «…»"
     ),
     # --- the command line's help (cli.py; the config's language is read before the parser is built) ---
@@ -1097,7 +1097,7 @@ MESSAGES = {
     ),
     "cli.cmd.queues.migrate": (
         "one shot, idempotent: the stack's autostart = no written explicitly, every car's stage (the priorities and "
-        "the queues of before: `depot2 migrate`)"
+        "the queues of before: `{depot2} migrate`)"
     ),
     "cli.arg.queues.migrate.dry-run": "print what it would move, write nothing",
     "cli.cmd.artifacts": (
@@ -1258,9 +1258,9 @@ MESSAGES = {
     ),
     "cli.error": "error: {error}",
     "cli.fatal": "FATAL: {error}",
-    "cli.no_state": "no state at {root} (run: depot2 init)",
+    "cli.no_state": "no state at {root} (run: {depot2} init)",
     "cli.exists_new_folder": "{path} exists: name a new folder",
-    "cli.db_uninitialized": "Initialize a SQLite depot with: depot2 init",
+    "cli.db_uninitialized": "Initialize a SQLite depot with: {depot2} init",
     "cli.search_rebuild_alone": "--rebuild cannot be combined with a query or --vector",
     "cli.search_embeddings_rebuild": "--embeddings requires --rebuild",
     "cli.search_query": "Provide a search query or --rebuild",
@@ -1278,11 +1278,11 @@ MESSAGES = {
     "cli.refund_nothing_back": "nothing open in {round}: its {n} stakes came back already ({first} … {last})",
     "cli.refund_auto_done": (
         "{n} stakes, {tokens} tokens back in {round} (auto_refund: not an owner action, no reflection). Rebuild its "
-        "report: depot2 report --round {round}"
+        "report: {depot2} report --round {round}"
     ),
     "cli.not_run": "not run",
     "cli.brainstorm_line": "{id} {status} {who} ({round}, {ran}): {topic}",
-    "cli.brainstorm_run": "    run: depot2 round --kind brainstorm --brainstorm {id}   (topic {file})",
+    "cli.brainstorm_run": "    run: {depot2} round --kind brainstorm --brainstorm {id}   (topic {file})",
     "cli.brainstorms_none": "no approved brainstorms",
     "cli.brainstorms_none_all": "no brainstorms",
     "cli.brainstorm_not_cancellable": "{id} is {status}: only an approved brainstorm that never ran is cancelled",
@@ -1301,8 +1301,8 @@ MESSAGES = {
     "cli.spent_or_transcript": "give --spent-mtok or --transcript, not both",
     "cli.transcript_mtok": "{path}: {mtok} MTok from the transcript",
     "cli.closed_car_object": (
-        "{oid} is the object of {car}, which is {status}: no stack {act} — the object is left over, close it: depot2 "
-        "stack done {oid} --car {car_status} --reason «…»; new work is a new car (depot2 tracks car add)"
+        "{oid} is the object of {car}, which is {status}: no stack {act} — the object is left over, close it: {depot2} "
+        "stack done {oid} --car {car_status} --reason «…»; new work is a new car ({depot2} tracks car add)"
     ),
     "cli.stack_added": "{id} added to the queue ({n}/{max}), autostart {autostart}, {priority}",
     "cli.stack_back_queue": (
@@ -1334,7 +1334,7 @@ MESSAGES = {
     "cli.stack_parked_free": "{id} parked: it left the stack, the line is free ({used}/{slots})",
     "cli.stack_parked_queue": (
         "{id} parked: line → the head of the queue, its branch, PR and status kept ({used}/{slots}); a freed line "
-        "never takes it by itself: depot2 stack start {id}"
+        "never takes it by itself: {depot2} stack start {id}"
     ),
     "cli.unlock_met": "{id}: {lock} lifted (the condition landed)",
     "cli.unlock_owner": "{id}: {lock} lifted (the owner)",
@@ -1377,10 +1377,10 @@ MESSAGES = {
         "headings"
     ),
     "cli.principles_read_only": (
-        "{path} is rendered from the depot now and read-only (chmod a-w): change it with depot2 principles"
+        "{path} is rendered from the depot now and read-only (chmod a-w): change it with {depot2} principles"
     ),
     "cli.principles_drift_render": (
-        "{path} was edited by hand ({drift}): carry the change over with depot2 principles set|add, or write the "
+        "{path} was edited by hand ({drift}): carry the change over with {depot2} principles set|add, or write the "
         "depot's render over it: principles render --overwrite"
     ),
     "cli.principles_drift_set": (
@@ -1420,6 +1420,10 @@ MESSAGES = {
     "cli.unrecognized": "unrecognized arguments: {args}",
     "cli.unrecognized_quote": '{msg} — if «{value}» belongs to {opt}, the value goes in quotes: {opt} "{words}"',
     # --- the config's checks and warnings (config.py) ---
+    "config.command": (
+        "command is how the command is typed (depot2, or a project's own entry point such as python3 tools/run.py): "
+        "one line, without braces, <, >, & or quotes"
+    ),
     "config.repo_unset": 'repo is not set: the project on GitHub, owner/name (config.json "repo", or --set repo=…)',
     "config.set_bad": "--set wants key=value, got {item}",
     "config.obsolete": "{where}: {name} is obsolete (the paid passes are gone) and ignored; remove it",
@@ -1547,27 +1551,27 @@ MESSAGES = {
     "stages.hand_why": "rolled out with #{pr} ({id}): merged by hand before",
     "stages.arrive_hint": (
         "the merge queue's next roll-out sets «arrived»: it takes everything merged before it; "
-        "by hand (the roll-out has passed) — depot2 car stage {ref} arrived --why «rolled out with #N …»"
+        "by hand (the roll-out has passed) — {depot2} car stage {ref} arrived --why «rolled out with #N …»"
     ),
     "stages.no_object": "no object {ref} in the stack",
     "stages.left_no_record": "{ref} left the stack with no record of the object",
     "stages.bad_ref": "a car is st-NNNN or tr-NNNN:N; not {ref!r}",
     "stages.label_object": "{car} (object {obj})",
-    "stages.owned_queued": "the merge queue sets «queued»: depot2 merge add <PR> --word «the owner's words»",
+    "stages.owned_queued": "the merge queue sets «queued»: {depot2} merge add <PR> --word «the owner's words»",
     "stages.owned_back_to_brief": (
-        "{oid} {where}: back to the brief — depot2 stack done {oid} --car back (a car) or stack park {oid}"
+        "{oid} {where}: back to the brief — {depot2} stack done {oid} --car back (a car) or stack park {oid}"
     ),
-    "stages.owned_obj_build": "build — depot2 stack start {oid}",
-    "stages.owned_obj_acceptance": "acceptance — depot2 stack post {oid}",
+    "stages.owned_obj_build": "build — {depot2} stack start {oid}",
+    "stages.owned_obj_acceptance": "acceptance — {depot2} stack post {oid}",
     "stages.owned_obj_rolling": (
-        "rolling — after the merge: depot2 stack done {oid} --car merged --reason «…» (or the merge queue)"
+        "rolling — after the merge: {depot2} stack done {oid} --car merged --reason «…» (or the merge queue)"
     ),
-    "stages.owned_obj_arrived": "arrived — depot2 stack done {oid} --car merged --reason «…» (no PR) or the merge queue",
-    "stages.owned_obj_scrapped": "scrapped — depot2 stack done {oid} --car dropped --reason «…»",
-    "stages.owned_car_build": "build — depot2 tracks car stack {ref} --start",
-    "stages.owned_car_acceptance": "acceptance — the post-stack: depot2 tracks car stack {ref}, then stack post",
-    "stages.owned_car_rolling": "rolling — depot2 tracks car set {ref} --status merged",
-    "stages.owned_car_scrapped": "scrapped — depot2 tracks car set {ref} --status dropped --note «…»",
+    "stages.owned_obj_arrived": "arrived — {depot2} stack done {oid} --car merged --reason «…» (no PR) or the merge queue",
+    "stages.owned_obj_scrapped": "scrapped — {depot2} stack done {oid} --car dropped --reason «…»",
+    "stages.owned_car_build": "build — {depot2} tracks car stack {ref} --start",
+    "stages.owned_car_acceptance": "acceptance — the post-stack: {depot2} tracks car stack {ref}, then stack post",
+    "stages.owned_car_rolling": "rolling — {depot2} tracks car set {ref} --status merged",
+    "stages.owned_car_scrapped": "scrapped — {depot2} tracks car set {ref} --status dropped --note «…»",
     "stages.owned_left": "{ref} left the stack: by hand only «rolling» → «arrived»",
     "stages.next_arrive_mq": "Next: the merge queue sets «arrived» when {id} #{pr} rolls out.",
     "stages.next_line": "Next: {hint}.",
@@ -1592,7 +1596,7 @@ MESSAGES = {
     "stages.questions": "Questions:",
     "stages.question_answered": "- {n}. {q} — answered ({at}): {answer}",
     "stages.question_open": "- {n}. {q} — open",
-    "stages.show_priority": "Priority: {p} (1-10, 10 is the most important; `depot2 priority {ref} N`).",
+    "stages.show_priority": "Priority: {p} (1-10, 10 is the most important; `{depot2} priority {ref} N`).",
     "stages.show_track": "Track: {track} {title}. Train: {train}.",
     "stages.show_old_ref": "{ref} is an old ref: the car moved, now {now}.",
     "stages.show_moved": "Moved: {src} → {to} ({at}{why}).",
@@ -1600,13 +1604,13 @@ MESSAGES = {
     "stages.show_left": "Left the stack.",
     "stages.show_route": "On the route from here: {allowed}.",
     "stages.show_route_rides": (
-        "On the route — rides {lead}: its locomotive moves its stage (depot2 car stage "
+        "On the route — rides {lead}: its locomotive moves its stage ({depot2} car stage "
         "{lead} …); alone only with --force --why «…»."
     ),
     "stages.show_notes": "Notes:",
     "stages.show_history": "Stage history:",
     "stages.show_no_history_left": "- (no history: the stage by where the car stands)",
-    "stages.show_no_history": "- (no history: the stage by where the car stands; to record it — depot2 queues migrate)",
+    "stages.show_no_history": "- (no history: the stage by where the car stands; to record it — {depot2} queues migrate)",
     "stages.show_obj_history": "History of the object {id}:",
     "stages.show_spend": "Spent: {spent}. Context: {ctx}.",
     "stages.ctx_now": "now {n} ({by})",
@@ -1633,10 +1637,10 @@ MESSAGES = {
     "tracks.taken_pointer": "the name is taken: {track}:{n} — the car «{title}» moved to {to}",
     "tracks.closed_note": (
         "warning: {track}:{n} «{title}» — {status}, stage «{stage}»: this writes into a closed car; "
-        "a new car — depot2 tracks car add {track} --title …"
+        "a new car — {depot2} tracks car add {track} --title …"
     ),
     "tracks.marks_head": (
-        "Marks by the principles (`depot2 tracks car check <car>`; gates — priority 1, the score — priority 2):"
+        "Marks by the principles (`{depot2} tracks car check <car>`; gates — priority 1, the score — priority 2):"
     ),
     "tracks.why_dropped": "dropped",
     "tracks.why_merged_before": "merged before the stages were kept — in production",
@@ -1683,13 +1687,13 @@ MESSAGES = {
         "it has arrived (merged): its PR is in main under this ref; it moves only into the archive "
         "track {archive}; new work is a new car (tracks car add)"
     ),
-    "tracks.blocker_closed": "{track} ({state}) takes no car; `depot2 tracks reopen {track}` opens it",
+    "tracks.blocker_closed": "{track} ({state}) takes no car; `{depot2} tracks reopen {track}` opens it",
     "tracks.closed_state": "closed {at}",
     "tracks.closed_state_why": "closed {at}: {why}",
-    "tracks.closed_no_car": "{track} ({state}) takes no new car; `depot2 tracks reopen {track}` opens it",
+    "tracks.closed_no_car": "{track} ({state}) takes no new car; `{depot2} tracks reopen {track}` opens it",
     "tracks.archive_off": "no archive track: set tracks.archive (tr-NNNN) in the config",
     "tracks.archive_missing": (
-        "tracks.archive names {archive}, which is no track: `depot2 tracks add` makes one, then name it there"
+        "tracks.archive names {archive}, which is no track: `{depot2} tracks add` makes one, then name it there"
     ),
     "tracks.already_closed": "{track} is closed already ({state})",
     "tracks.archive_stays_open": (
@@ -1699,15 +1703,15 @@ MESSAGES = {
         "{track} does not close: its open cars — {cars}; each one finished first (stack done, tracks "
         "car set --status) or moved to another track (tracks car move REF --to tr-NNNN)"
     ),
-    "tracks.no_archive_closed": "the archive track {archive} ({state}) takes no car: `depot2 tracks reopen {archive}` first",
+    "tracks.no_archive_closed": "the archive track {archive} ({state}) takes no car: `{depot2} tracks reopen {archive}` first",
     "tracks.close_stuck": "{track} does not close: these cars do not move into the archive — {cars}; nothing moved",
     "tracks.archive_why": "its track {track} closed",
     "tracks.archived": (
         "{track}: cars moved into the archive {archive}: {n}, each with all its history; the old refs find them"
     ),
     "tracks.closed_line": (
-        "{track} closed: out of the lists (`depot2 tracks --all` shows it), it takes no new car; "
-        "`depot2 tracks reopen {track}` opens it"
+        "{track} closed: out of the lists (`{depot2} tracks --all` shows it), it takes no new car; "
+        "`{depot2} tracks reopen {track}` opens it"
     ),
     "tracks.not_closed": "{track} is not closed: nothing to reopen",
     "tracks.moved": (
@@ -1734,7 +1738,7 @@ MESSAGES = {
     "tracks.on_requeue": "{ref} → ready ({oid} at the head of the stack queue, for more work; PR #{pr})",
     "tracks.on_back": (
         "{ref} → {status}, back on its track as it was: the brief and the branch kept, the stack link "
-        "cleared ({oid} left); into the stack again: depot2 tracks car stack {ref}"
+        "cleared ({oid} left); into the stack again: {depot2} tracks car stack {ref}"
     ),
     "tracks.open_n": "open {n}",
     "tracks.in_trains": "in trains: {names}",
@@ -1742,11 +1746,11 @@ MESSAGES = {
     "tracks.md_heading": "## Tracks",
     "tracks.md_header": "| # | Track | Cars (done / all) | Effort (expected / spent) | State | The cars' stages |",
     "tracks.md_empty": "| — | (empty) | | | | |",
-    "tracks.md_hidden": "Done tracks not shown: {n} (`depot2 tracks --all`).",
-    "tracks.md_hidden_closed": "Closed tracks not shown: {n} (`depot2 tracks --all`).",
+    "tracks.md_hidden": "Done tracks not shown: {n} (`{depot2} tracks --all`).",
+    "tracks.md_hidden_closed": "Closed tracks not shown: {n} (`{depot2} tracks --all`).",
     "tracks.md_legend": (
         "A track is a theme and its cars; who rides after whom and how many lines they take — the "
-        "trains (`depot2 trains --md`)."
+        "trains (`{depot2} trains --md`)."
     ),
     "tracks.car_md_heading": "## Track {id} {title}",
     "tracks.car_md_state": "State: {state}. Effort (expected / spent): {effort}.",
@@ -1774,9 +1778,9 @@ MESSAGES = {
     "tracks.dropped_n": "(+{n} dropped)",
     "tracks.stage_legend": (
         "Stage: bogie → sketch → (project) → build → (docs) → acceptance → queued → rolling → "
-        "arrived, or scrapped; docs — `depot2 car stage tr-…:N docs`, whether they are needed — "
+        "arrived, or scrapped; docs — `{depot2} car stage tr-…:N docs`, whether they are needed — "
         "`tracks car set --docs yes|no` or the sketch's line «Docs: needed»; the history — "
-        "`depot2 car show tr-…:N`."
+        "`{depot2} car show tr-…:N`."
     ),
     "tracks.post_item": "{id}{car} PR #{pr} (CI {ci}, waiting {age})",
     "tracks.post_line": "The post-stack — waiting for the owner's merge ({n}/{cap}, they hold no line): {items}.",
@@ -1809,12 +1813,12 @@ MESSAGES = {
     "trains.after": "after {text}",
     "trains.no_pr": "{ref}: no PR",
     "trains.gate_all_closed": "to «{state}»: every car closed",
-    "trains.gate_passed": "to «{state}»: the gates passed — `depot2 trains state {name} {to}`",
-    "trains.gate_passed_owner": "to «{state}»: the gates passed — `depot2 trains state {name} {to}` (the owner's word)",
-    "trains.gate_passed_word": "to «{state}»: the gates passed — `depot2 trains state {name} {to}` --word «…»",
+    "trains.gate_passed": "to «{state}»: the gates passed — `{depot2} trains state {name} {to}`",
+    "trains.gate_passed_owner": "to «{state}»: the gates passed — `{depot2} trains state {name} {to}` (the owner's word)",
+    "trains.gate_passed_word": "to «{state}»: the gates passed — `{depot2} trains state {name} {to}` --word «…»",
     "trains.gate_waits": "to «{state}» waits for: {miss}",
     "trains.slot_only_impl": (
-        "train {name} — «{state}»: its cars take a line in «implementation» only (`depot2 trains state {name} impl`)"
+        "train {name} — «{state}»: its cars take a line in «implementation» only (`{depot2} trains state {name} impl`)"
     ),
     "trains.slots_full": "train {name} holds {busy} of {n} lines already ({cars})",
     "trains.why_parked": "parked: {reason}",
@@ -1827,10 +1831,10 @@ MESSAGES = {
     "trains.enqueue_failed": (
         "{name}: did not get into «merge queue» — {ref}: {said}\n{back}\nThe train's state — «{state}», as it was."
     ),
-    "trains.off_hint": "or take it off the train: `depot2 trains car drop {name} {ref} --why «…»`",
-    "trains.plan_no_pr": "{ref}: no PR — `depot2 tracks car set {ref} --pr N`, {off}",
-    "trains.plan_same_pr": "{ref}: PR #{n} — the same as {other}'s: `depot2 tracks car set {ref} --pr N`, {off}",
-    "trains.plan_refused": "{ref}: {said} — fix the PR or the car (another PR: `depot2 tracks car set {ref} --pr N`), {off}",
+    "trains.off_hint": "or take it off the train: `{depot2} trains car drop {name} {ref} --why «…»`",
+    "trains.plan_no_pr": "{ref}: no PR — `{depot2} tracks car set {ref} --pr N`, {off}",
+    "trains.plan_same_pr": "{ref}: PR #{n} — the same as {other}'s: `{depot2} tracks car set {ref} --pr N`, {off}",
+    "trains.plan_refused": "{ref}: {said} — fix the PR or the car (another PR: `{depot2} tracks car set {ref} --pr N`), {off}",
     "trains.plan_not_ready": (
         "{name}: the whole train gets into «merge queue» or nothing — {bad} of {all} cars are "
         "not ready:\n{list}\nNothing written: the queue and the train as they were."
@@ -1840,7 +1844,7 @@ MESSAGES = {
     "trains.take_back_head": "Rolled back ({why}):",
     "trains.take_back_dropped": "- {ref}: {id} PR #{pr} taken off the merge queue",
     "trains.take_back_failed": (
-        "- {ref}: {id} PR #{pr} not taken off ({err}) — take it off by hand: `depot2 merge drop {pr} --reason «{why}»`"
+        "- {ref}: {id} PR #{pr} not taken off ({err}) — take it off by hand: `{depot2} merge drop {pr} --reason «{why}»`"
     ),
     "trains.renamed_car": "train {name}: {old} → {new}, in the same place ({pos})",
     "trains.renamed_after": "train {name}: start after {old} → after {new}",
@@ -1888,9 +1892,9 @@ MESSAGES = {
     "trains.unpriced": "cars with no estimate: {n}",
     "trains.states_legend": (
         "Train: design → implementation → merge queue → arrived, or scrapped; the gates — "
-        "`depot2 trains state NAME impl|merge` (with --force --why «…» past them), back — no gates."
+        "`{depot2} trains state NAME impl|merge` (with --force --why «…» past them), back — no gates."
     ),
-    "trains.freed_repair": "{id} (a repair, out of turn) — `depot2 stack start {id}`",
+    "trains.freed_repair": "{id} (a repair, out of turn) — `{depot2} stack start {id}`",
     "trains.freed_pick": "{track}:{n} (train {train} {tp}, car {cp}) — `{cmd}`",
     "trains.freed_takes": "A free line takes (trains next): {list}",
     "trains.freed_nothing": "A free line (trains next): nothing with autostart to take",
@@ -1941,14 +1945,14 @@ MESSAGES = {
     "gates.docs_word.passed": "the stage passed",
     "gates.docs_word.skipped": "no such stage",
     "gates.size_l": "size L",
-    "gates.checks_missing": "the brief lacks the sections of the three checks: {sections} (depot2 principles checks)",
+    "gates.checks_missing": "the brief lacks the sections of the three checks: {sections} ({depot2} principles checks)",
     "gates.checks_no_brief": "three checks: no brief, nothing to check",
     "gates.no_brief": "no brief",
     "gates.brief_not_found": "brief not found: {path}",
     "gates.open_questions": "open questions: {n} ({list})",
     "gates.after_unmet": "after not met: {blockers}",
     "gates.project_required": (
-        "the project is required ({need}), there was no stage «project» (depot2 car stage … project)"
+        "the project is required ({need}), there was no stage «project» ({depot2} car stage … project)"
     ),
     "gates.post_full_slot": (
         "the post-stack is full ({used}/{cap}): {oid} stays on its line; the owner merges one first "
@@ -1981,12 +1985,12 @@ MESSAGES = {
         "Stage: bogie → sketch → (project) → build → (docs) → acceptance → queued → rolling → "
         "arrived, or scrapped; the docs hold the build's line, and a car that needs them (`tracks car "
         "set --docs yes` or the sketch's line «Docs: needed») goes to the acceptance only through "
-        "them (`depot2 car stage ID docs`); the history — `depot2 car show ID`."
+        "them (`{depot2} car stage ID docs`); the history — `{depot2} car show ID`."
     ),
     "in.stack.yes": r"yes|y|true|1|on",
     "in.stack.no": r"no|n|false|0|off",
     "stack.queue_full": (
-        'the queue is full ({n}): make room with depot2 stack done ID --reason "…" (what is no longer '
+        'the queue is full ({n}): make room with {depot2} stack done ID --reason "…" (what is no longer '
         "needed) or stack start ID (the head of the queue onto a line)"
     ),
     "stack.running": "agent working",
@@ -2038,7 +2042,7 @@ MESSAGES = {
     "stack.legend_autostart": "Autostart: {means}.",
     "stack.legend_priority": "Priority: {means}.",
     "stack.marks_head": (
-        "Marks by the principles (`depot2 tracks car check <car>`; gates — priority 1, the score — priority 2):"
+        "Marks by the principles (`{depot2} tracks car check <car>`; gates — priority 1, the score — priority 2):"
     ),
     "stack.ci.green": "green",
     "stack.ci.red": "red",
@@ -2217,7 +2221,7 @@ MESSAGES = {
     "rules.heading": "## Rules for builders ({ts})",
     "rules.none": "No rules: the config's rules.files names no file (README «Rules for builders»).",
     "rules.summary": (
-        "Files: {n} (rules.files), shown {shown}. Only read; their texts: `depot2 rules --json` and "
+        "Files: {n} (rules.files), shown {shown}. Only read; their texts: `{depot2} rules --json` and "
         "the web view's Rules tab."
     ),
     "rules.header": "| Title | File | Size | Date |",
@@ -2229,13 +2233,13 @@ MESSAGES = {
     "queues.ov.heading": "## Queues ({ts})",
     "queues.ov.header": "| Queue | Open | Priority | On top | Command |",
     "queues.ov.priority_legend": (
-        "Priority: the open ones by priority 1-10 (P10 is the most important; `depot2 priority "
+        "Priority: the open ones by priority 1-10 (P10 is the most important; `{depot2} priority "
         "ID N`); «On top» — by it too; for the principles «On top» is the principles of the "
-        "third check (③, `depot2 principles checks`)."
+        "third check (③, `{depot2} principles checks`)."
     ),
     "queues.ov.stages": (
         "The cars' stages (the stack, the tracks' open cars; without the arrived and the scrapped): "
-        "{counts}; a car's history — `depot2 car show ID`."
+        "{counts}; a car's history — `{depot2} car show ID`."
     ),
     # --- a round's extras: brainstorms and orders (extras.py) ---
     "extras.brainstorm.approved": "approved, waiting to run",
@@ -2280,20 +2284,20 @@ MESSAGES = {
     "push.no_dir": "backup.git.scan_pushed_args without {{dir}}: the scan would not see what leaves",
     "push.no_git": "no git in PATH",
     "push.w_foreign": "⚠ the depot's push: the stamp is from {source}, not from this folder; no background pushes",
-    "push.w_never_err": "⚠ the depot has not been pushed to {remote} yet: {reason} (depot2 backup --status)",
-    "push.w_never": "⚠ the depot has not been pushed to {remote} yet: the first push — depot2 backup --push",
+    "push.w_never_err": "⚠ the depot has not been pushed to {remote} yet: {reason} ({depot2} backup --status)",
+    "push.w_never": "⚠ the depot has not been pushed to {remote} yet: the first push — {depot2} backup --push",
     "push.w_failed": (
-        "⚠ the depot's push to {remote} failed (commits not sent: {n}): {reason} (depot2 backup --status)"
+        "⚠ the depot's push to {remote} failed (commits not sent: {n}): {reason} ({depot2} backup --status)"
     ),
     "push.w_hung": "⚠ the depot's push to {remote}: the background push did not finish (log {log})",
     "push.w_not_started": "⚠ the depot's push did not start: {reason}",
     "push.w_no_branch": "⚠ the depot's push to {remote}: HEAD is on no branch, no push",
     "push.started": (
-        "· the depot's push to {remote}: {n} commits waiting, started in the background (depot2 backup --status)"
+        "· the depot's push to {remote}: {n} commits waiting, started in the background ({depot2} backup --status)"
     ),
     "push.started_writes": (
         "· the depot's push to {remote}: {n} commits and {w} writes to the database waiting, started in the background "
-        "(depot2 backup --status)"
+        "({depot2} backup --status)"
     ),
     "push.bad_export": "backup.git.export {folder}: a plain folder name of the depot is needed (no dots), or null",
     "push.export_foreign": (
@@ -2320,9 +2324,9 @@ MESSAGES = {
     "push.scan_missing": "no scan {path} (backup.git.scan): no push",
     "push.scan_timeout": "the scan did not finish in {s} s: no push",
     "push.scan_dirty_push": (
-        "the scan is not CLEAN (what the push carries), no push: run the scan by hand, then depot2 backup --push"
+        "the scan is not CLEAN (what the push carries), no push: run the scan by hand, then {depot2} backup --push"
     ),
-    "push.scan_dirty_files": "the scan is not CLEAN (the files), no push: run the scan by hand, then depot2 backup --push",
+    "push.scan_dirty_files": "the scan is not CLEAN (the files), no push: run the scan by hand, then {depot2} backup --push",
     "push.push_timeout": "git push: did not finish in {s} s",
     "push.diverged": "the remote has diverged, the owner is needed",
     "push.refused": "the remote refused: {summary}",
@@ -2379,13 +2383,13 @@ MESSAGES = {
     "backup.v_tar_x": "tar -x: exit {code}",
     "backup.v_fsck": "git fsck: exit {code}",
     "backup.w_foreign": "⚠ the depot's backup: the stamp is from {source}, not from this folder; no background runs",
-    "backup.w_never_err": "⚠ the depot's backup has never run: {reason} (depot2 backup --status)",
-    "backup.w_never": "⚠ the depot's backup has never run: the first run — depot2 backup --drive --now",
-    "backup.w_old_err": "⚠ the depot's backup has not run for {h} h: {reason} (depot2 backup --status)",
+    "backup.w_never_err": "⚠ the depot's backup has never run: {reason} ({depot2} backup --status)",
+    "backup.w_never": "⚠ the depot's backup has never run: the first run — {depot2} backup --drive --now",
+    "backup.w_old_err": "⚠ the depot's backup has not run for {h} h: {reason} ({depot2} backup --status)",
     "backup.w_hung": "⚠ the depot's backup has not run for {h} h: the background run did not finish (log {log})",
     "backup.check_crashed": "⚠ the depot's backup: the check crashed: {kind}: {error}",
     "backup.push_check_crashed": "⚠ the depot's push: the check crashed: {kind}: {error}",
-    "backup.started": "· the depot's backup: the last one {h} h ago, started in the background (depot2 backup --status)",
+    "backup.started": "· the depot's backup: the last one {h} h ago, started in the background ({depot2} backup --status)",
     "backup.not_started": "⚠ the depot's backup did not start: {reason}",
     # === the merge queue, its worktrees and trials, principles, marks ===
     # --- the marks by the principles (marks.py) ---
@@ -2397,7 +2401,7 @@ MESSAGES = {
     "marks.section": "Principles check",
     "marks.format": "`- 20: ok — how it is done`, `- 26: n/a`, `- 4: violated — what; instead …`",
     "marks.legend": (
-        "Marks by the principles (`depot2 tracks car check <car>`): priority 1 is the gates (a line for "
+        "Marks by the principles (`{depot2} tracks car check <car>`): priority 1 is the gates (a line for "
         "each, none «violated»: else `stack post` and `merge add` refuse); priority 2 is the car's score: "
         "ok +1, n/a 0, violated -1; no line — «not checked». The source: the section «{section}» of the "
         "PR's body."
@@ -2411,13 +2415,13 @@ MESSAGES = {
     "marks.score_counts": " (ok {ok} · n/a {na} · violated {bad})",
     "marks.score_unchecked": "; not checked: {labels}",
     "marks.score_unchecked_n": ", {n} not checked",
-    "marks.text_not_needed": "no principles needed (the third check is empty: `depot2 principles checks`)",
+    "marks.text_not_needed": "no principles needed (the third check is empty: `{depot2} principles checks`)",
     "marks.text_not_read": (
-        "not checked: no lines by the principles (the section «{section}» in the PR; `depot2 tracks car check`)"
+        "not checked: no lines by the principles (the section «{section}» in the PR; `{depot2} tracks car check`)"
     ),
     "marks.cell_not_needed": "not needed (the third check is empty)",
     "marks.md_heading": "## {ref}: the marks by the principles",
-    "marks.md_empty": "The third check is empty: no principle has `check: true` (`depot2 principles checks`).",
+    "marks.md_empty": "The third check is empty: no principle has `check: true` (`{depot2} principles checks`).",
     "marks.md_gates_passed": "Gates (priority 1): passed.",
     "marks.md_gates_failed": "Gates (priority 1): not passed: {parts}.",
     "marks.md_score": "Score (priority 2): {score}.",
@@ -2464,7 +2468,7 @@ MESSAGES = {
     "principles.means.1": "a line for each, and none «violated» — else the car goes neither to acceptance nor to the merge",
     "principles.means.2": "ok +1, n/a 0, violated -1; no line — «not checked»",
     "principles.banner": (
-        "> Rendered from the depot (`depot2 principles render`); change it through `depot2 principles` "
+        "> Rendered from the depot (`{depot2} principles render`); change it through `{depot2} principles` "
         "(add, set, replace, drop), not by hand: between renders the file is read-only."
     ),
     "principles.banner_words": "Rendered from the depot",
@@ -2486,11 +2490,11 @@ MESSAGES = {
     "principles.title": "Design principles",
     "principles.import_lossy": "the import would lose lines, nothing written: {lost}",
     "principles.md_header": "| Principle | Section | Date | The owner's words | Subs | Status |",
-    "principles.md_empty": "| (empty: `depot2 principles import FILE`) | | | | | |",
+    "principles.md_empty": "| (empty: `{depot2} principles import FILE`) | | | | | |",
     "principles.md_footer": (
-        "Active: {n} of {of}{first}; ③ — in the third check (`depot2 principles checks`). The file: "
-        "{file} — rendered from the depot (`depot2 principles render`), changed through "
-        "`depot2 principles add|set|replace|drop`."
+        "Active: {n} of {of}{first}; ③ — in the third check (`{depot2} principles checks`). The file: "
+        "{file} — rendered from the depot (`{depot2} principles render`), changed through "
+        "`{depot2} principles add|set|replace|drop`."
     ),
     "principles.md_first": "; the first {n} shown",
     "principles.md_no_file": "none yet",
@@ -2508,24 +2512,24 @@ MESSAGES = {
         "a line for each principle below: {format} — how it is done, «n/a», or «violated» with "
         "what instead; the depot reads these lines from the PR's body and gives the car its marks."
     ),
-    "principles.checks_heading": "## The three checks (`depot2 principles checks`)",
+    "principles.checks_heading": "## The three checks (`{depot2} principles checks`)",
     "principles.checks_intro": (
         "Every sketch, brief, PR and team round goes through three checks; the principles of "
         "priority 1 are gates, the others give the car its score."
     ),
     "principles.checks_third": "3. **{title}** — a line for each principle: {format}.",
-    "principles.checks_none": "     - (none: `depot2 principles set pc-… --check yes`)",
+    "principles.checks_none": "     - (none: `{depot2} principles set pc-… --check yes`)",
     "principles.checks_where": (
         "In the brief — the sections «Check against the code» and «{section}» (the DoR gate, its "
         "item `checks`). In the PR's body — the section «{section}», a line for each principle "
         "above: the depot reads it at `stack post` and `merge add` (the DoD gate, its item "
         "`principles`) and gives the car its marks — the gates and the score "
-        "(`depot2 tracks car check <car>`)."
+        "(`{depot2} tracks car check <car>`)."
     ),
     "principles.round_none": "none",
     "principles.round_no_checks": "no principle has check: true",
     "principles.round_line": (
-        "The three checks (`depot2 principles checks`): (1) the owner's words, (2) «Check against "
+        "The three checks (`{depot2} principles checks`): (1) the owner's words, (2) «Check against "
         "the code», (3) the principles check — {third}. Check the round's topic against them and "
         "against the principles below; name a violation plainly, with what instead."
     ),
@@ -2615,7 +2619,7 @@ MESSAGES = {
     "merge.smoke.bad": "NOT ok",
     "merge.means": (
         "PRs on the owner's word (kept verbatim in the depot), one at a time, in the order added "
-        "(`depot2 merge`); a failure stops the queue until `merge resume` or `merge drop`; «waiting for "
+        "(`{depot2} merge`); a failure stops the queue until `merge resume` or `merge drop`; «waiting for "
         "GitHub» (the job did not start) is no stop"
     ),
     "merge.ci_no_run": "no run",
@@ -2688,14 +2692,14 @@ MESSAGES = {
     "merge.st_status": "in the merge queue ({id})",
     "merge.why_dropped": "taken out of the merge queue: {reason}",
     "merge.stopped_at": "stopped at #{pr}",
-    "merge.resume_or_drop": "`depot2 merge resume {pr}` or `depot2 merge drop {pr} --reason …`",
+    "merge.resume_or_drop": "`{depot2} merge resume {pr}` or `{depot2} merge drop {pr} --reason …`",
     "merge.runner_working": "working (pid {pid})",
     "merge.runner_idle_empty": "not running, the queue is empty",
     "merge.runner_idle": "not riding, {n} in the queue{why} — {how}",
     "merge.ensure_riding": "the merge queue's runner rides already (pid {pid}): no second one",
     "merge.ensure_empty": "the merge queue is empty: nothing to ride",
     "merge.ensure_stopped": "the merge queue is stopped at {id} #{pr}: {reason} — no runner started",
-    "merge.ensure_after_fix": '  once fixed: depot2 merge resume {pr}; or: depot2 merge drop {pr} --reason "…"',
+    "merge.ensure_after_fix": '  once fixed: {depot2} merge resume {pr}; or: {depot2} merge drop {pr} --reason "…"',
     "merge.ensure_start": "the runner is not riding{was}, {n} in the queue: starting it",
     "merge.ensure_stale_lock": " (the lock had pid {pid}, it is free)",
     "merge.ensure_started": "the runner rides (pid {pid}); its log: {log}",
@@ -2961,7 +2965,7 @@ MESSAGES = {
     "bundle.empty": "(empty)",
     "bundle.pr_files": "PR #{n}: changed files ({count})",
     "bundle.pr_files_what": "the PR's file list",
-    "bundle.principles": "Design principles and the three checks (depot2 principles)",
+    "bundle.principles": "Design principles and the three checks ({depot2} principles)",
     "bundle.principles_what": "the principles",
     "bundle.title.ballot": "The ballot's questions",
     "bundle.title.discuss": "The topic of the discussion",
@@ -3150,7 +3154,7 @@ MESSAGES = {
     "report.bs_reason": "- Why not: {text}",
     "report.bs_run": (
         "- Topic: `{file}`. Run (the orchestrator, right after this round): "
-        "`depot2 round --kind brainstorm --brainstorm {id}`"
+        "`{depot2} round --kind brainstorm --brainstorm {id}`"
     ),
     "report.orders_head": "## Orders",
     "report.order_placed": (
@@ -3200,7 +3204,7 @@ MESSAGES = {
     "webui.no_api": "no such API: /api/{name}",
     "webui.migrate_pending": (
         "the depot's data wait for a migration (schema {old} → {new}): the next depot command "
-        "that writes does it, or `depot2 migrate`; the view writes nothing"
+        "that writes does it, or `{depot2} migrate`; the view writes nothing"
     ),
     "webui.read_failed": (
         "the depot's state cannot be read right now ({kind}: {error}); the page tries again at the next refresh"
@@ -3319,7 +3323,7 @@ MESSAGES = {
     "web.gate.passed_notes": "{gate} passed ({notes})",
     "web.merge.place": "merge queue: {pos} of {total} ({id}, {status})",
     "web.merge.idle": "queue {n}, the runner is not running",
-    "web.merge.idle_stopped": "stopped at #{pr} (<code>depot2 merge resume {pr}</code> or <code>merge drop</code>)",
+    "web.merge.idle_stopped": "stopped at #{pr} (<code>{depot2} merge resume {pr}</code> or <code>merge drop</code>)",
     "web.merge.wt_removed": "worktree removed ({mb} MB)",
     "web.merge.wt_kept": "worktree kept",
     # the merge queue's tab: the open entries in their order, the runner, the last merges with their report lines
@@ -3345,8 +3349,8 @@ MESSAGES = {
     "web.mq.github": "waiting for GitHub at the step «{step}»: {reason} (since {since}, {age}; reruns {reruns})",
     "web.mq.stopped": "stopped at the step «{step}», {at} ({ago}): {reason}",
     "web.mq.todo": (
-        "what to do: once fixed, <code>depot2 merge resume {pr}</code>; or "
-        "<code>depot2 merge drop {pr} --reason …</code>"
+        "what to do: once fixed, <code>{depot2} merge resume {pr}</code>; or "
+        "<code>{depot2} merge drop {pr} --reason …</code>"
     ),
     "web.mq.empty": "the merge queue is empty",
     "web.mq.none_merged": "no PR merged by the queue yet",
@@ -3403,7 +3407,7 @@ MESSAGES = {
     "web.trains.merge": "merge queue: <b>{n}</b>",
     "web.trains.merge_running": "(running)",
     "web.trains.ready": "may go to implementation: {trains}",
-    "web.trains.none": "no live trains: depot2 trains add --name … --title …",
+    "web.trains.none": "no live trains: {depot2} trains add --name … --title …",
     "web.trains.done_group": "Arrived and dropped trains ({n})",
     "web.trains.at_work": "Trains at work",
     "web.trains.at_work_note": "the cars coupled behind their locomotive; the colour is the stage",
@@ -3432,7 +3436,7 @@ MESSAGES = {
     "web.slot.n": "line {n}",
     "web.slot.in_slot": "on the line {age}",
     "web.slot.no_agent": "no agent",
-    "web.slot.no_agent_car": "no agent: depot2 agents start {ref} --role build",
+    "web.slot.no_agent_car": "no agent: {depot2} agents start {ref} --role build",
     "web.slot.and_more": "and {n} more",
     "web.slot.over": "⚠ over the limit: {used} of {max} taken",
     "web.slot.all_taken": "all taken: 0 of {max} free",
@@ -3448,7 +3452,7 @@ MESSAGES = {
     "web.agent.started": "started {at}",
     "web.agent.stack": "stack {slot} {object}",
     "web.agent.forced": "⚑ gates with --force",
-    "web.agent.none": "{id}: no such agent (depot2 agents --all)",
+    "web.agent.none": "{id}: no such agent ({depot2} agents --all)",
     "web.agent.h": "Agent",
     "web.agent.finished": "Finished",
     "web.agent.stopped": "Stopped",
@@ -3497,19 +3501,19 @@ MESSAGES = {
     "web.agents.stop_at": "a new agent while the usage window is below {pct} % (usage.stop_at)",
     "web.agents.out": "Sidings — live outside the lines",
     "web.agents.recent": "Recent",
-    "web.agents.none_ended": "no finished agents yet: depot2 agents --all",
+    "web.agents.none_ended": "no finished agents yet: {depot2} agents --all",
     "web.agents.legend": (
         "State: working — new lines in the transcript; silent — no line for over {silent} min "
         "(agents.silent_min); awaits background — its turn ended while background work of its own runs: "
         "alive, it resumes when that work is done; finished — the transcript is closed, the spend is booked to the car "
-        "(not settled — not booked yet: depot2 agents settle); "
-        "stopped — depot2 agents stop; not attached — no depot2 agents attach. The spend is from "
+        "(not settled — not booked yet: {depot2} agents settle); "
+        "stopped — {depot2} agents stop; not attached — no {depot2} agents attach. The spend is from "
         "the transcript, in %UW and MTok."
     ),
     "web.dec.count_found": "found {n} of {total}",
     "web.dec.none": "no decisions yet",
     "web.dec.note": (
-        "Newest on top. <code>depot2 decide</code> writes them; here they are only shown (<code>depot2 "
+        "Newest on top. <code>{depot2} decide</code> writes them; here they are only shown (<code>depot2 "
         "decisions</code>)."
     ),
     "web.q.stopped_at": "stopped at {point}",
@@ -3565,11 +3569,11 @@ MESSAGES = {
     "web.pc.active": "in force <b>{n}</b>",
     "web.pc.replaced": "replaced {n}",
     "web.pc.dropped": "dropped {n}",
-    "web.pc.third": "third check: {checks} (<code>depot2 principles checks</code>)",
+    "web.pc.third": "third check: {checks} (<code>{depot2} principles checks</code>)",
     "web.pc.none": "none",
-    "web.pc.file": "the file is built from the depot: <code>{file}</code>; edit with <code>depot2 principles</code>",
-    "web.pc.no_file": "no principles in the depot yet: <code>depot2 principles import FILE</code>",
-    "web.pc.third_title": "third check: depot2 principles checks",
+    "web.pc.file": "the file is built from the depot: <code>{file}</code>; edit with <code>{depot2} principles</code>",
+    "web.pc.no_file": "no principles in the depot yet: <code>{depot2} principles import FILE</code>",
+    "web.pc.third_title": "third check: {depot2} principles checks",
     "web.pc.gates": "gates",
     "web.pc.score": "score",
     "web.pc.words": "owner's words: {n}",
@@ -3634,7 +3638,7 @@ MESSAGES = {
     "web.panel.train": "Train",
     "web.panel.none": "none",
     "web.panel.prio": "Priority",
-    "web.panel.prio_hint": "of 10 (10 is the most important): <code>depot2 priority {ref} N</code>",
+    "web.panel.prio_hint": "of 10 (10 is the most important): <code>{depot2} priority {ref} N</code>",
     "web.panel.size": "Size",
     "web.panel.effort": "Effort (estimate / actual)",
     "web.panel.status": "Status",
@@ -3720,12 +3724,12 @@ MESSAGES = {
     "loco.self": "{lead} is the locomotive itself",
     "loco.already": "{ref} rides {lead} already",
     "loco.other_lead": (
-        "{ref} rides {other}: a car rides one locomotive (depot2 tracks car uncarry {other} {ref} --why «…» first)"
+        "{ref} rides {other}: a car rides one locomotive ({depot2} tracks car uncarry {other} {ref} --why «…» first)"
     ),
     "loco.is_lead": "{ref} is a locomotive itself (it pulls {n}): a locomotive is not pulled",
     "loco.car_done": "{ref} is {status}: nothing left to pull",
     "loco.own_object": (
-        "{ref} has a stack object of its own, {st}: it rides alone (depot2 stack done {st} --car back first)"
+        "{ref} has a stack object of its own, {st}: it rides alone ({depot2} stack done {st} --car back first)"
     ),
     "loco.own_run": "{ref} is {status} on its own: it rides alone",
     "loco.own_pr": (
@@ -3751,7 +3755,7 @@ MESSAGES = {
         "{ref}: a branch of its own, {branch}, not {lead}'s — forced ({why}); agents next gives it "
         "to the run only with --force too"
     ),
-    "loco.other_area": "another area: {ref} is «{area}», {lead} pulls «{lead_area}» (depot2 tracks car set REF --area …)",
+    "loco.other_area": "another area: {ref} is «{area}», {lead} pulls «{lead_area}» ({depot2} tracks car set REF --area …)",
     "loco.size": "size {size}: {ref} — a locomotive pulls {sizes} (locomotive.sizes)",
     "loco.no_size": "none",
     "loco.solo": "{ref} rides alone ({solo}: locomotive.solo)",
@@ -3789,30 +3793,30 @@ MESSAGES = {
     "tracks.lead_scrapped_why": "its locomotive {lead} was scrapped",
     "tracks.lead_scrapped_left": "{ref} is off the scrapped {lead}: back on its track, {status}, «{stage}»",
     "tracks.rides_status": (
-        "{ref} rides {lead}: its status follows it (to go alone: depot2 tracks car uncarry {lead} {ref} --why «…»)"
+        "{ref} rides {lead}: its status follows it (to go alone: {depot2} tracks car uncarry {lead} {ref} --why «…»)"
     ),
     "tracks.rides_stack": (
-        "{ref} rides {lead}: it goes into the stack with its locomotive (depot2 tracks car stack "
-        "{lead}); to go alone: depot2 tracks car uncarry {lead} {ref} --why «…»"
+        "{ref} rides {lead}: it goes into the stack with its locomotive ({depot2} tracks car stack "
+        "{lead}); to go alone: {depot2} tracks car uncarry {lead} {ref} --why «…»"
     ),
     "tracks.why_with_model": "--why goes with --model or --effort",
     "tracks.model_needs_why": "not the default only with a reason: {what} — --why «…»",
     "tracks.default_word": "default",
     "tracks.status_rides": "rides {lead}: {status}",
     "stages.rides": (
-        "{ref} rides {lead}: its stage follows its locomotive (depot2 car stage {lead} …); --force "
+        "{ref} rides {lead}: its stage follows its locomotive ({depot2} car stage {lead} …); --force "
         "--why «…» moves it alone"
     ),
     "trains.what_lead": "[locomotive, pulls {k}/{n}] {title}",
     "trains.what_rides": "↳ {title} (rides {lead})",
     "trains.locos_head": "Locomotives:",
     "agents.rides_build": (
-        "{ref} rides {lead}: it is built in its locomotive's run (depot2 agents start {lead} --role build)"
+        "{ref} rides {lead}: it is built in its locomotive's run ({depot2} agents start {lead} --role build)"
     ),
     "agents.own_branch_rides": "it rides {lead}",
     "agents.lead_not_queued": "{ref} is not in the queue: {why}",
     "agents.lead_delivered": (
-        "{ref} is not in the queue: handed in by {by} ({at}); to give it again — depot2 agents carry {id} {ref}"
+        "{ref} is not in the queue: handed in by {by} ({at}); to give it again — {depot2} agents carry {id} {ref}"
     ),
     "cli.agent_model": "{car}: model {model}, effort {effort} (what it is best run with)",
     "cli.agent_lead_queue": "{id}: the cars its locomotive pulls are its queue ({n}): {cars}",

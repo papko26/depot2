@@ -33,6 +33,9 @@ DEFAULTS = {
     "project": {"name": "example", "description": "A software project; set project.description in config.json."},
     # The language of every message (i18n.py): en or ru; $DEPOT2_LANG, when set, beats it.
     "language": "en",
+    # How a person types the command, in every hint and message that names one ({depot2} in the catalogs) and in
+    # --help: a project that runs depot2 through its own entry point names that one ("python3 tools/run.py").
+    "command": "depot2",
     # The team of the rounds (characters.py): null is no team (rounds, tokens, reflection and brainstorms are off,
     # everything else works); a list of characters turns it on (examples/demo/config.json has one).
     "characters": None,
@@ -475,6 +478,7 @@ def load(state_root, sets=None, warn=_warn_once):
                 warn(t("config.share_pct", name=f"{sect}.{key}", u=f"{u:g}", share=f"{u / 100.0:g}"))
     i18n.configure(cfg.get("language"))  # first: the checks speak the depot's language
     check(cfg)
+    i18n.set_command(cfg["command"])
     for sect, key, sub in (("brainstorm", "topics_dir", "topics"), ("orders", "results_dir", "orders")):
         if not cfg[sect].get(key):  # null: a folder of the depot itself
             cfg[sect][key] = os.path.join(state_root, sub)
@@ -486,6 +490,9 @@ def load(state_root, sets=None, warn=_warn_once):
 
 def check(cfg):
     i18n.check_language(cfg.get("language"))
+    c = cfg.get("command")
+    if not isinstance(c, str) or not c.strip() or c != c.strip() or any(ch in c for ch in '{}<>&"\n'):
+        raise ValueError(t("config.command"))
     if cfg["effort"] is not None and cfg["effort"] not in EFFORTS:
         raise ValueError(t("config.effort", efforts=", ".join(EFFORTS)))
     bad = [x for x in cfg["tools"] if x not in ("Read", "Grep", "Glob")]

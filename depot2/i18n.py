@@ -8,6 +8,10 @@ A message is a str.format template with named fields ({ref}, {n}); a literal bra
 grammatical gender may write a message about one character as {"m": ..., "f": ...}: t(key, gender=g) picks the form;
 every other language writes one string, and the gender changes nothing there.
 
+A command a message tells a person to type starts with the field {depot2}: how the command is typed here (the
+config's `command`, `depot2` by default; a project that runs depot2 through its own entry point names that one). t()
+fills it in by itself, and the web view's messages come with it filled in.
+
 Keys under `in.` are the words depot2 reads rather than shows (a stage typed in Russian, a PR body's principles
 section, yes and no): each catalog holds a regular-expression fragment, and rx(key) accepts every language's at once,
 so a depot reads what was written in any of them.
@@ -27,9 +31,12 @@ DEFAULT = "en"
 ENV = "DEPOT2_LANG"
 GENDERS = ("f", "m")
 INPUT = "in."  # the prefix of the words depot2 reads
+COMMAND = "depot2"  # how the command is typed, unless the config's `command` says otherwise
+COMMAND_FIELD = "depot2"  # the field of a message that holds it: {depot2} stack done ID
 
 _catalogs = {}
 _lang = [None]  # the run's language once configure() ran; None: $DEPOT2_LANG or the default
+_command = [COMMAND]  # the run's command, as the config names it (set_command)
 _here = threading.local()  # a thread's own language for a while (using): the web view's request in its viewer's choice
 
 
@@ -44,6 +51,16 @@ def configure(cfg_language=None):
     env = os.environ.get(ENV, "").strip().lower()
     _lang[0] = check_language(env, ENV) if env else check_language(cfg_language or DEFAULT)
     return _lang[0]
+
+
+def set_command(cmd=None):
+    """How the command is typed in this run's messages: the config's `command`; None: depot2."""
+    _command[0] = cmd or COMMAND
+    return _command[0]
+
+
+def command():
+    return _command[0]
 
 
 def language():
@@ -95,7 +112,8 @@ def pick(m, gender):
 
 
 def t(key, gender=None, lang=None, **fields):
-    """The message `key` in the run's language (or `lang`), its fields filled in."""
+    """The message `key` in the run's language (or `lang`), its fields filled in; {depot2}: the run's command."""
+    fields.setdefault(COMMAND_FIELD, _command[0])
     return pick(message(key, lang), gender).format(**fields)
 
 
@@ -190,11 +208,14 @@ class Labels(Generic[LabelKey]):
 
 
 def web_messages(lang=None):
-    """The web view's messages (the `web.` keys, without the prefix), English filling what the language lacks."""
+    """The web view's messages (the `web.` keys, without the prefix), English filling what the language lacks; the
+    command already in them ({depot2}), the page's other fields left for the page.
+    """
     lang = lang or language()
+    field = "{%s}" % COMMAND_FIELD  # noqa: UP031
     out = {}
     for src in (DEFAULT, lang) if lang != DEFAULT else (DEFAULT,):
         for k, v in catalog(src).items():
             if k.startswith("web."):
-                out[k[4:]] = v
+                out[k[4:]] = v.replace(field, _command[0])
     return out
