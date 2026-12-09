@@ -114,18 +114,36 @@ T_OWN = ("key", "gender", "lang")
 # argparse reads these in a help line: each language's line holds the same
 ARGPARSE_RX = re.compile(r"%\(\w+\)s|%%")
 LATIN_WORDS = re.compile(r"[A-Za-z]{3,}")  # a word; a format string alone (%s, {}: {}) holds none
+PROSE = re.compile(r"[A-Za-z]{2,}\S*\s+\S*[A-Za-z]{2,}")  # two words: a sentence, not a token («golden», «lsjson»)
+CATALOGUED = (  # the modules whose messages all go through the catalogs (cli.py and config.py: the test above)
+    "agents*.py",
+    "backup.py",
+    "executors/*.py",
+    "ledger.py",
+    "merge.py",
+    "mergetrials.py",
+    "mergewt.py",
+    "push.py",
+    "round.py",
+    "storage/*.py",
+    "store.py",
+    "tracks.py",
+    "trains.py",
+    "worktree.py",
+)
+PROGRAMMING_ERRORS = ("AssertionError", "NotImplementedError", "TypeError")
 
 
-def _english(node):
+def _english(node, words=LATIN_WORDS):
     """A text written in the code itself: a string, an f-string, a %-format or a .format() of one, with words."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return bool(LATIN_WORDS.search(node.value))
+        return bool(words.search(node.value))
     if isinstance(node, ast.JoinedStr):
-        return any(_english(v) for v in node.values)
+        return any(_english(v, words) for v in node.values)
     if isinstance(node, ast.BinOp):
-        return _english(node.left)
+        return _english(node.left, words)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
-        return _english(node.func.value)
+        return _english(node.func.value, words)
     return False
 
 
@@ -188,6 +206,34 @@ class ThroughTheCatalogTest(unittest.TestCase):
                     if fn in ("print", "warn", "append", "ArgumentTypeError", "error"):
                         said = node.args[:1]
                 bad += [f"{name}:{node.lineno}" for a in said if _english(a)]
+        self.assertEqual(bad, [])
+
+    def test_no_message_of_the_catalogued_modules_is_written_in_the_code(self):
+        """The modules whose messages all go through the catalogs: no sentence raised, said, logged or printed is
+        written in the code. A programming error (TypeError, …) stays as it is; so do the texts that are data, not
+        messages (git commit messages, ledger reasons: kept in constants, never passed as a literal here).
+        """
+        bad = []
+        for pattern in CATALOGUED:
+            for path in sorted(glob.glob(os.path.join(PKG, pattern))):
+                name = os.path.relpath(path, PKG)
+                with open(path, encoding="utf-8") as f:
+                    tree = ast.parse(f.read())
+                for node in ast.walk(tree):
+                    said = []
+                    if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                        f = node.exc.func
+                        kind = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+                        said = [] if kind in PROGRAMMING_ERRORS else node.exc.args[:1]
+                    elif isinstance(node, ast.Call):
+                        f = node.func
+                        fn = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+                        if fn in ("say", "log_line"):  # (the entry, the line)
+                            said = node.args[1:2]
+                        elif fn in ("print", "warn", "append", "error", "out", "Stop"):
+                            said = node.args[:1]
+                        said = said + [k.value for k in node.keywords if k.arg in ("say", "note", "why", "reason")]
+                    bad += [f"{name}:{node.lineno}" for a in said if _english(a, PROSE)]
         self.assertEqual(bad, [])
 
     def test_no_function_that_binds_a_local_t_calls_t(self):

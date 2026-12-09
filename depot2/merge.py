@@ -447,6 +447,17 @@ def stage_error(ex, stage_error_type):
     )
 
 
+JOURNAL = {  # the merge commit's own lines (git history: English in every language), and the log's how
+    "golden": "{file}: main's side{how}",
+    "golden_push": "; re-recorded after the push (`{cmd}`)",
+    "golden_turn": "; re-recorded at the PR's own turn",
+    "union": "{file}: both sides only added ({n} place{s}): the branch's lines, then main's",
+    "snapshot": "{file}: main's side, then `{cmd}`",
+    "snapshot_green": "{file}: main's side, then `{cmd}`: green",
+    "rebuilt": "{file}: main's side, rebuilt (`{cmd}`)",
+    "kept": "{file}: `{cmd}` failed ({why}): git's merge of it kept",
+    "stale": "{file}: git's merge of it was stale, rebuilt (`{cmd}`)",
+}
 SIMULATED = "  → "  # the dry run's last line of a PR merged on the simulated main (its sha the last word)
 CI_KINDS = ("green", "failed", "github", "pending", "none")
 
@@ -1271,13 +1282,13 @@ class Rider(TrialsMixin, WorktreesMixin):
                     got["golden"] = True
                     g = auto["golden"]
                     got["auto"].append(
-                        "{}: main's side{}".format(
-                            f,
-                            "; re-recorded after the push (`{}`)".format(
-                                " ".join(argv_of(g["cmd"], remote=self.remote, branch="<branch>", out="<dir>"))
+                        JOURNAL["golden"].format(
+                            file=f,
+                            how=JOURNAL["golden_push"].format(
+                                cmd=" ".join(argv_of(g["cmd"], remote=self.remote, branch="<branch>", out="<dir>"))
                             )
                             if mode != "trial"
-                            else "; re-recorded at the PR's own turn",
+                            else JOURNAL["golden_turn"],
                         )
                     )
             else:
@@ -1347,11 +1358,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 fh.write(joined.encode("utf-8"))
             if self.git(wt, "add", "--", f)[0] != 0:
                 return i18n.t("merge.add_failed", file=f), None
-            return None, "%s: both sides only added (%d place%s): the branch's lines, then main's" % (  # noqa: UP031
-                f,
-                n,
-                "" if n == 1 else "s",
-            )
+            return None, JOURNAL["union"].format(file=f, n=n, s="" if n == 1 else "s")
         finally:
             for p in tmps:
                 if os.path.exists(p):
@@ -1364,7 +1371,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         for snap, test in got["snapshots"]:
             argv = argv_of(s.get("cmd") or [], test=test)
             if mode == "plan":
-                parts.append("{}: main's side, then `{}`".format(snap, " ".join(argv)))
+                parts.append(JOURNAL["snapshot"].format(file=snap, cmd=" ".join(argv)))
                 continue
             code, out, err = self.sh.run(argv, cwd=wt, timeout=int(self.m.get("generate_timeout_s") or 1800))
             if code != 0:
@@ -1379,13 +1386,13 @@ class Rider(TrialsMixin, WorktreesMixin):
                     files=[snap],
                 )
             self.git(wt, "add", "--", snap)
-            parts.append("{}: main's side, then `{}`: green".format(snap, " ".join(argv)))
+            parts.append(JOURNAL["snapshot_green"].format(file=snap, cmd=" ".join(argv)))
         c = auto.get("generated") or {}
         if c.get("file") and os.path.isfile(os.path.join(wt, c["file"])):
             argv = argv_of(c.get("cmd") or [])
             if mode == "plan":
                 if got["generated"]:
-                    parts.append("{}: main's side, rebuilt (`{}`)".format(c["file"], " ".join(argv)))
+                    parts.append(JOURNAL["rebuilt"].format(file=c["file"], cmd=" ".join(argv)))
                 return parts
             code, out, err = self.sh.run(argv, cwd=wt, timeout=int(self.m.get("generate_timeout_s") or 1800))
             if code != 0:
@@ -1401,18 +1408,14 @@ class Rider(TrialsMixin, WorktreesMixin):
                         files=[c["file"]],
                     )
                 self.git(wt, "checkout", "-q", "--", c["file"])
-                parts.append(
-                    "{}: `{}` failed ({}): git's merge of it kept".format(
-                        c["file"], " ".join(argv), clip(err or out, 80)
-                    )
-                )
+                parts.append(JOURNAL["kept"].format(file=c["file"], cmd=" ".join(argv), why=clip(err or out, 80)))
                 return parts
             stale = self.git(wt, "diff", "--quiet", "--", c["file"])[0] != 0
             self.git(wt, "add", "--", c["file"])
             if got["generated"]:
-                parts.append("{}: main's side, rebuilt (`{}`)".format(c["file"], " ".join(argv)))
+                parts.append(JOURNAL["rebuilt"].format(file=c["file"], cmd=" ".join(argv)))
             elif stale:
-                parts.append("{}: git's merge of it was stale, rebuilt (`{}`)".format(c["file"], " ".join(argv)))
+                parts.append(JOURNAL["stale"].format(file=c["file"], cmd=" ".join(argv)))
         return parts
 
     @contextlib.contextmanager
