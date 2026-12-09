@@ -96,7 +96,7 @@ class WebBase(GateBase):
             f.write("# Эскиз\n")
         self.secret = os.path.join(self.scratch, "notes", "secret.md")
         with open(self.secret, "w") as f:
-            f.write("private\n")
+            f.write("the note outside the read dirs\n")
         os.symlink(self.secret, os.path.join(self.scratch, "briefs", "out.md"))
         self.team("stack", "add", "--title", "Поиск", "--brief", self.web_brief, "--size", "M")
         self.team("stack", "add", "--title", "Мысль")
@@ -792,7 +792,7 @@ class WebTest(WebBase):
         self.assertEqual(self.web.json("/api/brief/st-0002")[0], 404)  # no brief
         code, j = self.web.json("/api/brief/st-0003")  # its brief is a link out of the read dirs
         self.assertEqual(code, 404)
-        self.assertNotIn("private", json.dumps(j))
+        self.assertNotIn("the note outside", json.dumps(j))
         self.assertEqual(
             self.web.json("/api/doc?path=design/sketch.md"),
             (200, {"path": "design/sketch.md", "text": "# Эскиз\n", "cut": False}),
@@ -817,7 +817,7 @@ class WebTest(WebBase):
         for rel in refused:
             code, j = self.web.json("/api/doc?path=" + rel)
             self.assertEqual(code, 404, rel)
-            self.assertNotIn("private", json.dumps(j))
+            self.assertNotIn("the note outside", json.dumps(j))
         self.assertEqual(self.web.json("/api/doc?path=briefs/search.md")[0], 200)
 
     def test_loopback_only(self):
@@ -942,9 +942,9 @@ class WebTest(WebBase):
         ):
             code, _, body = web.get(path)
             self.assertEqual(code, 404, path)
-            self.assertNotIn(b"private", body)
+            self.assertNotIn(b"the note outside", body)  # its text: macOS temp paths hold /private
         for path in ("/api/artifacts", "/api/rules", "/api/queues"):
-            self.assertNotIn(b"private", web.get(path)[2])
+            self.assertNotIn(b"the note outside", web.get(path)[2])
 
     def test_the_cars_files_and_the_rules_write_nothing(self):
         top = tempfile.mkdtemp(prefix="team-web-art-")
