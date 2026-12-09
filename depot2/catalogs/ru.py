@@ -2906,6 +2906,9 @@ MESSAGES = {
     "loco.branch_follows": (
         "{ref} едет в новой ветке {lead} — {branch} (прежняя, {was}, осталась в его сцепке и истории)"
     ),
+    "loco.branch_queued": (
+        "{ref} (в очереди {id}) едет в новой ветке {lead} — {branch} (прежняя, {was}, осталась в его истории)"
+    ),
     "loco.branch_rides": "{ref} едет в ветке {lead} — {branch}",
     "loco.branch_own": (
         "{ref} едет с {lead}: его ветка — ветка {lead}, {lead_branch}: у локомотива и его вагонов одна ветка"

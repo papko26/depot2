@@ -264,31 +264,61 @@ class Coupling:
 
     def rebranch(self, lt, lc, by):
         """A locomotive's branch changed (`tracks car set --branch`, `stack set|start --branch` on its object): its
-        cars ride the new one, by `ride`, in memory. The branch a car had goes into its coupling (`branch_was`); its
-        history row and a line for each car go with the Tracks' next `_save` (`_pending`, `follow_lines`). A car that
-        arrived (merged, dropped) keeps the branch it arrived in.
+        cars ride the new one, by `ride`, in memory — the cars it pulls, and the cars only in its live run's queue
+        (`agents carry`, not coupled: `queued`), which `agents next` gives on the run's one branch. The branch a pulled
+        car had goes into its coupling (`branch_was`); its history row and a line for each car go with the Tracks' next
+        `_save` (`_pending`, `follow_lines`). A car that arrived (merged, dropped) keeps the branch it arrived in.
         """
         tr = self.tracks
         lref = ref_of(lt, lc)
         cars = [(xt, x) for xt, x in tr.coupled(lc) if not is_terminal(tr, x)]
-        if not cars:
+        run, queued = self.queued(lref, lc)
+        if not cars and not queued:
             return
-        lb, _, was, named = self.ride(lref, lc, cars)
+        lb, _, was, named = self.ride(lref, lc, cars + queued)
         if named:
             tr.follow_lines.append(t("loco.branch_named", lead=lref, branch=lb))
-        for xt, x in cars:
-            xref = ref_of(xt, x)
+        for xt, x in cars + queued:
+            xref, pulled = ref_of(xt, x), x.get("in") == lref
             b = was[xref].get("branch")
             if b:
-                x.setdefault("coupled", {})["branch_was"] = b
-                tr._pending.append(
-                    ("car_branch", xt["id"], {"car": x["n"], "lead": lref, "branch": lb, "branch_was": b, "by": by})
+                row = {"car": x["n"], "lead": lref, "branch": lb, "branch_was": b, "by": by}
+                if pulled:
+                    x.setdefault("coupled", {})["branch_was"] = b
+                else:
+                    row["agent"] = run["id"]
+                tr._pending.append(("car_branch", xt["id"], row))
+            if not pulled:
+                tr.follow_lines.append(
+                    t("loco.branch_queued", ref=xref, id=run["id"], lead=lref, branch=lb, was=b)
+                    if b
+                    else t("loco.branch_rides", ref=xref, lead=lref, branch=lb)
                 )
+                continue
             tr.follow_lines.append(
                 t("loco.branch_follows", ref=xref, lead=lref, branch=lb, was=b)
                 if b
                 else t("loco.branch_rides", ref=xref, lead=lref, branch=lb)
             )
+
+    def queued(self, lref, lc):
+        """(the locomotive's live run, [(track, car)]): the cars only in that run's queue — not coupled to it, not
+        arrived, not riding another locomotive (they keep that one's branch); (None, []) when it has no live run.
+        """
+        run = self.lead_run(lref)
+        if run is None:
+            return None, []
+        pulled, out = set(lc.get("carries") or ()), []
+        for e in run.get("queue") or ():
+            try:
+                xt, x = self.tracks.car(e["car"])
+            except ValueError:
+                continue
+            xref = ref_of(xt, x)
+            if xref in pulled or x.get("in") or is_terminal(self.tracks, x) or any(y is x for _, y in out):
+                continue
+            out.append((xt, x))
+        return run, out
 
     def branch_gate(self, xt, x, branch, force=False, why=None):
         """`tracks car set --branch` on a pulled car: its branch is its locomotive's (lead_branch); another one is a

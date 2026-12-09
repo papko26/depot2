@@ -2945,6 +2945,10 @@ MESSAGES = {
     "loco.branch_follows": (
         "{ref} rides {lead}'s new branch {branch} (its previous one, {was}, is kept in its coupling and history)"
     ),
+    "loco.branch_queued": (
+        "{ref} (in the queue of {id}) rides {lead}'s new branch {branch} (its previous one, {was}, is kept in its "
+        "history)"
+    ),
     "loco.branch_rides": "{ref} rides {lead}'s branch {branch}",
     "loco.branch_own": (
         "{ref} rides {lead}: its branch is {lead}'s, {lead_branch} — a locomotive and its cars ride one branch"

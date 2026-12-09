@@ -260,8 +260,10 @@ its stack object's, else the name rule, `tr-0001-1` for tr-0001:1, then written 
 the branch it had stays in its coupling (`branch_was`) and history. So the run's gate «one branch per agent» lets it in.
 It is one rule for every command that changes the locomotive's branch — `tracks car set --branch` on it, `stack set
 --branch` and `stack start --branch` on its stack object (the car takes its object's branch): its cars ride the new
-one, each with its line in the answer, the branch it had in its coupling and history. `tracks car set --branch` on a
-pulled car other than its locomotive's is refused softly, with the ready `--force --why` command.
+one, each with its line in the answer, the branch it had in its coupling and history — and so do the cars only in
+the queue of its live run (`agents carry`, not coupled; the branch they had in their history), so `agents next`
+gives them on the run's one branch. `tracks car set --branch` on a pulled car other than its locomotive's is refused
+softly, with the ready `--force --why` command.
 
 The gates are soft: `--force --why «…»` passes them, recorded on the car and in the history; `--dry-run` gives the
 answer and writes nothing. What no `--force` passes: a car that rides another locomotive, a locomotive itself, a car

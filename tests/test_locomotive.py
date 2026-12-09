@@ -325,6 +325,46 @@ class BranchTest(LocoBase):
         self.assertEqual(self.branch_rows(), [("2", "tr-0002:1", "loco-c", "loco-b", "tracks car set")])
         self.run_takes("tr-0002:2", "tr-0002:3")
 
+    def test_a_new_branch_goes_to_the_cars_only_in_its_live_runs_queue_too(self):
+        self.coupled_on("loco-b")
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:4", branch="feat-4")
+        aid = self.start("tr-0002:1", "build")
+        self.ok("agents", "carry", aid, "tr-0002:4")  # not coupled: it takes the run's branch
+        self.assertEqual(self.car("tr-0002:4")["branch"], "loco-b")
+        out = self.ok("tracks", "car", "set", "tr-0002:1", "--branch", "loco-c")
+        self.assertIn(
+            "tr-0002:4 (в очереди %s) едет в новой ветке tr-0002:1 — loco-c (прежняя, loco-b, осталась в его истории)"  # noqa: UP031
+            % aid,
+            out,
+        )
+        self.assertEqual(self.car("tr-0002:4")["branch"], "loco-c")
+        self.assertNotIn("coupled", self.car("tr-0002:4"))
+        rows = [
+            (h["car"], h["branch"], h["branch_was"], h.get("agent"))
+            for h in read_jsonl(self.t.state.path("tracks-history.jsonl"))
+            if h["event"] == "car_branch"
+        ]
+        self.assertEqual(rows[-2:], [("2", "loco-c", "loco-b", None), ("4", "loco-c", "loco-b", aid)])
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        for i, ref in enumerate(("tr-0002:2", "tr-0002:3", "tr-0002:4")):
+            self.clock.m = 5 * (i + 1)
+            self.assertNotIn("одна ветка у агента", self.ok("agents", "next", aid, "--usage", "0.5"))
+            self.assertEqual(self.agents().get(aid)["windows"][-1]["car"], ref)
+
+    def test_a_car_with_no_coupled_cars_gives_its_new_branch_to_its_runs_queue(self):
+        Tracks(self.t.state, self.t.cfg).car_set("tr-0002:7", branch="feat-7")
+        aid = self.start("tr-0002:6", "build")
+        self.ok("agents", "carry", aid, "tr-0002:7")
+        was = self.car("tr-0002:7")["branch"]
+        self.ok("tracks", "car", "set", "tr-0002:6", "--branch", "solo-x")
+        self.assertEqual((was != "solo-x", self.car("tr-0002:7")["branch"]), (True, "solo-x"))
+        self.turns([(0, 30)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        self.clock.m = 5
+        self.ok("agents", "next", aid, "--usage", "0.5")
+        self.assertEqual(self.agents().get(aid)["windows"][-1]["car"], "tr-0002:7")
+
     def test_a_new_branch_on_its_stack_object_by_stack_start_and_stack_set_goes_to_its_cars(self):
         self.coupled_on("loco-b")
         self.ok("tracks", "car", "stack", "tr-0002:1")  # its object st-0001, in the queue

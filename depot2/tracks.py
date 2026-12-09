@@ -914,7 +914,8 @@ class Tracks:
         force=False,
         clear_pr=False,
     ):
-        """A car's fields by hand. A locomotive's new branch goes to the cars it pulls (locomotive.py `rebranch`); a
+        """A car's fields by hand. A locomotive's new branch goes to the cars it pulls and to those only in its live
+        run's queue (locomotive.py `rebranch`); a
         pulled car's own one other than its locomotive's is a soft gate (`force`, `why`: `branch_gate`). clear_pr
         (`--pr none`): no PR; the one it had goes into `pr_was` and the history row (`_clear_pr`).
         """
@@ -971,7 +972,9 @@ class Tracks:
             self.stack.set(c["st"], pr=int(pr) if pr is not None else None, branch=branch)
         if clear_pr:
             self._clear_pr(t, c, changed)
-        if branch is not None and c.get("carries"):  # its cars ride it (their rows and lines go with the save below)
+        if (
+            branch is not None
+        ):  # its cars ride it, and its live run's queue (their rows and lines go with the save below)
             self.coupling.rebranch(t, c, by)
         if docs is not None:
             c["docs"] = changed["docs"] = bool(docs)
@@ -1549,8 +1552,7 @@ class Tracks:
         if c.get("branch") and c["branch"] != branch:
             out.append(i18n.t("tracks.on_branch", ref=ref, branch=branch, oid=oid, was=c["branch"]))
         c["branch"] = branch
-        if c.get("carries"):
-            self.coupling.rebranch(t, c, by)
+        self.coupling.rebranch(t, c, by)  # its cars ride it, and its live run's queue
         return out
 
     # --- the locomotive (locomotive.py): the cars it pulls follow it --------------------------------------------
