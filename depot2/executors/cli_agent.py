@@ -43,10 +43,16 @@ ARG_KEYS = (
     "action",
 )
 NO_ARG = ("SubagentHandback", "SendMessage")
-# A run's own background work (`background`): a call with run_in_background, or a watch (BG_TOOLS), is open from its
+# A run's own background work (`background`): a call with run_in_background, a nested agent the runner launched in the
+# background (its result's record says isAsync, whatever the call's flag), or a watch (BG_TOOLS), is open from its
 # call until a notice with its task id or call id and a status closes it, a stop tool names its task id (STOP_TOOLS),
 # the run hands back (HAND_BACK: its run is over, whatever it left running), or — a watch that expires (its result's
 # timeoutMs, not persistent) — the log goes past its expiry.
+# A nested agent's notice comes with the status completed each time it stops, also when it stopped to wait for
+# background work of its own and goes on when that is done: such a notice says so in the runner's words (its <note>
+# or <summary>: NOTICE_INTERIM), and it closes nothing. The nested agent's task closes by a notice without those
+# words, or by its hand-back reaching the run: a line whose origin is a peer's hand-back (kind PEER, `handback`,
+# `senderTaskId` — its task id), its attachment's origin too.
 BG_TOOLS = ("Monitor",)
 STOP_TOOLS = ("TaskStop",)
 HAND_BACK = ("SubagentHandback",)
@@ -54,6 +60,9 @@ BG_ID_KEYS = ("backgroundTaskId", "taskId", "agentId")
 RE_BG_ID = re.compile(r"(?:with ID: |\(task |agentId: )([A-Za-z0-9_-]+)")
 RE_NOTICE = re.compile(r"<task-notification>(.*?)</task-notification>", re.DOTALL)
 RE_NOTICE_TAG = re.compile(r"<(task-id|tool-use-id|status)>\s*([^<\s]+)\s*</\1>")
+RE_NOTICE_WORDS = re.compile(r"<(summary|note)>(.*?)</\1>", re.DOTALL)
+NOTICE_INTERIM = ("background work of its own still running", "waiting on its own background work")
+PEER = "peer"
 RE_AGENT_ID = re.compile(r"^(?:agent-)?([A-Za-z0-9_-]{4,64})$")
 
 
@@ -395,7 +404,8 @@ def meta_path(transcript):
 def _acc(tail):
     """What a reading sums as it goes: the message ids seen (the spend once per message), the tool calls seen, the
     tokens by kind, every turn (`turn`), the last `tail` actions, the first and last times, the background work of its
-    own still open (`bg`: call id -> task id, None until its result names it).
+    own still open (`bg`: call id -> task id, None until its result names it), the calls opened by their result alone
+    (`async`: a nested agent launched in the background, opened once).
     """
     return {
         "seen": set(),
@@ -408,6 +418,7 @@ def _acc(tail):
         "turns": [],
         "bg": {},
         "bg_until": {},
+        "async": set(),
     }
 
 
@@ -418,14 +429,32 @@ def _bg_close(acc, call_id=None, task_id=None):
             acc["bg_until"].pop(k, None)
 
 
+def _interim(body):
+    """A notice of a nested agent that stopped to wait for background work of its own (NOTICE_INTERIM): it goes on."""
+    words = " ".join(" ".join(w.split()) for _, w in RE_NOTICE_WORDS.findall(body))
+    return any(x in words for x in NOTICE_INTERIM)
+
+
 def _notices(acc, text):
-    """The runner's notices in a text it hands the run (`<task-notification>`): one with a status closes its task."""
+    """The runner's notices in a text it hands the run (`<task-notification>`): one with a status closes its task,
+    unless it is a nested agent's interim one (_interim).
+    """
     if not isinstance(text, str) or "<task-notification>" not in text:
         return
     for m in RE_NOTICE.finditer(text):
         tags = dict(RE_NOTICE_TAG.findall(m.group(1)))
-        if tags.get("status"):
+        if tags.get("status") and not _interim(m.group(1)):
             _bg_close(acc, tags.get("tool-use-id"), tags.get("task-id"))
+
+
+def _handbacks(acc, e):
+    """A nested agent's hand-back that reached the run (the line's origin, or its attachment's: a peer's, `handback`):
+    its task is over, whatever its notices said.
+    """
+    att = e.get("attachment")
+    for o in (e.get("origin"), att.get("origin") if isinstance(att, dict) else None):
+        if isinstance(o, dict) and o.get("kind") == PEER and o.get("handback") is True and o.get("senderTaskId"):
+            _bg_close(acc, task_id=str(o["senderTaskId"]))
 
 
 def _bg_started(acc, e, b, alone):
@@ -488,6 +517,7 @@ def _take(acc, line):
     att = e.get("attachment")
     if isinstance(att, dict):  # a notice the runner queued for the run
         _notices(acc, att.get("prompt"))
+    _handbacks(acc, e)
     msg = e.get("message")
     if not isinstance(msg, dict):
         return
@@ -510,8 +540,19 @@ def _take(acc, line):
                     continue
                 if b.get("type") == "text":
                     _notices(acc, b.get("text"))
-                elif b.get("type") == "tool_result" and acc["bg"].get(b.get("tool_use_id"), 0) is None:
-                    _bg_started(acc, e, b, len(res) == 1)  # a background call's result, not read yet
+                elif b.get("type") == "tool_result":
+                    call, rec = b.get("tool_use_id"), e.get("toolUseResult") if len(res) == 1 else None
+                    if (
+                        isinstance(rec, dict)
+                        and rec.get("isAsync") is True
+                        and call in acc["calls"]
+                        and call not in acc["bg"]
+                        and call not in acc["async"]
+                    ):  # a nested agent the runner launched in the background, with run_in_background or without
+                        acc["async"].add(call)
+                        acc["bg"][call] = None
+                    if acc["bg"].get(call, 0) is None:
+                        _bg_started(acc, e, b, len(res) == 1)  # a background call's result, not read yet
         return
     if msg.get("role") != "assistant" or not isinstance(content, list):
         return
