@@ -831,8 +831,17 @@ MCP integration is deferred to a separate task.
 
 ## The state's backup
 
-Git backup covers configuration and file artifacts; it does not include SQLite data or SQL command history.
-Use `depot2 db backup TARGET` for a database snapshot, or the encrypted archive below for the whole depot.
+Git backup covers configuration and file artifacts; by default it does not include SQLite data or SQL command history.
+Use `depot2 db backup TARGET` for a database snapshot, or the encrypted archive below for the whole depot. With
+`backup.git.export` (a folder of the depot, e.g. `"db-export"`) the push carries the state as well: before each push
+the database is exported into that folder as text — the files of before, as `depot2 db export` writes them (keys
+sorted, a stable layout: the same data, the same bytes; the backup's own stamps in `.backup/` left out) — and
+committed on its own, so the remote keeps the state and a readable history of its changes. Only the files that
+changed are rewritten, so each export commit is the diff of the writes since the last one; the database is read in
+one snapshot outside the state's lock, which only the commit takes. The writes to the database since the last
+export count toward `backup.git.every_commits` beside the commits. The folder holds a `README` that marks it as the
+export's; a folder without one is never written into. To restore from the remote alone: clone it, copy the export's
+files (all but its `README`) to the depot's top, and run `depot2 migrate`, which imports them into a new database.
 
 The depot can push its own git to any remote you add by name (`git -C <state> remote add backup <url>`;
 `backup.git.remote`): after a command, when the remote lacks `backup.git.every_commits` commits, a detached

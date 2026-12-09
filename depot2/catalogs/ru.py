@@ -1447,6 +1447,16 @@ MESSAGES = {
     "push.w_not_started": "⚠ пуш депо не запущен: {reason}",
     "push.w_no_branch": "⚠ пуш депо в {remote}: HEAD не на ветке, пуша нет",
     "push.started": "· пуш депо в {remote}: коммитов на очереди {n}, запущен в фоне (depot2 backup --status)",
+    "push.started_writes": (
+        "· пуш депо в {remote}: коммитов на очереди {n}, записей в базу {w}, запущен в фоне (depot2 backup --status)"
+    ),
+    "push.bad_export": "backup.git.export {folder}: нужно простое имя папки депо (без точек) или null",
+    "push.export_foreign": (
+        "в папке выгрузки {folder} есть файлы, но нет README выгрузки: папка чужая, выгрузки в неё нет; назовите "
+        "другую (backup.git.export) или уберите её"
+    ),
+    "push.export_git": "коммит выгрузки: git {step}, код {code}",
+    "push.export_busy": "коммит выгрузки ждал замок депо {s} с: попробую позже",
     "push.quarantined": "⚠ сырой поток {rel}: {why} — в карантине {dest} (вне депо), в депо вместо него пометка",
     "push.raw_no_scan": "нет скана {path} (backup.git.scan)",
     "push.raw_timeout": "скан не уложился в {s} с",

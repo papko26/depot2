@@ -439,6 +439,116 @@ class ScanTest(PushBase):
         self.assertIsNone(self.remote_head())
 
 
+class ExportTest(PushBase):
+    """backup.git.export: the push carries the database as text, the files of before, committed in a folder."""
+
+    def setUp(self):
+        super().setUp()
+        self.sets.append("backup.git.export=db-export")
+        self.k = 0
+
+    def write(self, k=1):
+        for _ in range(k):
+            self.k += 1
+            self.team("stack", "add", "--title", "Выгрузка %d" % self.k)  # noqa: UP031
+
+    def tree(self, ref="HEAD"):
+        return git(self.root, "ls-tree", "-r", "--name-only", ref, "--", "db-export").stdout.split()
+
+    def test_the_push_carries_the_database_as_db_export_writes_it(self):
+        self.add_remote()
+        self.write()
+        out = self.team("backup", "--push").stdout
+        self.assertIn("export of the database to db-export:", out)
+        self.assertEqual(self.remote_head(), self.head())
+        files = self.tree()
+        self.assertIn("db-export/README", files)
+        self.assertIn("db-export/stack.json", files)
+        self.assertIn("db-export/stack-history.jsonl", files)
+        self.assertIn("db-export/ledger.jsonl", files)
+        self.assertFalse([f for f in files if "/.backup/" in f])  # the backup's own stamps stay out
+        # The same bytes as `db export` writes, file by file; only the backup's stamps are not carried.
+        out_dir = os.path.join(self.tmp, "export")
+        self.team("db", "export", out_dir)
+        exported = sorted(
+            os.path.relpath(os.path.join(d, n), out_dir) for d, _, names in os.walk(out_dir) for n in names
+        )
+        carried = sorted(f[len("db-export/") :] for f in files if f != "db-export/README")
+        self.assertEqual(carried, [f for f in exported if not f.startswith(".backup/")])
+        for rel in carried:
+            self.assertEqual(
+                slurp(os.path.join(self.root, "db-export", rel)), slurp(os.path.join(out_dir, rel)), rel
+            )  # fmt: skip
+        self.assertEqual(git(self.root, "status", "--porcelain", "--", "db-export").stdout, "")
+        st = self.stamp()
+        self.assertEqual(st["export"]["commit"], self.head())
+        self.assertEqual(st["export"]["folder"], "db-export")
+        self.assertGreater(st["export"]["writes"], 0)
+        out = self.team("backup", "--status").stdout
+        self.assertIn("waiting: 0 commits (by the local refs, no network); 0 writes to the database", out)
+        self.assertIn("last export: ", out)
+        # Nothing written since: the export is the same bytes, no commit, nothing to push.
+        out = self.team("backup", "--push").stdout
+        self.assertIn("no commit (the folder is as HEAD holds it)", out)
+        self.assertIn("nothing to push", out)
+
+    def test_a_write_is_one_small_commit_of_what_it_changed(self):
+        self.write()
+        self.first_push()
+        pushed = self.head()
+        self.assertIn("db-export/stack.json", self.tree())
+        self.write()
+        out = self.team("backup", "--status").stdout
+        self.assertIn("waiting: 0 commits", out)
+        self.assertNotIn("; 0 writes", out)
+        self.team("backup", "--push")
+        self.assertEqual(self.remote_head(), self.head())
+        self.assertEqual(git(self.root, "rev-parse", "HEAD~1").stdout.strip(), pushed)
+        changed = git(self.root, "diff", "--name-only", pushed, "HEAD").stdout.split()
+        self.assertEqual(changed, ["db-export/stack-history.jsonl", "db-export/stack.json"])
+        msg = git(self.root, "log", "-1", "--format=%s").stdout.strip()
+        self.assertRegex(msg, r"^team: the database's export for the backup push \(\d+ writes since the last\)$")
+        # The push scanned only what it carried: the two changed files and the commit's message.
+        s = self.scans()[-2]
+        blobs = sorted(f.split("/", 2)[2] for f in s["files"] if f.startswith("blobs/"))
+        self.assertEqual(blobs, ["db-export/stack-history.jsonl", "db-export/stack.json"])
+
+    def test_writes_to_the_database_start_the_push_as_commits_do(self):
+        self.spawns = True
+        self.sets.append("backup.git.every_commits=3")
+        self.first_push()
+        pushed = self.head()
+        self.write()  # a document and its history: two writes, under the three
+        self.assertNotIn("пуш депо", self.outputs[-1])
+        self.assertIsNone(self.spawned())
+        self.write()  # four: the command that wrote them starts the push
+        self.assertIn("· пуш депо в backup: коммитов на очереди 0, записей в базу 4, запущен в фоне", self.outputs[-1])
+        self.wait_for(lambda: self.remote_head() not in (None, pushed))
+        self.wait_done()
+        self.assertEqual(self.remote_head(), self.head())
+        self.assertIn('"Выгрузка 2"', slurp(os.path.join(self.root, "db-export", "stack.json")))
+
+    def test_a_folder_that_is_not_the_exports_is_left_alone(self):
+        self.add_remote()
+        os.makedirs(os.path.join(self.root, "db-export"))
+        with open(os.path.join(self.root, "db-export", "mine.txt"), "w") as f:
+            f.write("mine\n")
+        p = self.team("backup", "--push", ok=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("README", p.stdout)
+        self.assertIsNone(self.remote_head())
+        self.assertEqual(os.listdir(os.path.join(self.root, "db-export")), ["mine.txt"])
+
+    def test_off_by_default_and_a_bad_name_refused(self):
+        self.sets.remove("backup.git.export=db-export")
+        self.first_push()
+        self.assertEqual(self.tree(), [])
+        for bad in ("rounds", ".backup", "a/b", "x.json", 3):
+            with self.assertRaises(push.PushError, msg=bad):
+                push.check_cfg(dict(self.t.cfg["backup"]["git"], export=bad))
+        push.check_cfg(dict(self.t.cfg["backup"]["git"], export="db-export"))
+
+
 class CheckUnitTest(unittest.TestCase):
     def test_verdict_and_porcelain(self):
         self.assertTrue(push.is_clean("== x\nCLEAN\n"))

@@ -82,8 +82,13 @@ def write_new(path, text):
         raise WriteCheckError(f"read-back mismatch: {path}")
 
 
+def json_text(obj):
+    """A document as its file holds it: keys sorted, indent 2, a newline at the end (the same data, the same bytes)."""
+    return json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
 def write_json(path, obj):
-    atomic_write(path, json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    atomic_write(path, json_text(obj))
 
 
 def read_json(path, default=None):

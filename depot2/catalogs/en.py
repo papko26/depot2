@@ -1482,6 +1482,17 @@ MESSAGES = {
     "push.started": (
         "· the depot's push to {remote}: {n} commits waiting, started in the background (depot2 backup --status)"
     ),
+    "push.started_writes": (
+        "· the depot's push to {remote}: {n} commits and {w} writes to the database waiting, started in the background "
+        "(depot2 backup --status)"
+    ),
+    "push.bad_export": "backup.git.export {folder}: a plain folder name of the depot is needed (no dots), or null",
+    "push.export_foreign": (
+        "the export's folder {folder} holds files but not the export's README: someone else's folder, no export into "
+        "it; name another (backup.git.export) or move it away"
+    ),
+    "push.export_git": "the export's commit: git {step}, exit {code}",
+    "push.export_busy": "the export's commit waited {s} s for the state's lock: tried again later",
     "push.quarantined": (
         "⚠ the raw stream {rel}: {why} — quarantined in {dest} (outside the depot), a marker in the depot in its place"
     ),

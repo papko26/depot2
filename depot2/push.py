@@ -2,8 +2,12 @@
 
 - The remote: any git remote the owner added once, by name (`backup.git.remote`, default `backup`). The tool never
   stores or invents a URL. No such remote: silence, and no attempt.
-- The check: after every command, `after_command` counts the commits HEAD has that the remote lacks, locally; at the
-  threshold it starts `depot2 backup --push --auto` detached, with its own lock and a retry pause.
+- The check: after every command, `after_command` counts the commits HEAD has that the remote lacks, locally (and,
+  with `backup.git.export`, the database's writes since its last export); at the threshold it starts
+  `depot2 backup --push --auto` detached, with its own lock and a retry pause.
+- The export (`backup.git.export`, a folder of the depot): before each push the database is written into it as text,
+  the files of before (`depot2 db export`: sorted keys, a stable layout, the same data the same bytes), and committed;
+  so the remote keeps the state and its readable history of changes, as when the state was files.
 - The scans (`backup.git.scan`): what the push carries (its blobs and commit messages, exported) and the files on disk;
   the last line of each must be exactly CLEAN, and only that verdict is shown. Null refuses to push; false pushes
   without a scan.
@@ -17,6 +21,7 @@ import os
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -30,6 +35,15 @@ STAMP = "git.json"  # all four in .backup/, which git ignores and the Drive arch
 LOG = "git.log"
 LOCK = "git.lock"
 SPAWNED = "git.spawned"
+# The export: what it leaves out (the backup's own stamps: git never held them), and the note in its folder that says
+# the folder is the export's (a folder without it is someone else's, and the export never writes into it).
+EXPORT_SKIP = (backup.DIR + "/",)
+EXPORT_NOTE = "README"
+EXPORT_NOTE_TEXT = (
+    "The depot's database as text: written by depot2 before each backup push (backup.git.export), as\n"
+    "`depot2 db export` writes it. Every file here is replaced by the next export: do not edit.\n"
+)
+EXPORT_TAKEN = ("rounds", "reflections", "characters", backup.DIR)  # the state's own folders
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")  # no ':', '+', '^', '~', '@', space
@@ -115,6 +129,11 @@ def check_cfg(g):
         v = g.get(k)
         if isinstance(v, bool) or not isinstance(v, int) or v < 1:
             raise PushError(t("push.not_int", item=k), "config", person=True)
+    ex = g.get("export")
+    if ex not in (None, False) and (
+        not isinstance(ex, str) or not NAME_RE.match(ex) or ".." in ex or ex in EXPORT_TAKEN or "." in ex
+    ):
+        raise PushError(t("push.bad_export", folder=repr(ex)), "config", person=True)
     if g.get("scan") is not False and (not isinstance(g.get("scan"), str) or not g["scan"]):
         raise PushError(t("push.no_scan_path"), "config", person=True)
     for k in ("scan_args", "scan_pushed_args"):
@@ -190,6 +209,105 @@ def pending(state, remote, branch, st, tip="HEAD"):
     return _count(state, base_of(state, remote, branch, st), tip) or 0
 
 
+# --- the database's export (backup.git.export) ------------------------------------------------
+
+
+def export_folder(state, g):
+    """The depot's folder the push exports the database into, or None: no export (the option is off, or the state is
+    not in a local SQLite database, or there is no database yet).
+    """
+    name = g.get("export")
+    if not name or not state.is_sqlite or not state.repository.available():
+        return None
+    return state.path(name)
+
+
+def db_writes(state):
+    """The database's writes so far to what the export carries: the sum of its resources' revisions. A write that
+    changes nothing leaves its resource's revision as it is and no resource is ever deleted, so it only grows; the
+    backup's own stamps (EXPORT_SKIP) are left out, or each push would count its own stamp.
+    """
+    skip = EXPORT_SKIP[0]
+    with state.repository.connection() as db:
+        row = db.execute(
+            "SELECT COALESCE(SUM(revision), 0) FROM resources WHERE substr(name, 1, ?) != ?", (len(skip), skip)
+        ).fetchone()
+    return int(row[0])
+
+
+def writes_pending(state, g, st):
+    """The database's writes since its last export (the stamp's export.writes); 0 without an export."""
+    if export_folder(state, g) is None:
+        return 0
+    try:
+        now = db_writes(state)
+    except sqlite3.Error:
+        return 0
+    return max(0, now - int((st.get("export") or {}).get("writes") or 0))
+
+
+def write_export(state, folder):
+    """The database into folder as text, in one read snapshot, outside the state's lock (a reader never holds a
+    writer up): each file written only when its bytes differ, a file the database no longer has removed.
+    → {writes, files, bytes, changed}. A folder that holds files but not the export's note is refused.
+    """
+    from .migrate import export_texts
+    from .store import atomic_write
+
+    note = os.path.join(folder, EXPORT_NOTE)
+    if os.path.isdir(folder) and os.listdir(folder) and not os.path.isfile(note):
+        raise PushError(t("push.export_foreign", folder=folder), "export", person=True)
+    keep, size, changed = {note}, 0, 0
+    with state.repository.snapshot():
+        mark = db_writes(state)
+        for key, text in [(EXPORT_NOTE, EXPORT_NOTE_TEXT), *export_texts(state, skip=EXPORT_SKIP)]:
+            path = os.path.join(folder, *key.split("/"))
+            keep.add(path)
+            data = text.encode("utf-8")
+            size += len(data)
+            try:
+                with open(path, "rb") as f:
+                    same = f.read() == data
+            except FileNotFoundError:
+                same = False
+            if not same:
+                atomic_write(path, text)
+                changed += 1
+    for d, _dirs, names in os.walk(folder, topdown=False):
+        for n in names:
+            p = os.path.join(d, n)
+            if p not in keep:
+                os.unlink(p)
+                changed += 1
+        if d != folder and not os.listdir(d):
+            os.rmdir(d)
+    return {"writes": mark, "files": len(keep), "bytes": size, "changed": changed}
+
+
+def commit_export(state, folder, message, wait_s):
+    """The export's folder committed, alone (`git commit -- <folder>`: whatever else is staged stays out), under the
+    state's lock, as a command's commit is. → the new commit, or None: the folder is as HEAD holds it.
+    """
+    from .store import LockBusy
+
+    rel = os.path.relpath(folder, state.root)
+    author = ("-c", "user.name=depot2", "-c", "user.email=depot2@localhost")
+    try:
+        with state.lock(wait_s=wait_s, database=False):
+            p = _git(state, "add", "-A", "--", rel)
+            if p.returncode != 0:
+                raise PushError(t("push.export_git", step="add", code=p.returncode), "export", p.stderr[-500:])
+            if _git(state, "diff", "--cached", "--quiet", "--", rel).returncode == 0:
+                return None
+            p = _git(state, *author, "commit", "-q", "-m", message, "--", rel)
+            if p.returncode != 0:
+                _git(state, "reset", "-q", "--", rel)  # nothing of it stays staged for a command's commit to take
+                raise PushError(t("push.export_git", step="commit", code=p.returncode), "export", p.stderr[-500:])
+            return rev(state, "HEAD")
+    except LockBusy:
+        raise PushError(t("push.export_busy", s=int(wait_s)), "export")  # noqa: B904
+
+
 # --- the check after every command ------------------------------------------------------------
 
 
@@ -249,11 +367,12 @@ def check(state, a, b, now=None):
         return t("push.w_no_branch", remote=remote)
     st = load_stamp(state)
     n = pending(state, remote, branch, st)
+    w = writes_pending(state, g, st)
     line = warning(state, st, remote, n, now)
-    if not getattr(a, "dry_run", False) and due(state, st, g, n, now):
+    if not getattr(a, "dry_run", False) and due(state, st, g, n + w, now):
         backup.spawn(state, getattr(a, "set", None), ("--push", "--auto"), SPAWNED, LOG)
         if not line:
-            line = t("push.started", remote=remote, n=n)
+            line = t("push.started_writes", remote=remote, n=n, w=w) if w else t("push.started", remote=remote, n=n)
     return line
 
 
@@ -451,6 +570,7 @@ def classify(code, err, tail):
 class Pusher:
     def __init__(self, state, cfg, auto=False) -> None:
         self.state, self.g, self.auto = state, cfg["backup"]["git"], auto
+        self.lock_wait_s = float(cfg["backup"].get("lock_wait_s") or 1800)
         self.secrets = backup.Secrets()
 
     # output: in --auto stdout IS the log; in the foreground print and append to the log
@@ -548,6 +668,47 @@ class Pusher:
             return rows
         raise classify(code, err, tail)
 
+    def export(self, st):
+        """backup.git.export: the database into its folder as text and committed, before the push takes HEAD; the
+        stamp keeps the writes the export holds (export.writes), so the check counts only the writes after it.
+        """
+        folder = export_folder(self.state, self.g)
+        if folder is None:
+            return
+        t0 = time.time()
+        before = int((st.get("export") or {}).get("writes") or 0)
+        ex = write_export(self.state, folder)
+        written = time.time()
+        commit = commit_export(
+            self.state,
+            folder,
+            "team: the database's export for the backup push (%d writes since the last)" % (ex["writes"] - before),  # noqa: UP031
+            self.lock_wait_s,
+        )
+        ex.update(
+            folder=os.path.relpath(folder, self.state.root),
+            at=backup.utc_iso(),
+            commit=commit or (st.get("export") or {}).get("commit"),
+            seconds=round(time.time() - t0, 1),
+        )
+        st["export"] = ex
+        save_stamp(self.state, st)
+        self.say(
+            "export of the database to %s: %d files, %.1f MB, %d changed, %d writes since the last; %s; in %.1f s "  # noqa: UP031
+            "(written %.1f s, committed %.1f s)"
+            % (
+                ex["folder"],
+                ex["files"],
+                ex["bytes"] / 1e6,
+                ex["changed"],
+                ex["writes"] - before,
+                "commit " + commit[:12] if commit else "no commit (the folder is as HEAD holds it)",
+                ex["seconds"],
+                written - t0,
+                time.time() - written,
+            )
+        )
+
     def push(self):
         st = load_stamp(self.state)
         t0 = time.time()
@@ -565,6 +726,7 @@ class Pusher:
             branch = branch_of(self.state, self.g)
             if not branch:
                 raise PushError(t("push.detached"), "config", person=True)
+            self.export(st)
             head = rev(self.state, "HEAD")
             if not head:
                 raise PushError(t("push.no_commits"), "config", person=True)
@@ -674,13 +836,26 @@ def status(state, cfg):
             "last push: never. The first push is a person's: depot2 backup --push (no background push starts before it)"
         )
     n = pending(state, remote, branch, st) if branch else 0
+    w = writes_pending(state, g, st)
+    folder = export_folder(state, g)
     print(
-        "waiting: %d commits (by the local refs, no network)%s"  # noqa: UP031
+        "waiting: %d commits (by the local refs, no network)%s%s"  # noqa: UP031
         % (
             n,
-            "; the next depot2 command starts a push" if branch and due(state, st, g, n, now) else "",
+            "; %d writes to the database since its last export to %s/" % (w, os.path.relpath(folder, state.root))  # noqa: UP031
+            if folder
+            else "",
+            "; the next depot2 command starts a push" if branch and due(state, st, g, n + w, now) else "",
         )
     )
+    ex = st.get("export")
+    if folder and ex:
+        print(
+            "last export: {} ({} files, {:.1f} MB, {} changed, commit {}, {} s)".format(
+                ex.get("at"), ex.get("files"), (ex.get("bytes") or 0) / 1e6, ex.get("changed"), ex.get("commit"),
+                ex.get("seconds"),
+            )
+        )  # fmt: skip
     err = st.get("last_error")
     if err and (not ls or err.get("ts", "") >= ls):
         print(

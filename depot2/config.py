@@ -145,7 +145,11 @@ DEFAULTS = {
         "git": {
             "remote": "backup",  # the remote's NAME in the state's git; the URL is the owner's to add
             "branch": None,  # null: the current branch
-            "every_commits": 10,  # this many commits the remote lacks start a push
+            "every_commits": 10,  # this many commits the remote lacks (and writes to the exported database) start a push
+            # A folder of the depot (a plain name, e.g. "db-export"): before each push the database is exported into
+            # it as text, the files of before (`depot2 db export`, the backup's own stamps left out), and committed,
+            # so the push carries the state and its history of changes. Null: the push carries the files only.
+            "export": None,
             "retry_min": 30,  # at most one background start per this many min, doubled per failure
             "timeout_s": 600,  # per git push
             # The scan before every push (null: no scan), twice; the last line of each must be exactly CLEAN. First

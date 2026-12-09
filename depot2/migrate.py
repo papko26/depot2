@@ -29,6 +29,7 @@ from .store import (
     append_jsonl,
     atomic_write,
     dumps_line,
+    json_text,
     now_iso,
     read_json,
     read_jsonl,
@@ -250,22 +251,32 @@ def _load_checked(items, db_path):
     return repo
 
 
+def export_texts(state, skip=()):
+    """(key, text) of every resource of the depot's database, by name, as the files of before hold it: a document as
+    JSON (json_text: keys sorted, indent 2), a history as JSONL (a record a line, keys sorted, in the order written).
+    The same data give the same bytes. skip: key prefixes left out. Read inside one snapshot for a consistent whole.
+    """
+    if not state.repository.available():
+        return
+    with state.repository.connection() as db:
+        rows = db.execute("SELECT name, mode FROM resources ORDER BY name").fetchall()
+    for name, mode in rows:
+        key = name + (".jsonl" if mode == "events" else ".json")
+        if skip and key.startswith(tuple(skip)):
+            continue
+        if mode == "events":
+            yield key, "".join(dumps_line(r) + "\n" for r in state.repository.records(key))
+        else:
+            yield key, json_text(state.repository.read(key))
+
+
 def export_files(state, dest):
     """Every resource of the depot's database written into dest as the files of before (a document as JSON, a history
     as JSONL, the same names): the way back from the database, and what `db export` writes. → the keys written.
     """
     written = []
-    if not state.repository.available():
-        return written
-    with state.repository.connection() as db:
-        rows = db.execute("SELECT name, mode FROM resources ORDER BY name").fetchall()
-    for name, mode in rows:
-        key = name + (".jsonl" if mode == "events" else ".json")
-        path = os.path.join(dest, *key.split("/"))
-        if mode == "events":
-            atomic_write(path, "".join(dumps_line(r) + "\n" for r in state.repository.records(key)))
-        else:
-            write_json(path, state.repository.read(key))
+    for key, text in export_texts(state):
+        atomic_write(os.path.join(dest, *key.split("/")), text)
         written.append(key)
     return written
 
