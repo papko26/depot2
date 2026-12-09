@@ -309,7 +309,9 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
    push, docs joined when both sides only added text); then `merge.after_resolve`, the scan, the push;
 2. **ci** — the PR's CI run on its new head (`merge.ci_workflow`), green, and the full run of its tree on its trial
    (below), green: a PR merges only when the full run of its tree is green;
-3. **merge** — `gh pr merge`, the car and its stack object done;
+3. **merge** — `gh pr merge`, the car and its stack object done: the object with the PR, else the one of its branch
+   (its own `branch`, or its car's: the link `agents start` and `stack add` make, when nobody set the PR on it), which
+   `merge add` takes too;
 4. **deploy** — the base branch's run of the merge commit, its deploy job (`merge.deploy_job`, or none), the site's
    HTTP status (`merge.site_check`, or none);
 5. **smoke** — the main clone fast-forwarded and `merge.smoke` run in it; its verdict comes from the plugins'

@@ -2213,12 +2213,38 @@ class Rider(TrialsMixin, WorktreesMixin):
         )
         return "sync"
 
+    def link(self, e):
+        """An entry with neither a stack object nor a car (its PR was on neither when it was added): the ones of its
+        branch, as `merge add` finds them (find_object), kept on the entry, so its stack done and its stage find them.
+        → the entry.
+        """
+        if e.get("st") or e.get("car"):
+            return e
+        try:
+            o, car = find_object(self.state, self.cfg, e["pr"], e["branch"])
+        except MergeError as ex:
+            self.say(e["id"], f"no stack object by its branch: {ex}")
+            return e
+        if o is None and car is None:
+            return e
+        what = " and ".join(x for x in (o["id"] if o else None, f"car {car}" if car else None) if x)
+        return self.update(
+            e["id"],
+            "linked",
+            st=o["id"] if o else None,
+            car=car,
+            say=f"#{e['pr']} by its branch {e['branch']} (its entry named none): {what}",
+        )
+
     def stack_done(self, e, sha):
-        """`stack done --car merged` by itself, under the state's lock; a parked car is marked merged."""
+        """`stack done --car merged` by itself, under the state's lock; a parked car is marked merged. An entry with
+        neither: the ones of its branch first (link).
+        """
         from .stack import Stack
         from .tracks import Tracks
         from .trains import freed_slot_lines
 
+        e = self.link(e)
         reason = i18n.t("merge.done_reason", pr=e["pr"], sha=sha[:7], id=e["id"], word=clip(e.get("word"), 120))
         out = []
         with self.state_lock():
@@ -2562,15 +2588,20 @@ class Rider(TrialsMixin, WorktreesMixin):
         L += trial
         L.append("  merge: gh pr merge %d --merge --match-head-commit <the head CI tested>" % n)  # noqa: UP031
         after = []
-        if e.get("st") and stk._dep_open(e["st"]):
-            t, c = tr.car_by_stack(e["st"])
+        st, car = e.get("st"), e.get("car")
+        if not st and not car:  # the ones of its branch, as the merge's stack done finds them (link)
+            with contextlib.suppress(MergeError):
+                o, car = find_object(self.state, self.cfg, n, br)
+                st = o["id"] if o else None
+        if st and stk._dep_open(st):
+            t, c = tr.car_by_stack(st)
             after.append(
                 "stack done {} --car merged{}".format(
-                    e["st"], i18n.t("merge.plan_car_merged", car="{}:{}".format(t["id"], c["n"])) if c else ""
+                    st, i18n.t("merge.plan_car_merged", car="{}:{}".format(t["id"], c["n"])) if c else ""
                 )
             )
-        elif e.get("car"):
-            after.append(i18n.t("merge.plan_parked_merged", car=e["car"]))
+        elif car:
+            after.append(i18n.t("merge.plan_parked_merged", car=car))
         after.append(f"CI/CD of the merge commit on {self.base}, the deploy job, the site, smoke; the plugins' lines")
         L.append("  after: " + "; ".join(after))
         # the PR merged on top of the simulated main: what the next PR would see
@@ -2612,8 +2643,12 @@ class Rider(TrialsMixin, WorktreesMixin):
 # --- commands --------------------------------------------------------------------------------------------
 
 
-def find_object(state, cfg, n):
-    """The stack object with PR n, or the parked car with it: → (object or None, car ref or None)."""
+def find_object(state, cfg, n, br=None):
+    """The stack object with PR n, or the parked car with it: → (object or None, car ref or None). None has PR n
+    (nobody set it on them): the ones of its branch br — the object whose branch, or whose car's, is br (the car ↔
+    object link `agents start`, `stack add` and `stack set --branch` make), else the one open car on br that rides no
+    locomotive.
+    """
     from .stack import Stack
     from .tracks import Tracks
 
@@ -2624,15 +2659,30 @@ def find_object(state, cfg, n):
         raise MergeError(
             "PR #%d is the PR of %s: one object per PR (stack set … --pr)" % (n, ", ".join(o["id"] for o in objs))  # noqa: UP031
         )
+    if not objs and br:
+        objs = [o for o in stk.objects() if br in (o.get("branch"), (tr.car_by_stack(o["id"])[1] or {}).get("branch"))]
+        if len(objs) > 1:
+            raise MergeError(
+                "{} is the branch of {}: one object per branch (stack set … --pr {})".format(
+                    br, ", ".join(o["id"] for o in objs), n
+                )
+            )
     if objs:
         t, c = tr.car_by_stack(objs[0]["id"])
         return objs[0], ("{}:{}".format(t["id"], c["n"]) if c else None)
-    cars = [
-        "{}:{}".format(t["id"], c["n"])
-        for t in tr.tracks()
-        for c in t["cars"]
-        if c.get("pr") == n and c["status"] not in ("merged", "dropped")
-    ]
+
+    def open_cars(match):
+        return [
+            "{}:{}".format(t["id"], c["n"])
+            for t in tr.tracks()
+            for c in t["cars"]
+            if match(c) and c["status"] not in ("merged", "dropped")
+        ]
+
+    cars = open_cars(lambda c: c.get("pr") == n)
+    if not cars and br:
+        cars = open_cars(lambda c: c.get("branch") == br and not c.get("in"))
+        cars = cars if len(cars) == 1 else []
     return None, (cars[0] if cars else None)
 
 
@@ -2748,7 +2798,7 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
     if pr.get("baseRefName") != r.base:
         raise MergeError("PR #%d goes into %s, not %s" % (n, pr.get("baseRefName"), r.base))  # noqa: UP031
     br = pr["headRefName"]
-    o, car = find_object(state, cfg, n)
+    o, car = find_object(state, cfg, n, br)
     lines = []
     if o is not None:
         if o.get("branch") and o["branch"] != br:
