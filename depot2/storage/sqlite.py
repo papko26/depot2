@@ -6,7 +6,7 @@ import marshal
 import os
 import sqlite3
 import threading
-from pathlib import Path
+from urllib.parse import quote_from_bytes
 
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
 
@@ -14,6 +14,13 @@ SCHEMA_VERSION = 3
 # 2: before the JSON snapshots beside the rows; read only, for `depot2 migrate`, which moves it to today's.
 READABLE = (2, SCHEMA_VERSION)
 APPLICATION_ID = 0x44505432  # DPT2
+
+
+def _uri(path, mode):
+    """The database's file: URI, as pathlib's as_uri() makes it (pathlib itself costs every command its import)."""
+    return "file://" + quote_from_bytes(os.fsencode(os.path.join(os.getcwd(), path))) + "?mode=" + mode
+
+
 SCHEMA = (
     DATA_SCHEMA
     + """
@@ -65,9 +72,7 @@ class SQLiteRepository:
 
     def connect(self, write=False):
         # mode=rw must never create a fresh database during an ordinary read.
-        db = sqlite3.connect(
-            Path(self.path).absolute().as_uri() + "?mode=rw", uri=True, timeout=self.timeout, isolation_level=None
-        )
+        db = sqlite3.connect(_uri(self.path, "rw"), uri=True, timeout=self.timeout, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute(
@@ -93,7 +98,7 @@ class SQLiteRepository:
         """The database file's storage schema (PRAGMA user_version), None without one; nothing is checked or written."""
         if not self.available():
             return None
-        with contextlib.closing(sqlite3.connect(Path(self.path).absolute().as_uri() + "?mode=ro", uri=True)) as db:
+        with contextlib.closing(sqlite3.connect(_uri(self.path, "ro"), uri=True)) as db:
             return db.execute("PRAGMA user_version").fetchone()[0]
 
     def _snapshots(self):
