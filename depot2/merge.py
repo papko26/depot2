@@ -6,7 +6,8 @@ lock) takes the PRs one at a time, in the order they were added, so each PR is t
      worktree and fast-forwarded; conflicts: a prepared resolution (`merge resolve add`) or the queue's own rules
      (mergeauto.py, merge.auto); then merge.after_resolve, the scan, the push;
   2. ci: the PR's run of merge.ci_workflow on its new head, green, and the full run of its tree on its trial
-     (mergetrials.own_trial: one rule, a PR merges only when that run is green), green;
+     (pushed with the sync's push, mergetrials.trial_with_push, or here, mergetrials.own_trial: one rule, a PR merges
+     only when that run is green), green;
   3. merge: `gh pr merge`, the car and its stack object done;
   4. deploy: the base's run of the merge commit, its deploy job (merge.deploy_job, or none), the site
      (merge.site_check, or none);
@@ -1539,12 +1540,22 @@ class Rider(TrialsMixin, WorktreesMixin):
                     main_ref, (self.rev(wt, main_ref) or "?")[:7], br, "; ".join(res["auto"])
                 ),
             )
-        line = self.trial_tree_line(e, wt, res["head"])
-        if line:
-            self.say(eid, line)
         if res.get("golden"):  # kept before the push: a stop at the scan or the push re-records it on the resume
             self.update(eid, "golden", golden_pending=res["head"])
-        if res["push"] or ahead:
+        g = (self.m.get("auto") or {}).get("golden") or {}
+        pend = self.entry(eid).get("golden_pending")
+        regolden = bool(pend) and (  # a re-record follows the push: its own push takes the trial
+            bool(res.get("golden"))
+            or (
+                self.is_ancestor(wt, pend, res["head"])
+                and self.git(wt, "diff", "--quiet", pend, res["head"], "--", g.get("file") or ".")[0] == 0
+            )
+        )
+        pushing = bool(res["push"] or ahead)
+        line = self.trial_tree_line(e, wt, res["head"], with_push=pushing and not regolden)
+        if line:
+            self.say(eid, line)
+        if pushing:
             self.wait_trial_run(e, wt, res["head"])  # its trial's run of the same tree, still going: that run first
             self.push(
                 eid,
@@ -1559,26 +1570,19 @@ class Rider(TrialsMixin, WorktreesMixin):
                     if res["push"]
                     else "pushed the local head of {}: {} ({})".format(br, res["head"][:7], res["note"])
                 ),
+                trial=not regolden,
             )
         else:
             self.update(eid, "head", head=res["head"], pushed=False, say=res["note"])
-        g = (self.m.get("auto") or {}).get("golden") or {}
-        pend = self.entry(eid).get("golden_pending")
-        if res.get("golden"):
+        if regolden:
             self.golden(eid, wt, br, res["head"])
         elif pend:
-            if (
-                self.is_ancestor(wt, pend, res["head"])
-                and self.git(wt, "diff", "--quiet", pend, res["head"], "--", g.get("file") or ".")[0] == 0
-            ):
-                self.golden(eid, wt, br, res["head"])
-            else:
-                self.update(
-                    eid,
-                    "golden_done",
-                    golden_pending=None,
-                    say="{} has a {} of its own since {}: no re-record".format(br, g.get("file"), pend[:7]),
-                )
+            self.update(
+                eid,
+                "golden_done",
+                golden_pending=None,
+                say="{} has a {} of its own since {}: no re-record".format(br, g.get("file"), pend[:7]),
+            )
         return "ci"
 
     def golden(self, eid, wt, br, head):
@@ -1623,16 +1627,23 @@ class Rider(TrialsMixin, WorktreesMixin):
                 ):
                     raise Stop("the commit of the re-recorded {} on {} failed".format(g["file"], br))
                 new = self.rev(wt, "HEAD")
-                self.push(eid, wt, br, new, "re-recorded {} on the merge: {}, CI anew".format(g["file"], new[:7]))
+                self.push(
+                    eid, wt, br, new, "re-recorded {} on the merge: {}, CI anew".format(g["file"], new[:7]), trial=True
+                )
             else:
                 self.say(eid, "the re-recorded {} is main's: nothing to commit".format(g["file"]))
             self.update(eid, "golden_done", golden_pending=None)
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
 
-    def push(self, eid, wt, br, head, say):
-        """The scan (CLEAN), then a plain push of the branch (never forced); GitHub then has the head CI runs on."""
+    def push(self, eid, wt, br, head, say, trial=False):
+        """The scan (CLEAN), then a plain push of the branch (never forced); GitHub then has the head CI runs on.
+        trial: the riding PR's own trial goes first, with the same commits (mergetrials.trial_with_push), and the
+        branch's push waits until that run tests.
+        """
         self.scan(wt, br)
+        if trial:
+            self.trial_with_push(eid, wt, br, head)
         code, _, err = self.git(wt, "push", "-q", self.remote, br, timeout=300)
         if code != 0:
             raise Stop(f"git push of {br} failed: {clip(err, 200)}")
@@ -2533,9 +2544,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         )
         if not prev:
             return [
-                "  trial: %s = its head after the sync, pushed as it is at its CI step (GitHub has it: no scan of "  # noqa: UP031
-                "its own); it merges only when the full run of its tree there is green, with its own CI; now: %s"
-                % (name, now)
+                "  trial: %s = its head after the sync: pushed with the sync's push and before it, which waits until "  # noqa: UP031
+                "its run tests (merge.trial_lead_s at most), or, when the sync pushes nothing, as it is at its CI step "
+                "(GitHub has it: no scan of its own); it merges only when the full run of its tree there is green, "
+                "with its own CI; now: %s" % (name, now)
             ]
         return [
             "  trial: %s = #%d + (%s), built while %s rides (the merge as above, the private scan of what it "  # noqa: UP031

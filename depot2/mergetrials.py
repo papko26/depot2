@@ -13,7 +13,10 @@ stops the queue as a red CI on the head does; a trial of another tree does not c
 trials off, the riding one's too: its own CI is then the gate.
 
 At a PR's own sync, the push of a head with its trial's tree waits while that trial's run still goes (wait_trial_run):
-two runs of one tree at once would race for its tree mark.
+two runs of one tree at once would race for its tree mark. A head with no trial of its tree gets one with its push
+(trial_with_push): the head goes to `<merge.trial_prefix><PR>` first, and the branch's push waits until that run
+tests (merge.trial_lead_s at most), so a CI that waits for a full run testing the same tree takes that run's mark
+rather than testing the tree twice; the CI step then finds that trial and pushes nothing again.
 """
 
 from __future__ import annotations
@@ -331,6 +334,108 @@ class TrialsMixin:
         }
         return self.trial_put(e, rec, riding=True)
 
+    def trial_with_push(self, eid, wt, br, head):
+        """The riding PR's own trial with its branch's push, before it: mq/<PR> → the head about to be pushed (the
+        same commits as the branch's push, whose scan went first: no scan of its own), recorded as its trial
+        (riding). Then the branch's push waits until that run tests (trial_lead): its CI, finding a full run of its
+        tree going, waits for that run's tree mark and takes it (a CI that keeps tested-tree marks and waits for a run
+        testing the same tree) rather than testing the tree a second time. Nothing when the trials are off or its
+        trial has this tree already (built while the one ahead rode: wait_trial_run's). Never a stop: a trial not
+        pushed is said, and the CI step pushes it after the PR's own CI, as before. → the trial's record, or None.
+        """
+        from .merge import stamp
+
+        if self.depth() <= 0:
+            return None
+        e = self.entry(eid)
+        tree = self.tree(wt, head)
+        t = e.get("trial") or {}
+        if not tree or (t.get("status") == "pushed" and t.get("tree") == tree and t.get("sha")):
+            return None
+        name = self.trial_branch(e["pr"])
+        ok, why = self.push_trial(wt, name, head)
+        if not ok:
+            self.say(
+                eid,
+                f"trial {name} of #{e['pr']}'s head {head[:7]} not pushed with {br} ({why}): the CI step pushes it "
+                "after its own CI",
+            )
+            return None
+        main_ref = f"{self.remote}/{self.base}"
+        main = self.rev(wt, main_ref)
+        rec = {
+            "branch": name,
+            "own": head,
+            "base": main,
+            "base_tree": self.tree(wt, main) if main else None,
+            "on": main_ref,
+            "ts": stamp(self.clock()),
+            "status": "pushed",
+            "sha": head,
+            "tree": tree,
+            "riding": True,
+            "with_push": br,
+        }
+        rec = self.trial_put(e, rec, riding=True)
+        self.trial_lead(eid, rec, br)
+        return rec
+
+    def trial_lead(self, eid, rec, br):
+        """The branch's push after its trial's: it waits until the trial's run tests — a job of it in progress (past
+        its step merge.trial_lead_step, when set: the CI's own look for a run testing the same tree), or the run done
+        — looked at every few seconds, merge.trial_lead_s at most (0: no wait). A read that fails, or the time up:
+        the push goes (its CI then tests the tree itself if it finds no run testing it). → what the run was doing, or
+        None.
+        """
+        from .merge import MergeError, clip
+
+        lead = float(self.m.get("trial_lead_s") or 0)
+        if lead <= 0:
+            return None
+        step = self.m.get("trial_lead_step")
+        what = f"the run of its trial {rec['branch']} @ {rec['sha'][:7]}"
+        t0 = self.clock()
+        while True:
+            self.alive(eid)
+            try:
+                runs = self.runs(rec["branch"], rec["sha"])
+                run = (
+                    max(runs, key=lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0))) if runs else None
+                )
+                doing = self.run_testing(run, step)
+            except MergeError as ex:
+                self.say(eid, f"{what}: not read ({clip(ex, 160)}): the push of {br} goes")
+                return None
+            if doing:
+                self.say(
+                    eid,
+                    f"{what} {doing}: the push of {br} goes (its CI finds that run and takes the tree mark it writes)",
+                )
+                return doing
+            waited = self.clock() - t0
+            if waited >= lead:
+                self.say(
+                    eid, f"{what} is not testing after {int(waited)} s (merge.trial_lead_s): the push of {br} goes"
+                )
+                return None
+            self.sleep(min(self.look_s(), lead - waited))
+
+    def run_testing(self, run, step):
+        """A run's state for trial_lead: done (completed), testing (a job in progress, past step when step is set),
+        or None (no run yet, or its jobs still wait for a runner or are before that step).
+        """
+        if not run:
+            return None
+        if run.get("status") == "completed":
+            return f"is done ({run.get('conclusion') or '?'})"
+        for j in self.jobs(run.get("databaseId")) or []:
+            if j.get("status") != "in_progress":
+                continue
+            if step and not any(s.get("name") == step and s.get("status") == "completed" for s in j.get("steps") or []):
+                continue
+            return "is testing (job «{}»{})".format(j.get("name"), f", past «{step}»" if step else "")
+        return None
+
     def trial_put(self, e2, rec, riding=False, line=None):
         """The record on e2 (still waiting; riding: the one riding, its own trial), a line in its log and in the
         history, the line printed. → rec or None.
@@ -444,15 +549,22 @@ class TrialsMixin:
         self.say(e["id"], "%s: green, %s is pushed now" % (what, e["branch"]))  # noqa: UP031
         return runs
 
-    def trial_tree_line(self, e, wt, head):
+    def trial_tree_line(self, e, wt, head, with_push=False):
         """After the PR's own sync: its tree against its trial's. One tree: that trial's run is the full run of it,
-        which the CI step waits for (green or red: it says nothing yet); another tree: a new trial there.
+        which the CI step waits for (green or red: it says nothing yet); another tree: a new trial there, with the
+        sync's push (with_push: trial_with_push) or at the CI step.
         """
         t = e.get("trial") or {}
         if t.get("status") not in TRIAL_OK or not t.get("tree"):
             return None
         tree = self.tree(wt, head)
-        anew = "" if self.depth() <= 0 else ": the CI step pushes its head as its trial"
+        anew = (
+            ""
+            if self.depth() <= 0
+            else ": its head goes to its trial with the push, before it"
+            if with_push
+            else ": the CI step pushes its head as its trial"
+        )
         if tree == t["tree"] and t.get("status") == "pushed":
             return (
                 "the tree of %s (%s) is the trial %s's (%s): its run there is the full run of it, waited for at "  # noqa: UP031
@@ -496,6 +608,20 @@ def trial_line(n, rec):
     st, name = rec.get("status"), rec.get("branch")
     head = "trial %s (#%d on %s)" % (name, n, rec.get("on"))  # noqa: UP031
     auto = "; the queue resolved: %s" % "; ".join(rec["auto"]) if rec.get("auto") else ""  # noqa: UP031
+    if st == "pushed" and rec.get("riding") and rec.get("with_push"):
+        return (
+            "trial %s (#%d riding, its head on %s): %s pushed before the push of %s (the same commits, after its "  # noqa: UP031
+            "scan), tree %s: the full run of its tree on %s, waited for before the merge"
+            % (
+                name,
+                n,
+                rec.get("on"),
+                (rec.get("sha") or "?")[:7],
+                rec["with_push"],
+                (rec.get("tree") or "?")[:7],
+                name,
+            )
+        )
     if st == "pushed" and rec.get("riding"):
         return (
             "trial %s (#%d riding, its head on %s): %s pushed as it is (GitHub has it: no scan of its own), tree "  # noqa: UP031

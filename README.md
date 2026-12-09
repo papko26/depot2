@@ -335,14 +335,19 @@ looked at again: after a push until it shows the new head (6 looks), after the m
 (12 looks); the looks are up to 5 s apart, each one call with no tries of its own. A GitHub that fails then stops the
 entry in a minute or less, with the last look's text; `merge resume` goes on from there (a merged PR: its commit).
 While one PR rides, the next ones are tried on top of it on branches of their own (`merge.presync_depth`,
-`merge.trial_prefix`), so their CI runs early. The one riding has its trial too: at its CI step, once its own CI is
-green, its head (synced with the base) goes to `mq/<PR>` as it is (GitHub has it: no scan of its own), or the trial
-built while the one ahead rode is that run when it has the same tree, and nothing is pushed again; the base branch's
-run after the merge then has a tree CI has run in full already (a CI that marks the trees it tested in full skips it,
-and the riding PR's trial, pushed only after its own CI, then reuses a full run of that rather than running beside
-it). A red run of that tree stops the queue, as a red CI on the head does; a trial of another tree does not count. A
-stop keeps the stopped PR's own trial: a resume with the same tree waits for that same run (`gh run rerun` it when it
-failed by chance), a new head gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
+`merge.trial_prefix`), so their CI runs early. The one riding has its trial too. When its sync pushes a new head,
+that head goes to `mq/<PR>` first, with the same commits (after the branch's scan), and the branch's push waits until
+the trial's run tests — a job of it in progress, past the step `merge.trial_lead_step` names when set — for
+`merge.trial_lead_s` (120 s) at most: a CI that waits for a full run testing the same tree then takes that run's tree
+mark rather than testing the tree a second time. When the sync pushes nothing, the head goes to `mq/<PR>` at its CI
+step, once its own CI is green, as it is (GitHub has it: no scan of its own). Either way the trial built while the one
+ahead rode is that run when it has the same tree, and nothing is pushed again; the base branch's run after the merge
+then has a tree CI has run in full already (a CI that marks the trees it tested in full skips it). A trial that cannot
+be pushed with the sync stops nothing: the CI step pushes it. Neither push is ever forced (an older trial the head
+does not contain is deleted first: `mq/<PR>` is the queue's own branch, never a PR's). A red run of that tree stops
+the queue, as a red CI on the head does; a trial of another tree does not count. A stop keeps the stopped PR's own
+trial: a resume with the same tree waits for that same run (`gh run rerun` it when it failed by chance), a new head
+gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
 the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
 the jobs to a spare pool through a repository variable and move them back after the run. After a merge the PR's
 worktree is removed when nothing in it can be lost; `merge prune-worktrees` takes the old ones. Where git refuses a
