@@ -17,7 +17,7 @@ opens the next one's (the gates of a start: the window, the car's role and DoR, 
 was in the run's hands at the turn's time (`windows`); a turn outside every window is the locomotive's. A run that
 handed in a car and has more to get waits (`waiting`), it has not finished; nor has a run whose turn ended while
 background work of its own runs (`background`, by its log: a heavy run, a watch) — it resumes when that work
-reports. One rule for every new piece of work:
+is done. One rule for every new piece of work:
 it is a car, carried into the queue (`agents carry`), or the same car in a new role (`agents role`).
 
 A run can be paused (`agents pause`: it brings the car in its hands to a commit, pushes and hands back; it keeps its
@@ -263,7 +263,7 @@ class Agents:
     def reading(self, ag):
         """The run's log read now; None: not attached, or its run went on in another record (`run_to`), which reads
         it from there. A run that awaits background work of its own (`waits_bg`) with its last line older than
-        agents.bg_max_min is over all the same: that work never reported (a lost notice, a watch left armed).
+        agents.bg_max_min is over all the same: that work never ended (a lost notice, a watch left armed).
         """
         if not ag.get("transcript") or ag.get("run_to"):
             return None
@@ -370,7 +370,7 @@ class Agents:
     def status(self, ag, rd=None, now=None):
         """(state, words): working | silent | background | waiting | paused | finished | stopped | unattached | lost.
         background: its turn ended while background work of its own runs (a heavy run, a watch) — it is not finished,
-        it resumes when that work reports (`waits_bg`, by its log); a settle leaves it live.
+        it resumes when that work is done (`waits_bg`, by its log); a settle leaves it live.
         """
         if ag.get("state") == "stopped":
             s = ag.get("stopped") or {}

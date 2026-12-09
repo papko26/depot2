@@ -661,10 +661,10 @@ class BackgroundTest(AgentsBase):
         o = json.loads(self.team(*self.WAIT, "stack", "--json")[1])["in_slots"][0]
         self.assertEqual((o["agent"]["id"], o["agent"]["state"]), ("ag-0001", "background"))  # its path shows it
         self.assertIn("| ag-0001 | tr-0001:1 | сборка |", self.team(*self.WAIT, "agents")[1])
-        # agents.bg_max_min after its last line: that work never reported, the run is over all the same
+        # agents.bg_max_min after its last line: that work never ended, the run is over all the same
         v = json.loads(self.team("agents", "show", "ag-0001", "--json")[1])
         self.assertEqual((v["state"], v["unsettled"]), ("finished", True))
-        self.write(self.notice(4, "bgjob01", "completed", kind="str"))  # its work reported, its turn over
+        self.write(self.notice(4, "bgjob01", "completed", kind="str"))  # its work done, its turn over
         rc, out, err = self.team(*self.WAIT, "agents", "settle")
         self.assertIn("ag-0001 закончил: на вагон tr-0001:1 записано", out)
         self.assertEqual(self.agents().get("ag-0001")["state"], "finished")

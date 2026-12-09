@@ -519,7 +519,7 @@ def read_transcript(path, tail=10):
     turn, in order: `turn`), ctx (the last turn's context), ctx_max (the largest), bytes (how much of the file was
     read)}; None when the file is not there. finished: the run is over — its meta says its turn ended (`finished`) and
     no background work of its own is open (`background`: how many, by the log; its user's stop ends it all the same);
-    waits_bg: its turn ended with such work open — it resumes when that work reports. Only the numbers, the times and
+    waits_bg: its turn ended with such work open — it resumes when that work is done. Only the numbers, the times and
     the tool calls' names and short arguments are read. A file read before and grown since is read on from where that
     read stopped (_CACHE); a last line without its end is read only when it is whole JSON.
     """

@@ -346,7 +346,7 @@ MESSAGES = {
     "agents.state_means": (
         "working — new lines in the transcript; silent — not a line for longer than "
         "agents.silent_min; awaits background — its turn ended while background work of its own (a heavy run, "
-        "a watch) runs: alive, it resumes when that work reports; waiting — it handed in a car and has more to get "
+        "a watch) runs: alive, it resumes when that work is done; waiting — it handed in a car and has more to get "
         "(agents next), or a locomotive on a siding: its coupled cars have arrived and it can pull more (agents "
         "carry); "
         "paused — `agents pause`: its line kept, it gets nothing until `agents resume`; finished "
@@ -362,7 +362,7 @@ MESSAGES = {
     "agents.st_finished_by_user": "finished (stopped by the user)",
     "agents.st_silent": "silent {age}",
     "agents.st_background": (
-        "awaits background {age}: {n} background task(s) of its own open — it resumes when they report (a settle "
+        "awaits background {age}: {n} background task(s) of its own open — it resumes when they end (a settle "
         "leaves it live)"
     ),
     "agents.st_unsettled": (
@@ -2708,7 +2708,7 @@ MESSAGES = {
     "web.agents.legend": (
         "State: working — new lines in the transcript; silent — no line for over {silent} min "
         "(agents.silent_min); awaits background — its turn ended while background work of its own runs: "
-        "alive, it resumes when that work reports; finished — the transcript is closed, the spend is booked to the car "
+        "alive, it resumes when that work is done; finished — the transcript is closed, the spend is booked to the car "
         "(not settled — not booked yet: depot2 agents settle); "
         "stopped — depot2 agents stop; not attached — no depot2 agents attach. The spend is from "
         "the transcript, in %UW and MTok."
