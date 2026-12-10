@@ -140,7 +140,7 @@ class MoveTest(FilesBase):
         with mock.patch("depot2.storage.rows.equivalent", return_value=False):
             rc, _out, err = self.team("migrate")
         self.assertEqual(rc, 1)
-        self.assertIn("nothing moved", err)
+        self.assertIn("ничего не перенесено", err)
         self.assertFalse(os.path.exists(st.database_path))
         self.assertEqual(glob.glob(os.path.join(self.t.dir, ".sqlite-import-*")), [])
         self.assertEqual(values_of(migrate.legacy(st)), self.values)

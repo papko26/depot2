@@ -25,6 +25,8 @@ import importlib.util
 import os
 from types import ModuleType
 
+from .i18n import t
+
 HOOKS = ("smoke_verdict", "after_merge", "snapshot_test", "round_context")
 _cache: dict[str, ModuleType] = {}
 
@@ -39,7 +41,7 @@ def _load_one(spec):
     if spec.endswith(".py") or os.sep in spec:
         path = os.path.abspath(os.path.expanduser(spec))
         if not os.path.isfile(path):
-            raise HookError(f"plugin {spec}: no such file")
+            raise HookError(t("hooks.no_file", plugin=spec))
         name = f"depot2_plugin_{os.path.splitext(os.path.basename(path))[0]}"
         mspec = importlib.util.spec_from_file_location(name, path)
         mod = importlib.util.module_from_spec(mspec)
@@ -48,7 +50,7 @@ def _load_one(spec):
         try:
             mod = importlib.import_module(spec)
         except ImportError as e:
-            raise HookError(f"plugin {spec}: {e}")  # noqa: B904
+            raise HookError(t("hooks.import", plugin=spec, error=e))  # noqa: B904
     _cache[spec] = mod
     return mod
 
@@ -58,7 +60,7 @@ def plugins(cfg):
     out = []
     for spec in (cfg or {}).get("plugins") or []:
         if not isinstance(spec, str) or not spec:
-            raise HookError(f"plugins: every entry is a module name or a .py path, got {spec!r}")
+            raise HookError(t("hooks.bad_entry", got=repr(spec)))
         out.append(_load_one(spec))
     return out
 
@@ -66,7 +68,7 @@ def plugins(cfg):
 def call_all(cfg, name, *args, **kw):
     """Every plugin's answer to hook `name` that is not None, in the plugins' order."""
     if name not in HOOKS:
-        raise HookError("unknown hook {} (known: {})".format(name, ", ".join(HOOKS)))
+        raise HookError(t("hooks.unknown", name=name, known=", ".join(HOOKS)))
     out = []
     for mod in plugins(cfg):
         fn = getattr(mod, name, None)

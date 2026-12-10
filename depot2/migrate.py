@@ -240,7 +240,7 @@ def _load_checked(items, db_path):
             back = repo.records(key) if key.endswith(".jsonl") else repo.read(key)
             # Both ways of reading: the JSON snapshot (or event bodies) and the rows themselves.
             if not equivalent(back, value) or not equivalent(repo.rows(key), value):
-                raise MigrateError(f"{key}: the database reads back other data than the file; nothing moved")
+                raise MigrateError(t("migrate.err.read_back", name=key))
         repo.check()
         repo.enable_wal()
     except BaseException:
@@ -435,14 +435,12 @@ def verify(old, track_data, train_data):
     if before != after:
         lost = sorted(set(before) - set(after))
         odd = sorted(r for r in set(before) & set(after) if before[r] != after[r])
-        raise MigrateError(f"cars differ after the migration: lost {lost[:5]}, changed {odd[:5]}")
+        raise MigrateError(t("migrate.err.cars_differ", lost=lost[:5], changed=odd[:5]))
     seen = set()
     for tn in train_data["trains"]:
         for r in tn["cars"]:
             if r not in after or after[r][0] in CAR_DONE or r in seen:
-                raise MigrateError(
-                    "train {}: car {} is not an open car of a track, or rides twice".format(tn["name"], r)
-                )
+                raise MigrateError(t("migrate.err.train_car", name=tn["name"], ref=r))
             seen.add(r)
 
 
@@ -476,15 +474,12 @@ def run(state, cfg, dry_run=False, names=None):
     if not files and (v is None or v >= SCHEMA) and not behind:
         return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data")], 0
     if not state.is_sqlite:
-        raise MigrateError("migrate moves the state into the SQLite database; this depot's storage is another")
+        raise MigrateError(t("migrate.err.not_sqlite"))
     from .merge import lock_held
 
     pid = lock_held(state)
     if pid:
-        raise MigrateError(
-            f"the merge queue is riding (pid {pid}): its old code would write the old trains.json; "
-            "stop it (or let it finish), then migrate"
-        )
+        raise MigrateError(t("migrate.err.queue_riding", pid=pid))
     has_db = state.repository.available()
     if has_db and files:
         left = {}
@@ -496,10 +491,7 @@ def run(state, cfg, dry_run=False, names=None):
             from .storage.rows import equivalent
 
             if not equivalent(mine, theirs):
-                raise MigrateError(
-                    f"both the database and the file {key} hold it, and not the same: move one away by hand; "
-                    "nothing written"
-                )
+                raise MigrateError(t("migrate.err.both_differ", name=key))
             left[key] = path
         if left and not dry_run:  # a move cut short after the database took its place: the files only go
             for p in left.values():

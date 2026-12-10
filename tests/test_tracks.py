@@ -303,7 +303,7 @@ class StackLinkTest(TracksBase):
             TrackError
         ) as e:  # the slots: a soft gate (gates.py), refused before anything is written
             self.tracks().car_stack("tr-0001:0", start=True)
-        self.assertIn("no free line (0/0)", str(e.exception))
+        self.assertIn("нет свободного пути (0/0)", str(e.exception))
         self.assertEqual(Stack(self.t.state, self.t.cfg).objects(), [])  # nothing added on a refusal
         # a full queue does not refuse a car that goes straight into a slot
         self.t.cfg["stack"].update(slots=4, queue_max=1)
@@ -555,7 +555,7 @@ class ParkCarTest(TracksBase):
         Stack(self.t.state, self.t.cfg).lock("st-0001", "keeper", "замер", "дорого", "r", "tx-000001", 10)
         rc, _, err = self.team("stack", "park", "st-0001", "--reason", "x")
         self.assertEqual(rc, 1)
-        self.assertIn("is locked (lk-0001): lift it first", err)
+        self.assertIn("под замком (lk-0001): сначала снимите его", err)
         self.tracks().car_add("tr-0001", "без PR", n="X", size="S")
         self.tracks().car_stack("tr-0001:X", start=True)
         rc, _, err = self.team("stack", "park", "st-0003", "--reason", "x")

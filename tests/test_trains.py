@@ -691,7 +691,7 @@ class MigrateTest(TracksBase):
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
             with self.assertRaises(migrate.MigrateError) as e:
                 migrate.run(self.t.state, self.t.cfg)
-            self.assertIn("the merge queue is riding (pid 4242)", str(e.exception))
+            self.assertIn("мердж-очередь едет (pid 4242)", str(e.exception))
         self.assertTrue(migrate.pending(self.t.state))
         self.assertEqual(
             [

@@ -56,7 +56,7 @@ def parse_yes_no(text, flag="--autostart"):
         return True
     if is_word(word, "in.stack.no"):
         return False
-    raise StackError(f"{flag} is yes or no, got {text!r}")
+    raise StackError(t("stack.yes_or_no", flag=flag, got=repr(text)))
 
 
 class StackError(ValueError):
@@ -122,7 +122,7 @@ class Stack:
         for o in self.data["objects"]:
             if o["id"] == oid:
                 return o
-        raise StackError(f"no {oid} in the stack")
+        raise StackError(t("stack.no_object", id=oid))
 
     def history(self):
         return self.state.events(self.history_path)
@@ -325,7 +325,7 @@ class Stack:
             return row
         obj = self.left_obj(oid)
         if obj is None:
-            raise StackError(f"no {oid} in the stack")
+            raise StackError(t("stack.no_object", id=oid))
         obj = dict(obj)
         row = car_transitions.record_stage(
             obj, stage, by, why, default=None if obj.get("stage") else self.left_stage(oid), forced=forced
@@ -368,14 +368,14 @@ class Stack:
         priority=None,
     ):
         if not (title or "").strip():
-            raise StackError("a stack object needs a title")
+            raise StackError(t("stack.needs_title"))
         if stage is not None and stage not in stage_lifecycle.STAGES:
             raise StackError(t("stack.no_stage", stage=repr(stage)))
         if check_queue and len(self.queue()) >= self.queue_max:
             raise StackError(t("stack.queue_full", n=self.queue_max))
         bad = [d for d in depends or () if not self._known(d)]
         if bad:
-            raise StackError("unknown dependency: {}".format(", ".join(bad)))
+            raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         effort.check_size(size, self.cfg)
         oid = self._new_id()
         obj = {
@@ -432,11 +432,15 @@ class Stack:
         if o["where"] == "post":
             return self._unpost(o, branch, reason, by)
         if o["where"] != "queue":
-            raise StackError("%s is on a line already" % oid)  # noqa: UP031
+            raise StackError(t("stack.on_line_already", id=oid))
         if o.get("lock"):
             raise StackError(
-                "{} is locked ({}, {}: {}): a locked object does not start".format(
-                    oid, o["lock"]["id"], characters.name(o["lock"]["by"]), o["lock"]["condition"]
+                t(
+                    "stack.locked_no_start",
+                    id=oid,
+                    lock=o["lock"]["id"],
+                    who=characters.name(o["lock"]["by"]),
+                    condition=o["lock"]["condition"],
                 )
             )
         forced = self.start_gate(o, force, why) if passed is None else (passed or None)
@@ -472,9 +476,9 @@ class Stack:
         if not self.STAGES:  # a team item has no stage and no gate: the old refusals
             waiting = [d for d in o.get("depends_on") or [] if self.dep_waiting(d)]
             if waiting:
-                raise StackError("{} depends on {}, not done yet".format(o["id"], ", ".join(waiting)))
+                raise StackError(i18n.t("gates.deps_waiting", id=o["id"], deps=", ".join(waiting)))
             if len(self.in_slots()) >= self.slots_n:
-                raise StackError("no free line (%d/%d)" % (len(self.in_slots()), self.slots_n))  # noqa: UP031
+                raise StackError(i18n.t("stack.no_free_line", used=len(self.in_slots()), cap=self.slots_n))
             return None
         from .tracks import Tracks
 
@@ -502,8 +506,7 @@ class Stack:
         free = len(self.in_slots()) < self.slots_n
         if not free and len(self.queue()) >= self.queue_max:
             raise StackError(
-                "no free line (%d/%d) and the queue is full (%d): %s stays in the post-stack"  # noqa: UP031
-                % (len(self.in_slots()), self.slots_n, self.queue_max, oid)
+                t("stack.unpost_full", used=len(self.in_slots()), cap=self.slots_n, n=self.queue_max, id=oid)
             )
         o.pop("posted", None)
         if branch:
@@ -528,7 +531,7 @@ class Stack:
         changed = {k: v for k, v in fields.items() if v is not None}
         if note is not None:
             if not note.strip():
-                raise StackError("an empty --note adds nothing")
+                raise StackError(t("stack.empty_note"))
             changed["notes"] = [*list(o.get("notes") or []), f"{now_iso()[:10]}: {note.strip()}"]
         if "ci" in changed:
             changed["ci"] = ci_record(changed["ci"])
@@ -544,10 +547,10 @@ class Stack:
         effort.check_size(changed.get("size"), self.cfg)
         if clear_est:
             if "est_mtok" in changed:
-                raise StackError("an estimate, or none: not both")
+                raise StackError(t("stack.est_or_none"))
             changed["est_mtok"] = None
         if not changed:
-            raise StackError("nothing to set")
+            raise StackError(t("trains.nothing_to_set"))
         o.update(changed)
         if note is not None:  # the history row keeps the line added, not the whole list again
             changed.pop("notes")
@@ -575,7 +578,7 @@ class Stack:
     def move(self, oid, at):
         o = self.get(oid)
         if o["where"] != "queue":
-            raise StackError("%s is on a line: only the queue has an order" % oid)  # noqa: UP031
+            raise StackError(t("stack.move_on_line", id=oid))
         q = [x for x in self.queue() if x["id"] != oid]
         pos = max(0, min(len(q), int(at) - 1))
         self.data["objects"] = [x for x in self.data["objects"] if x["where"] != "queue"] + q[:pos] + [o] + q[pos:]
@@ -585,11 +588,9 @@ class Stack:
     def done(self, oid, reason, outcome=None, by="stack done"):
         o = self.get(oid)
         if o.get("lock"):
-            raise StackError(
-                "{} is locked ({}): lift it first (stack unlock {} --met|--owner)".format(oid, o["lock"]["id"], oid)
-            )
+            raise StackError(t("stack.locked_lift", id=oid, lock=o["lock"]["id"]))
         if outcome is not None and outcome not in OUTCOMES:
-            raise StackError("--car is one of {}".format(", ".join(OUTCOMES)))
+            raise StackError(t("stack.car_one_of", outcomes=", ".join(OUTCOMES)))
         self.data["objects"] = [x for x in self.data["objects"] if x["id"] != oid]
         row = self._stage(o, self._leaving_stage(o, outcome, reason), by, reason) if self.STAGES else None
         self._save("done", oid, reason=reason, obj=o, outcome=outcome, stage=car_views.transition_text(row))
@@ -603,15 +604,12 @@ class Stack:
         """
         o = self.get(oid)
         if o["where"] != "slot":
-            raise StackError("%s is not on a line: only an object on a line is parked" % oid)  # noqa: UP031
+            raise StackError(t("stack.park_not_on_line", id=oid))
         if not (reason or "").strip():
-            raise StackError("park needs --reason")
+            raise StackError(t("stack.park_needs_reason"))
         if leave:
             if o.get("lock"):
-                raise StackError(
-                    "{} is locked ({}): lift it first (stack unlock {} --met|--owner); a car's object "
-                    "leaves the stack when it is parked".format(oid, o["lock"]["id"], oid)
-                )
+                raise StackError(t("stack.locked_park", id=oid, lock=o["lock"]["id"]))
             self.data["objects"] = [x for x in self.data["objects"] if x["id"] != oid]
             row = self._stage(o, "build", by, reason)  # a parked PR is still in build: it waits, blocked
             self._save("park", oid, reason=reason, obj=o, left=True, stage=car_views.transition_text(row))
@@ -632,19 +630,19 @@ class Stack:
     ):
         o = self.get(oid)
         if not self.POST:
-            raise StackError("this stack has no post-stack")
+            raise StackError(t("stack.no_post"))
         if o["where"] == "post":
-            raise StackError(f"{oid} is in the post-stack already")
+            raise StackError(t("stack.posted_already", id=oid))
         if not (o.get("pr") or pr):
-            raise StackError(
-                f"{oid} has no PR: only a PR that waits for the owner's merge goes to the post-stack "
-                f"(stack set {oid} --pr N first)"
-            )
+            raise StackError(t("stack.post_no_pr", id=oid))
         if o.get("lock"):
             raise StackError(
-                "{} is locked ({}, {}: {}): a locked object does not merge; lift it first "
-                "(stack unlock {} --met|--owner)".format(
-                    oid, o["lock"]["id"], characters.name(o["lock"]["by"]), o["lock"]["condition"], oid
+                t(
+                    "stack.locked_no_merge",
+                    id=oid,
+                    lock=o["lock"]["id"],
+                    who=characters.name(o["lock"]["by"]),
+                    condition=o["lock"]["condition"],
                 )
             )
         from . import gates
@@ -713,7 +711,7 @@ class Stack:
         """
         oid = obj["id"]
         if self._dep_open(oid):
-            raise StackError(f"{oid} is in the stack already")
+            raise StackError(t("stack.in_stack_already", id=oid))
         if check_queue and len(self.queue()) >= self.queue_max:
             raise StackError(t("stack.queue_full", n=self.queue_max))
         o = dict(obj)
@@ -728,7 +726,7 @@ class Stack:
     def lock(self, oid, by, condition, why, round_id, tx, price):
         o = self.get(oid)
         if o.get("lock"):
-            raise StackError("{} is locked already ({})".format(oid, o["lock"]["id"]))
+            raise StackError(t("stack.locked_already", id=oid, lock=o["lock"]["id"]))
         lid = "lk-%04d" % self.data["next_lock"]  # noqa: UP031
         self.data["next_lock"] += 1
         o["lock"] = {
@@ -747,7 +745,7 @@ class Stack:
     def unlock(self, oid, how, reason):
         o = self.get(oid)
         if not o.get("lock"):
-            raise StackError(f"{oid} has no lock")
+            raise StackError(t("stack.no_lock", id=oid))
         lock = o["lock"]
         o["lock"] = None
         self._save("unlock", oid, lock=lock, how=how, reason=reason)
@@ -940,7 +938,7 @@ def ci_record(text):
     """--ci green|red|pending or any words -> {"state": its word in the run's language, or the words, "ts": now}."""
     words = " ".join(str(text or "").split())
     if not words:
-        raise StackError("--ci needs a word: green, red, pending, or what the CI said")
+        raise StackError(t("stack.ci_needs_word"))
     code = CI_CODE.get(words.lower())
     return {"state": CI_LABELS[code] if code else words, "ts": now_iso()}
 
@@ -1041,7 +1039,7 @@ class Ballots:
         for e in self.data["entries"]:
             if e["round"] == rid:
                 return e
-        raise StackError(f"{rid} is not in the ballot queue")
+        raise StackError(t("stack.ballot_missing", id=rid))
 
     def has(self, rid):
         return any(e["round"] == rid for e in self.data["entries"])
@@ -1052,7 +1050,7 @@ class Ballots:
 
     def add(self, rec, points_order, title):
         if self.has(rec["id"]):
-            raise StackError("{} is in the ballot queue already".format(rec["id"]))
+            raise StackError(t("stack.ballot_already", id=rec["id"]))
         e = {
             "round": rec["id"],
             "title": title,
@@ -1075,7 +1073,7 @@ class Ballots:
         if pid not in e["points_left"]:
             if quiet:
                 return None
-            raise StackError(f"{rid} has no open point {pid}")
+            raise StackError(t("stack.ballot_no_point", id=rid, point=pid))
         e["points_left"].remove(pid)
         e["answered"].append(pid)
         if e["status"] == "waiting":

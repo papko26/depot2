@@ -143,20 +143,26 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
     rc = cfg["reflect"]
     sch = schema.reflection(cfg)
     if dry_run:
-        out("DRY RUN: no model calls, nothing written.")
+        out(t("round.dry_run"))
         for cid, s, u in jobs:
             out(
-                "  %-17s system %6d chars (~%d tok)  user %6d chars (~%d tok)"  # noqa: UP031
-                % (characters.name(cid), len(s), len(s) // 3, len(u), len(u) // 3)
+                t(
+                    "reflect.plan_prompt",
+                    name=f"{characters.name(cid):<17}",
+                    system=f"{len(s):6d}",
+                    system_tok=len(s) // 3,
+                    user=f"{len(u):6d}",
+                    user_tok=len(u) // 3,
+                )
             )
         out(
-            "planned: %d x %s effort %s, no tools, cap %s each, portrait ≤ %d chars"  # noqa: UP031
-            % (
-                len(jobs),
-                cfg["model"],
-                cfg["effort"] or "(not passed)",
-                effort.fmt(rc["budget_mtok"], cfg),
-                rc["portrait_max_chars"],
+            t(
+                "reflect.planned",
+                n=len(jobs),
+                model=cfg["model"],
+                effort=cfg["effort"] or t("round.not_passed"),
+                cap=effort.fmt(rc["budget_mtok"], cfg),
+                chars=rc["portrait_max_chars"],
             )
         )
         return {}
@@ -237,12 +243,12 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
                 ", truncated" if v["truncated"] else "",
             )
             out(
-                "  %s → portrait v%04d, %d chars; %s"  # noqa: UP031
-                % (
-                    characters.name(cid),
-                    v["version"],
-                    v["chars"],
-                    ans.get("what_changed", ""),
+                t(
+                    "reflect.portrait_line",
+                    name=characters.name(cid),
+                    v=f"{v['version']:04d}",
+                    chars=v["chars"],
+                    what=ans.get("what_changed", ""),
                 )
             )
     finally:
@@ -286,6 +292,6 @@ def reflect(state, cfg, only=None, dry_run=False, out=print, runner=None):
         task = t("reflect.task")
         jobs.append((cid, rules, ident + "\n\n" + facts + "\n\n" + task))
     for cid in skipped:
-        out(f"{characters.name(cid)}: nothing changed since the last reflection; skipped")
+        out(t("reflect.skipped", name=characters.name(cid)))
     status = run_portrait_calls(state, cfg, jobs, "reflect", out=out, runner=runner, dry_run=dry_run)
     return status, skipped

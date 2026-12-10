@@ -106,8 +106,8 @@ class SetTest(PBase):
         self.assertEqual(TeamStack(self.t.state, self.t.cfg).get("tm-0001")["priority"], 1)
         # out of range: the parser's error, nothing written
         before = slurp(self.t.state.path("tracks.json"))
-        self.assertIn("priority is 1-10", self.refused("tracks", "car", "set", "tr-0001:2", "--priority", "11"))
-        self.assertIn("priority is a whole number", self.refused("stack", "set", "st-0001", "--priority", "urgent"))
+        self.assertIn("приоритет — 1-10", self.refused("tracks", "car", "set", "tr-0001:2", "--priority", "11"))
+        self.assertIn("приоритет — целое число", self.refused("stack", "set", "st-0001", "--priority", "urgent"))
         self.assertEqual(slurp(self.t.state.path("tracks.json")), before)
         # the tables
         self.assertIn("| № | Поезд | Приоритет | Состояние |", self.ok("trains", "--md"))
@@ -146,7 +146,7 @@ class SetTest(PBase):
             self.assertIn("%s: приоритет P%d (1-10" % (ref, n), self.ok("priority", ref))  # noqa: UP031
         self.assertIn("приоритет P6 (был тот же)", self.ok("priority", "tm-0001", "6"))
         self.assertIn("трек (тема)", self.refused("priority", "tr-0001", "5"))
-        self.assertIn("priority is 1-10", self.refused("priority", "st-0001", "0"))
+        self.assertIn("приоритет — 1-10", self.refused("priority", "st-0001", "0"))
         self.assertIn("нет поезда wl-0001", self.refused("priority", "wl-0001", "5"))  # an id of the queues of before
         self.assertIn("нет поезда nope", self.refused("priority", "nope", "5"))
         # a car and its object: one car — whichever is named, both get it

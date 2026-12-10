@@ -26,7 +26,7 @@ class PriorityError(ValueError):
 
 def parse(value):
     if isinstance(value, bool):
-        raise PriorityError("priority is a whole number %d-%d, got %r" % (MIN, MAX, value))  # noqa: UP031
+        raise PriorityError(t("priority.whole", min=MIN, max=MAX, got=repr(value)))
     if isinstance(value, int):
         n = value
     else:
@@ -36,13 +36,10 @@ def parse(value):
                 return p
         m = RE_P.match(s)
         if not m:
-            raise PriorityError(
-                "priority is a whole number %d-%d (10 — the most important; or high 8, normal 5, "  # noqa: UP031
-                "later 2), got %r" % (MIN, MAX, value)
-            )
+            raise PriorityError(t("priority.whole_words", min=MIN, max=MAX, got=repr(value)))
         n = int(m.group(1))
     if not MIN <= n <= MAX:
-        raise PriorityError("priority is %d-%d (10 — the most important), got %d" % (MIN, MAX, n))  # noqa: UP031
+        raise PriorityError(t("priority.range", min=MIN, max=MAX, got=n))
     return n
 
 

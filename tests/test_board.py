@@ -92,7 +92,7 @@ class DorTest(GateBase):
         self.assertEqual(
             un("st-0002"), ["проект обязателен (размер L), этапа «проект» не было (depot2 car stage … project)"]
         )
-        self.assertEqual(un("st-0003"), ["st-0003 depends on st-0002, not done yet"])
+        self.assertEqual(un("st-0003"), ["st-0003 зависит от st-0002 — ещё не готово"])
         # an open question holds it; its answer lets it go
         rc, out, err = self.team("car", "ask", "st-0003", "Импорт — до или после обложек?")
         self.assertEqual(rc, 0, err)
@@ -205,7 +205,7 @@ class LimitTest(GateBase):
         self.assertEqual(self.team(*([*sets, "stack", "start", "st-0001"]))[0], 0)
         rc, _, err = self.team(*([*sets, "stack", "start", "st-0002"]))
         self.assertEqual(rc, 1)
-        self.assertIn("лимит колонки — no free line (1/1), stack.slots", err)
+        self.assertIn("лимит колонки — нет свободного пути (1/1), stack.slots", err)
         rc, out, err = self.team(*([*sets, "stack", "start", "st-0002", "--force", "--why", "владелец: пятый агент"]))
         self.assertEqual(rc, 0, err)
         self.assertIn("| **Сборка — на путях (2/1) ⚠ сверх лимита** |", out)
@@ -627,7 +627,7 @@ class DocsTest(GateBase):
         self.team("tracks", "car", "set", "tr-0001:1", "--docs", "yes")
         self.assertEqual(
             self.team("tracks", "car", "set", "tr-0001:1", "--docs", "maybe")[2].strip(),
-            "ошибка: --docs is yes or no, got 'maybe'",
+            "ошибка: --docs — да или нет, а дано 'maybe'",
         )
         rc, _, err = self.team("stack", "post", "st-0002", *self.HANDED)
         self.assertEqual(rc, 1)

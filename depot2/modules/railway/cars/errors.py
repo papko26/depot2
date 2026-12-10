@@ -26,5 +26,5 @@ def as_stage_error(error):
     elif code == "force_needs_why":
         message = i18n.t("stages.force_needs_why")
     else:
-        raise ValueError(f"Unknown car transition error: {code}")
+        raise ValueError(i18n.t("stages.unknown_error", code=code))
     return StageError(message)

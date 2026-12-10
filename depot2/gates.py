@@ -277,7 +277,7 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
     elif after and obj is not None:
         deps = [d for d in obj.get("depends_on") or [] if stack.dep_waiting(d)]
         if deps:
-            out.append("{} depends on {}, not done yet".format(obj["id"], ", ".join(deps)))
+            out.append(t("gates.deps_waiting", id=obj["id"], deps=", ".join(deps)))
     need = project_need(recs) if "project" in items else None
     if need and not project_passed(recs):
         out.append(t("gates.project_required", need=need))
@@ -288,7 +288,7 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
 
 def slots_unmet(stack):
     used, cap = len(stack.in_slots()), stack.slots_n
-    return ["no free line (%d/%d), stack.slots" % (used, cap)] if used >= cap else []  # noqa: UP031
+    return [t("gates.no_free_line", used=used, cap=cap)] if used >= cap else []
 
 
 def post_unmet(stack, oid, where):

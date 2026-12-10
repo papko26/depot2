@@ -406,7 +406,7 @@ class ReflectionInMtokTest(unittest.TestCase):
             }
 
         reflect(self.t.state, self.t.cfg, dry_run=True, out=lines.append)
-        self.assertIn("no tools, cap 0.028%UW (0.28 MTok) each", "\n".join(lines))
+        self.assertIn("без инструментов, потолок 0.028%UW (0.28 MTok) на каждый", "\n".join(lines))
         reflect(self.t.state, self.t.cfg, runner=runner, out=lines.append)
         self.assertEqual((specs[0].budget_mtok, specs[0].budget_usd), (0.28, 0.7))
         d = os.path.join(self.t.dir, "reflections")

@@ -14,6 +14,14 @@ MESSAGES = {
         "f": "Род: женский — пишет о себе в женском роде (я согласна, я поставила).",
     },
     "in.spec_gender": r"^Род:|пишет о себе в",
+    "team.config_list": "characters — null (без команды) или список хотя бы из двух персонажей",
+    "team.config_object": "characters: каждый персонаж — объект",
+    "team.config_needs": "characters: у {id} нет {field}",
+    "team.config_id": "characters: id {id} должен быть уникальным, латиницей в нижнем регистре",
+    "team.config_gender": "characters: default_gender у {id} — f или m",
+    "team.bad_gender": "род — f или m, а дано {got}",
+    "team.spec_count": "в файле описаний {got} пунктов о персонажах, ожидалось {want}",
+    "team.spec_missing": "не найдено описание для: {ids}",
     # --- журнал токенов (ledger.py) ---
     "ledger.no_tx": "нет транзакции {id}",
     "ledger.unknown_character": "неизвестный персонаж {id}",
@@ -164,6 +172,11 @@ MESSAGES = {
     "priority.label_twin": "{car} (объект {st})",
     "priority.set": "{label}: приоритет P{before} → P{n}",
     "priority.same": "{label}: приоритет P{n} (был тот же)",
+    "priority.whole": "приоритет — целое число {min}-{max}, а дано {got}",
+    "priority.whole_words": (
+        "приоритет — целое число {min}-{max} (10 — самое важное; или высокий 8, обычный 5, потом 2), а дано {got}"
+    ),
+    "priority.range": "приоритет — {min}-{max} (10 — самое важное), а дано {got}",
     # --- the owner's decisions (decisions.py) ---
     "decisions.all": "все",
     "decisions.head": "## Решения владельца ({n} из {total})",
@@ -173,12 +186,22 @@ MESSAGES = {
     "decisions.links": "связи: {links}",
     "decisions.empty": "(пусто)",
     "decisions.footer": "Пишет их `{depot2} decide`; эта команда только читает (`--grep СЛОВА`, `--limit N`, `--json`).",
+    "decisions.bad_limit": "--limit — число от 0",
     # --- the effort (effort.py) ---
     "effort.legend": (
         "Effort — %UW, доля окна расхода; в скобках MTok, млн токенов «эквивалента ввода» (ввод x1, "
         "запись кэша x1.25, чтение кэша x0.1, вывод x5). 1%UW ≈ {per} MTok (usage.mtok_per_pct). "
         "Размеры, %UW: {sizes}."
     ),
+    "effort.size_one_of": "размер — один из {sizes} (usage.sizes, в %UW)",
+    "effort.bad_mtok": "трудоёмкость — число MTok или диапазон вида 10-13, а дано {got}",
+    "effort.est_both": "дайте --est-pct или --est-mtok, не оба",
+    "effort.range_train_only": "диапазон — только для оценки самого поезда; вагону или пункту — одно число",
+    # --- плагины проекта (hooks.py) ---
+    "hooks.no_file": "плагин {plugin}: нет такого файла",
+    "hooks.import": "плагин {plugin}: {error}",
+    "hooks.bad_entry": "plugins: каждая запись — имя модуля или путь к .py, а дано {got}",
+    "hooks.unknown": "неизвестный хук {name} (известны: {known})",
     # --- seeding (seed.py): a spec and the first portrait's prompt ---
     "seed.spec": "# {name} («{full}»)\n\nИз брифа команды ({brief}).\n\n{spec}\n",
     "seed.part_votes": "Твои голоса в бюллетене {file}",
@@ -192,6 +215,22 @@ MESSAGES = {
         "## Задача: первый автопортрет\nНапиши свой первый автопортрет по спецификации и по своим "
         "прошлым позициям выше."
     ),
+    "seed.depot_already": "{root} — уже депо (в его журнале есть записи)",
+    "seed.ledger_not_empty": "журнал не пуст; посев запускается один раз",
+    "seed.balances_differ": "балансы после посева {got} != ожидаемых {want}",
+    "seed.has_portrait": "у {name} уже есть портрет (v{v}); пропущено",
+    "seed.rule_first": (
+        "Это ПЕРВЫЙ портрет: старого нет. Построй его из описания персонажа, его прошлых позиций и реакций владельца "
+        "ниже, чтобы он не был пустым: за что я выступаю, где мне платили или возвращали ставки, мои незакрытые споры."
+    ),
+    # --- портреты персонажа (persona.py) ---
+    "persona.empty": "пустой портрет",
+    "persona.differs": "{id}: portrait.md не совпадает с v{v}; заменять не стану",
+    "persona.no_index": "{id}: portrait.md есть, а индекса нет",
+    "persona.sha": "{id} v{v} не совпадает со своим sha256",
+    "persona.sha_en": "{id} v{v}.en не совпадает со своим sha256",
+    "persona.not_newest": "{id}: portrait.md — не v{v}",
+    "persona.gender_read_back": "{id}: прочитанный род не совпал с записанным",
     # --- the data migrations (migrate.py) ---
     "migrate.old_status.paused": "на паузе",
     "migrate.old_status.done": "прибыл",
@@ -288,6 +327,17 @@ MESSAGES = {
     "migrate.bit_round": "в раунде {v}",
     "migrate.bit_in_pr": "в PR #{v}",
     "migrate.bit_links": "(ссылки: {v})",
+    "migrate.err.read_back": "{name}: база читает обратно не те данные, что в файле; ничего не перенесено",
+    "migrate.err.cars_differ": "вагоны после миграции не те: потеряны {lost}, изменены {changed}",
+    "migrate.err.train_car": "поезд {name}: вагон {ref} — не открытый вагон трека или едет дважды",
+    "migrate.err.not_sqlite": "migrate переносит состояние в базу SQLite; хранилище этого депо — другое",
+    "migrate.err.queue_riding": (
+        "мердж-очередь едет (pid {pid}): её старый код записал бы старый trains.json; остановите её (или дайте "
+        "доехать), потом migrate"
+    ),
+    "migrate.err.both_differ": (
+        "и база, и файл {name} хранят эти данные, но разные: уберите одно вручную; ничего не записано"
+    ),
     # --- the board (board.py) ---
     "migrate.spend_head": (
         "траты по расшифровкам: ходы, что прежняя запись (один раз, при первой сдаче) не взяла — "
@@ -1825,6 +1875,9 @@ MESSAGES = {
     "stages.migrated_why": "перенос: {why}",
     "stages.migrate_stack": "этапы: стек — записан у {n} объектов ({counts})",
     "stages.migrate_tracks": "этапы: вагоны треков — записан у {n} ({counts})",
+    "stages.unknown_error": "неизвестная ошибка перехода вагона: {code}",
+    "stages.record_ref": "ссылку вагона меняет операция его переноса, а не отображение записи",
+    "stages.record_append_only": "существующая история вагона только дополняется",
     # --- треки (tracks.py) ---
     "tracks.car.waiting": "ждёт",
     "tracks.car.ready": "готов",
@@ -2233,6 +2286,8 @@ MESSAGES = {
         "--force --why «…» (в истории этапа: forced)"
     ),
     "gates.force_needs_why": "--force — только с причиной: --why «…» (не пройдено: {text})",
+    "gates.deps_waiting": "{id} зависит от {deps} — ещё не готово",
+    "gates.no_free_line": "нет свободного пути ({used}/{cap}), stack.slots",
     # --- стек (stack.py) ---
     "stack.autostart_means": (
         "да — первый свободный путь берёт объект сам (`trains next`, после поездов); нет (по "
@@ -2323,6 +2378,42 @@ MESSAGES = {
     "stack.ballots_header": "| № | Раунд | Тема | Статус | Где остановились | Осталось пунктов |",
     "stack.title_solo": "{title} (соло: {who})",
     "stack.title_brainstorm": "Мозговой штурм команды ({id})",
+    "stack.yes_or_no": "{flag} — да или нет, а дано {got}",
+    "stack.no_object": "в стеке нет {id}",
+    "stack.needs_title": "объекту стека нужно название",
+    "stack.unknown_dep": "неизвестная зависимость: {ids}",
+    "stack.on_line_already": "{id} уже на пути",
+    "stack.locked_no_start": "{id} под замком ({lock}, {who}: {condition}): объект под замком не стартует",
+    "stack.no_free_line": "нет свободного пути ({used}/{cap})",
+    "stack.unpost_full": "нет свободного пути ({used}/{cap}), и очередь полна ({n}): {id} остаётся в пост-стеке",
+    "stack.empty_note": "пустой --note ничего не добавляет",
+    "stack.est_or_none": "оценка или её снятие — не оба сразу",
+    "stack.move_on_line": "{id} на пути: порядок есть только у очереди",
+    "stack.locked_lift": "{id} под замком ({lock}): сначала снимите его ({depot2} stack unlock {id} --met|--owner)",
+    "stack.car_one_of": "--car — одно из: {outcomes}",
+    "stack.park_not_on_line": "{id} не на пути: паркуется только объект на пути",
+    "stack.park_needs_reason": "для парковки нужен --reason",
+    "stack.locked_park": (
+        "{id} под замком ({lock}): сначала снимите его ({depot2} stack unlock {id} --met|--owner); объект вагона при "
+        "парковке уходит из стека"
+    ),
+    "stack.no_post": "у этого стека нет пост-стека",
+    "stack.posted_already": "{id} уже в пост-стеке",
+    "stack.post_no_pr": (
+        "у {id} нет PR: в пост-стек идёт только PR, который ждёт мерджа владельца (сначала {depot2} stack set {id} "
+        "--pr N)"
+    ),
+    "stack.locked_no_merge": (
+        "{id} под замком ({lock}, {who}: {condition}): объект под замком не вливается; сначала снимите замок "
+        "({depot2} stack unlock {id} --met|--owner)"
+    ),
+    "stack.in_stack_already": "{id} уже в стеке",
+    "stack.locked_already": "{id} уже под замком ({lock})",
+    "stack.no_lock": "у {id} нет замка",
+    "stack.ci_needs_word": "--ci нужно слово: green, red, pending или что сказал CI",
+    "stack.ballot_missing": "{id} нет в очереди бюллетеней",
+    "stack.ballot_already": "{id} уже в очереди бюллетеней",
+    "stack.ballot_no_point": "у {id} нет открытого пункта {point}",
     # --- стек команды (tstack.py) ---
     "tstack.kind.review": "обзор",
     "tstack.kind.review-10": "обзор после 10 мерджей",
@@ -2347,6 +2438,7 @@ MESSAGES = {
     ),
     "in.tstack.all": r"все",
     "tstack.all": "все",
+    "tstack.kind_one_of": "вид — один из {kinds}",
     # --- очереди (queues.py) ---
     "queues.take_note": "из {id} — {kind} от {date}: {text}",
     "queues.wishes.status.waiting": "ждёт",
@@ -2499,6 +2591,11 @@ MESSAGES = {
     "queues.ov.stages": (
         "Этапы вагонов (стек, открытые вагоны треков; без прибывших и списанных): {counts}; история "
         "вагона — `{depot2} car show ID`."
+    ),
+    "queues.status_one_of": "{id}: статус — один из {statuses}",
+    "queues.closed_stays": (
+        "{id} — «{status}»: запись закрыта и такой останется (меняется только открытая — {open}); история её хранит, "
+        "новая работа — новая запись: {depot2} {queue} add …"
     ),
     # --- добавки раунда: мозговые штурмы и заказы (extras.py) ---
     "extras.brainstorm.approved": "одобрен, ждёт запуска",
@@ -2886,6 +2983,32 @@ MESSAGES = {
         "{name}:{no}: строка не принцип («N. **…**»), не подпункт («   - …») и не раздел («## …»): «{line}»"
     ),
     "principles.owner_said": "(владелец {words})",
+    "principles.err.section": "{id}: раздел — один из {sections}",
+    "principles.err.title_or_text": "{id}: принципу нужно название или текст",
+    "principles.err.one_line": "{id}: {field} — одна строка (подпункты — через --sub)",
+    "principles.err.sub_line": "{id}: подпункт — одна строка текста",
+    "principles.err.word": "{id}: слово — это {{date, text}}",
+    "principles.err.check": "{id}: check — да или нет",
+    "principles.err.gap": "{id}: gap — число пустых строк >= 0",
+    "principles.err.replaced_by": "{id}: кем заменён? (--by pc-…)",
+    "principles.err.exists": "{id} уже есть (номер не используется повторно)",
+    "principles.err.not_active": "{id} — {status}: меняется только действующий принцип",
+    "principles.err.no_field": "у принципов нет поля {field}",
+    "principles.err.replace_itself": "{id} не может заменить сам себя",
+    "principles.err.is_status": "{id} — {status}",
+    "principles.err.drop_reason": "для drop нужен --reason",
+    "principles.err.head_empty": "текст шапки пуст: --text «…»",
+    "principles.err.head_section": "в шапке не может быть раздела («## …»): разделы берутся из принципов",
+    "principles.err.head_banner": "баннер «{banner}» ставит сам рендер: не пишите его в --text",
+    "principles.err.head_same": "шапка уже такая: менять нечего",
+    "principles.err.imported": "{path} уже импортирован ({ts})",
+    "principles.err.no_file": "нет такого файла: {path}",
+    "principles.err.in_depot": "{id} уже в депо: ничего не импортировано",
+    "principles.err.no_target": (
+        "PRINCIPLES.md ещё нет: сначала `{depot2} principles import FILE` или `render --out PATH`"
+    ),
+    "principles.err.section_code": "раздел — один из {sections}",
+    "principles.err.sub_range": "у {id} подпункты 1..{last}, а не {n}",
     # --- рабочие копии мердж-очереди (mergewt.py) ---
     "mergewt.no_reason": "без причины",
     "mergewt.text_removed": "копия удалена ({size})",
@@ -3880,6 +4003,13 @@ MESSAGES = {
         "## Задача: рефлексия\nПрочитай свой автопортрет, мысли и факты выше и напиши новый "
         "автопортрет целиком: он заменит старый (старый код сохранит в истории)."
     ),
+    "reflect.plan_prompt": "  {name} system {system} симв. (~{system_tok} ток.)  user {user} симв. (~{user_tok} ток.)",
+    "reflect.planned": (
+        "запланировано: {n} x {model} effort {effort}, без инструментов, потолок {cap} на каждый, портрет ≤ {chars} "
+        "симв."
+    ),
+    "reflect.skipped": "{name}: с прошлой рефлексии ничего не изменилось; пропущено",
+    "reflect.portrait_line": "  {name} → портрет v{v}, {chars} симв.; {what}",
     # --- the round's report (report.py) ---
     "report.with_stake": "{text} (ставка токенов: {n})",
     "report.skipped": "пропущено",
@@ -4028,6 +4158,18 @@ MESSAGES = {
     "report.ow_settle": "заказ {order}: {outcome}, {amount}",
     "report.ow_fine": "штраф -{n}",
     "report.ow_fine_part": "штраф -{n} из {asked} (больше не было)",
+    "report.not_finished": "раунд {id} — {status}: отчёт есть только у законченного раунда",
+    # --- проверка структурных ответов (schema.py) ---
+    "schema.expected": "{path}: ожидался {types}, а дано {got}",
+    "schema.not_in": "{path}: {value} нет среди {enum}",
+    "schema.longer": "{path}: длиннее {n}",
+    "schema.shorter": "{path}: короче {n}",
+    "schema.below": "{path}: меньше {n}",
+    "schema.above": "{path}: больше {n}",
+    "schema.more_items": "{path}: больше {n} элементов",
+    "schema.fewer_items": "{path}: меньше {n} элементов",
+    "schema.missing": "{path}: нет {field}",
+    "schema.unexpected": "{path}: лишнее {field}",
     # === веб-морда ===
     # --- the server (webui.py) ---
     "webui.queue.ballots": "Бюллетени",
@@ -4061,6 +4203,7 @@ MESSAGES = {
     "webui.brief_not_served": "бриф не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "webui.file_not_served": "файл не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "in.webui.yes": r"да",
+    "webui.loopback_only": "{name} web слушает только loopback ({hosts}), а не {got}",
     # --- the page (web/index.html): T(key) there names these keys without the `web.` prefix ---
     "web.command": "{depot2}",  # how the command is typed (the config's command), filled in for the page
     "web.top.ro": "только показ · 127.0.0.1",

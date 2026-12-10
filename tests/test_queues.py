@@ -126,7 +126,7 @@ class TeamStackTest(QBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("tm-0001 добавлен в командную очередь (1/4)", out)
         rc, _, err = self.team("tstack", "start", "tm-0001")
-        self.assertIn("depends on st-0001, not done yet", err)
+        self.assertIn("зависит от st-0001 — ещё не готово", err)
         self.team("stack", "start", "st-0001")
         self.team("stack", "done", "st-0001", "--reason", "merged")
         rc, out, err = self.team("tstack", "start", "tm-0001")
