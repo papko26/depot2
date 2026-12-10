@@ -3807,6 +3807,18 @@ MESSAGES = {
         "- Отвечай ТОЛЬКО через структурированный вывод."
     ),
     # --- the round's bundle (bundle.py) ---
+    "bundle.duplicate_point": "во входном файле дважды пункт {id}",
+    "bundle.gh_read_only": "gh: только чтение — pr list/view/diff",
+    "bundle.gh_failed": "gh {cmd} не прошёл: {error}",
+    "bundle.pr_review_only": "--pr — только с --kind review",
+    "bundle.input_needed": "раунду {kind} нужен --input",
+    "bundle.no_input": "нет такого входного файла: {path}",
+    "bundle.ballot_no_points": "во входном файле голосования нет вопросов «### B<n>. заголовок»",
+    "bundle.no_context": "нет такого файла контекста: {path}",
+    "bundle.src_pr_view": "gh pr view {n} -R {repo}",
+    "bundle.src_merged_since": "gh pr list -R {repo} --state merged (влитые после {since})",
+    "bundle.src_merged_last": "gh pr list -R {repo} --state merged (последние 10)",
+    "bundle.src_open": "gh pr list -R {repo} --state open",
     "bundle.cut_note": "{what}: оставлено {cap} из {n} символов (начало)",
     "bundle.cut_mark": "[…обрезано кодом…]",
     "bundle.cut_all": "весь пакет: оставлено {cap} из {n} символов",

@@ -3892,6 +3892,18 @@ MESSAGES = {
         "- Answer ONLY through the structured output."
     ),
     # --- the round's bundle (bundle.py) ---
+    "bundle.duplicate_point": "duplicate point id {id} in the input",
+    "bundle.gh_read_only": "gh: read-only pr list/view/diff only",
+    "bundle.gh_failed": "gh {cmd} failed: {error}",
+    "bundle.pr_review_only": "--pr goes with --kind review",
+    "bundle.input_needed": "--input is required for a {kind} round",
+    "bundle.no_input": "no such input: {path}",
+    "bundle.ballot_no_points": "the ballot input has no '### B<n>. title' questions",
+    "bundle.no_context": "no such context file: {path}",
+    "bundle.src_pr_view": "gh pr view {n} -R {repo}",
+    "bundle.src_merged_since": "gh pr list -R {repo} --state merged (merged after {since})",
+    "bundle.src_merged_last": "gh pr list -R {repo} --state merged (the last 10)",
+    "bundle.src_open": "gh pr list -R {repo} --state open",
     "bundle.cut_note": "{what}: kept {cap} of {n} characters (the start)",
     "bundle.cut_mark": "[…cut by the code…]",
     "bundle.cut_all": "the whole bundle: kept {cap} of {n} characters",

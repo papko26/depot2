@@ -120,6 +120,7 @@ CATALOGUED = (  # the modules whose messages all go through the catalogs (cli.py
     "artifacts.py",
     "backup.py",
     "board.py",
+    "bundle.py",
     "characters.py",
     "claims.py",
     "decisions.py",

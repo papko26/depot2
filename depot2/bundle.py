@@ -113,7 +113,7 @@ def check_unique(points):
     seen = set()
     for p in points:
         if p["id"] in seen:
-            raise ValueError("duplicate point id {} in the input".format(p["id"]))
+            raise ValueError(t("bundle.duplicate_point", id=p["id"]))
         seen.add(p["id"])
 
 
@@ -178,10 +178,10 @@ def latest_decisions(cfg):
 def gh_json(args):
     """A read-only gh call. The tool never writes to GitHub."""
     if args[0] != "pr" or args[1] not in ("list", "view", "diff"):
-        raise ValueError("gh: read-only pr list/view only")
+        raise ValueError(t("bundle.gh_read_only"))
     p = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=120)  # noqa: PLW1510
     if p.returncode != 0:
-        raise RuntimeError("gh {} failed: {}".format(" ".join(args[:2]), p.stderr.strip()[:300]))
+        raise RuntimeError(t("bundle.gh_failed", cmd=" ".join(args[:2]), error=p.stderr.strip()[:300]))
     return json.loads(p.stdout or "[]")
 
 
@@ -218,7 +218,7 @@ def _one_pr(b, cfg, n, gh, branches=()):
     repo, pr, error = pr_where(cfg, view, branches)
     if pr is None:
         raise error
-    b.sources.append("gh pr view %d -R %s" % (int(n), repo))  # noqa: UP031
+    b.sources.append(t("bundle.src_pr_view", n=int(n), repo=repo))
     b.pr, b.pr_repo = pr, repo
     files = pr.get("files") or []
     head = [
@@ -269,17 +269,17 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
     b = Bundle()
     bc = cfg["bundle"]
     if pr is not None and kind != "review":
-        raise ValueError("--pr goes with --kind review")
+        raise ValueError(t("bundle.pr_review_only"))
     if kind in ("ballot", "discuss", "brainstorm") and not input_path:
-        raise ValueError(f"--input is required for a {kind} round")
+        raise ValueError(t("bundle.input_needed", kind=kind))
     if input_path:
         text = read_text(os.path.expanduser(input_path))
         if text is None:
-            raise ValueError(f"no such input: {input_path}")
+            raise ValueError(t("bundle.no_input", path=input_path))
         b.sources.append(os.path.abspath(os.path.expanduser(input_path)))
         b.points = parse_points(text)
         if kind == "ballot" and not b.points:
-            raise ValueError("the ballot input has no '### B<n>. title' questions")
+            raise ValueError(t("bundle.ballot_no_points"))
         b.add(TITLE[kind], text, bc["max_chars"] // 2, os.path.basename(input_path))
     if kind == "review" and pr is not None:
         from .marks import pr_branches
@@ -304,7 +304,7 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
             ]
         )
         b.sources.append(
-            "gh pr list -R {} --state merged ({})".format(repo, "merged after " + since if since else "the last 10")
+            t("bundle.src_merged_since", repo=repo, since=since) if since else t("bundle.src_merged_last", repo=repo)
         )
         merged.sort(key=lambda p: p.get("mergedAt") or "")
         if since:
@@ -320,13 +320,13 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
             t("bundle.merged_what"),
         )
         opened = gh(["pr", "list", "-R", repo, "--state", "open", "--json", "number,title,isDraft,body"])
-        b.sources.append(f"gh pr list -R {repo} --state open")
+        b.sources.append(t("bundle.src_open", repo=repo))
         text = "\n".join(_pr_block(p, bc["open_pr_body_max_chars"]) for p in opened) or t("prompts.none")
         b.add(t("bundle.open", n=len(opened)), text, bc["max_chars"] // 4, t("bundle.open_what"))
     for c in contexts or ():
         text = read_text(os.path.expanduser(c))
         if text is None:
-            raise ValueError(f"no such context file: {c}")
+            raise ValueError(t("bundle.no_context", path=c))
         b.sources.append(os.path.abspath(os.path.expanduser(c)))
         b.add(t("bundle.context", name=os.path.basename(c)), text, bc["context_max_chars"], os.path.basename(c))
     dec = latest_decisions(cfg)
