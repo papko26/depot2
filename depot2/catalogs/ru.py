@@ -1743,7 +1743,10 @@ MESSAGES = {
     "config.merge_str_or_null": "{name} должен быть непустой строкой или null",
     "config.merge_scan": "merge.scan — путь команды, null (не задан: без пуша) или false (пуш без скана)",
     "config.site_ok": "merge.site_ok — список HTTP-кодов",
-    "config.cd_fallback": '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки]}}',
+    "config.cd_fallback": (
+        '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки]}}, с "jobs": [имена задач] или без '
+        "(одна merge.deploy_job)"
+    ),
     "config.ci_fallback": (
         '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки], "jobs": [имена задач]}}'
     ),

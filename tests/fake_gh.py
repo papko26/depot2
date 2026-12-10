@@ -46,6 +46,7 @@ STATES = {  # state → (run status, run conclusion)
     "deploy_stuck": ("in_progress", ""),
     "cancelled": ("completed", "cancelled"),
     "ci_stuck": ("in_progress", ""),
+    "gate_stuck": ("in_progress", ""),
 }
 CD_LABELS = ["self-hosted", "primary"]  # the deploy job's runs-on: CD_RUNNER
 CI_LABELS = ["self-hosted", "primary"]
@@ -169,6 +170,20 @@ def jobs_for(state, main):
                 "labels": CI_LABELS,
                 "steps": [],
             }
+        ]
+    if state == "gate_stuck":  # a CD job before the deploy (its gate) waits for CD's runners
+        return [
+            ran("Test and build", "success"),
+            {
+                "name": "Deploy gate",
+                "status": "queued",
+                "conclusion": None,
+                "started_at": None,
+                "created_at": now_z(20),
+                "runner_name": None,
+                "labels": CD_LABELS,
+                "steps": [],
+            },
         ]
     if state == "cancelled":
         return [

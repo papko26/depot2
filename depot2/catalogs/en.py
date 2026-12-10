@@ -1773,7 +1773,10 @@ MESSAGES = {
     "config.merge_str_or_null": "{name} must be a non-empty string or null",
     "config.merge_scan": "merge.scan must be a command's path, null (not set: no push) or false (push without a scan)",
     "config.site_ok": "merge.site_ok must be a list of HTTP codes",
-    "config.cd_fallback": '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels]}}',
+    "config.cd_fallback": (
+        '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels]}}, with "jobs": [job names] '
+        "or without (merge.deploy_job alone)"
+    ),
     "config.ci_fallback": (
         '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels], "jobs": [job names]}}'
     ),

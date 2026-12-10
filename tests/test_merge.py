@@ -1129,6 +1129,68 @@ class CiRunnerTest(MergeBase):
             [THE_SPARE, PRIMARY, THE_SPARE, PRIMARY],
         )
 
+    def test_one_run_takes_cis_fallback_then_the_deploys_each_variable_back_after_its_attempt(self):
+        self.runners("offline")
+        self.ci(main=["ci_stuck!", "deploy_stuck!", "success"])  # attempt 1: CI waits; attempt 2: the deploy waits
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        rid = str(e["deploy"]["run"])
+        ch = self.changes()
+        self.assertEqual(
+            [c[:3] for c in ch],
+            [
+                ["variable", "set", "CI_RUNNER"],
+                ["run", "cancel", rid],
+                ["run", "rerun", rid],  # attempt 2: CI on the spare, then the deploy waits for the primary
+                ["variable", "set", "CD_RUNNER"],
+                ["run", "cancel", rid],
+                ["variable", "set", "CI_RUNNER"],  # attempt 2 over (cancelled): CI's variable back
+                ["run", "rerun", rid],  # attempt 3: the deploy on the spare
+                ["variable", "set", "CD_RUNNER"],
+            ],
+        )
+        self.assertEqual(
+            [(c[2], c[c.index("--body") + 1]) for c in ch if c[0] == "variable"],
+            [("CI_RUNNER", THE_SPARE), ("CD_RUNNER", THE_SPARE), ("CI_RUNNER", PRIMARY), ("CD_RUNNER", PRIMARY)],
+        )
+        ci, cd = e["ci_runner"], e["cd_runner"]
+        self.assertEqual((ci["run"], ci["attempt"], cd["run"], cd["attempt"]), (int(rid), 1, int(rid), 2))
+        self.assertTrue(ci["back"] and cd["back"])
+        self.assertIn(f"CI_RUNNER → снова {PRIMARY} (прогон {rid}, попытка 2: cancelled)", out)
+        self.assertIn(f"CD_RUNNER → снова {PRIMARY} (прогон {rid}, попытка 3: success)", out)
+        self.assertEqual(self.load_gh()["variables"], {"CD_RUNNER": PRIMARY, "CI_RUNNER": PRIMARY})
+        self.assertEqual((e["status"], e["deploy"]["deploy_job"]), ("merged", "success"))
+
+    def test_a_cd_job_besides_the_deploy_waits_while_cd_fallback_names_no_jobs(self):
+        self.runners("offline")
+        self.ci(main=["gate_stuck", "success"])
+        rc, out, err = self.team("merge", "run")  # cd_fallback names no jobs: the deploy job alone is watched
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("ждём GitHub: задание «Deploy gate» в очереди 20+ мин, раннера нет", out)
+        self.assertEqual(self.changes(), [])
+        self.assertIsNone(self.entry(301).get("cd_runner"))
+
+    def test_a_cd_job_named_in_cd_fallback_goes_to_the_spare(self):
+        cd = {"var": "CD_RUNNER", "main": ["self-hosted", "primary"], "fallback": ["self-hosted", "spare"]}
+        self.sets.append("merge.cd_fallback=" + json.dumps(dict(cd, jobs=["Deploy gate", "Deploy"])))
+        self.runners("offline")
+        self.ci(main=["gate_stuck!", "success"])
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        rid = str(e["deploy"]["run"])
+        self.assertEqual(
+            [(c[:3], c[c.index("--body") + 1] if "--body" in c else None) for c in self.changes()],
+            [
+                (["variable", "set", "CD_RUNNER"], THE_SPARE),
+                (["run", "cancel", rid], None),
+                (["run", "rerun", rid], None),
+                (["variable", "set", "CD_RUNNER"], PRIMARY),
+            ],
+        )
+        self.assertEqual((e["cd_runner"]["job"], e["status"]), ("Deploy gate", "merged"))
+
     def spare_fails_on_the_network(self, script):
         """The run's attempt 2 on the spare fails (a network flake): the queue reruns its failed job."""
         self.runners("offline")

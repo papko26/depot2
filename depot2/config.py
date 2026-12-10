@@ -233,7 +233,8 @@ DEFAULTS = {
         # The runners' fallbacks (null: off): a repository variable `var` holds the runs-on labels; when a job waits
         # past queued_max_min and no runner with every label of `main` is online, it is set to `fallback`, the run is
         # cancelled and rerun --failed, and set back once that rerun is over. ci_fallback names its `jobs` too:
-        # {"var": "CI_RUNNER", "main": ["self-hosted", "fast"], "fallback": ["self-hosted", "spare"], "jobs": ["Test"]}
+        # {"var": "CI_RUNNER", "main": ["self-hosted", "fast"], "fallback": ["self-hosted", "spare"], "jobs": ["Test"]};
+        # cd_fallback may (default: deploy_job alone): name every job on the deploy's runners, a gate before it too
         "cd_fallback": None,
         "ci_fallback": None,
         # a run's attempts the fallback takes, each one queued with no main runner online (the rerun of a job that

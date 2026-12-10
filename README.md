@@ -368,7 +368,9 @@ trial: a resume with the same tree waits for that same run (`gh run rerun` it wh
 gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
 the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
 the jobs to a spare pool through a repository variable and move them back after the attempt; each attempt queued with
-no main runner online gets its own (a failed job rerun too), `merge.fallback_attempts_max` a run. After a merge the PR's
+no main runner online gets its own (a failed job rerun too), `merge.fallback_attempts_max` a run, and each fallback
+counts its own: one run can take CI's and then the deploy's. CI's names its `jobs`; the deploy's watches
+`merge.deploy_job` alone unless it names its `jobs` too — every job on the deploy's runners, a gate before it as well. After a merge the PR's
 worktree is removed when nothing in it can be lost (its links to the main clone's dependency folders —
 `agents.worktree.links`, else `node_modules` — do not count, and only the links go); `merge prune-worktrees` takes the old ones. Where git refuses a
 worktree for its submodules alone, it goes with `--force` only when its status (the submodules' changes counted) is
