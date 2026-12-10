@@ -6,7 +6,8 @@ principle of the third check (`depot2 principles checks`):
   - 7: n/a                            (in.marks.na: also «na»)
   - 2: violated — what; instead …     (in.marks.bad: also «bad»)
 read at `stack post`, at `merge add` (when the DoD has its item `principles`) and by `tracks car check REF --from-pr`,
-in the repo where the PR is open (`pr_body`: the project's, or one of `pr_repos` whose PR has the car's branch);
+in the repo where the PR is open (`pr_where`: the project's, or one of `pr_repos` whose PR has the car's branch; a
+one-PR review round reads its PR there too);
 set by hand with `tracks car check REF N ok|n/a|bad [--line «…»]`. A locomotive's PR (locomotive.py) gives its marks to
 every car it pulls: a car's own part of the body (a heading that names its ref) with a section of its own gives that
 car's, and a priority 1 principle it misses holds the PR too; else the PR's section is every car's.
@@ -410,28 +411,58 @@ def pr_repos(cfg):
     return [own] + [r for r in cfg.get("pr_repos") or () if r != own]
 
 
-def pr_body(state, cfg, n, branch=None):
-    """The body of PR N in the repo where it is open (`gh pr view N -R REPO --json body,headRefName`): the project's,
-    unless its PR N has another head than the car's `branch` — then the first of `pr_repos` whose PR N has that branch
-    (none has it: the project's, as with no branch). MarksError when the project's cannot be read and no other fits.
+def pr_where(cfg, view, branches=()):
+    """Where a PR is open → (the repo, its view, None), or (the project's, None, the first error) when none could be
+    read. The project's (`repo`), unless its PR has a head none of `branches` names — then the first of `pr_repos`
+    whose PR has one of them (none has: the project's, as with no branch). view(repo) reads the PR there (`gh pr view N
+    -R REPO --json …,headRefName`) → (its view, None) or (None, why it could not). One rule for the marks (pr_body)
+    and a one-PR review round (bundle).
     """
-    from .merge import MergeError, Rider
-
-    rider, repos = Rider(state, cfg), pr_repos(cfg)
+    repos, want = pr_repos(cfg), [b for b in branches if b]
     own, error = None, None
-    for repo in repos if branch else repos[:1]:
-        try:
-            d = rider.gh_json("pr", "view", str(n), "-R", repo, "--json", "body,headRefName") or {}
-        except MergeError as e:
-            error = error or e
+    for repo in repos if want else repos[:1]:
+        d, why = view(repo)
+        if d is None:
+            error = error if error is not None else why
             continue
         if repo == repos[0]:
             own = d
-        if not branch or d.get("headRefName") == branch:
-            return str(d.get("body") or "")
-    if own is None:
+        if not want or d.get("headRefName") in want:
+            return repo, d, None
+    return repos[0], own, None if own is not None else error
+
+
+def pr_branches(state, cfg, n):
+    """The branches of the cars whose PR is N (a track's car, a stack object, one that left): the heads PR N has
+    where it is open (pr_where), for a reader that has the number alone.
+    """
+    from .stack import Stack
+    from .tracks import Tracks
+
+    stk = Stack(state, cfg)
+    recs = [c for trk in Tracks(state, cfg).data["tracks"] for c in trk["cars"]]
+    recs += stk.objects() + [h.get("obj") or {} for h in stk.history()]
+    return list(dict.fromkeys(r["branch"] for r in recs if r.get("branch") and str(r.get("pr")) == str(n)))
+
+
+def pr_body(state, cfg, n, branch=None):
+    """The body of PR N in the repo where it is open (pr_where, by the car's `branch`). MarksError when the project's
+    cannot be read and no other fits.
+    """
+    from .merge import MergeError, Rider
+
+    rider = Rider(state, cfg)
+
+    def view(repo):
+        try:
+            return rider.gh_json("pr", "view", str(n), "-R", repo, "--json", "body,headRefName") or {}, None
+        except MergeError as e:
+            return None, e
+
+    _, d, error = pr_where(cfg, view, [branch])
+    if d is None:
         raise MarksError(t("marks.pr_unread", n=n, error=error))
-    return str(own.get("body") or "")
+    return str(d.get("body") or "")
 
 
 class Reading:

@@ -18,6 +18,7 @@ import tempfile
 from . import bundle as bundle_mod
 from . import characters, effort, extras, prompts, push, schema
 from . import stack as stack_mod
+from .config import repo as config_repo
 from .executors import CallFailed, CallSpec, FatalError, describe, run_call
 from .i18n import t
 from .ledger import AUTO_REASON, Ledger
@@ -570,10 +571,13 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         }
         if only:
             rec["only"] = only
+        if b.pr_repo and b.pr_repo != config_repo(cfg):  # another repo's PR (pr_repos)
+            rec["pr_repo"] = b.pr_repo
         if holder.get("brainstorm"):
             e = holder["brainstorm"]
             rec["brainstorm_of"] = {"id": e["id"], "initiator": e["initiator"], "round": e["round"]}
-        commit_wanted, snap_cfg = (b.pr or {}).get("headRefOid"), cfg
+        # a PR's head is the project's clone's when the PR is the project's; another repo's: origin/main
+        commit_wanted, snap_cfg = (None if rec.get("pr_repo") else (b.pr or {}).get("headRefOid")), cfg
     else:
         # The same dir, bundle and points; today's caps (the owner may raise them with --set before going on).
         # The calls already made count against them: all their spend, and in the call cap those whose answers stay

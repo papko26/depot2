@@ -34,6 +34,7 @@ class Bundle:
         self.points: list[dict[str, str]] = []  # [{"id", "title", "question", "recommendation", "source"}]
         self.sources: list[str] = []  # paths and commands read
         self.pr = None  # `--pr`: the PR's gh view
+        self.pr_repo = None  # the repo it is open in (marks.pr_where)
 
     def add(self, title, text, cap, what):
         text = text.strip()
@@ -200,14 +201,25 @@ PR_FIELDS = (
 )
 
 
-def _one_pr(b, cfg, n, gh):
-    """`--pr N`: one PR's body and the files it changes (read-only gh pr view)."""
-    bc = cfg["bundle"]
-    from .config import repo as repo_of
+def _one_pr(b, cfg, n, gh, branches=()):
+    """`--pr N`: one PR's body and the files it changes (read-only gh pr view), read where it is open as the marks
+    read it (marks.pr_where: the project's, or the repo of `pr_repos` whose PR N has the branch of a car with PR N).
+    """
+    from .marks import pr_where
 
-    pr = gh(["pr", "view", str(int(n)), "-R", repo_of(cfg), "--json", PR_FIELDS])
-    b.sources.append("gh pr view %d -R %s" % (int(n), repo_of(cfg)))  # noqa: UP031
-    b.pr = pr
+    bc = cfg["bundle"]
+
+    def view(repo):
+        try:
+            return gh(["pr", "view", str(int(n)), "-R", repo, "--json", PR_FIELDS]), None
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+            return None, e
+
+    repo, pr, error = pr_where(cfg, view, branches)
+    if pr is None:
+        raise error
+    b.sources.append("gh pr view %d -R %s" % (int(n), repo))  # noqa: UP031
+    b.pr, b.pr_repo = pr, repo
     files = pr.get("files") or []
     head = [
         "#{} {}".format(pr["number"], pr.get("title", "")),
@@ -270,7 +282,9 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
             raise ValueError("the ballot input has no '### B<n>. title' questions")
         b.add(TITLE[kind], text, bc["max_chars"] // 2, os.path.basename(input_path))
     if kind == "review" and pr is not None:
-        _one_pr(b, cfg, pr, gh)
+        from .marks import pr_branches
+
+        _one_pr(b, cfg, pr, gh, pr_branches(state, cfg, pr) if state is not None else ())
     elif kind == "review":
         from .config import repo as repo_of
 

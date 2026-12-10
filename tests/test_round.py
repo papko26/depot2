@@ -1109,6 +1109,58 @@ class OnePrReviewTest(unittest.TestCase):
 
         self.assertIsNone(last_review_since(self.t.state))  # one PR does not move the merge window
 
+    def test_review_of_a_pr_reads_it_where_it_is_open(self):
+        """The project's PR 125 is another car's (another branch); the tool's PR 125 (a repo of `pr_repos`) has the
+        branch of the depot's car with PR 125: the round reads that one, where the marks read it (marks.pr_where), on
+        the fake gh.
+        """
+        from depot2.stack import Stack
+
+        Stack(self.t.state, self.t.cfg).add("Импорт каталога", pr=125, branch="catalogue-import")
+        tool = self.gh(["pr", "view", "125"])
+        other = dict(tool, title="Another car", body="another body", headRefName="another-car", headRefOid="a" * 40)
+        ghs, log = os.path.join(self.t.dir, "gh.json"), os.path.join(self.t.dir, "gh.log")
+        with open(ghs, "w") as f:
+            json.dump({"prs": {"125": other}, "repos": {"example-org/tool": {"prs": {"125": tool}}}}, f)
+        os.environ.update(FAKE_GH_STATE=ghs, FAKE_GH_LOG=log)
+        self.addCleanup(os.environ.pop, "FAKE_GH_STATE", None)
+        self.addCleanup(os.environ.pop, "FAKE_GH_LOG", None)
+        wanted = []
+
+        def snapshot(cfg, out, commit_wanted=None):
+            import tempfile
+
+            wanted.append(commit_wanted)
+            return tempfile.mkdtemp(prefix="team-repo-test-"), commit_wanted or "c" * 40
+
+        def review():
+            return run_round(
+                self.t.state,
+                self.t.cfg,
+                "review",
+                pr=125,
+                runner=FakeRunner(self.t.state, {}),
+                out=lambda *a: None,
+                snapshot=snapshot,
+            )
+
+        r = review()  # no pr_repos: the project's, as before
+        self.assertIn("another body", slurp(os.path.join(r["dir"], "bundle.md")))
+        self.t.cfg["pr_repos"] = ["example-org/tool"]
+        r = review()
+        with open(log) as f:
+            views = [x[x.index("-R") + 1] for x in map(json.loads, f) if x[:2] == ["pr", "view"]]
+        self.assertEqual(views, ["example-org/example-project"] * 2 + ["example-org/tool"])
+        bundle = slurp(os.path.join(r["dir"], "bundle.md"))
+        self.assertIn("the importer", bundle)
+        self.assertNotIn("another body", bundle)
+        rj = json.loads(slurp(os.path.join(r["dir"], "round.json")))
+        self.assertEqual((rj["pr_repo"], rj["pr_title"]), ("example-org/tool", "Catalogue import"))
+        self.assertIn("gh pr view 125 -R example-org/tool", rj["sources"])
+        self.assertEqual(wanted, ["a" * 40, None])  # the tool's head is not the project clone's: its origin/main
+        self.assertIn("PR #125 «Catalogue import» в example-org/tool", r["report"])
+        self.assertIn("Проходы читали origin/main " + "c" * 40, r["report"])
+
     def test_pr_needs_review_kind(self):
         with self.assertRaises(ValueError):
             run_round(

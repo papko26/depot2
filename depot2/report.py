@@ -239,7 +239,11 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
     if called:
         src.append(t("report.src_brainstorm", id=called["id"], round=called["round"]))
     if kind == "review" and rec.get("pr"):
-        src.append(t("report.src_pr", pr=rec["pr"], title=rec.get("pr_title") or ""))
+        src.append(
+            t("report.src_pr_in", pr=rec["pr"], title=rec.get("pr_title") or "", repo=rec["pr_repo"])
+            if rec.get("pr_repo")
+            else t("report.src_pr", pr=rec["pr"], title=rec.get("pr_title") or "")
+        )
     elif kind == "review":
         src.append(t("report.src_since", since=rec["since"]) if rec.get("since") else t("report.src_last10"))
     for s in rec.get("sources") or []:
@@ -287,7 +291,8 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
     )
     L.append(stakes_said(rows))
     if rec.get("repo_commit"):
-        L.append(t("report.read_pr_head" if rec.get("pr") else "report.read_main", commit=rec["repo_commit"]))
+        head = rec.get("pr") and not rec.get("pr_repo")  # another repo's PR: the project's origin/main
+        L.append(t("report.read_pr_head" if head else "report.read_main", commit=rec["repo_commit"]))
     L.append("")
 
     # The team table.

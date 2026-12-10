@@ -4000,6 +4000,7 @@ MESSAGES = {
     ),
     "report.src_input": "input `{path}`",
     "report.src_brainstorm": "brainstorm {id}, approved in round {round}",
+    "report.src_pr_in": "PR #{pr} «{title}» in {repo}",
     "report.src_pr": "PR #{pr} «{title}»",
     "report.src_since": "PRs since {since}",
     "report.src_last10": "the last 10 PRs",

@@ -3924,6 +3924,7 @@ MESSAGES = {
     },
     "report.src_input": "вход `{path}`",
     "report.src_brainstorm": "штурм {id}, одобрен в раунде {round}",
+    "report.src_pr_in": "PR #{pr} «{title}» в {repo}",
     "report.src_pr": "PR #{pr} «{title}»",
     "report.src_since": "PR с {since}",
     "report.src_last10": "PR с последних 10",
