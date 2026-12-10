@@ -121,6 +121,7 @@ CATALOGUED = (  # the modules whose messages all go through the catalogs (cli.py
     "executors/*.py",
     "ledger.py",
     "merge.py",
+    "mergeauto.py",
     "mergetrials.py",
     "mergewt.py",
     "push.py",

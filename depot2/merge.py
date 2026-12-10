@@ -348,13 +348,14 @@ def _ran(j):
 
 
 def classify(runs, jobs_of, now, queued_max_min):
-    """The CI/CD runs of one sha → (kind, text, run id, rerunnable). kind: none (no run yet), pending, green,
+    """The CI/CD runs of one sha → (kind, text, run id, rerunnable, code). kind: none (no run yet), pending, green,
     failed, github (GitHub did not start a job: a job left queued in a finished run, a job that failed or
     was cancelled without ever running, a startup failure, or a job queued with no runner for
-    queued_max_min). jobs_of(run id) gives a run's jobs (the REST API's: runner_name, steps, created_at).
+    queued_max_min). jobs_of(run id) gives a run's jobs (the REST API's: runner_name, steps, created_at). code: a
+    wait for GitHub's reason in no language and with no clock in it (wait_code), the text's for the others.
     """
     if not runs:
-        return "none", i18n.t("merge.ci_no_run"), None, False
+        return "none", i18n.t("merge.ci_no_run"), None, False, None
     verdicts = []
     for r in runs:
         rid = r.get("databaseId")
@@ -379,13 +380,14 @@ def classify(runs, jobs_of, now, queued_max_min):
                         ),
                         rid,
                         False,
+                        wait_code("stuck", stuck[0].get("name")),
                     )
                 )
             else:
-                verdicts.append(("pending", i18n.t("merge.ci_running", status=status), rid, False))
+                verdicts.append(("pending", i18n.t("merge.ci_running", status=status), rid, False, None))
             continue
         if concl in OK_CONCLUSIONS:
-            verdicts.append(("green", concl, rid, False))
+            verdicts.append(("green", concl, rid, False, None))
             continue
         ran_bad = [
             j for j in jobs if j.get("status") == "completed" and j.get("conclusion") in BAD_CONCLUSIONS and _ran(j)
@@ -404,6 +406,7 @@ def classify(runs, jobs_of, now, queued_max_min):
                     ),
                     rid,
                     False,
+                    None,
                 )
             )
         elif never or concl == "startup_failure":
@@ -413,14 +416,30 @@ def classify(runs, jobs_of, now, queued_max_min):
                 )
                 for j in never
             ) or i18n.t("merge.ci_the_run")
-            verdicts.append(("github", i18n.t("merge.ci_not_started", what=what, conclusion=concl), rid, True))
+            verdicts.append(
+                (
+                    "github",
+                    i18n.t("merge.ci_not_started", what=what, conclusion=concl),
+                    rid,
+                    True,
+                    wait_code("not_started", concl, *(j.get("name") for j in never)),
+                )
+            )
         else:
-            verdicts.append(("failed", i18n.t("merge.ci_failed_no_job", conclusion=concl or "?"), rid, False))
+            verdicts.append(("failed", i18n.t("merge.ci_failed_no_job", conclusion=concl or "?"), rid, False, None))
     for kind in ("failed", "github", "pending"):
         for v in verdicts:
             if v[0] == kind:
                 return v
-    return "green", ", ".join(sorted({v[1] for v in verdicts})), verdicts[0][2], False
+    return "green", ", ".join(sorted({v[1] for v in verdicts})), verdicts[0][2], False, None
+
+
+def wait_code(why, *what):
+    """A wait for GitHub's reason as the entry keeps it to know the same wait on the next poll: why it waits and
+    on what (a job's name, a fallback's key), never its words (a run in another language reads the same wait) nor
+    the minutes it has waited.
+    """
+    return ":".join([why, *(str(x or "") for x in what)])
 
 
 def labels_json(labels):
@@ -433,7 +452,7 @@ def label_names(labels):
 
 def net_who(text):
     """Who failed a transient failure, in the reader's words: GitHub or the network (mergeauto.net_who)."""
-    return i18n.t("merge.net_who.github" if mergeauto.net_who(text) == "GitHub" else "merge.net_who.network")
+    return i18n.t("merge.net_who." + mergeauto.net_who(text))
 
 
 def exit_text(code):
@@ -1741,7 +1760,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             runs = self.runs(branch, sha)
             if newest and runs:
                 runs = [max(runs, key=lambda r: (r.get("createdAt") or "", int(r.get("databaseId") or 0)))]
-            kind, text, rid, rerunnable = classify(runs, self.jobs, now, float(m["queued_max_min"]))
+            kind, text, rid, rerunnable, code = classify(runs, self.jobs, now, float(m["queued_max_min"]))
             # the runners' fallbacks: CI's on every run, the deploy's on main's; a cancel or a rerun in flight: it waits
             if self.fallbacks(eid, runs, kind, now, ("ci", "cd") if deploy else ("ci",)):
                 pending_since = now
@@ -1751,8 +1770,9 @@ class Rider(TrialsMixin, WorktreesMixin):
                 if now - t0 < float(m["run_appear_min"]) * 60:
                     kind = "pending"
                 else:
-                    kind, text = (
+                    kind, code, text = (
                         "github",
+                        wait_code("no_run"),
                         i18n.t(
                             "merge.no_run_after",
                             workflow=m["ci_workflow"],
@@ -1771,7 +1791,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     continue
                 raise Stop(i18n.t("merge.what_text", what=what, text=text))
             if kind == "github":
-                g = self.github(eid, text, rid, rerunnable)
+                g = self.github(eid, text, rid, rerunnable, code)
                 last = epoch(g.get("last_rerun") or g["since"]) or now
                 after = m.get("github_rerun_after_min")
                 if (
@@ -1816,12 +1836,20 @@ class Rider(TrialsMixin, WorktreesMixin):
         )
         return True
 
-    def github(self, eid, text, rid, rerunnable):
+    def github(self, eid, text, rid, rerunnable, code):
+        """The entry waits for GitHub: text is said once, while the wait's code and run stay the same (an older
+        record, kept with no code, is the same wait when its text is).
+        """
         e = self.entry(eid)
         g = e.get("github")
-        if e["status"] == "github" and g and g.get("reason") == text and g.get("run") == rid:
+        if (
+            e["status"] == "github"
+            and g
+            and g.get("run") == rid
+            and (g["code"] == code if g.get("code") else g.get("reason") == text)
+        ):
             return g
-        g = dict(g or {}, reason=text, run=rid, rerunnable=bool(rerunnable))
+        g = dict(g or {}, reason=text, code=code, run=rid, rerunnable=bool(rerunnable))
         g.setdefault("since", stamp(self.clock()))
         g.setdefault("reruns", 0)
         st = self.githubstatus() if e["status"] != "github" else g.get("githubstatus")
@@ -2026,7 +2054,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             )
             self.fb_back(eid, key, fb, i18n.t("merge.fb_cancel_why"))
             return False
-        self.github(eid, fb_reason(fb, key), rid, False)
+        self.github(eid, fb_reason(fb, key), rid, False, wait_code("fallback", key))
         return True
 
     def fb_follow(self, eid, key, fb, runs, now):
@@ -2055,7 +2083,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             )
             fb = dict(fb, **({"rerun": stamp(self.clock())} if acted else {"rerun_refused": tries + 1}))
             self.update(eid, key + ("_rerun" if acted else "_rerun_refused"), **{key + "_runner": fb})
-        self.github(eid, fb_reason(fb, key), fb["run"], False)  # (said once: the same reason is no change)
+        self.github(eid, fb_reason(fb, key), fb["run"], False, wait_code("fallback", key))  # said once
         if not acted and now - (epoch(fb["since"]) or now) >= float(self.m["github_wait_max_min"]) * 60:
             raise GithubExit  # the variable stays: the next `merge run` follows the run and sets it back
         return True
@@ -2604,7 +2632,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 + [i18n.t("merge.plan_failure_stops")]
             )
         try:
-            kind, text, _, _ = classify(self.runs(br, head0), self.jobs, self.clock(), float(self.m["queued_max_min"]))
+            kind, text = classify(self.runs(br, head0), self.jobs, self.clock(), float(self.m["queued_max_min"]))[:2]
         except MergeError as ex:
             kind, text = "?", str(ex)
         ci = i18n.t(

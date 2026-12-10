@@ -533,7 +533,7 @@ class OrderTest(MergeBase):
             [(h["object"], h["outcome"]) for h in rows],
             [("st-0002", "merged"), ("st-0001", "merged"), ("st-0003", "merged")],
         )
-        self.assertIn(f"merged #302 as {m302[:7]} (mq-0001; слово владельца: «302 — мердж»)", rows[0]["reason"])
+        self.assertIn(f"слит #302 как {m302[:7]} (mq-0001; слово владельца: «302 — мердж»)", rows[0]["reason"])
         self.assertTrue(Tracks(self.t.state, self.t.cfg).pr_merged(302))
         e = self.entry(301)
         self.assertEqual(e["merged"]["sha"], m301)
@@ -713,6 +713,58 @@ class RideTest(MergeBase):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual([self.entry(n)["status"] for n in (301, 302)], ["merged", "merged"])
+
+    def wait_for_github(self):
+        """#301 merged, its deploy left waiting for GitHub (the ceiling is 0 min): the runner leaves."""
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.ci(main=["never_started!"])
+        self.sets.append("merge.github_rerun_after_min=null")
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual((rc, self.entry(301)["status"]), (3, "github"), out + err)
+        return out
+
+    def github_waits(self):
+        return [h for h in self.q().history() if h["event"] == "github"]
+
+    def test_a_wait_for_github_read_in_another_language_is_the_same_wait(self):
+        os.environ["DEPOT2_LANG"] = "en"
+        out = self.wait_for_github()
+        self.assertIn("waiting for GitHub: GitHub did not start the job «Deploy» (queued)", out)
+        g = self.entry(301)["github"]
+        self.assertEqual(g["code"], "not_started:failure:Deploy")
+        self.assertIn("did not start", g["reason"])
+        os.environ["DEPOT2_LANG"] = "ru"
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 3, out + err)
+        self.assertNotIn("ждём GitHub:", out)  # the same wait: not said again, nor written
+        self.assertIn("ждём GitHub с ", out)  # the runner leaves it waiting
+        self.assertEqual(len(self.github_waits()), 1)
+        self.assertEqual(self.entry(301)["github"], g)
+
+    def test_an_older_wait_kept_with_no_code_is_read_by_its_text(self):
+        self.wait_for_github()
+        with merge.Rider(self.t.state, self.t.cfg).edit() as q:  # as an older depot kept it: the reason alone
+            e = q.get(301)
+            del e["github"]["code"]
+            q.save("edited", e["id"])
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 3, out + err)
+        self.assertNotIn("ждём GitHub:", out)
+        self.assertEqual(len(self.github_waits()), 1)
+        self.assertNotIn("code", self.entry(301)["github"])
+
+    def test_a_queued_job_waiting_longer_is_the_same_wait(self):
+        self.assertEqual(
+            merge.classify(
+                [{"databaseId": 1, "status": "in_progress"}],
+                lambda rid: [{"name": "Test", "status": "queued", "created_at": "2025-11-11T23:00:00Z"}],
+                1762905600.0,
+                15,
+            )[4],
+            "stuck:Test",
+        )
+        self.assertEqual(merge.wait_code("fallback", "ci"), "fallback:ci")
 
 
 PRIMARY = '["self-hosted","primary"]'

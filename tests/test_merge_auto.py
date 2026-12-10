@@ -86,7 +86,7 @@ class AdditionsTest(AutoBase):
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
         self.assertIn("СТОП: нет готового разрешения для README.md (", out)
-        self.assertIn("--from <разрешённый файл> (both sides changed the common text at line 3)", out)
+        self.assertIn("--from <разрешённый файл> (обе стороны изменили общий текст в строке 3)", out)
         self.assertEqual(self.g(wt, "rev-parse", "HEAD"), head)  # the branch's worktree as it was
         self.assertEqual(self.g(wt, "status", "--porcelain"), "")
         self.assertEqual(self.pushes(), [])
@@ -1180,7 +1180,7 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(mergeauto.union(self.hunk(["Files: a, c"], ["Files: a, b"], ["Files: a, b, d"]))[0], None)
         self.assertEqual(
             mergeauto.union(self.hunk(["the branch's"], ["common"], ["main's"])),
-            (None, "both sides changed the common text at line 2"),
+            (None, "обе стороны изменили общий текст в строке 2"),
         )
         self.assertEqual(mergeauto.union("plain\ntext\n"), ("plain\ntext\n", 0))
         crlf = self.hunk(["A"], [], ["B"]).replace("\n", "\r\n")  # markers it cannot read: nothing joined
@@ -1207,8 +1207,8 @@ class RulesTest(unittest.TestCase):
         self.assertFalse(net(1, "GraphQL: Pull request is not mergeable"))
         self.assertFalse(net(1, "HTTP 501: Not Implemented"))
         who = mergeauto.net_who
-        self.assertEqual(who("GraphQL: Something went wrong while executing your query"), "GitHub")
-        self.assertEqual(who("HTTP 503: Service Unavailable"), "GitHub")
+        self.assertEqual(who("GraphQL: Something went wrong while executing your query"), "github")
+        self.assertEqual(who("HTTP 503: Service Unavailable"), "github")
         self.assertEqual(who("error connecting to api.github.com"), "network")
         self.assertFalse(net(0, "timed out"))
         self.assertFalse(net(128, "remote: Permission denied\nfatal: Could not read from remote repository."))

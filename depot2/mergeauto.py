@@ -4,15 +4,17 @@
   base's side and are rebuilt; a recorded (golden) file takes the base's side and is re-recorded after the push; the
   docs matching `union` are joined when both sides only added text. Any other path: a prepared resolution or a stop.
 - snapshot_test: the test a snapshot file belongs to (the plugins' snapshot_test, else <dir>/__snapshots__/<t>.snap).
-- union: `git merge-file --diff3` output → the file with every conflict joined, or None.
+- union: `git merge-file --diff3` output → the file with every conflict joined, or None and why (the catalog's).
 - is_net, net_who, net_hit: a git or gh failure that is transient (the network's, or GitHub's own), retried with a
-  pause; who failed it, for the line that says so.
+  pause; who failed it (a key of merge.net_who.*), for the line that says so.
 """
 
 import difflib
 import fnmatch
 import posixpath
 import re
+
+from . import i18n
 
 MARK = 23
 TAG = "merge-queue-"  # their labels: <TAG>ours, <TAG>base, <TAG>theirs (fixed: the same file joins the same way)
@@ -64,7 +66,8 @@ def markers(tag=TAG):
 
 def union(text, tag=TAG):
     """git merge-file --diff3 --marker-size=MARK -L <tag>ours -L <tag>base -L <tag>theirs output → (the joined
-    text, the number of places), or (None, why) when at some place a side changed or took away common text.
+    text, the number of places), or (None, why) when at some place a side changed or took away common text (why: in
+    the run's language).
     """
     o, b, s, t = markers(tag)
     lines = text.split("\n")
@@ -79,12 +82,12 @@ def union(text, tag=TAG):
             si = lines.index(s, bi + 1)
             ti = lines.index(t, si + 1)
         except ValueError:
-            return None, "a conflict's markers are not whole"
+            return None, i18n.t("merge.union_not_whole")
         if o in lines[i + 1 : ti]:
-            return None, "a conflict's markers are not whole"
+            return None, i18n.t("merge.union_not_whole")
         got = join_hunk(lines[bi + 1 : si], lines[i + 1 : bi], lines[si + 1 : ti])
         if got is None:
-            return None, "both sides changed the common text at line %d" % (len(out) + 1)  # noqa: UP031
+            return None, i18n.t("merge.union_changed", line=len(out) + 1)
         out += got
         n += 1
         i = ti + 1
@@ -184,8 +187,10 @@ def is_net(code, text):
 
 
 def net_who(text):
-    """Who failed a transient failure, for the line that says it is tried again: «GitHub» or «network»."""
-    return "GitHub" if GITHUB_RE.search(text or "") else "network"
+    """Who failed a transient failure, for the line that says it is tried again: "github" or "network" (the key of
+    its words, merge.net_who.<who>).
+    """
+    return "github" if GITHUB_RE.search(text or "") else "network"
 
 
 def net_hit(log, patterns):

@@ -3301,6 +3301,8 @@ MESSAGES = {
     "merge.union_index": "git checkout-index failed: {why}",
     "merge.union_side": "a side has no such file (both added it, or one took it away)",
     "merge.union_merge_file": "git merge-file failed: {why}",
+    "merge.union_not_whole": "a conflict's markers are not whole",
+    "merge.union_changed": "both sides changed the common text at line {line}",
     "merge.union_utf8": "not UTF-8 text",
     "merge.union_markers": "its conflict markers were not all read ({n} of {of})",
     "merge.add_failed": "git add {file} failed",
