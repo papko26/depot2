@@ -3373,7 +3373,7 @@ MESSAGES = {
     "merge.fb_back_refused": "gh variable set {var} refused ({why}): set it back by hand: {cmd}",
     "merge.fb_back_say": "{var} → {to} again ({why})",
     "merge.fb_limit": (
-        "run {run} went to the spare {n} times (merge.fallback_attempts_max): its next attempt, {what}, waits for {main}"
+        "run {run}'s attempts on the spare: {n} (merge.fallback_attempts_max): its next one, {what}, waits for {main}"
     ),
     "merge.remote_not_head": "{ref} is {sha}, not the head {head}: back to the sync, which pushes it",
     "merge.ci_of": "CI of {branch} @ {head}",

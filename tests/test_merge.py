@@ -1187,8 +1187,7 @@ class CiRunnerTest(MergeBase):
         )
         self.assertEqual(
             out.count(
-                f"прогон {rid} уходил на запасной уже 1 раз (merge.fallback_attempts_max): его следующая попытка, CI, "
-                "ждёт primary"
+                f"попыток прогона {rid} на запасном: 1 (merge.fallback_attempts_max): его следующая, CI, ждёт primary"
             ),
             1,
         )

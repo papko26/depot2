@@ -3311,8 +3311,7 @@ MESSAGES = {
     "merge.fb_back_refused": "gh variable set {var} отклонён ({why}): верните руками: {cmd}",
     "merge.fb_back_say": "{var} → снова {to} ({why})",
     "merge.fb_limit": (
-        "прогон {run} уходил на запасной уже {n} раз (merge.fallback_attempts_max): его следующая попытка, {what}, "
-        "ждёт {main}"
+        "попыток прогона {run} на запасном: {n} (merge.fallback_attempts_max): его следующая, {what}, ждёт {main}"
     ),
     "merge.remote_not_head": "{ref} — {sha}, а не голова {head}: назад к синхронизации, она её запушит",
     "merge.ci_of": "CI {branch} @ {head}",
