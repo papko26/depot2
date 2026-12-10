@@ -965,7 +965,7 @@ MESSAGES = {
     "cli.arg.round.item": "the team stack item this round runs: it records the round and its cost",
     "cli.arg.round.resume": (
         "go on with a round a fatal error aborted, or one whose process died while it ran: its answers saved stay, "
-        "only the missing are called"
+        "only the missing are called (a brainstorm whose process died: its fee comes back instead)"
     ),
     "cli.arg.round.dry-run": "no model calls: prompt sizes and the plan",
     "cli.cmd.report": "rebuild a round's report.md from its saved data (no model call)",
@@ -3869,9 +3869,15 @@ MESSAGES = {
         "round {id} is a brainstorm: its fee came back when it aborted, so it is not resumed; the owner approves "
         "it again and it runs anew"
     ),
-    "round.resume_brainstorm_died": (
-        "round {id} is a brainstorm whose process died: it is not resumed, and its fee has not come back (an "
-        "abort returns it): the owner returns it by hand and approves it again"
+    "round.brainstorm_died_refunded": (
+        "round {id} is a brainstorm whose process died: it is not resumed; its fee came back ({refunds}) and {bs} "
+        "failed: the owner approves it again and it runs anew"
+    ),
+    "round.brainstorm_died_plan": (
+        "round {id} is a brainstorm whose process died: no calls; its fee comes back ({fees}) and {bs} fails"
+    ),
+    "round.brainstorm_died_settled": (
+        "round {id} is a brainstorm whose process died, and {bs} is {status} already: no fee to return"
     ),
     "round.resume_paid": (
         "round {id} is «running» with its debits in the ledger already ({paid}): going on would pay them twice"

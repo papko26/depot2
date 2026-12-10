@@ -462,7 +462,7 @@ class ResumeTest(unittest.TestCase):
         write_json(path, rj)
         with self.assertRaises(ValueError) as cm:
             self.resume(rid)
-        self.assertIn("брейншторм, чей процесс умер: он не продолжается, и его взнос не вернулся", str(cm.exception))
+        self.assertIn(f"раунд {rid} «идёт», а его списания уже в журнале (tx-", str(cm.exception))  # nothing returned
 
 
 class Died(Exception):

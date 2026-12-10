@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from helpers import BALLOT, TempState, slurp
-from test_round import FakeRunner, ans
+from test_round import Died, FakeRunner, ans
 
 from depot2 import characters, extras, schema
 from depot2 import cli as team
@@ -296,6 +296,42 @@ class BrainstormTest(Base):
         for cid in characters.IDS:
             self.assertEqual(changes_since(self.t.state, cid), ([], []), cid)
         self.assertNotEqual(spent, led.balances())
+
+    def test_resume_returns_the_fee_of_a_brainstorm_whose_process_died_once(self):
+        self.unanimous()
+        fees = extras.Brainstorms(self.t.state).get("bs-0001")["fees"]
+        with self.assertRaises(Died), self.t.state.transaction():  # killed: its transaction never commits
+            self.play({("painter", "r1"): Died("killed")}, "brainstorm", brainstorm="bs-0001")
+        rid = next(x for x in os.listdir(self.t.state.rounds_dir()) if x.endswith("-brainstorm"))
+        path = os.path.join(self.t.state.rounds_dir(), rid, "round.json")
+        self.assertEqual(json.loads(slurp(path))["status"], "running")
+
+        def refunds():
+            return [e for e in Ledger(self.t.state).entries() if e["type"] == "brainstorm_refund"]
+
+        self.assertEqual(refunds(), [])
+        rc, out, err = self.team("round", "--resume", rid, "--dry-run")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"раунд {rid} — брейншторм, чей процесс умер: вызовов нет; его взнос вернётся", out)
+        self.assertEqual(refunds(), [])
+        rc, out, err = self.team("round", "--resume", rid)
+        self.assertEqual(rc, 0, err)
+        backs = refunds()
+        self.assertIn(
+            f"раунд {rid} — брейншторм, чей процесс умер: он не продолжается; его взнос вернулся ({backs[0]['id']}, ",
+            out,
+        )
+        self.assertEqual(sorted(e["ref"] for e in backs), sorted(fees))  # one refund per fee
+        self.assertEqual({(e["round"], e["reason"]) for e in backs}, {(rid, f"its process died in {rid}")})
+        self.assertEqual(Ledger(self.t.state).balances(), dict.fromkeys(characters.IDS, 20))
+        b = extras.Brainstorms(self.t.state).get("bs-0001")
+        self.assertEqual((b["status"], b["ran_in"], b["refunds"]), ("failed", rid, [e["id"] for e in backs]))
+        rj = json.loads(slurp(path))
+        self.assertEqual((rj["status"], rj["brainstorm_refunds"]), ("aborted", [e["id"] for e in backs]))
+        rc, _, err = self.team("round", "--resume", rid)  # once: the round reads aborted now
+        self.assertEqual(rc, 1)
+        self.assertIn("его взнос вернулся при прерывании", err)
+        self.assertEqual(len(refunds()), len(fees))
 
     def test_cancel_a_brainstorm_that_never_ran(self):
         self.unanimous()

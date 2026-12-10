@@ -220,7 +220,8 @@ depot's `init` seeds the team its config names. A round saves its answers and co
 rounds; from its first debit (the stakes) to its end it is one unit. `round --resume ID` goes on with a round a fatal
 error aborted, or one whose process died while it ran (still «running» when `--resume` has the state's lock, which a
 round holds for its whole run): the answers kept, only the missing calls, nothing debited twice, and the dead pass's
-files committed with the round.
+files committed with the round. A brainstorm is not resumed: an abort returns its fee, and `round --resume` of one
+whose process died returns it then (a refund per fee, once), the brainstorm failed.
 
 ## Tracks and trains
 

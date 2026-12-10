@@ -3,7 +3,8 @@ at once returned → the report. Calls run one after another, all on the same mo
 --add-dir list; reading and thinking cost the characters nothing. A round a fatal error aborted goes on with
 `round --resume` (its saved answers stay), and so does one whose process died while it ran: a pass saves its progress
 call by call through rounds 1 and 2, and from its first debit to its end it is one unit (`keep`); every call's raw
-stream passes the private scan first (push.gate_raw).
+stream passes the private scan first (push.gate_raw). A brainstorm is never resumed: its fee comes back when it aborts,
+and `round --resume` of one whose process died returns it (brainstorm_died).
 """
 
 import copy
@@ -29,6 +30,8 @@ from .store import (
     today,
     write_new,
 )
+
+DIED_REASON = "its process died in {id}"  # the ledger's reason of a dead brainstorm's refunds (data, not a message)
 
 
 class RoundStop(RuntimeError):
@@ -279,6 +282,8 @@ def run_round(
     snapshot = snapshot or repo_snapshot
     if resume is not None:
         rec = resumable(state, resume)
+        if rec.get("brainstorm_of"):
+            return brainstorm_died(state, rec, out, dry_run)
         holder = {"pr": rec.get("pr"), "only": rec.get("only"), "resume": rec}
         try:
             return _run_round(
@@ -328,7 +333,7 @@ def resumable(state, rid):
     as it was before the debits), so going on debits nothing twice. «Running» is a dead pass when the caller holds the
     state's lock, as `round --resume` does: a round's command holds it for the round's whole run, so no live pass is
     «running» while another command has it. A brainstorm is not resumed: its fee came back when it aborted
-    (`_brainstorm_failed`).
+    (`_brainstorm_failed`); one whose process died comes back as it is, for brainstorm_died to return its fee.
     """
     rdir = os.path.join(state.rounds_dir(), rid)
     rec = state.load(os.path.join(rdir, "round.json"))
@@ -337,16 +342,47 @@ def resumable(state, rid):
     status = rec.get("status")
     if status not in ("aborted", "running"):
         raise ValueError(t("round.resume_status", id=rid, status=status))
-    if rec.get("kind") == "brainstorm" or rec.get("brainstorm_of"):
-        raise ValueError(
-            t("round.resume_brainstorm_aborted" if status == "aborted" else "round.resume_brainstorm_died", id=rid)
-        )
+    brainstorm = rec.get("kind") == "brainstorm" or rec.get("brainstorm_of")
+    if brainstorm and (status == "aborted" or not (rec.get("brainstorm_of") or {}).get("id")):
+        raise ValueError(t("round.resume_brainstorm_aborted", id=rid))
     paid = [e["id"] for e in Ledger(state).entries() if e.get("round") == rid] if status == "running" else []
     if paid:  # a pass of before kept its debits before its end: going on would pay them again
         raise ValueError(t("round.resume_paid", id=rid, paid=", ".join(paid)))
+    if brainstorm:
+        return rec
     if not os.path.isfile(os.path.join(rdir, "bundle.md")):
         raise ValueError(t("round.resume_no_bundle", id=rid))
     return rec
+
+
+def brainstorm_died(state, rec, out=print, dry_run=False):
+    """`round --resume` of a brainstorm whose process died (resumable): it is not resumed. Its fee comes back as an
+    abort's does (_brainstorm_failed: a refund per fee, each once, the brainstorm failed), the round reads aborted and
+    the dead pass's files are committed with it. A brainstorm no longer approved has nothing to return.
+    """
+    rid = rec["id"]
+    rdir = os.path.join(state.rounds_dir(), rid)
+    bid = rec["brainstorm_of"]["id"]
+    entry = extras.Brainstorms(state).get(bid)
+    if entry["status"] != "approved":
+        raise ValueError(t("round.brainstorm_died_settled", id=rid, bs=bid, status=entry["status"]))
+    if dry_run:
+        out(t("round.brainstorm_died_plan", id=rid, bs=bid, fees=", ".join(entry.get("fees") or [])))
+        return
+    refunds = _brainstorm_failed(state, Ledger(state), entry, rid, DIED_REASON.format(id=rid))
+    rec = dict(rec, status="aborted", reason=t("round.died"), finished=now_iso(), brainstorm_refunds=refunds)
+    touch_dir(state, rdir)
+    _wj(state, os.path.join(rdir, "round.json"), rec)
+    state.commit(f"team: round {rid}: a dead brainstorm, its fee returned")
+    out(t("round.brainstorm_died_refunded", id=rid, bs=bid, refunds=", ".join(refunds)))
+
+
+def touch_dir(state, rdir):
+    """A dead pass's files (its bundle, prompts, raw streams, answers): this command commits them."""
+    for d, _, names in os.walk(rdir):
+        for name in names:
+            if ".tmp-" not in name:
+                state.touch(os.path.join(d, name))
 
 
 def quarantine_note(q):
@@ -545,10 +581,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         rid = resume["id"]
         rdir = os.path.join(state.rounds_dir(), rid)
         os.makedirs(os.path.join(rdir, "raw"), exist_ok=True)
-        for d, _, names in os.walk(rdir):  # a dead pass's files (its bundle, prompts, raw streams): this pass commits
-            for name in names:
-                if ".tmp-" not in name:
-                    state.touch(os.path.join(d, name))
+        touch_dir(state, rdir)
         saved = saved_answers(state, rdir)
         old = state.load(os.path.join(rdir, "costs.json")) or {}
         costs.extend(old.get("items") or [])
