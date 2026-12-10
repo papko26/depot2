@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -1863,7 +1864,10 @@ class WebLangTest(WebBase):
 
 
 class ReexecTest(unittest.TestCase):
+    WAIT_S = 30  # the most a step waits for the server: a loaded machine is slow, never wrong
+
     def test_a_code_change_re_executes_the_server_on_its_socket(self):
+        WAIT_S = self.WAIT_S
         tmp = tempfile.mkdtemp(prefix="team-web-reexec-")
         try:
             code = os.path.join(tmp, "code")
@@ -1895,6 +1899,24 @@ class ReexecTest(unittest.TestCase):
                     finally:
                         c.close()
 
+                def until(what, done, cut=False):
+                    """GET /api/meta again until done(status, headers, body), at most WAIT_S: the server looks at its
+                    code once a CODE_CHECK_S, whenever a request finds that long past — no sleep guesses when. cut: a
+                    connection the re-exec cuts is one more try.
+                    """
+                    end = time.monotonic() + WAIT_S
+                    while True:
+                        try:
+                            got = get("/api/meta")
+                        except (ConnectionError, OSError):
+                            if not cut:
+                                raise
+                            got = None
+                        if got is not None and done(*got):
+                            return got
+                        self.assertLess(time.monotonic(), end, what)
+                        time.sleep(0.05)
+
                 code0, _, body = get("/api/meta")
                 self.assertEqual(code0, 200)
                 meta0 = json.loads(body)["code"]
@@ -1902,20 +1924,11 @@ class ReexecTest(unittest.TestCase):
                 # new code on disk: a file of it changes (as a pull of main does)
                 with open(os.path.join(code, "depot2", "webui.py"), "a") as f:
                     f.write("\n# a change\n")
-                import time
-
-                time.sleep(webui.CODE_CHECK_S + 0.2)
-                st, h, _ = get("/api/meta")
-                self.assertEqual((st, h["Location"]), (307, "/api/meta"))  # the old process sends the browser back
-                for _ in range(50):
-                    try:
-                        st, _, body = get("/api/meta")
-                        if st == 200:
-                            break
-                    except (ConnectionError, OSError):
-                        pass
-                    time.sleep(0.1)
-                self.assertEqual(st, 200)
+                # the old process answers as before until it looks, then sends the browser back — the 307 written
+                # before it re-executes (a cut connection here fails the test)
+                st, h, _ = until("the old process's 307", lambda st, h, b: st != 200)
+                self.assertEqual((st, h["Location"]), (307, "/api/meta"))
+                st, _, body = until("the new code's answer", lambda st, h, b: st == 200, cut=True)
                 meta1 = json.loads(body)["code"]
                 self.assertEqual(meta1["pid"], meta0["pid"])  # the same process, exec'd
                 self.assertNotEqual(meta1["stamp"], meta0["stamp"])
@@ -1924,8 +1937,9 @@ class ReexecTest(unittest.TestCase):
                 # code that does not compile is not run: the old one keeps serving and says why
                 with open(os.path.join(code, "depot2", "webui.py"), "a") as f:
                     f.write("\ndef broken(:\n")
-                time.sleep(webui.CODE_CHECK_S + 0.2)
-                st, _, body = get("/api/meta")
+                st, _, body = until(
+                    "the broken code named", lambda st, h, b: st != 200 or json.loads(b)["code"]["broken"]
+                )
                 self.assertEqual(st, 200)
                 meta2 = json.loads(body)["code"]
                 self.assertEqual(meta2["stamp"], meta1["stamp"])

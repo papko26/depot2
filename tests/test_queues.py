@@ -300,7 +300,7 @@ class PriorityMigrateTest(QBase):
         self.assertIn("миграция данных депо: схема 5 → 6", out)
         rc, out, err = self.team("queues", "migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
-        self.assertIn("DRY RUN: перенёс бы 1 записей и объектов", out)
+        self.assertIn("ПРОБНЫЙ ПРОГОН: перенёс бы 1 записей и объектов", out)
         self.assertIn("- stack: autostart = нет записан явно у 1 объектов: st-0001", out)
         rc, out, err = self.team("queues", "migrate")
         self.assertEqual(rc, 0, err)

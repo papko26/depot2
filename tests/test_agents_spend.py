@@ -331,7 +331,7 @@ class CatchUpTest(SpendBase):
         rc, out, err = self.team("migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.files(), before)  # a dry run writes nothing
-        self.assertIn("DRY RUN: ничего не записано", out)
+        self.assertIn("ПРОБНЫЙ ПРОГОН: ничего не записано", out)
         self.assertIn(
             "вагонов 1, запусков 1: дописать 0.0096%UW (0.096 MTok); без недочёта 0 (им — booked_upto); пропущено 3",
             out,
@@ -347,7 +347,7 @@ class CatchUpTest(SpendBase):
         self.assertNotIn("ag-0005", out)  # live: booked at its own end
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
-        self.assertNotIn("DRY RUN", out)
+        self.assertNotIn("ПРОБНЫЙ ПРОГОН", out)
         self.assertIn("вагонов 1, запусков 1: дописать", out)
         self.assertEqual(self.car("tr-0001:1")["spent_mtok"], 0.1525)
         self.assertEqual(self.spent_rows()[-1], ("ag-0001", 0.0962, 2, 4, "дочтено по расшифровке"))

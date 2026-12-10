@@ -616,7 +616,7 @@ class MigrateMarksTest(GateBase):
         self.assertTrue(migrate.pending(self.t.state))
         before = {f: slurp(self.t.state.path(f)) for f in ("stack.json", "tracks.json", "trains.json")}
         lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
+        self.assertEqual((n, lines[0]), (1, "ПРОБНЫЙ ПРОГОН: ничего не записано"))
         self.assertIn(f"сданные слова «legacy check» сняты с объектов стека: {oid} (ok)", lines)
         self.assertEqual({f: slurp(self.t.state.path(f)) for f in before}, before)  # a dry run writes nothing
         rc, _out, err = self.team("agents", "settle")  # a command that writes migrates first

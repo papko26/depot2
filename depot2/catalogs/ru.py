@@ -254,7 +254,7 @@ MESSAGES = {
         "рядом с его строками: документов {docs}, историй {streams} ({rows} строк)"
     ),
     "cli.db_export": "выгружено ресурсов базы: {n}, в {dir} (документы JSON, истории JSONL)",
-    "migrate.dry_run": "DRY RUN: ничего не записано",
+    "migrate.dry_run": "ПРОБНЫЙ ПРОГОН: ничего не записано",
     "migrate.history": (
         "история: {n} строк → tracks-history.jsonl; прежний файл — {hist}, прежний trains.json — {trains}"
     ),
@@ -817,7 +817,7 @@ MESSAGES = {
     ),
     "cli.principle_replaced": "{id} → заменён by {by}",
     "cli.principle_dropped": "{id} → снят",
-    "cli.queues_migrate_dry": "DRY RUN: перенёс бы {n} записей и объектов",
+    "cli.queues_migrate_dry": "ПРОБНЫЙ ПРОГОН: перенёс бы {n} записей и объектов",
     "cli.queues_migrate": "перенесено: {n} записей и объектов",
     "cli.migrate_manual": (
         "депо ждёт migrate: его данные — схема {old}, этот depot2 читает {new}, а migrate.auto выключен: ничего не "

@@ -288,7 +288,7 @@ class MigrateTest(PBase):
         self.assertEqual(migrate.version(self.t.state), 3)
         before = {f: slurp(self.t.state.path(f)) for f in self.FILES}
         lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
+        self.assertEqual((n, lines[0]), (1, "ПРОБНЫЙ ПРОГОН: ничего не записано"))
         self.assertIn(
             "todo: prio → priority у 4 (high 8, normal 5, later 2; без слова — 5): P8 2 · P5 1 · P2 1; "
             "из заметки «prio: …»: td-0002",

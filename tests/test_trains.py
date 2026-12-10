@@ -598,7 +598,7 @@ class MigrateTest(TracksBase):
         before = files_of(self.t.dir)
         lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
         self.assertEqual(n, 1)
-        self.assertIn("DRY RUN: ничего не записано", lines)
+        self.assertIn("ПРОБНЫЙ ПРОГОН: ничего не записано", lines)
         self.assertEqual(files_of(self.t.dir), before)  # a dry run writes nothing
         lines, n = migrate.run(self.t.state, self.t.cfg)
         text = "\n".join(lines)

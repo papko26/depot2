@@ -523,7 +523,7 @@ class MigrateArrivalsTest(Base):
         self.assertEqual(migrate.version(self.t.state), 4)
         before = {f: slurp(self.t.state.path(f)) for f in self.FILES if os.path.exists(self.t.state.path(f))}
         lines, n = migrate.run(self.t.state, self.t.cfg, dry_run=True)
-        self.assertEqual((n, lines[0]), (1, "DRY RUN: ничего не записано"))
+        self.assertEqual((n, lines[0]), (1, "ПРОБНЫЙ ПРОГОН: ничего не записано"))
         self.assertIn(
             "последняя выкатка мердж-очереди: #302 (mq-0002), слит 2015-11-18 12:00; вагонов «в пути» до "
             "неё, слитых мимо очереди: 2",

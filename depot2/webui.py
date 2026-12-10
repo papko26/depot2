@@ -548,8 +548,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         request to the new code.
         """
         body = json.dumps({"restart": True, "error": i18n.t("webui.restart")}, ensure_ascii=False).encode("utf-8")
-        self.server.request_restart()
-        with self.server.answering():
+        with self.server.answering():  # counted before the restart is asked: the re-exec waits for this answer
+            self.server.request_restart()
             time.sleep(RESTART_WAIT_S)  # the browser comes back after the old loop has stopped taking requests
             self._redirect(body)
 
