@@ -5,6 +5,8 @@ A pass's schema is identical for every character: the schema is part of the cach
 prefix (it becomes a tool definition), so nothing per-character may go into it.
 """
 
+from .i18n import t
+
 POSITIONS = ("agree", "disagree", "none")
 VERDICTS = ("on_track", "drifting", "off_course")
 
@@ -32,24 +34,24 @@ def validate(value, schema, path="$"):
     if typ is not None:
         types = typ if isinstance(typ, list) else [typ]
         if not any(_is_type(value, t) for t in types):
-            return ["{}: expected {}, got {}".format(path, "/".join(types), type(value).__name__)]
+            return [t("schema.expected", path=path, types="/".join(types), got=type(value).__name__)]
     if "enum" in schema and value not in schema["enum"]:
-        errs.append("{}: {!r} not in {}".format(path, value, schema["enum"]))
+        errs.append(t("schema.not_in", path=path, value=repr(value), enum=schema["enum"]))
     if isinstance(value, str):
         if "maxLength" in schema and len(value) > schema["maxLength"]:
-            errs.append("%s: longer than %d" % (path, schema["maxLength"]))  # noqa: UP031
+            errs.append(t("schema.longer", path=path, n=schema["maxLength"]))
         if "minLength" in schema and len(value) < schema["minLength"]:
-            errs.append("%s: shorter than %d" % (path, schema["minLength"]))  # noqa: UP031
+            errs.append(t("schema.shorter", path=path, n=schema["minLength"]))
     if _is_type(value, "number"):
         if "minimum" in schema and value < schema["minimum"]:
-            errs.append("{}: below {}".format(path, schema["minimum"]))
+            errs.append(t("schema.below", path=path, n=schema["minimum"]))
         if "maximum" in schema and value > schema["maximum"]:
-            errs.append("{}: above {}".format(path, schema["maximum"]))
+            errs.append(t("schema.above", path=path, n=schema["maximum"]))
     if isinstance(value, list):
         if "maxItems" in schema and len(value) > schema["maxItems"]:
-            errs.append("%s: more than %d items" % (path, schema["maxItems"]))  # noqa: UP031
+            errs.append(t("schema.more_items", path=path, n=schema["maxItems"]))
         if "minItems" in schema and len(value) < schema["minItems"]:
-            errs.append("%s: fewer than %d items" % (path, schema["minItems"]))  # noqa: UP031
+            errs.append(t("schema.fewer_items", path=path, n=schema["minItems"]))
         if "items" in schema:
             for i, item in enumerate(value):
                 errs.extend(validate(item, schema["items"], "%s[%d]" % (path, i)))  # noqa: UP031
@@ -57,11 +59,11 @@ def validate(value, schema, path="$"):
         props = schema.get("properties", {})
         for key in schema.get("required", []):
             if key not in value:
-                errs.append(f"{path}: missing {key}")
+                errs.append(t("schema.missing", path=path, field=key))
         if schema.get("additionalProperties") is False:
             for key in value:
                 if key not in props:
-                    errs.append(f"{path}: unexpected {key}")
+                    errs.append(t("schema.unexpected", path=path, field=key))
         for key, sub in props.items():
             if key in value:
                 errs.extend(validate(value[key], sub, f"{path}.{key}"))

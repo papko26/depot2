@@ -497,7 +497,7 @@ def search_results(state, cfg, q):
     from .storage.search import search
 
     if not state.is_sqlite:
-        raise ValueError(i18n.typed("Initialize a SQLite depot with: {depot2} init"))
+        raise ValueError(i18n.t("cli.db_uninitialized"))
     return search(
         state.repository,
         (q.get("q") or [""])[0],
@@ -609,7 +609,7 @@ class Server(http.server.ThreadingHTTPServer):
         follow_code=True,
     ) -> None:
         if host not in LOOPBACK:  # no flag opens it: there is no authorization yet
-            raise ValueError("{} web listens on loopback only ({}), not {!r}".format(NAME, ", ".join(LOOPBACK), host))
+            raise ValueError(i18n.t("webui.loopback_only", name=NAME, hosts=", ".join(LOOPBACK), got=repr(host)))
         if host == "::1":
             self.address_family = socket.AF_INET6
         self.state, self.sets, self.verbose = state, sets, verbose

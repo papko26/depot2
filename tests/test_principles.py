@@ -153,13 +153,13 @@ class ImportTest(PBase):
         before = slurp(os.path.join(self.t.dir, "principles.json"))
         rc, _, err = self.team("principles", "import", path)
         self.assertEqual(rc, 1)
-        self.assertIn("was imported already", err)
+        self.assertIn("уже импортирован", err)
         self.assertEqual(slurp(os.path.join(self.t.dir, "principles.json")), before)
         # … and another copy of it too: its numbers are in the depot
         other = write(self.files, "again.md", original)
         rc, _, err = self.team("principles", "import", other)
         self.assertEqual(rc, 1)
-        self.assertIn("pc-0018 is in the depot already", err)
+        self.assertIn("pc-0018 уже в депо", err)
         hist = [h["event"] for h in p.history()]
         self.assertEqual(hist, ["import"])
 
@@ -244,7 +244,7 @@ class ImportTest(PBase):
     def test_a_lossy_file_is_refused_and_nothing_written(self):
         for text, why in (
             (SAMPLE + "Просто абзац.\n", "строка не принцип"),
-            (SAMPLE.replace("## Механики", "## Разное"), "section must be one of"),
+            (SAMPLE.replace("## Механики", "## Разное"), "раздел — один из"),
             (SAMPLE.replace("## Основа\n", "## Основа\n\n"), "пустая строка сразу после заголовка"),
             (SAMPLE.replace("   - **Пункт два.**", "  - **Пункт два.**"), "строка не принцип"),
         ):
@@ -355,7 +355,7 @@ class QueueTest(PBase):
         self.assertIn("## Как мы работаем\n6. **Новый**", slurp(self.path))  # a section of its own now
         rc, _, err = self.team("principles", "set", "pc-0006", "--section", "нет такого")
         self.assertEqual(rc, 1)
-        self.assertIn("section must be one of", err)
+        self.assertIn("раздел — один из", err)
         # replace: out of the file, in --all; the other one knows it
         self.ok("principles", "replace", "pc-0006", "--by", "pc-0001", "--reason", "слились")
         self.assertNotIn("6. **Новый**", slurp(self.path))
@@ -364,10 +364,10 @@ class QueueTest(PBase):
         self.assertNotIn("pc-0006", self.ok("principles"))
         self.assertIn("заменён → pc-0001", self.ok("principles", "--all"))
         for argv, why in (
-            (["replace", "pc-0001", "--by", "pc-0001"], "cannot replace itself"),
-            (["replace", "pc-0002", "--by", "pc-0006"], "pc-0006 is заменён"),
-            (["set", "pc-0006", "--text", "x"], "only an active principle changes"),
-            (["set", "pc-0001"], "nothing to set"),
+            (["replace", "pc-0001", "--by", "pc-0001"], "не может заменить сам себя"),
+            (["replace", "pc-0002", "--by", "pc-0006"], "pc-0006 — заменён"),
+            (["set", "pc-0006", "--text", "x"], "меняется только действующий принцип"),
+            (["set", "pc-0001"], "менять нечего"),
         ):
             rc, _, err = self.team("principles", *argv)
             self.assertEqual(rc, 1, argv)
@@ -450,10 +450,10 @@ class QueueTest(PBase):
         self.assertEqual(len([h for h in self.pc().history() if h["event"] == "head"]), 2)
         # refused: the same head, an empty one, a section, the banner
         for text, why in (
-            ("# Принципы (новые)\n\nАбзац один.\n\nАбзац два.", "nothing to set"),
-            ("  \n", "empty"),
-            ("Текст.\n## Основа", "section"),
-            (BANNER, "banner"),
+            ("# Принципы (новые)\n\nАбзац один.\n\nАбзац два.", "менять нечего"),
+            ("  \n", "пуст"),
+            ("Текст.\n## Основа", "раздела"),
+            (BANNER, "баннер"),
         ):
             rc, _, err = self.team("principles", "head", "--text", text)
             self.assertEqual(rc, 1, text)

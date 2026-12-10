@@ -9,6 +9,14 @@ MESSAGES = {
     "team.disagree": "disagrees",
     "team.spec_gender": "",
     "in.spec_gender": r"^Grammatical gender:",
+    "team.config_list": "characters must be null (no team) or a list of at least two characters",
+    "team.config_object": "characters: every character is an object",
+    "team.config_needs": "characters: {id} needs {field}",
+    "team.config_id": "characters: id {id} must be unique, latin lower-case",
+    "team.config_gender": "characters: {id} default_gender must be f or m",
+    "team.bad_gender": "gender must be f or m, got {got}",
+    "team.spec_count": "the spec file has {got} character items, expected {want}",
+    "team.spec_missing": "no spec found for {ids}",
     # --- the ledger (ledger.py) ---
     "ledger.no_tx": "no transaction {id}",
     "ledger.unknown_character": "unknown character {id}",
@@ -164,6 +172,11 @@ MESSAGES = {
     "priority.label_twin": "{car} (object {st})",
     "priority.set": "{label}: priority P{before} → P{n}",
     "priority.same": "{label}: priority P{n} (unchanged)",
+    "priority.whole": "priority is a whole number {min}-{max}, got {got}",
+    "priority.whole_words": (
+        "priority is a whole number {min}-{max} (10 — the most important; or high 8, normal 5, later 2), got {got}"
+    ),
+    "priority.range": "priority is {min}-{max} (10 — the most important), got {got}",
     # --- the owner's decisions (decisions.py) ---
     "decisions.all": "everyone",
     "decisions.head": "## The owner's decisions ({n} of {total})",
@@ -173,12 +186,22 @@ MESSAGES = {
     "decisions.links": "links: {links}",
     "decisions.empty": "(empty)",
     "decisions.footer": "`{depot2} decide` writes them; this command only reads (`--grep WORDS`, `--limit N`, `--json`).",
+    "decisions.bad_limit": "--limit is a number from 0",
     # --- the effort (effort.py) ---
     "effort.legend": (
         "Effort — %UW, a share of the usage window; in brackets MTok, million tokens of «input "
         "equivalent» (input x1, cache write x1.25, cache read x0.1, output x5). 1%UW ≈ {per} MTok "
         "(usage.mtok_per_pct). Sizes, %UW: {sizes}."
     ),
+    "effort.size_one_of": "a size is one of {sizes} (usage.sizes, in %UW)",
+    "effort.bad_mtok": "an effort is a number of MTok or a range like 10-13, got {got}",
+    "effort.est_both": "give --est-pct or --est-mtok, not both",
+    "effort.range_train_only": "a range is for a train's own estimate; a car or an item gets one number",
+    # --- the project's plugins (hooks.py) ---
+    "hooks.no_file": "plugin {plugin}: no such file",
+    "hooks.import": "plugin {plugin}: {error}",
+    "hooks.bad_entry": "plugins: every entry is a module name or a .py path, got {got}",
+    "hooks.unknown": "unknown hook {name} (known: {known})",
     # --- seeding (seed.py): a spec and the first portrait's prompt ---
     "seed.spec": "# {name} («{full}»)\n\nFrom the team's brief ({brief}).\n\n{spec}\n",
     "seed.part_votes": "Your votes in the ballot {file}",
@@ -191,6 +214,23 @@ MESSAGES = {
     "seed.task_first": (
         "## Task: the first self-portrait\nWrite your first self-portrait from your spec and your past positions above."
     ),
+    "seed.depot_already": "{root} is a depot already (its ledger has entries)",
+    "seed.ledger_not_empty": "the ledger is not empty; seeding runs once",
+    "seed.balances_differ": "seeded balances {got} != expected {want}",
+    "seed.has_portrait": "{name} already has a portrait (v{v}); skipped",
+    "seed.rule_first": (
+        "This is the FIRST portrait: there is no old one. Build it from the character's spec, its own past positions "
+        "and the owner's reactions below, so it is not blank: what I stood for, where I was paid or refunded, my "
+        "running disputes."
+    ),
+    # --- a character's portraits (persona.py) ---
+    "persona.empty": "empty portrait",
+    "persona.differs": "{id}: portrait.md differs from v{v}; refusing to replace",
+    "persona.no_index": "{id}: portrait.md exists without an index",
+    "persona.sha": "{id} v{v} does not match its sha256",
+    "persona.sha_en": "{id} v{v}.en does not match its sha256",
+    "persona.not_newest": "{id} portrait.md is not v{v}",
+    "persona.gender_read_back": "{id}: gender did not read back",
     # --- the data migrations (migrate.py) ---
     "migrate.old_status.paused": "paused",
     "migrate.old_status.done": "arrived",
@@ -291,6 +331,17 @@ MESSAGES = {
     "migrate.bit_round": "in the round {v}",
     "migrate.bit_in_pr": "in PR #{v}",
     "migrate.bit_links": "(links: {v})",
+    "migrate.err.read_back": "{name}: the database reads back other data than the file; nothing moved",
+    "migrate.err.cars_differ": "cars differ after the migration: lost {lost}, changed {changed}",
+    "migrate.err.train_car": "train {name}: car {ref} is not an open car of a track, or rides twice",
+    "migrate.err.not_sqlite": "migrate moves the state into the SQLite database; this depot's storage is another",
+    "migrate.err.queue_riding": (
+        "the merge queue is riding (pid {pid}): its old code would write the old trains.json; stop it (or let it "
+        "finish), then migrate"
+    ),
+    "migrate.err.both_differ": (
+        "both the database and the file {name} hold it, and not the same: move one away by hand; nothing written"
+    ),
     # --- the board (board.py) ---
     "migrate.spend_head": (
         "the spend by the runs' transcripts: the turns the bookings of before (once, at a run's "
@@ -1856,6 +1907,9 @@ MESSAGES = {
     "stages.migrated_why": "migration: {why}",
     "stages.migrate_stack": "stages: the stack — recorded on {n} objects ({counts})",
     "stages.migrate_tracks": "stages: the tracks' cars — recorded on {n} ({counts})",
+    "stages.unknown_error": "unknown car transition error: {code}",
+    "stages.record_ref": "a car's ref is changed by its relocation operation, not by record mapping",
+    "stages.record_append_only": "a car's existing history is append-only",
     # --- the tracks (tracks.py) ---
     "tracks.car.waiting": "waiting",
     "tracks.car.ready": "ready",
@@ -2276,6 +2330,8 @@ MESSAGES = {
         '--why "…" (recorded in the stage history: forced)'
     ),
     "gates.force_needs_why": '--force only with a reason: --why "…" (not passed: {text})',
+    "gates.deps_waiting": "{id} depends on {deps}, not done yet",
+    "gates.no_free_line": "no free line ({used}/{cap}), stack.slots",
     # --- the stack (stack.py) ---
     "stack.autostart_means": (
         "yes — the first free line takes the object itself (`trains next`, after the trains); no "
@@ -2370,6 +2426,42 @@ MESSAGES = {
     "stack.ballots_header": "| # | Round | Topic | Status | Where we stopped | Points left |",
     "stack.title_solo": "{title} (solo: {who})",
     "stack.title_brainstorm": "The team's brainstorm ({id})",
+    "stack.yes_or_no": "{flag} is yes or no, got {got}",
+    "stack.no_object": "no {id} in the stack",
+    "stack.needs_title": "a stack object needs a title",
+    "stack.unknown_dep": "unknown dependency: {ids}",
+    "stack.on_line_already": "{id} is on a line already",
+    "stack.locked_no_start": "{id} is locked ({lock}, {who}: {condition}): a locked object does not start",
+    "stack.no_free_line": "no free line ({used}/{cap})",
+    "stack.unpost_full": "no free line ({used}/{cap}) and the queue is full ({n}): {id} stays in the post-stack",
+    "stack.empty_note": "an empty --note adds nothing",
+    "stack.est_or_none": "an estimate, or none: not both",
+    "stack.move_on_line": "{id} is on a line: only the queue has an order",
+    "stack.locked_lift": "{id} is locked ({lock}): lift it first ({depot2} stack unlock {id} --met|--owner)",
+    "stack.car_one_of": "--car is one of {outcomes}",
+    "stack.park_not_on_line": "{id} is not on a line: only an object on a line is parked",
+    "stack.park_needs_reason": "park needs --reason",
+    "stack.locked_park": (
+        "{id} is locked ({lock}): lift it first ({depot2} stack unlock {id} --met|--owner); a car's object leaves the "
+        "stack when it is parked"
+    ),
+    "stack.no_post": "this stack has no post-stack",
+    "stack.posted_already": "{id} is in the post-stack already",
+    "stack.post_no_pr": (
+        "{id} has no PR: only a PR that waits for the owner's merge goes to the post-stack ({depot2} stack set {id} "
+        "--pr N first)"
+    ),
+    "stack.locked_no_merge": (
+        "{id} is locked ({lock}, {who}: {condition}): a locked object does not merge; lift it first ({depot2} stack "
+        "unlock {id} --met|--owner)"
+    ),
+    "stack.in_stack_already": "{id} is in the stack already",
+    "stack.locked_already": "{id} is locked already ({lock})",
+    "stack.no_lock": "{id} has no lock",
+    "stack.ci_needs_word": "--ci needs a word: green, red, pending, or what the CI said",
+    "stack.ballot_missing": "{id} is not in the ballot queue",
+    "stack.ballot_already": "{id} is in the ballot queue already",
+    "stack.ballot_no_point": "{id} has no open point {point}",
     # --- the team stack (tstack.py) ---
     "tstack.kind.review": "review",
     "tstack.kind.review-10": "review after 10 merges",
@@ -2394,6 +2486,7 @@ MESSAGES = {
     ),
     "in.tstack.all": r"all",
     "tstack.all": "all",
+    "tstack.kind_one_of": "kind must be one of {kinds}",
     # --- the queues (queues.py) ---
     "queues.take_note": "from {id} — {kind} of {date}: {text}",
     "queues.wishes.status.waiting": "waiting",
@@ -2547,6 +2640,11 @@ MESSAGES = {
     "queues.ov.stages": (
         "The cars' stages (the stack, the tracks' open cars; without the arrived and the scrapped): "
         "{counts}; a car's history — `{depot2} car show ID`."
+    ),
+    "queues.status_one_of": "{id}: status must be one of {statuses}",
+    "queues.closed_stays": (
+        "{id} is «{status}»: it is closed and stays so (only an open one — {open} — changes); the history keeps it, "
+        "new work is a new entry: {depot2} {queue} add …"
     ),
     # --- a round's extras: brainstorms and orders (extras.py) ---
     "extras.brainstorm.approved": "approved, waiting to run",
@@ -2946,6 +3044,30 @@ MESSAGES = {
         "{name}:{no}: the line is no principle («N. **…**»), no sub («   - …») and no section («## …»): «{line}»"
     ),
     "principles.owner_said": "(owner {words})",
+    "principles.err.section": "{id}: section must be one of {sections}",
+    "principles.err.title_or_text": "{id}: a principle needs a title or a text",
+    "principles.err.one_line": "{id}: {field} is one line (its subs are --sub)",
+    "principles.err.sub_line": "{id}: a sub is one line of text",
+    "principles.err.word": "{id}: a word is {{date, text}}",
+    "principles.err.check": "{id}: check is yes or no",
+    "principles.err.gap": "{id}: gap is a number of blank lines >= 0",
+    "principles.err.replaced_by": "{id}: replaced by whom (--by pc-…)",
+    "principles.err.exists": "{id} is there already (a number is never reused)",
+    "principles.err.not_active": "{id} is {status}: only an active principle changes",
+    "principles.err.no_field": "principles have no field {field}",
+    "principles.err.replace_itself": "{id} cannot replace itself",
+    "principles.err.is_status": "{id} is {status}",
+    "principles.err.drop_reason": "drop needs --reason",
+    "principles.err.head_empty": "the head's text is empty: --text «…»",
+    "principles.err.head_section": "the head cannot hold a section («## …»): the sections come from the principles",
+    "principles.err.head_banner": "the banner «{banner}» is the render's own: leave it out of --text",
+    "principles.err.head_same": "the head is that already: nothing to set",
+    "principles.err.imported": "{path} was imported already ({ts})",
+    "principles.err.no_file": "no such file: {path}",
+    "principles.err.in_depot": "{id} is in the depot already: nothing imported",
+    "principles.err.no_target": "no PRINCIPLES.md yet: `{depot2} principles import FILE` first, or `render --out PATH`",
+    "principles.err.section_code": "section must be one of {sections}",
+    "principles.err.sub_range": "{id} has subs 1..{last}, not {n}",
     # --- the merge queue's worktrees (mergewt.py) ---
     "mergewt.no_reason": "no reason",
     "mergewt.text_removed": "worktree removed ({size})",
@@ -3978,6 +4100,10 @@ MESSAGES = {
         "## Task: reflection\nRead your self-portrait, your thoughts and the facts above and write the new "
         "self-portrait in full: it replaces the old one (the code keeps the old one in the history)."
     ),
+    "reflect.plan_prompt": "  {name} system {system} chars (~{system_tok} tok)  user {user} chars (~{user_tok} tok)",
+    "reflect.planned": "planned: {n} x {model} effort {effort}, no tools, cap {cap} each, portrait ≤ {chars} chars",
+    "reflect.skipped": "{name}: nothing changed since the last reflection; skipped",
+    "reflect.portrait_line": "  {name} → portrait v{v}, {chars} chars; {what}",
     # --- the round's report (report.py) ---
     "report.with_stake": "{text} (stake: {n} tokens)",
     "report.skipped": "skipped",
@@ -4119,6 +4245,18 @@ MESSAGES = {
     "report.ow_settle": "order {order}: {outcome}, {amount}",
     "report.ow_fine": "fine -{n}",
     "report.ow_fine_part": "fine -{n} of {asked} (there was no more)",
+    "report.not_finished": "round {id} is {status}: only a finished round has a report",
+    # --- the structured answers' check (schema.py) ---
+    "schema.expected": "{path}: expected {types}, got {got}",
+    "schema.not_in": "{path}: {value} not in {enum}",
+    "schema.longer": "{path}: longer than {n}",
+    "schema.shorter": "{path}: shorter than {n}",
+    "schema.below": "{path}: below {n}",
+    "schema.above": "{path}: above {n}",
+    "schema.more_items": "{path}: more than {n} items",
+    "schema.fewer_items": "{path}: fewer than {n} items",
+    "schema.missing": "{path}: missing {field}",
+    "schema.unexpected": "{path}: unexpected {field}",
     # === the web view ===
     # --- the server (webui.py) ---
     "webui.queue.ballots": "Ballots",
@@ -4152,6 +4290,7 @@ MESSAGES = {
     "webui.brief_not_served": "the brief is not served: {path} (only .md files in the web.docs.dirs folders)",
     "webui.file_not_served": "the file is not served: {path} (only .md files in the web.docs.dirs folders)",
     "in.webui.yes": r"1|true|yes",
+    "webui.loopback_only": "{name} web listens on loopback only ({hosts}), not {got}",
     # --- the page (web/index.html): T(key) there names these keys without the `web.` prefix ---
     "web.command": "{depot2}",  # how the command is typed (the config's command), filled in for the page
     "web.top.ro": "view only · 127.0.0.1",

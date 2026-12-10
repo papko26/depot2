@@ -112,9 +112,9 @@ class CliTest(unittest.TestCase):
         self.assertIn("B49. Фильтры поиска", out)
         # Reflection only for those the owner touched (painter: refund + payout; keeper: refund).
         out = self.team("reflect").stdout
-        self.assertIn("Строитель: nothing changed", out)
-        self.assertIn("Палитра, Краски → portrait v0002", out)
-        self.assertIn("Копилка → portrait v0002", out)
+        self.assertIn("Строитель: с прошлой рефлексии ничего не изменилось", out)
+        self.assertIn("Палитра, Краски → портрет v0002", out)
+        self.assertIn("Копилка → портрет v0002", out)
         out = self.team("gender", "Строитель", "f").stdout
         self.assertIn("Строитель: род m → f", out)  # seeding wrote the default m
         self.assertIn("род f", self.team("show", "builder").stdout)
@@ -122,7 +122,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("род f", self.team("show", "keeper").stdout)  # the seeding default
         cfg = json.loads(self.team("config").stdout)
         self.assertEqual((cfg["model"], cfg["effort"]), ("model-a", "xhigh"))
-        self.assertIn("Счетовод: nothing changed", self.team("reflect").stdout)
+        self.assertIn("Счетовод: с прошлой рефлексии ничего не изменилось", self.team("reflect").stdout)
         # The SQL audit records mutating commands; Git contains only file artifacts.
         log = self.audit_log()
         # seed, seed portraits, refund, payout, round, reflect, gender; the second
@@ -242,7 +242,7 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("transactions", json.loads(self.team("ledger", "--json").stdout))
         out = self.team("reflect").stdout
         for name in ("Строитель", "Палитра, Краски", "Счетовод", "Перо, Летописец", "Копилка"):
-            self.assertIn(f"{name}: nothing changed", out)  # the gate stays closed
+            self.assertIn(f"{name}: с прошлой рефлексии ничего не изменилось", out)  # the gate stays closed
         p = self.team("refund", "all", "--round", "old-review", "--reason", "x", ok=False)
         self.assertEqual(p.returncode, 1)
         self.assertIn("ставки вернулись сами, когда раунд кончился", p.stderr)

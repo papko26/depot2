@@ -31,10 +31,10 @@ class SchemaTest(unittest.TestCase):
         s = schema.round1("ballot", ["B49"], self.cfg)
         bad = self.good()
         bad["points"][0]["position"] = "maybe"
-        self.assertTrue(any("not in" in e for e in schema.validate(bad, s)))
+        self.assertTrue(any("нет среди" in e for e in schema.validate(bad, s)))
         bad = self.good()
         bad["points"][0]["stake"] = -1
-        self.assertTrue(any("below" in e for e in schema.validate(bad, s)))
+        self.assertTrue(any("меньше" in e for e in schema.validate(bad, s)))
         bad = self.good()
         bad["points"][0]["stake"] = True  # a bool is not an integer
         self.assertTrue(schema.validate(bad, s))
@@ -43,16 +43,16 @@ class SchemaTest(unittest.TestCase):
         self.assertTrue(schema.validate(bad, s))
         bad = self.good()
         del bad["inner_thought"]
-        self.assertIn("$: missing inner_thought", schema.validate(bad, s))
+        self.assertIn("$: нет inner_thought", schema.validate(bad, s))
         bad = self.good()
         bad["extra"] = 1
-        self.assertIn("$: unexpected extra", schema.validate(bad, s))
+        self.assertIn("$: лишнее extra", schema.validate(bad, s))
         bad = self.good()
         bad["inner_thought"] = "x" * 301
-        self.assertTrue(any("longer" in e for e in schema.validate(bad, s)))
+        self.assertTrue(any("длиннее" in e for e in schema.validate(bad, s)))
         bad = self.good()
         bad["deep_request"] = {"level": 1, "reason": "больше ходов"}  # the paid pass is gone
-        self.assertIn("$: unexpected deep_request", schema.validate(bad, s))
+        self.assertIn("$: лишнее deep_request", schema.validate(bad, s))
 
     def test_no_deep_request_in_any_schema(self):
         for kind in ("ballot", "review", "discuss"):

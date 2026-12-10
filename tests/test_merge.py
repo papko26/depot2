@@ -2032,7 +2032,7 @@ class PartsTest(unittest.TestCase):
             t.close()
 
     def test_unusable_plugin_path(self):
-        with self.assertRaisesRegex(hooks.HookError, "no such file"):
+        with self.assertRaisesRegex(hooks.HookError, "нет такого файла"):
             hooks.plugins({"plugins": ["x" * 256 + ".py"]})
 
     def test_smoke_verdict(self):

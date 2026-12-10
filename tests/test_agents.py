@@ -187,7 +187,7 @@ class BuildTest(AgentsBase):
         self.team("stack", "add", "--title", "другое")
         self.team("stack", "start", "st-0002")
         rc, _, err = self.team("agents", "start", "tr-0001:2", "--role", "build", "--usage", "0.4")
-        self.assertIn("лимит колонки — no free line (2/2), stack.slots", err)
+        self.assertIn("лимит колонки — нет свободного пути (2/2), stack.slots", err)
         self.assertIsNone(self.car("tr-0001:2").get("st"))
 
     def test_mergefix_takes_a_pr_in_the_acceptance(self):

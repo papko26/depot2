@@ -72,7 +72,7 @@ def matches(r, ws):
 def listing(state, grep=None, limit=None):
     """(the decisions newest first, filtered and cut, how many there are in all)."""
     if limit is not None and limit < 0:
-        raise ValueError("--limit is a number from 0")
+        raise ValueError(t("decisions.bad_limit"))
     recs = Decisions(state).records()
     rows = [row(r) for r in sorted(recs, key=lambda r: r.get("seq") or 0, reverse=True)]
     ws = words(grep)

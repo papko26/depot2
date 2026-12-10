@@ -10,6 +10,7 @@
 import math
 import re
 
+from . import i18n
 from .i18n import t
 
 WEIGHTS = {"input": 1.0, "cache_write": 1.25, "cache_read": 0.1, "output": 5.0}
@@ -84,7 +85,7 @@ def costs_mtok(costs, cfg):
 
 def size_mtok(size, cfg):
     if size not in sizes(cfg):
-        raise EffortError("a size is one of {} (usage.sizes, in %UW)".format(", ".join(sorted(sizes(cfg)))))
+        raise EffortError(t("effort.size_one_of", sizes=", ".join(sorted(sizes(cfg)))))
     return float(sizes(cfg)[size]) * per_pct(cfg)
 
 
@@ -109,17 +110,17 @@ def parse_mtok(text):
     try:
         return float(t)
     except ValueError:
-        raise EffortError(f"an effort is a number of MTok or a range like 10-13, got {text!r}")  # noqa: B904
+        raise EffortError(i18n.t("effort.bad_mtok", got=repr(text)))  # noqa: B904
 
 
 def est_from(cfg, pct=None, mtok=None, allow_range=False):
     if pct is not None and mtok is not None:
-        raise EffortError("give --est-pct or --est-mtok, not both")
+        raise EffortError(t("effort.est_both"))
     v = parse_mtok(pct) if pct is not None else parse_mtok(mtok)
     if v is not None and pct is not None:
         v = [round(x * per_pct(cfg), 4) for x in v] if isinstance(v, list) else round(v * per_pct(cfg), 4)
     if isinstance(v, list) and not allow_range:
-        raise EffortError("a range is for a train's own estimate; a car or an item gets one number")
+        raise EffortError(t("effort.range_train_only"))
     return v
 
 

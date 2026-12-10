@@ -136,31 +136,31 @@ class Principles(Queue):
     def check(self, e):
         super().check(e)
         if e.get("section") not in SECTION_TITLE:
-            raise QueueError("{}: section must be one of {}".format(e["id"], ", ".join(SECTION_TITLE)))
+            raise QueueError(t("principles.err.section", id=e["id"], sections=", ".join(SECTION_TITLE)))
         if not ((e.get("title") or "").strip() or (e.get("text") or "").strip()):
-            raise QueueError("{}: a principle needs a title or a text".format(e["id"]))
+            raise QueueError(t("principles.err.title_or_text", id=e["id"]))
         for k in ("title", "text"):
             if "\n" in (e.get(k) or ""):
-                raise QueueError("{}: {} is one line (its subs are --sub)".format(e["id"], k))
+                raise QueueError(t("principles.err.one_line", id=e["id"], field=k))
         for s in e.get("subs") or []:
             if not isinstance(s, str) or not s.strip() or "\n" in s:
-                raise QueueError("{}: a sub is one line of text".format(e["id"]))
+                raise QueueError(t("principles.err.sub_line", id=e["id"]))
         for w in e.get("words") or []:
             if not isinstance(w, dict) or not (w.get("text") or "").strip():
-                raise QueueError("{}: a word is {{date, text}}".format(e["id"]))
+                raise QueueError(t("principles.err.word", id=e["id"]))
         if not isinstance(e.get("check"), bool):
-            raise QueueError("{}: check is yes or no".format(e["id"]))
+            raise QueueError(t("principles.err.check", id=e["id"]))
         if not isinstance(e.get("gap"), int) or e["gap"] < 0:
-            raise QueueError("{}: gap is a number of blank lines >= 0".format(e["id"]))
+            raise QueueError(t("principles.err.gap", id=e["id"]))
         if e["status"] == "replaced" and not e.get("by"):
-            raise QueueError("{}: replaced by whom (--by pc-…)".format(e["id"]))
+            raise QueueError(t("principles.err.replaced_by", id=e["id"]))
 
     # --- writing ---------------------------------------------------------------------------------
 
     def _make(self, n, suffix, fields, by):
         eid = pc_id(n, suffix)
         if any(x["id"] == eid for x in self.data["entries"]):
-            raise QueueError(f"{eid} is there already (a number is never reused)")
+            raise QueueError(t("principles.err.exists", id=eid))
         e = {
             "id": eid,
             "n": n,
@@ -221,7 +221,7 @@ class Principles(Queue):
         """
         e = self.get(eid)
         if e["status"] != "active":
-            raise QueueError("{} is {}: only an active principle changes".format(eid, STATUS_LABELS[e["status"]]))
+            raise QueueError(t("principles.err.not_active", id=eid, status=STATUS_LABELS[e["status"]]))
         changed, before = {}, {}
         fields = {k: v for k, v in fields.items() if v is not None}
         if "section" in fields:
@@ -248,7 +248,7 @@ class Principles(Queue):
                     before[k], e[k] = e.get(k), v
                     changed[k] = v
             else:
-                raise QueueError(f"principles have no field {k}")
+                raise QueueError(t("principles.err.no_field", field=k))
         new_words = [word(w, today()) for w in words or ()]
         new_words = [w for w in new_words if w not in e["words"]]
         if new_words:
@@ -265,7 +265,7 @@ class Principles(Queue):
         if e["subs"] != subs_before:
             before["subs"], changed["subs"] = subs_before, list(e["subs"])
         if not changed:
-            raise QueueError("nothing to set")
+            raise QueueError(t("trains.nothing_to_set"))
         self.check(e)
         self._save("set", eid, before=before or None, **changed)
         return e
@@ -274,10 +274,10 @@ class Principles(Queue):
         """It is replaced by another principle (an active one, not itself): out of the file, in --all."""
         e, b = self.get(eid), self.get(by)
         if eid == by:
-            raise QueueError(f"{eid} cannot replace itself")
+            raise QueueError(t("principles.err.replace_itself", id=eid))
         for x in (e, b):
             if x["status"] != "active":
-                raise QueueError("{} is {}".format(x["id"], STATUS_LABELS[x["status"]]))
+                raise QueueError(t("principles.err.is_status", id=x["id"], status=STATUS_LABELS[x["status"]]))
         if eid not in b["replaces"]:
             b["replaces"].append(eid)
         return self.to_status(eid, "replaced", reason=reason, by=by)
@@ -285,9 +285,9 @@ class Principles(Queue):
     def drop(self, eid, reason):
         e = self.get(eid)
         if e["status"] != "active":
-            raise QueueError("{} is {}".format(eid, STATUS_LABELS[e["status"]]))
+            raise QueueError(t("principles.err.is_status", id=eid, status=STATUS_LABELS[e["status"]]))
         if not (reason or "").strip():
-            raise QueueError("drop needs --reason")
+            raise QueueError(t("principles.err.drop_reason"))
         e["reason"] = reason
         return self.to_status(eid, "dropped", reason=reason)
 
@@ -304,13 +304,11 @@ class Principles(Queue):
         while lines and not lines[-1].strip():
             lines.pop()
         if not lines:
-            raise QueueError("the head's text is empty: --text «…»")
+            raise QueueError(t("principles.err.head_empty"))
         if any(ln.startswith("## ") for ln in lines):
-            raise QueueError("the head cannot hold a section («## …»): the sections come from the principles")
+            raise QueueError(t("principles.err.head_section"))
         if any(RE_BANNER.match(ln) for ln in lines):
-            raise QueueError(
-                "the banner «{}» is the render's own: leave it out of --text".format(t("principles.banner_words"))
-            )
+            raise QueueError(t("principles.err.head_banner", banner=t("principles.banner_words")))
         old = self.head()
         title = old[0] if old and old[0].startswith("# ") else default_head()[0]
         if lines[0].startswith("# "):
@@ -319,7 +317,7 @@ class Principles(Queue):
                 lines.pop(0)
         new = [title, ""] + lines + ([""] if lines else [])
         if new == old:
-            raise QueueError("the head is that already: nothing to set")
+            raise QueueError(t("principles.err.head_same"))
         self.data["head"] = new
         self._save("head", None, before="\n".join(old), text="\n".join(new))
         return new
@@ -333,14 +331,14 @@ class Principles(Queue):
         """
         path = os.path.abspath(os.path.expanduser(path))
         if self.imported(path):
-            raise QueueError("{} was imported already ({})".format(path, self.imported(path)[0]["ts"]))
+            raise QueueError(t("principles.err.imported", path=path, ts=self.imported(path)[0]["ts"]))
         text = read_text(path)
         if text is None:
-            raise QueueError(f"no such file: {path}")
+            raise QueueError(t("principles.err.no_file", path=path))
         head, items = parse(text, os.path.basename(path))
         for it in items:
             if any(x["id"] == pc_id(it["n"], it["suffix"]) for x in self.data["entries"]):
-                raise QueueError("{} is in the depot already: nothing imported".format(pc_id(it["n"], it["suffix"])))
+                raise QueueError(t("principles.err.in_depot", id=pc_id(it["n"], it["suffix"])))
         lost = diff_lines(today_headings(strip_banner(text)), render_text(head, items, banner=False).splitlines())
         if lost:
             raise QueueError(t("principles.import_lossy", lost=lost))
@@ -391,9 +389,7 @@ class Principles(Queue):
         """
         path = os.path.abspath(os.path.expanduser(out)) if out else self.target()
         if not path:
-            raise QueueError(
-                i18n.typed("no PRINCIPLES.md yet: `{depot2} principles import FILE` first, or `render --out PATH`")
-            )
+            raise QueueError(t("principles.err.no_target"))
         if path == self.target() and self.live_target():
             return path, None
         text = self.render()
@@ -587,7 +583,7 @@ def section_key(name):
     for key in SECTION_CODES:
         if i18n.is_word(k, "in.principles.section." + key):
             return key
-    raise QueueError("section must be one of {}".format(", ".join(SECTION_CODES)))
+    raise QueueError(t("principles.err.section_code", sections=", ".join(SECTION_CODES)))
 
 
 def norm_section(code):
@@ -618,7 +614,7 @@ def _num(x):
 def _sub_index(e, n):
     n = int(n)
     if not 1 <= n <= len(e["subs"]):
-        raise QueueError("%s has subs 1..%d, not %d" % (e["id"], len(e["subs"]), n))  # noqa: UP031
+        raise QueueError(t("principles.err.sub_range", id=e["id"], last=len(e["subs"]), n=n))
     return n - 1
 
 

@@ -42,7 +42,7 @@ def init_empty(state, balance=5):
     """
     led = Ledger(state)
     if os.path.isdir(state.root) and led.entries():
-        raise ValueError(f"{state.root} is a depot already (its ledger has entries)")
+        raise ValueError(t("seed.depot_already", root=state.root))
     state.init_git()
     cfg_path = state.path("config.json")
     if not os.path.exists(cfg_path):
@@ -62,7 +62,7 @@ def seed_ledger(state, seed):
     """Opening balances, then each imported round's stakes as open stakes; verify the result."""
     led = Ledger(state)
     if led.entries():
-        raise ValueError("the ledger is not empty; seeding runs once")
+        raise ValueError(t("seed.ledger_not_empty"))
     for cid in characters.IDS:
         led.seed(cid, int(seed["opening"][cid]), seed["opening_reason"])
     for r in seed.get("rounds", []):
@@ -88,7 +88,7 @@ def seed_ledger(state, seed):
     got = led.balances()
     want = {cid: int(seed["expect"][cid]) for cid in characters.IDS}
     if got != want:
-        raise ValueError(f"seeded balances {got} != expected {want}")
+        raise ValueError(t("seed.balances_differ", got=got, want=want))
     pend = Pending(state)
     for p in seed.get("pending", []):
         pend.add(p["character"], p["condition"], amount=p.get("amount"), ref=p.get("ref"))
@@ -194,16 +194,12 @@ def material(cid, ballot_dir, review_dir, cap):
 def seed_portraits(state, cfg, ballot_dir, review_dir, only=None, dry_run=False, out=print, runner=None):
     led = Ledger(state)
     balances = led.balances()
-    rules = prompts.reflect_rules(cfg, genders(state)) + (
-        "\n\nThis is the FIRST portrait: there is no old one. Build it from the character's spec, "
-        "its own past positions and the owner's reactions below, so it is not blank: what I stood "
-        "for, where I was paid or refunded, my running disputes."
-    )
+    rules = prompts.reflect_rules(cfg, genders(state)) + "\n\n" + t("seed.rule_first")
     jobs = []
     for cid in [only] if only else characters.IDS:
         p = Persona(state, cid)
         if p.version():
-            out("%s already has a portrait (v%04d); skipped" % (characters.name(cid), p.version()))  # noqa: UP031
+            out(t("seed.has_portrait", name=characters.name(cid), v=f"{p.version():04d}"))
             continue
         owner, dec = changes_since(state, cid)
         ident = prompts.identity(p, cid, balances[cid], 0)

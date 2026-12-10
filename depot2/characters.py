@@ -40,18 +40,18 @@ def check_config(team):
     if team is None:
         return
     if not isinstance(team, list) or len(team) < 2:
-        raise ValueError("characters must be null (no team) or a list of at least two characters")
+        raise ValueError(t("team.config_list"))
     seen = set()
     for c in team:
         if not isinstance(c, dict):
-            raise ValueError("characters: every character is an object")  # noqa: TRY004
+            raise ValueError(t("team.config_object"))  # noqa: TRY004
         for k in ("id", "name", "full", "default_gender", "spec_marker"):
             if not isinstance(c.get(k), str) or not c[k]:
-                raise ValueError("characters: {!r} needs {}".format(c.get("id"), k))
+                raise ValueError(t("team.config_needs", id=repr(c.get("id")), field=k))
         if not RE_ID.match(c["id"]) or c["id"] in seen:
-            raise ValueError("characters: id {!r} must be unique, latin lower-case".format(c["id"]))
+            raise ValueError(t("team.config_id", id=repr(c["id"])))
         if c["default_gender"] not in GENDERS:
-            raise ValueError("characters: {} default_gender must be f or m".format(c["id"]))
+            raise ValueError(t("team.config_gender", id=c["id"]))
         seen.add(c["id"])
 
 
@@ -95,7 +95,7 @@ def label(cid):
 
 def check_gender(g):
     if g not in GENDERS:
-        raise ValueError(f"gender must be f or m, got {g!r}")
+        raise ValueError(t("team.bad_gender", got=repr(g)))
     return g
 
 
@@ -125,7 +125,7 @@ def extract_specs(brief_text):
         if len(s) > 3 and s[0].isdigit() and s[1:3] == ". " and "**«" in s:
             starts.append(i)
     if len(starts) < len(CHARACTERS):
-        raise ValueError("the spec file has %d character items, expected %d" % (len(starts), len(CHARACTERS)))  # noqa: UP031
+        raise ValueError(t("team.spec_count", got=len(starts), want=len(CHARACTERS)))
     specs = {}
     for n, i in enumerate(starts[: len(CHARACTERS)]):
         end = starts[n + 1] if n + 1 < len(starts) else len(lines)
@@ -140,5 +140,5 @@ def extract_specs(brief_text):
                 specs[c["id"]] = text
     missing = [c for c in IDS if c not in specs]
     if missing:
-        raise ValueError(f"no spec found for {missing}")
+        raise ValueError(t("team.spec_missing", ids=", ".join(missing)))
     return specs

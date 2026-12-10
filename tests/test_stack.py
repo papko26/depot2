@@ -43,17 +43,17 @@ class StackTest(Base):
         )
         with self.assertRaises(StackError) as e:
             s.start(b["id"])
-        self.assertIn("depends on st-0001, not done yet", str(e.exception))
+        self.assertIn("зависит от st-0001 — ещё не готово", str(e.exception))
         s.start(a["id"])
         s.start(c["id"], branch="bookmarks-size")
         with self.assertRaises(StackError) as e:
             s.start(b["id"])  # the dependency is still in a slot
-        self.assertIn("not done yet", str(e.exception))
+        self.assertIn("ещё не готово", str(e.exception))
         s.set(a["id"], status="PR открыт, CI", pr=180)
         s.done(a["id"], "merged #180")
         with self.assertRaises(StackError) as e:
             s.add("x", depends=["st-9999"])
-        self.assertIn("unknown dependency", str(e.exception))
+        self.assertIn("неизвестная зависимость", str(e.exception))
         s.add("после слияния", depends=[a["id"]])  # a done object is still a known id
         s2 = Stack(self.t.state, self.t.cfg)  # read back from stack.json
         self.assertEqual([o["id"] for o in s2.in_slots()], ["st-0003"])
@@ -61,7 +61,7 @@ class StackTest(Base):
         s2.start("st-0002")
         with self.assertRaises(StackError) as e:
             s2.start("st-0004")
-        self.assertIn("no free line (2/2)", str(e.exception))
+        self.assertIn("нет свободного пути (2/2)", str(e.exception))
         self.assertEqual(s2.add("ещё")["id"], "st-0005")  # ids are never reused
         events = [h["event"] for h in s2.history()]
         self.assertEqual(events.count("done"), 1)
@@ -73,7 +73,7 @@ class StackTest(Base):
         s.lock("st-0001", "counter", "тест X", "почему", "r", "tx-000009", 10)
         with self.assertRaises(StackError) as e:
             s.start("st-0001")
-        self.assertIn("a locked object does not start", str(e.exception))
+        self.assertIn("объект под замком не стартует", str(e.exception))
         with self.assertRaises(StackError):
             s.done("st-0001", "x")
         with self.assertRaises(StackError):
@@ -145,7 +145,7 @@ class StackTest(Base):
         self.assertEqual((data["slots"], data["queue_max"], data["in_slots"][0]["pr"]), (4, 10, 190))
         rc, _, err = self.team("stack", "start", "st-0001")
         self.assertEqual(rc, 1)
-        self.assertIn("on a line already", err)
+        self.assertIn("уже на пути", err)
         self.assertEqual(self.team("stack", "done", "st-0001", "--reason", "merged #190")[0], 0)
         self.assertNotIn("st-0001", self.team("stack")[1])
 
@@ -168,7 +168,7 @@ class StackTest(Base):
         self.assertNotIn("notes", rows[0])  # the row keeps the line added, not the whole list again
         rc, _, err = self.team("stack", "set", "st-0001", "--note", "  ")
         self.assertEqual(rc, 1)
-        self.assertIn("an empty --note adds nothing", err)
+        self.assertIn("пустой --note ничего не добавляет", err)
 
 
 class AutostartAndParkTest(Base):
@@ -193,7 +193,7 @@ class AutostartAndParkTest(Base):
         self.assertIs(Stack(self.t.state, self.t.cfg).get("st-0001")["autostart"], True)
         rc, _, err = self.team("stack", "set", "st-0001", "--autostart", "maybe")
         self.assertEqual(rc, 1)
-        self.assertIn("--autostart is yes or no", err)
+        self.assertIn("--autostart — да или нет", err)
         # `stack start` by hand works whatever the flag says
         self.assertEqual(self.team("stack", "start", "st-0002")[0], 0)
         # an object from before the flag reads as no, in the table and in --json

@@ -150,9 +150,9 @@ def load_round(state, rid):
     rdir = os.path.join(state.rounds_dir(), rid)
     rec = state.load(os.path.join(rdir, "round.json"))
     if rec is None:
-        raise ValueError(f"no round {rid} ({rdir})")
+        raise ValueError(t("round.no_round", id=rid, dir=rdir))
     if rec.get("status") != "done":
-        raise ValueError("round {} is {}: only a finished round has a report".format(rid, rec.get("status")))
+        raise ValueError(t("report.not_finished", id=rid, status=rec.get("status")))
     costs = state.load(os.path.join(rdir, "costs.json")) or dict(NO_COSTS)
     answers = {
         cid: {st: state.load(os.path.join(rdir, "answers", f"{cid}-{st}.json")) for st in STAGES}

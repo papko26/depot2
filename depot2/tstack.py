@@ -55,12 +55,12 @@ class TeamStack(Stack):
         priority=None,
     ):
         if kind not in KINDS:
-            raise StackError("kind must be one of {}".format(", ".join(KINDS)))
+            raise StackError(t("tstack.kind_one_of", kinds=", ".join(KINDS)))
         if len(self.queue()) >= self.queue_max:
             raise StackError(t("tstack.queue_full", n=self.queue_max))
         bad = [d for d in depends or () if not self._known(d)]
         if bad:
-            raise StackError("unknown dependency: {}".format(", ".join(bad)))
+            raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         who = _who(who)
         effort.check_size(size, self.cfg)
         path = os.path.abspath(os.path.expanduser(input_path)) if input_path else None
@@ -92,7 +92,7 @@ class TeamStack(Stack):
 
     def set(self, oid, **fields):
         if fields.get("kind") is not None and fields["kind"] not in KINDS:
-            raise StackError("kind must be one of {}".format(", ".join(KINDS)))
+            raise StackError(t("tstack.kind_one_of", kinds=", ".join(KINDS)))
         if fields.get("who") is not None:
             fields["who"] = _who(fields["who"])
         if fields.get("input"):

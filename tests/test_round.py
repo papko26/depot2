@@ -849,7 +849,7 @@ class ReflectionGateTest(unittest.TestCase):
         Ledger(self.t.state).payout("keeper", 1, "x")
         lines = []
         reflect(self.t.state, self.t.cfg, dry_run=True, runner=None, out=lines.append)
-        self.assertTrue(any("DRY RUN" in l for l in lines))  # noqa: E741
+        self.assertTrue(any("ПРОБНЫЙ ПРОГОН" in l for l in lines))  # noqa: E741
         self.assertTrue(any("Копилка" in l for l in lines))  # noqa: E741
 
 

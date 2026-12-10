@@ -10,6 +10,13 @@ from .lifecycle import previous_planning as _previous_planning
 from .model import Car, StageTransition
 
 
+def _refused(key):
+    """A mapping refused, in the run's language (the catalogs load only here: the domain import stays without them)."""
+    from .... import i18n
+
+    return ValueError(i18n.t(key))
+
+
 def history_from_record(rows):
     return tuple(
         StageTransition(
@@ -59,7 +66,7 @@ class CarRecord:
 
     def changes(self, car, *, reset_history=False):
         if car.ref != self._baseline.ref:
-            raise ValueError("A car's ref is changed by its relocation operation, not by record mapping.")
+            raise _refused("stages.record_ref")
         changed = {}
         for attr, key in (
             ("title", self._title_key),
@@ -77,7 +84,7 @@ class CarRecord:
         elif tuple(car.history) != self._baseline.history:
             old = self._baseline.history
             if tuple(car.history[: len(old)]) != old:
-                raise ValueError("Existing car history is append-only.")
+                raise _refused("stages.record_append_only")
             changed["stages"] = deepcopy(self._original.get("stages") or []) + [
                 transition_to_record(event) for event in car.history[len(old) :]
             ]

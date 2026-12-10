@@ -52,7 +52,7 @@ class PostStackTest(PostStackBase):
         self.assertIn("пост-стек полон (4/4): st-0005 остаётся на пути", err)
         self.assertEqual(self.stk().get("st-0005")["where"], "slot")
         rc, _, err = self.team("stack", "post", "st-0001")
-        self.assertIn("in the post-stack already", err)
+        self.assertIn("уже в пост-стеке", err)
         # the capacity is config: stack.post_max
         self.assertEqual(self.team("--set", "stack.post_max=5", "stack", "post", "st-0005")[0], 0)
 
@@ -62,12 +62,12 @@ class PostStackTest(PostStackBase):
         s.start("st-0001")
         rc, _, err = self.team("stack", "post", "st-0001")
         self.assertEqual(rc, 1)
-        self.assertIn("st-0001 has no PR: only a PR that waits for the owner's merge goes to the post-stack", err)
+        self.assertIn("у st-0001 нет PR: в пост-стек идёт только PR, который ждёт мерджа владельца", err)
         self.assertEqual(self.stk().get("st-0001")["where"], "slot")
         self.team("stack", "set", "st-0001", "--pr", "310")
         self.stk().lock("st-0001", "keeper", "замер выдачи", "дорого", "r", "tx-000001", 10)
         rc, _, err = self.team("stack", "post", "st-0001")
-        self.assertIn("is locked (lk-0001, Копилка: замер выдачи): a locked object does not merge", err)
+        self.assertIn("под замком (lk-0001, Копилка: замер выдачи): объект под замком не вливается", err)
         self.assertEqual(self.stk().get("st-0001")["where"], "slot")
 
     def test_a_cars_object_posted_stays_linked_and_its_car_stays_pr(self):
@@ -182,7 +182,7 @@ class PostStackTest(PostStackBase):
         self.assertEqual(self.tracks().car("tr-0001:0")[1]["status"], "pr")
         rc, _, err = self.team("--set", "stack.queue_max=1", "stack", "start", "st-0001")
         self.assertEqual(rc, 1)
-        self.assertIn("no free line (4/4) and the queue is full (1): st-0001 stays in the post-stack", err)
+        self.assertIn("нет свободного пути (4/4), и очередь полна (1): st-0001 остаётся в пост-стеке", err)
         self.assertEqual(self.stk().get("st-0001")["where"], "post")
 
     def test_three_sections_in_md_and_json(self):

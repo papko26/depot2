@@ -13,6 +13,7 @@ The CODE replaces a portrait; the model only proposes the text.
 
 import os
 
+from . import i18n
 from .store import (
     WriteCheckError,
     now_iso,
@@ -63,19 +64,16 @@ class Persona:
         """
         text, truncated = cut_text(text, cap)
         if not text.strip():
-            raise ValueError("empty portrait")
+            raise ValueError(i18n.t("persona.empty"))
         text += "\n"
         versions = self.versions()
         old = self.portrait()
         if versions:
             # The current file must still be the newest recorded version before we move on.
             if sha256_text(old) != versions[-1]["sha256"]:
-                raise WriteCheckError(
-                    "%s: portrait.md differs from v%04d; refusing to replace"  # noqa: UP031
-                    % (self.cid, versions[-1]["version"])
-                )
+                raise WriteCheckError(i18n.t("persona.differs", id=self.cid, v=f"{versions[-1]['version']:04d}"))
         elif old:
-            raise WriteCheckError(f"{self.cid}: portrait.md exists without an index")
+            raise WriteCheckError(i18n.t("persona.no_index", id=self.cid))
         n = (versions[-1]["version"] if versions else 0) + 1
         hist = os.path.join(self.history_dir, "v%04d.md" % n)  # noqa: UP031
         write_new(hist, text)
@@ -117,13 +115,13 @@ class Persona:
         for v in versions:
             body = self.state.read_text(os.path.join(self.dir, v["path"]))
             if body is None or sha256_text(body) != v["sha256"]:
-                raise WriteCheckError("%s v%04d does not match its sha256" % (self.cid, v["version"]))  # noqa: UP031
+                raise WriteCheckError(i18n.t("persona.sha", id=self.cid, v=f"{v['version']:04d}"))
             if v.get("summary_en_path"):
                 en = self.state.read_text(os.path.join(self.dir, v["summary_en_path"]))
                 if en is None or sha256_text(en) != v["summary_en_sha256"]:
-                    raise WriteCheckError("%s v%04d.en does not match its sha256" % (self.cid, v["version"]))  # noqa: UP031
+                    raise WriteCheckError(i18n.t("persona.sha_en", id=self.cid, v=f"{v['version']:04d}"))
         if versions and sha256_text(self.portrait()) != versions[-1]["sha256"]:
-            raise WriteCheckError("%s portrait.md is not v%04d" % (self.cid, versions[-1]["version"]))  # noqa: UP031
+            raise WriteCheckError(i18n.t("persona.not_newest", id=self.cid, v=f"{versions[-1]['version']:04d}"))
         return len(versions)
 
     def summary_en(self):
@@ -169,7 +167,7 @@ class Persona:
         self.write_spec("\n".join(keep) + ("\n\n" + line if line else "\n"))
         self.update_meta(gender=gender)
         if self.gender() != gender or characters.spec_gender_line(gender) not in self.spec():
-            raise WriteCheckError(f"{self.cid}: gender did not read back")
+            raise WriteCheckError(i18n.t("persona.gender_read_back", id=self.cid))
         return gender
 
     # --- reflection markers -------------------------------------------------------------------
