@@ -492,6 +492,15 @@ def back_command(fb):
 FALLBACKS = {"ci": "ci_fallback", "cd": "cd_fallback"}  # the config's key; the shown words: merge.fb_what.<key>
 
 
+def fb_spent(fb, r):
+    """The run r's attempt had its fallback already: the attempt the fallback cancelled, and its rerun on the spare
+    once the queue made it (a later attempt, a failed job rerun, waits for a runner again: a fallback of its own).
+    """
+    if not fb or fb.get("run") != r.get("databaseId"):
+        return False
+    return int(r.get("attempt") or 1) <= int(fb.get("attempt") or 1) + (1 if fb.get("rerun") else 0)
+
+
 def fb_reason(fb, key):
     return i18n.t(
         "merge.fb_reason",
@@ -1891,10 +1900,26 @@ class Rider(TrialsMixin, WorktreesMixin):
         if kind != "github":  # only a job GitHub leaves queued starts one
             return False
         for r in runs:
-            if r.get("status") != "completed" and not (fb and fb.get("run") == r.get("databaseId")):  # one per run
-                job = self.fb_stuck(c, r, now)
-                if job:
-                    return self.fb_switch(eid, key, c, r, job, now)
+            if r.get("status") == "completed" or fb_spent(fb, r):  # one per attempt: a rerun's queued job gets its own
+                continue
+            job = self.fb_stuck(c, r, now)
+            if not job:
+                continue
+            n = int(fb.get("n") or 1) + 1 if fb and fb.get("run") == r.get("databaseId") else 1
+            if n > int(self.m["fallback_attempts_max"]):
+                self.fb_note(
+                    eid,
+                    key,
+                    i18n.t(
+                        "merge.fb_limit",
+                        run=r.get("databaseId"),
+                        n=n - 1,
+                        what=i18n.t("merge.fb_what." + key),
+                        main=label_names(c["main"]),
+                    ),
+                )
+                continue
+            return self.fb_switch(eid, key, c, r, job, now, n)
         return False
 
     def fb_stuck(self, c, r, now):
@@ -1920,7 +1945,7 @@ class Rider(TrialsMixin, WorktreesMixin):
     def set_var(self, var, labels):
         return self.gh("variable", "set", var, "--body", labels_json(labels), "-R", self.repo)
 
-    def fb_switch(self, eid, key, c, r, dep, now):
+    def fb_switch(self, eid, key, c, r, dep, now, n=1):
         what, field = i18n.t("merge.fb_what." + key), key + "_runner"
         try:
             rs = self.runners()
@@ -1962,6 +1987,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             "since": stamp(self.clock()),
             "back": None,
             "repo": self.repo,
+            "n": n,
         }
         self.update(eid, field, **{field: fb})  # kept first: a runner that dies after the change still sets it back
         code, out, err = self.set_var(c["var"], c["fallback"])

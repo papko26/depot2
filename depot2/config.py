@@ -232,10 +232,13 @@ DEFAULTS = {
         "github_wait_max_min": 240,  # waiting for GitHub this long: the runner exits, the entry still waits
         # The runners' fallbacks (null: off): a repository variable `var` holds the runs-on labels; when a job waits
         # past queued_max_min and no runner with every label of `main` is online, it is set to `fallback`, the run is
-        # cancelled and rerun --failed, and set back once that run is over. ci_fallback names its `jobs` too:
+        # cancelled and rerun --failed, and set back once that rerun is over. ci_fallback names its `jobs` too:
         # {"var": "CI_RUNNER", "main": ["self-hosted", "fast"], "fallback": ["self-hosted", "spare"], "jobs": ["Test"]}
         "cd_fallback": None,
         "ci_fallback": None,
+        # a run's attempts the fallback takes, each one queued with no main runner online (the rerun of a job that
+        # failed on the spare too, by the queue or by hand); past it the job waits for the main runner
+        "fallback_attempts_max": 3,
         "githubstatus": ["curl", "-s", "--max-time", "15", "https://www.githubstatus.com/api/v2/components.json"],
         "scan": None,  # the scan before every push (its last line must be exactly CLEAN); null: none
         "scan_args": ["{worktree}"],
@@ -682,6 +685,7 @@ def check_merge(m):
         "queued_max_min",
         "github_reruns_max",
         "github_wait_max_min",
+        "fallback_attempts_max",
         "scan_timeout_s",
         "after_resolve_timeout_s",
         "smoke_timeout_s",

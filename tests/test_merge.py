@@ -1064,7 +1064,7 @@ class CiRunnerTest(MergeBase):
         self.assertEqual([c[c.index("--body") + 1] for c in self.changes() if c[0] == "variable"], [THE_SPARE, PRIMARY])
         self.assertEqual(self.load_gh()["variables"], {"CD_RUNNER": PRIMARY, "CI_RUNNER": PRIMARY})
 
-    def test_one_fallback_per_run_and_a_new_one_for_the_next(self):
+    def test_a_fallback_for_the_branchs_run_and_one_for_mains(self):
         self.runners("offline")
         self.ci(feat_a=["ci_stuck!", "success"], main=["ci_stuck!", "success"])
         rc, out, err = self.team("merge", "run")
@@ -1076,6 +1076,72 @@ class CiRunnerTest(MergeBase):
             [c[c.index("--body") + 1] for c in self.changes() if c[0] == "variable"],
             [THE_SPARE, PRIMARY, THE_SPARE, PRIMARY],
         )
+
+    def spare_fails_on_the_network(self, script):
+        """The run's attempt 2 on the spare fails (a network flake): the queue reruns its failed job."""
+        self.runners("offline")
+        self.ci(feat_a=script)
+        self.gh = self.load_gh()
+        self.gh["failed_log"] = {"feat-a": "Test and build\tSet up job\tCould not resolve host: github.com\n"}
+        self.save_gh()
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        return out
+
+    def test_a_rerun_of_the_spares_failed_job_waiting_for_the_primary_goes_to_the_spare_again(self):
+        out = self.spare_fails_on_the_network(["ci_stuck!", "failure!", "ci_stuck!", "success"])
+        e = self.entry(301)
+        fb = e["ci_runner"]
+        rid = str(fb["run"])
+        ch = self.changes()
+        self.assertEqual(
+            [c[:3] for c in ch],
+            [
+                ["variable", "set", "CI_RUNNER"],
+                ["run", "cancel", rid],
+                ["run", "rerun", rid],  # attempt 2, on the spare: failed
+                ["variable", "set", "CI_RUNNER"],
+                ["run", "rerun", rid],  # the queue's rerun of the failed job: attempt 3 waits for the primary
+                ["variable", "set", "CI_RUNNER"],
+                ["run", "cancel", rid],
+                ["run", "rerun", rid],  # attempt 4, on the spare again
+                ["variable", "set", "CI_RUNNER"],
+            ],
+        )
+        self.assertEqual(
+            [c[c.index("--body") + 1] for c in ch if c[0] == "variable"], [THE_SPARE, PRIMARY, THE_SPARE, PRIMARY]
+        )
+        self.assertIn(f"CI_RUNNER → снова {PRIMARY} (прогон {rid}, попытка 2: failure)", out)
+        self.assertIn(f"CI_RUNNER → снова {PRIMARY} (прогон {rid}, попытка 4: success)", out)
+        self.assertEqual((fb["attempt"], fb["n"]), (3, 2))
+        self.assertTrue(fb["back"])
+        self.assertEqual(self.load_gh()["variables"]["CI_RUNNER"], PRIMARY)
+        self.assertEqual(e["status"], "merged")
+
+    def test_past_fallback_attempts_max_the_rerun_waits_for_the_primary(self):
+        self.sets.append("merge.fallback_attempts_max=1")
+        out = self.spare_fails_on_the_network(["ci_stuck!", "failure!", "ci_stuck", "success"])
+        fb = self.entry(301)["ci_runner"]
+        rid = str(fb["run"])
+        self.assertEqual(
+            [c[:3] for c in self.changes()],
+            [
+                ["variable", "set", "CI_RUNNER"],
+                ["run", "cancel", rid],
+                ["run", "rerun", rid],
+                ["variable", "set", "CI_RUNNER"],
+                ["run", "rerun", rid],  # attempt 3 waits for the primary, which comes back
+            ],
+        )
+        self.assertEqual(
+            out.count(
+                f"прогон {rid} уходил на запасной уже 1 раз (merge.fallback_attempts_max): его следующая попытка, CI, "
+                "ждёт primary"
+            ),
+            1,
+        )
+        self.assertEqual((fb["attempt"], fb["n"]), (1, 1))
+        self.assertEqual(self.entry(301)["status"], "merged")
 
     def test_a_job_for_other_labels_is_not_moved(self):
         self.runners("offline")
