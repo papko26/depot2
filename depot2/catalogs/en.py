@@ -518,8 +518,7 @@ MESSAGES = {
         "working — new lines in the transcript; silent — not a line for longer than "
         "agents.silent_min; awaits background — its turn ended while background work of its own (a heavy run, "
         "a watch) runs: alive, it resumes when that work is done; waiting — it handed in a car and has more to get "
-        "(agents next), or a locomotive on a siding: its coupled cars have arrived and it can pull more (agents "
-        "carry); "
+        "(agents next) — a car of its queue or its locomotive's tail that has not arrived; "
         "paused — `agents pause`: its line kept, it gets nothing until `agents resume`; finished "
         "— the transcript is closed (the spend is booked on the car; «not settled» — not yet: "
         "`agents settle`); "
@@ -608,10 +607,6 @@ MESSAGES = {
     "agents.st_waiting": "{car} handed in; next — {next} ({depot2} agents next {id})",
     "agents.st_given": "waiting for its message: {car} given at {at} (agents {by})",
     "agents.lead_tail": "the locomotive {car} again, its tail",
-    "agents.st_siding": (
-        "on a siding: its coupled cars have arrived ({n}/{cap}) and it can pull more — its next car: {depot2} agents "
-        "carry {id} REF"
-    ),
     "agents.booked_part": "{id}: {mtok} booked on the car {car} for {turns} turns (on the car in all {total})",
     "agents.busy_queued": "{id} has {ref} in its queue, not started: {depot2} agents uncarry {id} {ref} --why «…»",
     "agents.over_ctx": "context {now} > ceiling {max} (agents.ctx_max): the rest of {id} goes to a fresh agent — {cmd}",

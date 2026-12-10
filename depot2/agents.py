@@ -171,17 +171,16 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
 
     def waits(self, ag, rd):
         """The run handed back and has more to get: a car of its queue still to come (`todo`), the locomotive's tail
-        (`tail_due`), the car the depot gave it after that hand-back (`given`), or — a locomotive whose coupled cars
-        have all arrived and that can pull more — its next car on a siding (`siding`). A run its user stopped does not
-        wait.
+        (`tail_due`) or the car the depot gave it after that hand-back (`given`). One rule for a single car and a
+        locomotive: a run whose queue holds only cars that arrived (with its locomotive — built in its one PR — or on
+        their own) has nothing to get, and its settle finishes it; `agents carry` and `agents next` still give it a car
+        (it reopens). A run its user stopped does not wait.
         """
         if rd is None or not rd["finished"] or rd["stopped_by_user"]:
             return False
         if ag.get("paused"):  # it handed back at its pause: it keeps its slot and waits for `agents resume`
             return True
-        if self.todo(ag) or self.tail_due(ag):
-            return True
-        return self.given(ag, rd) or self.siding(ag) is not None
+        return bool(self.todo(ag)) or self.tail_due(ag) or self.given(ag, rd)
 
     def _arrived(self, ref):
         """The car has arrived (merged, dropped, a terminal stage); a car that is gone has not."""
@@ -205,26 +204,6 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         """
         return (hands(ag) or windows_of(ag)[-1])["car"] != ag["car"] and not self._arrived(ag["car"])
 
-    def siding(self, ag):
-        """A locomotive whose coupled cars have all arrived is over only when it can pull no more — its context over
-        the ceiling (`agents.ctx_max`) or no room to couple (`locomotive.capacity`); else it stands on a siding, alive
-        and ready for its next car (`agents carry`). → the words for its state, or None: not a locomotive, a car of it
-        still to come, or it can pull no more.
-        """
-        from .locomotive import capacity, model_of
-
-        try:
-            _, lc = self.tracks.car(ag["car"])
-        except ValueError:
-            return None
-        refs = list(lc.get("carries") or ())
-        if not refs or not all(self._arrived(r) for r in refs) or self.ctx_unmet(ag):
-            return None
-        cap = capacity(self.cfg, model_of(lc, self.cfg)[0])
-        if cap is not None and len(refs) >= cap:
-            return None
-        return t("agents.st_siding", n=len(refs), cap="∞" if cap is None else cap, id=ag["id"])
-
     def waiting_text(self, ag, rd):
         h = hands(ag)
         if self.given(ag, rd):
@@ -232,9 +211,6 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             return t("agents.st_given", car=h["car"], at=_hm(at.isoformat()), by=by)
         was = (h or windows_of(ag)[-1])["car"]
         q = self.todo(ag)
-        side = None if q or self.tail_due(ag) else self.siding(ag)
-        if side:
-            return side
         nxt = q[0]["car"] if q else t("agents.lead_tail", car=ag["car"])
         return t("agents.st_waiting", car=was, next=nxt, id=ag["id"])
 
