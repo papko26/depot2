@@ -15,8 +15,7 @@ from test_board import GateBase
 from depot2 import briefs, gates, migrate
 from depot2.stack import Stack
 from depot2.storage.search import search
-from depot2.storage.sqlite import STEP_TEXTS
-from depot2.storage.texts import Texts
+from depot2.storage.texts import STEP_TEXTS, Texts
 from depot2.tracks import Tracks
 
 SECTIONS = "# бриф\n\n## Сверка с кодом\n\n## Проверка по принципам\n"
@@ -209,6 +208,67 @@ class MigrateTextsTest(GateBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("не импортирован", out)
         self.assertIsNone(Texts(self.t.state.repository).head(big))
+
+
+class RefTest(GateBase):
+    def test_a_ref_leads_to_the_brief_and_to_nothing_else(self):
+        Tracks(self.t.state, self.t.cfg).add("Работа")
+        self.team("tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief)
+        notes = os.path.join(self.t.dir, "notes.md")
+        rewrite(notes, "# заметки вагона\n")
+        self.team("texts", "put", notes, "--owner", "tr-0001:0")  # a text whose owner is the car
+        rc, out, err = self.team("texts", "show", "tr-0001:0", "--version", "1")
+        self.assertEqual((rc, out), (0, BRIEF_TEXT), err)
+        self.assertIn("заметки", self.team("texts", "show", notes)[1])
+        # a car without a brief: the owner's text is not what the ref leads to
+        self.team("tracks", "car", "add", "tr-0001", "--title", "без брифа")
+        self.team("texts", "put", notes, "--owner", "tr-0001:1")
+        rc, _, err = self.team("texts", "show", "tr-0001:1")
+        self.assertEqual(rc, 1)
+        self.assertIn("нет текста", err)
+
+    def test_the_brief_of_a_car_is_its_own_else_its_objects(self):
+        Tracks(self.t.state, self.t.cfg).add("Работа")
+        self.team("tracks", "car", "add", "tr-0001", "--title", "вагон")
+        self.team("stack", "add", "--title", "объект", "--brief", self.brief)
+        self.team("tracks", "car", "set", "tr-0001:0", "--st", "st-0001")
+        self.assertEqual(briefs.of_ref(self.t.state, "tr-0001:0"), (True, self.brief))
+        self.assertEqual(briefs.of_ref(self.t.state, "st-0001"), (True, self.brief))
+        self.assertEqual(briefs.of_ref(self.t.state, "tr-0001:9"), (False, None))
+        self.assertEqual(self.team("texts", "show", "tr-0001:0")[1], BRIEF_TEXT)
+
+
+class RefusedTest(QueueBase):
+    def test_an_unreadable_or_no_longer_text_file_does_not_stop_the_start(self):
+        self.ok("agents", "start", "tr-0001:1", "--role", "sketch", "--usage", "0.5")
+        aid = "ag-0001"
+        with open(self.brief, "wb") as f:
+            f.write(b"\xff\0 binary now")
+        self.clock.m = 5
+        self.turns([(0, 30), (1, 0)], finished=True)
+        self.ok("agents", "attach", aid, RUN)
+        out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
+        self.assertIn("версия 1", out)  # the last version stays
+        self.assertIn("Его файл теперь не текст", out)  # and the line says so
+        rewrite(self.brief, BRIEF_TEXT)
+        os.chmod(self.brief, 0)
+        if os.access(self.brief, os.R_OK):
+            self.skipTest("the file is readable whatever its mode (root)")
+        version, refused = briefs.version_of(self.t.state, self.t.cfg, self.brief, "test")  # no PermissionError out
+        self.assertEqual(version, 1)
+        self.assertIn("Permission", refused)
+
+    def ok(self, *argv):
+        rc, out, err = self.team(*argv)
+        self.assertEqual(rc, 0, err)
+        return out + err
+
+
+class MarkTest(GateBase):
+    def test_the_mark_of_a_born_depot_is_in_the_depots_time_format(self):
+        with self.t.state.repository.connection() as db:
+            at = db.execute("SELECT value FROM metadata WHERE key=?", (STEP_TEXTS,)).fetchone()[0]
+        self.assertRegex(at, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$")
 
 
 class AtomicTest(GateBase):

@@ -233,21 +233,12 @@ def start_lines(state, cfg, ag, body):
 
     tr = Tracks(state, cfg)
     _, c = tr.car(ag["car"])
-    obj = tr.stack.get(c["st"]) if c.get("st") and tr.stack._dep_open(c["st"]) else {}
     given = ag.get("check") or {}
     pr, repo = given.get("pr"), given.get("repo") or "OWNER/REPO"
     L = [t("checks.start_head", pr=pr, repo=repo, head=str(given.get("head") or "?")[:12])]
     L.append(t("checks.start_diff", cmd=f"gh pr diff {pr} -R {repo}"))
-    brief = c.get("brief") or obj.get("brief")
-    if not brief:
+    if not briefs.of_ref(state, ag["car"])[1]:  # the brief itself is named once, with the rules (cli._texts_given)
         L.append(t("checks.start_no_brief"))
-    else:  # from the database, as every run's brief is (briefs.py): the command that reads it and its version
-        head = briefs.head(state, brief)
-        L.append(
-            t("checks.start_brief", cmd=briefs.show_command(ag["car"], head["version"]), version=head["version"])
-            if head
-            else t("checks.start_brief_none", path=brief, cmd=briefs.import_command(brief))
-        )
     if c.get("carries"):
         L.append(t("checks.start_carries", cars=", ".join(c["carries"])))
     pl = marks.plist(state, cfg)

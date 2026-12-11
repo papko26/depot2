@@ -10,12 +10,9 @@ from urllib.parse import quote_from_bytes
 
 from ..i18n import t
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
-from .texts import CHUNK_BASE
+from .texts import CHUNK_BASE, mark_step
 
 SCHEMA_VERSION = 4
-# The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
-# has run: a depot born at this schema has it from its start, one moved from schema 3 gets it from the step.
-STEP_TEXTS = "data_step.texts"
 # Read only, for `depot2 migrate`, which moves them to today's: 2, before the JSON snapshots beside the rows; 3, before
 # the texts (storage/texts.py) and the one search index over the records and the texts' chunks.
 READABLE = (2, 3, SCHEMA_VERSION)
@@ -312,7 +309,7 @@ class SQLiteRepository:
         self.create(self.path)
         self.enable_wal()
         with self.connection(write=True) as db:  # born at today's storage schema: no brief of before to import
-            db.execute("INSERT INTO metadata(key,value) VALUES(?,datetime('now'))", (STEP_TEXTS,))
+            mark_step(db)
         return True
 
     def read(self, key, default=None):

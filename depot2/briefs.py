@@ -7,13 +7,11 @@ that hands it on (`agents start`, `next`, `role`, `hand`), in `texts sync`, and 
 the file: a brief whose path has no text yet is a gate's «brief not imported: <command>», not a silent pass.
 """
 
-import contextlib
 import os
 
 from . import i18n
 from .i18n import t
-from .storage.sqlite import STEP_TEXTS
-from .storage.texts import NotText, Texts, key_of
+from .storage.texts import REFUSED, STEP_TEXTS, Texts, key_of
 
 KIND = "brief"
 
@@ -57,8 +55,15 @@ def not_imported(path):
 
 
 def note(state, cfg, path, by, lines):
-    """meet(), its line (the version) appended to the command's `lines`."""
-    line = meet(state, cfg, path, by)
+    """meet(), its line (the version) appended to the command's `lines`. A file that is no text is refused as a new
+    brief; one the database already holds keeps its last version, and the line says the file stopped being a text.
+    """
+    try:
+        line = meet(state, cfg, path, by)
+    except ValueError as e:
+        if head(state, path) is None:
+            raise
+        line = t("briefs.refused", path=key_of(path), why=e)
     if line:
         lines.append(line)
 
@@ -75,42 +80,49 @@ def meet(state, cfg, path, by, why=None):
         r = tx.import_file(path, KIND, by=by, why=why)
     except FileNotFoundError:
         return t("briefs.no_file", path=path)
-    except NotText as e:
+    except REFUSED as e:  # not a text, or unreadable: one rule for every importer (storage/texts.py)
         raise ValueError(str(e)) from None
     return t("briefs.imported" if r["changed"] else "briefs.same", path=key_of(path), version=r["version"])
 
 
 def version_of(state, cfg, path, by, why=None):
-    """The version of the brief the depot hands on: it meets the file first (a changed file is a new version), then
-    names what the database holds; None when it holds none (no such file, or one that is no text).
+    """The version of the brief the depot hands on, and what the meeting said against it: it meets the file first (a
+    changed file is a new version), then names what the database holds → (version or None when it holds none, the
+    refusal's words or None). A file that stopped being a text leaves the last version, and the words say so.
     """
-    with contextlib.suppress(ValueError):
+    refused = None
+    try:
         meet(state, cfg, path, by, why)
+    except ValueError as e:
+        refused = str(e)
     h = head(state, path)
-    return h["version"] if h else None
+    return (h["version"] if h else None), refused
 
 
 def of_ref(state, ref):
-    """The key of the brief a car (`tr-0001:3`) or a stack object (`st-0004`) names, or None: `texts show <car>`."""
+    """(whether `ref` names a car (`tr-0001:3`) or a stack object (`st-0004`), the key of its brief or None): the one
+    rule of «a car's brief» — the car's own, else its live stack object's. `texts show <ref>` and the check's start use it.
+    """
     if not state.is_sqlite or not state.repository.available():
-        return None
+        return False, None
     with state.repository.connection() as db:
         row = db.execute(
-            "SELECT c.brief FROM cars c JOIN tracks t ON t.record_id=c.track_record_id WHERE t.id || ':' || c.n=? "
-            "UNION SELECT brief FROM stack_objects WHERE id=?",
-            (ref, ref),
+            "SELECT c.brief, c.st FROM cars c JOIN tracks t ON t.record_id=c.track_record_id WHERE t.id || ':' || c.n=?",
+            (ref,),
         ).fetchone()
-    return row[0] if row and row[0] else None
+        if row is None:
+            row = db.execute("SELECT brief, NULL FROM stack_objects WHERE id=?", (ref,)).fetchone()
+            return row is not None, (row[0] or None) if row else None
+        brief, st = row
+        if not brief and st:
+            obj = db.execute("SELECT brief FROM stack_objects WHERE id=?", (st,)).fetchone()
+            brief = obj[0] if obj else None
+    return True, brief or None
 
 
 def step_done(db):
     """The data step `texts` has run on this database (its metadata key); asked inside a connection."""
     return db.execute("SELECT 1 FROM metadata WHERE key=?", (STEP_TEXTS,)).fetchone() is not None
-
-
-def mark_step(db, at):
-    """The step has run: once, whatever it found; `pending` reads this and not the disk."""
-    db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES(?,?)", (STEP_TEXTS, at))
 
 
 def unimported(state):

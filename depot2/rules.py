@@ -127,7 +127,7 @@ def give(state, cfg, shown, by="agents start"):
     (storage/texts.py, kind `rule`), so the run reads it with `texts show`. → ([(path, version)], [(path, why)] for a
     file the database refuses: a binary, one over texts.max_bytes); a state with no database gives the paths bare.
     """
-    from .storage.texts import NotText, Texts
+    from .storage.texts import REFUSED, Texts
 
     if not (state.is_sqlite and state.repository.available()):
         return [(p, None) for p in shown], []
@@ -135,7 +135,7 @@ def give(state, cfg, shown, by="agents start"):
     for p in shown:
         try:
             given.append((p, tx.import_file(os.path.expanduser(p), KIND, by=by)["version"]))
-        except (NotText, OSError) as e:
+        except REFUSED as e:
             refused.append((p, str(e)))
     return given, refused
 

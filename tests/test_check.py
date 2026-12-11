@@ -217,7 +217,7 @@ class StageRoleTest(CheckBase):
         for part in (
             "Проверить PR #301 (example-org/example-project), голова aaaaaaaaaaaa",
             "Изменения: `gh pr diff 301 -R example-org/example-project`",
-            "Бриф вагона: `depot2 texts show tr-0001:0 --version 1` (версия 1)",
+            "бриф, из базы: `depot2 texts show tr-0001:0 --version 1` (версия 1)",
             "Строки автора (раздел «Проверка по принципам» в PR, 2)",
             "- 5: ок\n- 11: ок\n",
             "- 26 (ворота) Запись не теряется.",

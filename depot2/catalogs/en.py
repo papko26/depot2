@@ -143,6 +143,7 @@ MESSAGES = {
     ),
     "briefs.imported": "brief {path}: version {version}",
     "briefs.same": "brief {path}: version {version}, unchanged",
+    "briefs.refused": "brief {path}: its file is no text now ({why}); the last version stays",
     "briefs.no_file": "brief {path}: no such file, nothing imported",
     "texts.too_big": "{where}: {size} bytes, over texts.max_bytes ({max}): it stays a file",
     "texts.not_utf8": "{where}: not UTF-8 text: it stays a file",
@@ -671,6 +672,7 @@ MESSAGES = {
     ),
     "agents.moved_why": "carried to {id}",
     "agents.say_brief": " Its brief: read it with `{cmd}` (version {version}).",
+    "agents.brief_refused": "Its file is no text now ({why}): that is the last version that was.",
     "agents.brief_none": "Its brief {path} is not in the database yet; import it first: {cmd}",
     "agents.say_next": (
         "Next car: {ref} «{title}» ({role}).{brief} When it is done, hand back a short report on it; "
@@ -3102,8 +3104,6 @@ MESSAGES = {
     "checks.start_diff": (
         "The changes: `{cmd}` (a new commit with code makes the check stale; the base merged in does not)."
     ),
-    "checks.start_brief": "The car's brief: `{cmd}` (version {version})",
-    "checks.start_brief_none": "The car's brief {path} is not in the database yet; import it first: {cmd}",
     "checks.start_no_brief": "The car has no brief: the PR's title and body say what it is for.",
     "checks.start_carries": (
         "A locomotive: it pulls {cars}; a heading that names a car, with a section of its own, gives that car "

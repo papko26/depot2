@@ -516,7 +516,7 @@ def run(state, cfg, dry_run=False, names=None):
 def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
     """The data step `texts` (storage schema 4), once: every brief path a record names that has no text yet is imported
     (kind `brief`, by the one rule of storage/texts.py); a file that is gone or is no text is said and left. The step
-    leaves its mark in the database (`storage.sqlite.STEP_TEXTS`), and `pending` reads that mark, never the disk. planned: the schema
+    leaves its mark in the database (`storage.texts.STEP_TEXTS`), and `pending` reads that mark, never the disk. planned: the schema
     steps above are not on the disk yet (a dry run): it only says so.
     Returns (lines, whether it wrote).
     """
@@ -527,7 +527,7 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
     paths = briefs.unimported(state)
     if dry_run:
         return [t("migrate.texts_due", n=len(paths))], False
-    from .storage.texts import NotText
+    from .storage import texts as texts_
 
     L, done = [], 0
     with state.transaction():  # one write for all of them, and the mark with them
@@ -537,10 +537,10 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
                 done += 1
             except FileNotFoundError:
                 L.append(t("gates.brief_not_found", path=path))
-            except (NotText, OSError) as e:
+            except texts_.REFUSED as e:
                 L.append(t("migrate.texts_refused", path=path, why=e))
         with state.repository.connection(write=True) as db:
-            briefs.mark_step(db, now_iso())
+            texts_.mark_step(db)
     return [t("migrate.texts_done", n=done), *L], True
 
 

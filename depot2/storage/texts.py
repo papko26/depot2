@@ -71,6 +71,23 @@ class NotText(ValueError):
     """The bytes are not a text by the rule (not strict UTF-8, a NUL, over the limit): they stay a file."""
 
 
+# What stops a file from becoming a text, for every importer (the brief's meeting, the rules, the data step, `texts
+# put|sync`): not a text by the rule, or a file that cannot be read (permission, a directory...). A file that is not
+# there at all is a FileNotFoundError, which an importer may say apart.
+REFUSED = (NotText, OSError)
+# The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
+# has run: a depot born at this storage schema has it from its start (sqlite.py, remote.py), one moved from schema 3
+# gets it from the step.
+STEP_TEXTS = "data_step.texts"
+
+
+def mark_step(db):
+    """The one write of that mark, at a depot's birth and at the step's end: when, in the depot's own time format."""
+    from ..store import now_iso  # store imports storage: taken when called
+
+    db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES(?,?)", (STEP_TEXTS, now_iso()))
+
+
 def settings(cfg):
     """(max_bytes, extensions) of the config's `texts` (config.check has checked them), else config.DEFAULTS'."""
     c, d = (cfg or {}).get("texts") or {}, DEFAULTS["texts"]

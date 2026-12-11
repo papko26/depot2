@@ -8,7 +8,7 @@ import sqlite3
 from ..i18n import t
 from .rows import DOMAIN_TABLES
 from .sqlite import APPLICATION_ID, SCHEMA, SCHEMA_VERSION, SQLiteRepository
-from .texts import index_chunks
+from .texts import index_chunks, mark_step
 
 
 def statements(script):
@@ -79,6 +79,7 @@ class RemoteRepository(SQLiteRepository):
                     db.execute(sql)
                 db.execute("INSERT INTO metadata(key,value) VALUES('application_id',?)", (str(APPLICATION_ID),))
                 db.execute("INSERT INTO metadata(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
+                mark_step(db)  # born at today's storage schema: no brief of before to import
                 db.commit()
             except BaseException:
                 db.rollback()

@@ -97,7 +97,9 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         self.worktree_made: list[str] = []  # start, role: what was done for the car's worktree (make_worktree)
         self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
         self.rules_given: list = []  # start: the rules handed on, [(path, version in the database)]
-        self.brief_given = None  # start: the car's brief handed on, (ref, path, version in the database), or None
+        self.brief_given = (
+            None  # start: the car's brief handed on, (ref, path, version in the database, the refusal's words), or None
+        )
         self.hand_done: list = []  # hand: the cars handed in that go over with the rest (hand_text)
         self.usage_read = False  # the window was read by agents.usage_cmd (usage_now): its history row says so
         self.model_from = None  # start: where the run's model comes from (locomotive.run_model)
@@ -996,7 +998,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
         self.worktree_made = self.make_worktree(ag, c, role)
-        self.give_texts(c, ref)
+        self.give_texts(ref)
         if self.rules_named[0]:
             ag["rules"] = list(self.rules_named[0])
         self.data["next"] = int(self.data["next"]) + 1

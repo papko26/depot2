@@ -136,12 +136,14 @@ def _texts_given(ags):
 
     out = []
     if ags.brief_given:
-        ref, path, version = ags.brief_given
+        ref, path, version, refused = ags.brief_given
         out.append(
             t("cli.agent_brief", cmd=briefs.show_command(ref, version), version=version)
             if version is not None
             else t("cli.agent_brief_none", path=path, cmd=briefs.import_command(path))
         )
+        if refused:
+            out.append("⚠ " + t("agents.brief_refused", why=refused))
     items = [
         t("cli.agent_rule_item", cmd=briefs.show_command(key_of(p), v), version=v if v is not None else "—")
         for p, v in ags.rules_given
@@ -191,12 +193,10 @@ def cmd_texts(state, cfg, a):
             state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
         return _texts_refused(r["refused"])
     if act in ("show", "log"):
-        keys = texts.find(a.key)
-        if not keys:  # a car's or an object's ref: its brief
-            from . import briefs
+        from . import briefs
 
-            key = briefs.of_ref(state, a.key)
-            keys = [key] if key and texts.head(key) else []
+        named, key = briefs.of_ref(state, a.key)  # a car's or an object's ref leads to its brief and to nothing else
+        keys = ([key] if key and texts.head(key) else []) if named else texts.find(a.key)
         if not keys:
             raise ValueError(t("cli.texts_none", text=a.key))
         if len(keys) > 1:
