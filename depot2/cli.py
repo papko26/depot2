@@ -660,6 +660,10 @@ def cmd_stack(state, cfg, a):
                     t("cli.stack_post_blocked", id=a.id, car=f"{trk['id']}:{c['n']}", gates=", ".join(gate))
                 )
         reading = _post_reading(state, cfg, stk, a.id, pr)
+        scan = _post_scan(state, cfg, stk, a, pr, reading)
+        if scan is not None and scan["wrote"]:  # kept when the gates refuse the post: committed, the stack read anew
+            state.commit("team: scan {} (stack post): {}".format(a.id, scan["side"]["filed"]["verdict"]))
+            stk, tr = Stack(state, cfg), Tracks(state, cfg)
         o = stk.post(
             a.id,
             reason=a.reason,
@@ -669,6 +673,7 @@ def cmd_stack(state, cfg, a):
             why=a.why,
             dod=_dod(a),
             principles=reading.verdict if reading else None,
+            scan=scan["verdict"] if scan else None,
         )
         _forced_line(a.id, stk.last_forced, a.why)
         print(
@@ -800,6 +805,35 @@ def _post_reading(state, cfg, stk, oid, pr):
     return reading
 
 
+def _post_scan(state, cfg, stk, a, pr, reading):
+    """The depot's own scan of the PR's head at `stack post` (headscan.py), on the PR as the reading read it: None
+    when its rule does not count for the object (or it is in the merge queue already); the words of `--scan` are then
+    the DoD's, else the scan's.
+    """
+    from . import headscan
+
+    if a.id in stk.mq_index()["st"] or not pr:
+        return None
+    side = (reading.side or {}) if reading else {}
+    g = headscan.gate(
+        state,
+        cfg,
+        a.id,
+        pr,
+        "stack post",
+        repo=reading.repo if reading else None,
+        head=reading.head if reading else None,
+        now=side.get("now"),
+    )
+    if g is None:
+        return None
+    if getattr(a, "scan", None) is not None:
+        print(t("headscan.words", words=a.scan))
+    for line in g["lines"]:
+        print(line)
+    return g
+
+
 def _yes_no(text, flag):
     """`--docs yes|no` and the like: a bool, or None when the flag was not given."""
     from .stack import parse_yes_no
@@ -871,6 +905,12 @@ def cmd_car(state, cfg, a):
     )
     for line in car.tracks.pop_follow_lines():  # the cars a locomotive pulls followed it
         print(line)
+    if stage == "check":  # the depot's own scan of the PR's head, on the way in (headscan.py)
+        from . import headscan
+
+        g = headscan.gate(state, cfg, a.id, None, "car stage")
+        for line in g["lines"] if g else ():
+            print(line)
     print()
     print(CarService(state, cfg, a.id).show(), end="")
     state.commit(f"team: car stage {a.id} {stage}")
@@ -1585,7 +1625,7 @@ def _cmd_check(state, cfg, a):
         raise ValueError(t("cli.check_either"))
     car, rec = marks.holder(state, cfg, a.ref)
     ref = car.car_ref or a.ref
-    side = None
+    side, g = None, None
     if a.agent or a.file:
         if not (a.agent and a.file) or a.line or a.pr or a.why:
             raise ValueError(t("cli.check_agent_file"))
@@ -1612,7 +1652,19 @@ def _cmd_check(state, cfg, a):
             print(line)
         if reading.error:
             raise ValueError(reading.error)
-        wrote = reading.save("tracks car check")
+        from . import headscan
+
+        g = headscan.gate(
+            state,
+            cfg,
+            ref,
+            pr,
+            "tracks car check",
+            repo=reading.repo,
+            head=reading.head,
+            now=(reading.side or {}).get("now"),
+        )
+        wrote = reading.save("tracks car check") or bool(g and g["wrote"])
         side = reading.side
         what = f"PR #{pr}"
     elif a.rest:
@@ -1646,6 +1698,12 @@ def _cmd_check(state, cfg, a):
         side = checks.side(cfg, car.recs(), car.stage(), rec)
     print()
     print(marks.md(ref, marks.of(rec, marks.plist(state, cfg), side)), end="")
+    from . import headscan
+
+    sd = g["side"] if a.from_pr and g and g["side"].get("stage") == car.stage() else car.scan()
+    sc = headscan.view(sd, ref, cfg) if sd is not None else None
+    if sc is not None:  # the depot's scan of the PR's head, beside the checker's marks
+        print(sc["line"])
     if wrote:
         state.commit(f"team: tracks car check {ref} ({what})")
     return 0

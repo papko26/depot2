@@ -265,13 +265,16 @@ class CarService:
                 "notes": gates.dor_notes(self.stack, obj=self.obj, car=self.car),
             }
         if s in ON_SLOT and self.obj is not None:
-            v, d = self.verdict(), self.docs()
+            from .... import headscan
+
+            v, d, sc = self.verdict(), self.docs(), self.scan()
+            sv = headscan.verdict(sc, self.car_ref or self.ref) if sc and sc["rule"] else None
             return {
                 "name": "DoD",
                 "to": "acceptance",
                 "items": list(gates.dod_items(self.cfg)),
-                "unmet": gates.dod_unmet(self.cfg, self.obj, principles=v, docs=d),
-                "handed": gates.dod_cells(self.cfg, self.obj, principles=v, docs=d),
+                "unmet": gates.dod_unmet(self.cfg, self.obj, principles=v, docs=d, scan=sv),
+                "handed": gates.dod_cells(self.cfg, self.obj, principles=v, docs=d, scan=sv),
             }
         return None
 
@@ -294,6 +297,23 @@ class CarService:
         if not hasattr(self, "_plist"):
             self._plist = marks.plist(self.state, self.cfg)
         return marks.of_car(self.cfg, rec, self._plist, self.recs(), self.stage())
+
+    def scan(self):
+        """The depot's own scan of the car's PR head (headscan.py) as the views read it, no GitHub: its side, None for
+        an object that left the stack.
+        """
+        from .... import headscan
+
+        rec = self.car if self.car is not None else self.obj
+        if rec is None:
+            return None
+        return headscan.of_car(self.cfg, rec, self.recs(), self.stage())
+
+    def scan_view(self):
+        from .... import headscan
+
+        sd = self.scan()
+        return headscan.view(sd, self.car_ref or self.ref, self.cfg) if sd is not None else None
 
     def gate_lines(self):
         return views.gate_lines(self)

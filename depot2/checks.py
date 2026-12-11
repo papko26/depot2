@@ -13,11 +13,12 @@ agents' role `check`, and the checker's marks the gates count for priority 1 (`g
   marks.split: a part per car it pulls). The marks go on the car (`check`: the agent, its run, when, the PR, its head,
   the PR's own changes, the marks), never into the PR body (its author edits that); a «violated» of priority 1 sends
   the car back to the build with its line for the reason, and the next check is a new agent's.
-- Stale (`staleness`): a check is bound to the PR's own changes against its base — `changes_id`, the rule of
-  `git patch-id --stable` on `gh pr diff` (whitespace, line numbers and the files' order ignored). A commit that
-  changes them makes the check stale and the gates do not count it; the base merged into the branch with the PR's own
-  changes as they were keeps it (the head moved, the changes did not). The gates read it (`stack post`, `merge add`,
-  `tracks car check REF --from-pr`); the views do not call GitHub and show the head the check was filed on.
+- Stale (`staleness`, its rule `stale_of`; the depot's scan of the PR's head goes by it too, headscan.py): a check is
+  bound to the PR's own changes against its base — `changes_id`, the rule of `git patch-id --stable` on `gh pr diff`
+  (whitespace, line numbers and the files' order ignored). A commit that changes them makes the check stale and the
+  gates do not count it; the base merged into the branch with the PR's own changes as they were keeps it (the head
+  moved, the changes did not). The gates read it (`stack post`, `merge add`, `tracks car check REF --from-pr`); the
+  views do not call GitHub and show the head the check was filed on.
 """
 
 import hashlib
@@ -136,12 +137,26 @@ def changes_now(state, cfg, n, branch=None, repo=None, head=None):
     return {"repo": repo, "head": head, "changes": changes_id(pr_diff(state, cfg, n, repo))}
 
 
-def staleness(state, cfg, n, filed, branch=None, repo=None, head=None):
-    """(stale, now, error) of the check `filed` against PR N as it is now: the same head — fresh, with no diff read;
-    else the PR's own changes against the ones it was filed on. error: why they could not be read (stale None).
+def stale_of(filed, now):
+    """The one rule of freshness for what is bound to a PR's head and own changes — the checker's marks, the depot's
+    scan (headscan.py): the same head is fresh; else stale when the PR's own changes now ({head, changes}) differ from
+    the ones it was bound to (none read: stale). The base merged in moves the head, not the changes.
+    """
+    if now.get("head") and now["head"] == filed.get("head"):
+        return False
+    return now.get("changes") is None or now["changes"] != filed.get("changes")
+
+
+def staleness(state, cfg, n, filed, branch=None, repo=None, head=None, now=None):
+    """(stale, now, error) of `filed` (a check, a scan) against PR N as it is now (stale_of): the same head — fresh,
+    with no diff read; else the PR's own changes against the ones it was bound to. now: the PR as the caller read it
+    already ({repo, head, changes}: another record's freshness read it), else read here. error: why it could not be
+    read (stale None).
     """
     from .marks import MarksError
 
+    if now is not None and now.get("head") and "changes" in now:
+        return stale_of(filed, now), now, None
     try:
         if repo is None or head is None:
             repo, head = pr_head(state, cfg, n, branch)
@@ -150,7 +165,7 @@ def staleness(state, cfg, n, filed, branch=None, repo=None, head=None):
         now = changes_now(state, cfg, n, branch, repo, head)
     except MarksError as e:
         return None, None, str(e)
-    return now["changes"] is None or now["changes"] != filed.get("changes"), now, None
+    return stale_of(filed, now), now, None
 
 
 # --- the checker: a fresh agent ---------------------------------------------------------------------------------

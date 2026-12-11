@@ -7,7 +7,8 @@ DoR, the definition of ready: the way into the build from a planning stage (bogi
   project    the stage «project» passed where it is required: size L, or `car needs-project`
   checks     the brief has the sections of the three checks (`gates.checks_since`: only for cars added from that day)
 DoD, the definition of done: the way into the acceptance:
-  ci, heavy, scan, shots   what the run handed in (`stack post --ci --heavy --scan --shots`; «n/a» where not needed)
+  ci, heavy, scan, shots   what the run handed in (`stack post --ci --heavy --scan --shots`; «n/a» where not needed);
+                           under the checker's rule `scan` is the depot's own scan of the PR's head (headscan.py)
   principles               the car's marks by the principles (marks.py): priority 1 are gates
   docs                     a car whose docs are needed goes through the stage «docs» first
 The columns' limits: the build's slots (`stack.slots`), the acceptance's post-stack places (`stack.post_max`).
@@ -97,9 +98,16 @@ def dod_items(cfg):
     return tuple(DOD if items is None else items)
 
 
-def dod_unmet(cfg, obj, principles=None, docs=None):
+def dod_unmet(cfg, obj, principles=None, docs=None, scan=None):
+    """What holds the DoD. scan: the depot's own scan's verdict (headscan.verdict) when its rule counts for the car —
+    then the words handed in for `scan` do not.
+    """
     out = []
     for item in dod_items(cfg):
+        if item == "scan" and scan is not None:
+            if not scan["passed"]:
+                out.append("{}: {}".format(ITEM_LABELS.get(item, item), scan["why"]))
+            continue
         if item == "principles":
             if principles is None:
                 out.append(t("gates.cell_principles", cell=t("gates.unchecked")))
@@ -118,10 +126,12 @@ def dod_unmet(cfg, obj, principles=None, docs=None):
     return out
 
 
-def dod_cells(cfg, obj, principles=None, docs=None):
+def dod_cells(cfg, obj, principles=None, docs=None, scan=None):
     out = []
     for i in dod_items(cfg):
-        if i == "principles":
+        if i == "scan" and scan is not None:
+            out.append("{} {}".format(ITEM_LABELS.get(i, i), scan["cell"]))
+        elif i == "principles":
             out.append(t("gates.cell_principles", cell=principles["cell"] if principles else t("gates.unchecked")))
         elif i == "docs":
             if docs and docs["need"]:

@@ -206,9 +206,8 @@ class TrialsMixin:
         its tree is on GitHub already, in the two branches it merges (each pushed after its scan). The whole tree's
         scan (merge.scan_args) is the PR's own, at its turn. Stop when not CLEAN.
         """
-        from .backup import _nice
-        from .merge import Stop
-        from .push import export_range, is_clean
+        from .merge import Stop, run_scan
+        from .push import export_range
 
         if self.m.get("scan") is False:  # the project chose to push without a scan
             return
@@ -217,13 +216,14 @@ class TrialsMixin:
         d = tempfile.mkdtemp(prefix="merge-trial-scan-")
         try:
             export_range(tw, None, head, d, spec=[head, "--not"] + [p for p in parents if p])
-            argv = [os.path.expanduser(self.m["scan"])] + [x.replace("{dir}", d) for x in self.m["trial_scan_args"]]
-            if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
+            verdict, argv, _ = run_scan(
+                self.sh, [self.m["scan"], *self.m["trial_scan_args"]], int(self.m["scan_timeout_s"]), dir=d
+            )
+            if verdict == "missing":
                 raise Stop(t("merge.no_scan", scan=argv[0]))
-            code, out, _ = self.sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=int(self.m["scan_timeout_s"]))
-            if code is None:
+            if verdict == "timeout":
                 raise Stop(t("merge.scan_timeout", name=name, s=int(self.m["scan_timeout_s"])))
-            if not is_clean(out):  # its lines name private things: only the verdict
+            if verdict != "clean":  # its lines name private things: only the verdict
                 raise Stop(t("mergetrials.scan_not_clean", name=name))
         finally:
             shutil.rmtree(d, ignore_errors=True)

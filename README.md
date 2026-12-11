@@ -192,7 +192,8 @@ history of moves; `depot2 board` (and the web view) shows every live car in the 
 is met, the *project* stage passed where required, the brief has the sections of the checks); moving into the
 acceptance passes the DoD (definition of done: CI, the heavy test run, the scan, screenshots, the principles' marks,
 the docs — each item on or off in `gates.dod`); with `gates.principles_by: check` a car enters the acceptance from the
-stage *check* only (below). The gates are soft: `--force --why "…"` passes one and records it.
+stage *check* only, and the scan item is the depot's own scan of the PR's head there (below). The gates are soft:
+`--force --why "…"` passes one and records it.
 
 **The stack** holds the executors' lines (`stack.slots`), a queue of tasks waiting for one (`stack.queue_max`), and the
 post-stack: PRs that wait only for the owner's merge and hold no line (`stack.post_max`). A task in the queue starts on
@@ -224,6 +225,23 @@ not. A priority 1 «violated» sends the car back to its build with the checker'
 `car show` and the web view show both sides, a «≠» where they part. A mark by hand (`tracks car check REF N MARK --why
 "…"`) is the owner's word and beats both. The cars handed in before the day `gates.principles_since` keep the author's
 lines (null: every car); no record changes form, so nothing is migrated.
+
+**The depot's scan** (the same rule and day; the DoD has `scan`, and `merge.scan` is not `false`). The stage *check*
+holds a second independent check: the private scan of the PR's head, run by the depot itself, so the DoD's `scan`
+counts its verdict, not the words of `stack post --scan` (they are printed as overridden). The depot scans as the car
+moves into the stage *check* and at the gates (`stack post`, `merge add`, `tracks car check REF --from-pr`) when the
+scan on the car is missing, stale or an error; stale goes by the check's rule (a commit with code; the base merged in
+keeps it). It reads the head's tree where the PR is open (the project's repo or one of `pr_repos`), as GitHub
+archives it (`gh api repos/OWNER/NAME/tarball/SHA`), into a throwaway folder removed after the scan, and runs
+`merge.scan` with `gates.scan_args` (`{dir}`: that folder). Its last line exactly `CLEAN` is clean; another last line
+with exit 0 or 1 is dirty; anything else (another exit code, `merge.scan_timeout_s`, no scan, no tree) is an error,
+which holds the gates and is tried again at the next one. The car keeps the verdict, the exit code or why it could not
+run, the PR, its head and own changes, when, which gate and which command — never what the scan found: the depot's
+records go into its backup, whose own scan would stop on a finding. A dirty scan at the stage *check* sends the car
+back to its build (as a checker's «violated» does); past it the gate holds. The views (`car show`, `tracks car check`,
+the board, the web view) read the record only, beside the checker's marks, and a dirty or failed scan's line ends with
+a command that shows the findings in your console. `merge.scan: false` keeps the words; the merge queue's own scan
+before its push stays (it scans the tree with the base merged in).
 
 **Decisions** (`dec-`) are the owner's decisions, append-only; `depot2 decisions` reads them with their links.
 
@@ -536,7 +554,8 @@ The config is read in layers, each deep-merged over the one before:
 | `locomotive.sizes`, `locomotive.solo` | `["S", "doc"]`, `[]` | the sizes a pulled car may have; what rides alone (tracks, cars, trains) |
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes: its lines, its queue, its post-stack |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
-| `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)); the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
+| `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)), whose stage also counts the depot's own scan of the PR's head for the DoD's `scan`; the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
+| `gates.scan_args` | `["{dir}"]` | the args of `merge.scan` for the depot's scan of a PR's head at the stage *check* (`{dir}`: the head's tree, a plain folder) |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
 | `language` | `en` | the language of every message: `en` or `ru` (`$DEPOT2_LANG` beats it) |
 | `command` | `depot2` | how the command is typed in every hint, in `--help` and in the web view: a project that runs depot2 through its own entry point names that one (`python3 tools/run.py`) |
@@ -1033,7 +1052,7 @@ The command line's words in both languages, with the keys the data use:
 | `project` | project | проект | checked against the code, the other cars and the principles |
 | `build` | build | сборка | an executor's run, a branch, a PR |
 | `docs` | docs | документация | the docs of the change (optional) |
-| `check` | check | проверка | a fresh run's marks of the PR by the principles (optional, `gates.principles_by: check`) |
+| `check` | check | проверка | a fresh run's marks of the PR by the principles and the depot's own scan of its head (optional, `gates.principles_by: check`) |
 | `acceptance` | acceptance | приёмка | the PR waits for the owner (the post-stack) |
 | `queued` | queued | в очереди | in the merge queue (typed «на путях», its former name, it is still read) |
 | `rolling` | rolling | в пути | merged, rolling out |
@@ -1258,6 +1277,7 @@ depot2/modules/railway/cars/
 depot2/executors/    the executor interface; cli_agent.py, the bundled adapter
 depot2/hooks.py      the plugin interface
 depot2/checks.py     the principles' check by a fresh run: its rule, its staleness, its filing
+depot2/headscan.py   the depot's own scan of a PR's head at the stage check: its rule, its run, its record
 depot2/web/          the web view's one page (HTML, CSS and JS, nothing from outside)
 examples/demo/       make-demo.sh: an invented project's depot; builder-rules.md, its rules for builders
 examples/plugins/    example_checks.py: a neutral plugin

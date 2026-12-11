@@ -129,6 +129,10 @@ DEFAULTS = {
         # score). principles_since (YYYY-MM-DD): a car handed in before that day keeps the author's; null: every car.
         "principles_by": "author",
         "principles_since": None,
+        # Under that rule ("check", its day) the DoD's `scan` counts the depot's own scan of the PR's head at the stage
+        # «check» (headscan.py), not the words of `stack post --scan`: merge.scan run with these args ({dir}: the
+        # head's tree, a plain folder, as GitHub archives it); merge.scan false: the words count as before.
+        "scan_args": ["{dir}"],
     },
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
     "team_stack": {"slots": 2, "queue_max": 4},
@@ -572,6 +576,9 @@ def check(cfg):
             raise ValueError(t("config." + key, got=repr(since)))
     if cfg["gates"].get("principles_by", "author") not in ("author", "check"):
         raise ValueError(t("config.principles_by", got=repr(cfg["gates"].get("principles_by"))))
+    gsa = cfg["gates"].get("scan_args", ["{dir}"])
+    if not isinstance(gsa, list) or not all(isinstance(x, str) for x in gsa) or not any("{dir}" in x for x in gsa):
+        raise ValueError(t("config.gates_scan_args"))
     if not isinstance(cfg["usage"]["mtok_per_pct"], (int, float)) or cfg["usage"]["mtok_per_pct"] <= 0:
         raise ValueError(t("config.mtok_per_pct"))
     if not isinstance(cfg["usage"]["usd_per_mtok"], (int, float)) or cfg["usage"]["usd_per_mtok"] <= 0:

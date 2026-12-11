@@ -20,6 +20,8 @@
   the calls that ask for exactly those fields); "gh_error": {"<cmd> <sub>": [text, …]}:
   each next call fails with the next text and does nothing (GitHub's own error); "gh_error_late": the same, but the
   call is done first (GitHub did it and answered with an error anyway);
+- "trees": {"<sha>": {"<path>": "<text>"}} ("*": any other head): `api repos/O/R/tarball/SHA` prints the head's tree
+  as GitHub archives it, a .tar.gz under a top folder O-R-<sha7> (no tree for the head: HTTP 404);
 - "after_merge": {"net_fail": {…}, "gh_error": {…}}: put into the state once a `pr merge` went through (GitHub
   fails right after a merge); "head_lag": {"301": n}: the next n `pr view` calls of the open PR show the parent of
   its head (GitHub has not seen the last push yet);
@@ -431,8 +433,33 @@ def variable_set(d, argv):
     return 0
 
 
+def tarball(d, path):
+    """GitHub's archive of a head: its files under one top folder, gzipped, on stdout."""
+    import io
+    import tarfile
+
+    parts = path.split("/")  # repos/O/R/tarball/SHA
+    sha = parts[4]
+    trees = d.get("trees") or {}
+    tree = trees.get(sha, trees.get("*"))
+    if tree is None:
+        return fail(f"HTTP 404: Not Found (https://api.github.com/{path})")
+    buf = io.BytesIO()
+    top = f"{parts[1]}-{parts[2]}-{sha[:7]}"
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name in sorted(tree):
+            data = tree[name].encode("utf-8")
+            info = tarfile.TarInfo(f"{top}/{name}")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    sys.stdout.buffer.write(buf.getvalue())
+    return 0
+
+
 def api(d, argv):
     path = next(a for a in argv[1:] if not a.startswith("--"))
+    if path.startswith("repos/") and "/tarball/" in path:
+        return tarball(d, path)
     if path.split("?")[0].endswith("/actions/runners"):
         return out([{"total_count": len(d.get("runners", [])), "runners": d.get("runners", [])}])
     if "/actions/runs/" in path and "/jobs" in path:
