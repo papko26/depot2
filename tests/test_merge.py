@@ -1418,6 +1418,8 @@ class ConflictTest(MergeBase):
         with st.transaction():
             res.data["items"].append(it)
             res._save()
+        with st.repository.connection(write=True) as db:  # a depot of before: the step `tree` has not run
+            db.execute("DELETE FROM metadata WHERE key=?", ("data_step.tree",))
         self.assertTrue(migrate.pending(State(self.t.dir)))
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, out + err)

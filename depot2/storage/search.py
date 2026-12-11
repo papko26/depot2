@@ -17,6 +17,7 @@ import urllib.request
 
 from ..config import DEFAULTS
 from ..i18n import t
+from .texts import BRIEF_KIND, BRIEF_OWNERS
 
 
 def embedding_config(cfg):
@@ -140,6 +141,19 @@ def _heads(db, ids, kind, stage):
     return out
 
 
+def _briefs_named(db, keys):
+    """{brief key: [the refs of the cars and stack objects that name it]}: a brief's hit says whose it is."""
+    out: dict = {}
+    for i in range(0, len(keys), LOOKUP_BATCH):
+        part = keys[i : i + LOOKUP_BATCH]
+        marks = ",".join("?" * len(part))
+        for key, ref in db.execute(
+            f"SELECT brief, ref FROM ({BRIEF_OWNERS}) WHERE brief IN ({marks}) ORDER BY 1, 2", part
+        ).fetchall():
+            out.setdefault(key, []).append(ref)
+    return out
+
+
 def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
     """The FTS5 hits, best first (a record whose reference is the query itself before all): one per record, one per
     text (its best chunk). The index ranks every hit alone (bm25, no join); the heads are looked up a batch at a time
@@ -185,14 +199,17 @@ def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
                 [match, *ids],
             ).fetchall()
         )
+    named = _briefs_named(db, [r[2][1] for r in picked if r[2][0] == "text" and r[2][2] == BRIEF_KIND])
     out = []
     for rid, score, head in picked:
         if head[0] == "entity":
             out.append({"ref": head[1], "type": head[2], "stage": head[3], "title": head[4],
                         "excerpt": excerpts.get(rid, ""), "score": -score})  # fmt: skip
         else:
-            out.append({"ref": head[3] or head[1], "type": head[2], "stage": None, "title": head[5],
-                        "excerpt": excerpts.get(rid, ""), "score": -score, "key": head[1], "version": head[4]})  # fmt: skip
+            refs = named.get(head[1], [])  # a brief: the cars and objects that name it
+            out.append({"ref": head[3] or (refs[0] if refs else head[1]), "type": head[2], "stage": None,
+                        "title": head[5], "excerpt": excerpts.get(rid, ""), "score": -score, "key": head[1],
+                        "version": head[4], **({"refs": refs} if refs else {})})  # fmt: skip
     return out
 
 

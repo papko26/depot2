@@ -10,6 +10,8 @@ texts of the database too (storage/texts.py), keyed by their path in the depot: 
 import re
 from typing import Protocol
 
+from .texts import ARCHIVE_KIND, CHARACTER_KIND, REFLECTION_KIND, RESOLUTION_KIND, ROUND_KIND
+
 DATABASE = "depot.sqlite3"
 DOCUMENTS = frozenset(
     f"{name}.json"
@@ -100,13 +102,13 @@ def depot_text(key):
         return None
     top = parts[0]
     if top in ("rounds", "reflections") and len(parts) >= 3 and key.endswith(".md") and "raw" not in parts[2:-1]:
-        return ("round" if top == "rounds" else "reflection"), parts[1]
+        return (ROUND_KIND if top == "rounds" else REFLECTION_KIND), parts[1]
     if top == "characters" and len(parts) == 3 and parts[2] in CHARACTER_TEXTS:
-        return "character", parts[1]
+        return CHARACTER_KIND, parts[1]
     if top == RESOLUTION_DIR and len(parts) == 2 and RE_RESOLUTION.match(parts[1]):
-        return "resolution", parts[1]
+        return RESOLUTION_KIND, parts[1]
     if (len(parts) == 1 and key in ARCHIVES) or (top in ARCHIVE_DIRS and len(parts) == 2):
-        return "archive", None
+        return ARCHIVE_KIND, None
     return None
 
 

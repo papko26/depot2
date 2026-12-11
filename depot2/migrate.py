@@ -4,10 +4,13 @@ before into its SQLite database, run by `migrate` or before the first command th
 The steps of the schemas read and write the files of before (FileState): a depot of files runs them in place, then its
 files go into the database, each read back and compared before they leave the tree (its git keeps them); a database of
 an older schema is exported to files, brought to today's form there and loaded into a new database that replaces it.
-The texts born in the depot that its tree still holds as files (storage.depot_text: a round's and a reflection's
-Markdown, a character's spec and portrait with the versions of its history/, a merge resolution that is UTF-8, the
-archives of before) are such files too: each becomes a text (storage/texts.py), read back and compared byte for byte,
-before it leaves the tree. The raw streams and a resolution that is not a text (a picture) stay files.
+
+Then the data steps, each once, each leaving its mark in the database (storage.texts.DATA_STEPS), which `pending` reads
+and never the disk: `tree`, the texts a depot2 of before left in the depot's tree as files (storage.depot_text: a
+round's and a reflection's Markdown, a character's spec and portrait with the versions of its history/, a merge
+resolution that is UTF-8, the archives of before), each becoming its text (storage/texts.py), read back and compared
+byte for byte, before it leaves the tree (the raw streams and a resolution that is not a text stay files); `texts`, the
+briefs the records name.
 
 Each step reads the data of one schema and writes the next, with a history row that keeps what it moved; a step that
 has nothing to move says so. A reading never migrates: the web view answers 503 and a reading command says «the depot
@@ -22,7 +25,7 @@ import shutil
 import sqlite3
 import tempfile
 
-from . import i18n
+from . import briefs, i18n
 from . import priority as pri
 from .i18n import t
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -134,14 +137,17 @@ def version_text(state):
     «6, in a database of storage schema 2» while its database is of an older storage schema.
     """
     v = version(state)
-    files = legacy(state)
-    tree = tree_texts(files)
-    if len(files) > len(tree):
+    if legacy(state):
         return t("migrate.in_files", v=v)
     old = db_behind(state)
     if old:
         return t("migrate.in_old_db", v=v, db=old, now=STORAGE_SCHEMA)
-    return t("migrate.in_tree", v=v) if tree else v
+    from .storage.texts import STEP_TREE
+
+    due = () if pending_schema(state) else steps_due(state)
+    if STEP_TREE in due:
+        return t("migrate.in_tree", v=v)
+    return t("migrate.in_briefs", v=v) if due else v
 
 
 def db_behind(state):
@@ -154,12 +160,26 @@ def db_behind(state):
     return stored if stored in STORAGE_READABLE and stored < STORAGE_SCHEMA else None
 
 
+def steps_due(state):
+    """The data steps (storage.texts.DATA_STEPS) whose mark the depot's database lacks: the one rule, by the marks alone,
+    none of the disk.
+    """
+    from .storage.texts import steps_due as due
+
+    return due(state.repository) if state.is_sqlite else ()
+
+
+def pending_schema(state):
+    """The schema steps or the move into the database are due (not the data steps: steps_due)."""
+    if legacy(state) or db_behind(state):
+        return True
+    v = version(state)
+    return v is not None and v < SCHEMA
+
+
 def pending(state):
     with state.snapshot():  # its checks in one read transaction: one connection, not one per check
-        if legacy(state) or db_behind(state):
-            return True
-        v = version(state)
-        return v is not None and v < SCHEMA
+        return pending_schema(state) or bool(steps_due(state))
 
 
 def _exists(state, name):
@@ -188,8 +208,48 @@ def _head(state, name):
 
 # --- the files of before → the database -------------------------------------------------------------------------
 
-STATE_DIRS = ("rounds", "reflections", ".backup", "characters", "merge-resolutions", "exports", "seed")
+STATE_DIRS = ("rounds", "reflections", ".backup", "characters")
+TREE_DIRS = ("rounds", "reflections", "characters", "merge-resolutions", "exports", "seed")  # tree_files' folders
 TEXT_READ = 1 << 16  # a file is read this many bytes at a time to tell whether it is a text (is_text)
+
+
+def legacy(state):
+    """{key: path}: the state's files of before SQLite still in the depot's directory (the keys the database keeps,
+    storage.managed). A depot that has none is read from its database alone.
+    """
+    from .storage import managed
+
+    root = state.root
+    out = {}
+    if not os.path.isdir(root):
+        return out
+    for name in sorted(os.listdir(root)):
+        p = os.path.join(root, name)
+        if managed(name) and os.path.isfile(p):
+            out[name] = p
+    for top in STATE_DIRS:
+        base = os.path.join(root, top)
+        if not os.path.isdir(base):
+            continue
+        for d, dirs, names in os.walk(base):
+            prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
+            # Every command asks this: the folders managed() never takes are not walked (a round's raw/, anything
+            # below characters/<id>/), each folder's key prefix made once.
+            if top in ("rounds", "reflections"):
+                dirs[:] = [x for x in dirs if x != "raw"]
+            elif top == "characters" and prefix.count("/") > 1:
+                dirs[:] = []
+            dirs.sort()
+            for n in sorted(names):
+                key = prefix + n
+                if managed(key):
+                    p = os.path.join(d, n)
+                    if os.path.isfile(p):
+                        out[key] = p
+    from .storage.texts import export_files as text_files
+
+    out.update(text_files(root))  # the texts of an export laid in the depot's top (a restore): the database takes them
+    return out
 
 
 def is_text(path, max_bytes):
@@ -211,72 +271,54 @@ def is_text(path, max_bytes):
         return False
 
 
-def legacy(state):
-    """{key: path}: the state's files of before SQLite still in the depot's directory (the keys the database keeps,
-    storage.managed) and the texts born in the depot its tree still holds as files (storage.depot_text, and a portrait's
-    versions in history/: storage.portrait_version) whose bytes are texts by the rule. A depot that has none is read
-    from its database alone.
+def tree_files(state, cfg=None):
+    """{key: path}: the texts born in the depot that its tree holds as files (storage.depot_text, and a portrait's
+    versions in history/: storage.portrait_version) whose bytes are texts by the rule (is_text). Only the data step
+    `tree` walks the tree for them (pending reads its mark): a round's raw/ is never walked, nor anything below
+    characters/<id>/ but its history/, nor any folder in the others.
     """
-    from .storage import depot_text, managed, portrait_version
+    from .storage import depot_text, portrait_version
     from .storage.texts import settings
 
     root = state.root
     out = {}
     if not os.path.isdir(root):
         return out
-    max_bytes = settings(state.cfg)[0]
+    max_bytes = settings(cfg)[0]
 
     def take(key, p):
-        if managed(key):
-            if os.path.isfile(p):
-                out[key] = p
-        elif (depot_text(key) or portrait_version(key)) and os.path.isfile(p) and is_text(p, max_bytes):
+        if (depot_text(key) or portrait_version(key)) and os.path.isfile(p) and is_text(p, max_bytes):
             out[key] = p
 
     for name in sorted(os.listdir(root)):
         take(name, os.path.join(root, name))
-    for top in STATE_DIRS:
+    for top in TREE_DIRS:
         base = os.path.join(root, top)
         if not os.path.isdir(base):
             continue
         for d, dirs, names in os.walk(base):
             prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
-            # Every command asks this: the folders nothing here takes are not walked (a round's raw/, anything below
-            # characters/<id>/ but its history/, any folder in the others), each folder's key prefix made once.
             depth = prefix.count("/")
             if top in ("rounds", "reflections"):
                 dirs[:] = [x for x in dirs if x != "raw"]
             elif top == "characters":
                 dirs[:] = [x for x in dirs if depth == 1 or (depth == 2 and x == "history")]
-            elif top != ".backup":
+            else:
                 dirs[:] = []
             dirs.sort()
             for n in sorted(names):
                 take(prefix + n, os.path.join(d, n))
-    from .storage.texts import export_files as text_files
-
-    out.update(text_files(root))  # the texts of an export laid in the depot's top (a restore): the database takes them
     return out
 
 
-def tree_texts(files):
-    """{key: path} of the files that are texts born in the depot (and a portrait's versions of before), of legacy()'s."""
-    from .storage import depot_text, portrait_version
-
-    return {k: p for k, p in files.items() if depot_text(k) or portrait_version(k)}
-
-
 def _items(files):
-    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows (the texts' files apart: an
-    export's, and those of the tree).
-    """
+    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows (the texts' files apart)."""
     from .storage.texts import is_export_key
 
-    tree = tree_texts(files)
     return [
         (k, read_jsonl(p) if k.endswith(".jsonl") else read_json(p))
         for k, p in sorted(files.items())
-        if not is_export_key(k) and k not in tree
+        if not is_export_key(k)
     ]
 
 
@@ -285,10 +327,10 @@ def _counts(items):
     return {"docs": len(items) - len(streams), "streams": len(streams), "rows": sum(len(v) for v in streams)}
 
 
-def _load_checked(items, db_path, texts_from=None, tree=None, cfg=None):
-    """A new database at db_path with the items in it, each read back and compared, the texts of an export in the
-    folder texts_from, written out again and compared byte for byte with its files, and the texts of the tree (tree:
-    {key: path}, load_tree), each read back and compared; on any difference it is removed and the move refused.
+def _load_checked(items, db_path, texts_from=None):
+    """A new database at db_path with the items in it, each read back and compared, and the texts of an export in the
+    folder texts_from, written out again and compared byte for byte with its files; on any difference it is removed
+    and the move refused.
     """
     from .storage import SQLiteRepository
     from .storage import texts as texts_
@@ -317,8 +359,6 @@ def _load_checked(items, db_path, texts_from=None, tree=None, cfg=None):
                             same = f.read() == data
                     if not same:
                         raise MigrateError(t("migrate.err.read_back", name=rel))
-        if tree:
-            load_tree(repo, cfg, tree)
         repo.check()
         repo.enable_wal()
     except BaseException:
@@ -340,10 +380,11 @@ def tree_order(key):
 
 
 def load_tree(repo, cfg, tree):
-    """The texts of the depot's tree (tree: {key: path}) into the database, in one transaction: each file its key's
-    text (storage.depot_text: its kind and owner), a portrait's version file of before a version of its text
-    (storage.portrait_version), a version the same as the one before it none of its own; then every file read back
-    from the database, the version written for it, and compared byte for byte. → {key: (the text's key, version)}.
+    """The texts of the depot's tree (tree: {key: path}) into the database: each file its key's text (storage.depot_text:
+    its kind and owner), a portrait's version file of before a version of its text (storage.portrait_version), a
+    version the same as the one before it none of its own; then every file read back from the database, the version
+    written for it, and compared byte for byte (MigrateError on a difference). Inside the caller's transaction, the
+    reading back too: a difference leaves nothing written. → {key: (the text's key, version)}.
     """
     from .storage import depot_text, portrait_version
     from .storage.texts import Texts
@@ -368,27 +409,20 @@ def load_tree(repo, cfg, tree):
 
 
 def _tree_held(state, files):
-    """{key: path} of the tree's texts among the files that the database holds already (a move cut short after the
-    database took its place, a file the depot's git brought back: they only go): a file whose bytes are a version of
-    its text (a portrait's version file of before: of its portrait's). A text the database holds otherwise is refused:
-    two truths, a person chooses. None of them when the database keeps no text yet (an older storage schema: they are
-    what it takes).
+    """{key: path} of the tree's files (tree_files) once the step `tree` has run (a move cut short after its commit, a
+    file the depot's git brought back): a file whose bytes are a version of its text (a portrait's version file of
+    before: of its portrait's) only goes; one its text never held is refused, two truths, a person chooses.
     """
     from .storage import portrait_version
 
-    mine = tree_texts(files)
-    if not mine or db_behind(state):
-        return {}
     texts, out = state.texts, {}
     with state.repository.snapshot():
-        for key, path in sorted(mine.items()):
+        for key, path in sorted(files.items()):
             pv = portrait_version(key)
             target = pv[0] if pv else key
-            if texts.head(target) is None:
-                continue
             with open(path, "rb") as f:
                 digest = hashlib.sha256(f.read()).hexdigest()
-            if digest not in {v["sha256"] for v in texts.versions(target)}:
+            if texts.head(target) is None or digest not in {v["sha256"] for v in texts.versions(target)}:
                 raise MigrateError(t("migrate.err.both_differ", name=key))
             out[key] = path
     return out
@@ -628,7 +662,97 @@ def history_rows(state):
 
 
 def run(state, cfg, dry_run=False, names=None):
-    """The schemas' steps and the move into the database, as far as they are due. → (lines, 1 when it wrote).
+    """The schemas' steps and the move into the database, as far as they are due, then the data steps, each once: `tree`
+    (the texts of the depot's tree), `texts` (the briefs the records name). → (lines, 1 when it wrote).
+    """
+    lines, n = _run_schemas(state, cfg, dry_run, names)
+    planned = dry_run and bool(n)
+    tree, moved = step_tree(state, cfg, dry_run=dry_run, planned=planned)
+    more, wrote = step_texts(state, cfg, dry_run=dry_run, planned=planned)
+    return lines + tree + more, 1 if n or moved or wrote else 0
+
+
+def step_tree(state, cfg, dry_run=False, planned=False):
+    """The data step `tree` (storage.texts.STEP_TREE), once: the texts a depot2 of before left in the depot's tree as
+    files (tree_files) come into the database, read back and compared (load_tree) in the transaction that leaves the
+    step's mark; only then do they leave the tree, one commit in the depot's git, which keeps them. `pending` reads the
+    mark, never the disk. Once it has run, a file of the tree that is back (a move cut short after its commit, git)
+    goes when its text holds its bytes, else is refused (_tree_held). planned: the schema steps above are not on the
+    disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
+    """
+    from .storage import portrait_version
+    from .storage import texts as texts_
+
+    files = tree_files(state, cfg)
+    db = os.path.relpath(state.database_path, state.root)
+    said = t("migrate.tree_texts", db=db, files=len(files), n=len({(portrait_version(k) or (k,))[0] for k in files}))
+    if planned:
+        return ([said] if files else []), False
+    repo = state.repository
+    if not (state.is_sqlite and repo.available()):  # no database: nothing to hold them yet
+        return [], False
+    with repo.connection():
+        if not repo.keeps_texts():  # asked inside a connection: an older storage schema's move comes first
+            return [], False
+    if texts_.STEP_TREE not in steps_due(state):
+        held = _tree_held(state, files)
+        if held and not dry_run:
+            _leave_tree(state, held, "team: migrate: the texts the database holds left the tree")
+        return ([t("migrate.tree_left", n=len(held))] if held else []), bool(held) and not dry_run
+    if dry_run:
+        return [said], False
+    with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
+        load_tree(repo, cfg, files)
+        with repo.connection(write=True) as conn:
+            texts_.mark_step(conn, (texts_.STEP_TREE,))
+    if files:
+        _leave_tree(state, files, "team: migrate: the depot's texts left the tree for the database")
+    return [said], True
+
+
+def _leave_tree(state, files, message):
+    """The tree's files the database holds (files: {key: path}) leave it: unlinked, the folders they leave empty taken
+    away, one commit in the depot's git.
+    """
+    for p in files.values():
+        os.unlink(p)
+    _prune_tree(state, files.values())
+    _commit_files(state, sorted(files.values()), message)
+
+
+def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
+    """The data step `texts` (storage schema 4), once: every brief path a record names that has no text yet is imported
+    (kind `brief`, by the one rule of storage/texts.py); a file that is gone or is no text is said and left. The step
+    leaves its mark in the database (`storage.texts.STEP_TEXTS`), and `pending` reads that mark, never the disk. planned: the schema
+    steps above are not on the disk yet (a dry run): it only says so.
+    Returns (lines, whether it wrote).
+    """
+    if planned:
+        return [t("migrate.texts_planned")], False
+    if not briefs.step_due(state):
+        return [], False
+    paths = briefs.unimported(state)
+    if dry_run:
+        return [t("migrate.texts_due", n=len(paths))], False
+    from .storage import texts as texts_
+
+    L, done = [], 0
+    with state.transaction():  # one write for all of them, and the mark with them
+        for path in paths:
+            try:
+                briefs.texts(state, cfg).import_file(path, briefs.KIND, by=by, why="migrate")
+                done += 1
+            except FileNotFoundError:
+                L.append(t("gates.brief_not_found", path=path))
+            except texts_.REFUSED as e:
+                L.append(t("migrate.texts_refused", path=path, why=e))
+        with state.repository.connection(write=True) as db:
+            texts_.mark_step(db, (texts_.STEP_TEXTS,))
+    return [t("migrate.texts_done", n=done), *L], True
+
+
+def _run_schemas(state, cfg, dry_run=False, names=None):
+    """The schemas' steps and the move into the database (`run`'s first part).
 
     One way for every depot: its database (if any) exported to a work folder, its files of before laid beside them,
     the steps run there, the whole loaded into a new database, read back and compared, which then takes the old one's
@@ -651,10 +775,8 @@ def run(state, cfg, dry_run=False, names=None):
     has_db = state.repository.available()
     if has_db and files:
         left = _texts_held(state, files)
-        left.update(_tree_held(state, files))
-        tree = tree_texts(files)  # texts, not records: _tree_held has seen them
         for key, path in files.items():
-            if key in left or key in tree or not state.repository.exists(key):
+            if key in left or not state.repository.exists(key):
                 continue
             mine = read_jsonl(path) if key.endswith(".jsonl") else read_json(path)
             theirs = state.repository.records(key) if key.endswith(".jsonl") else state.repository.read(key)
@@ -667,7 +789,6 @@ def run(state, cfg, dry_run=False, names=None):
             for p in left.values():
                 os.unlink(p)
             _prune_texts(state)
-            _prune_tree(state, tree_texts(left).values())
             _commit_files(state, sorted(left.values()), "team: migrate: the files the database holds left the tree")
         files = {k: p for k, p in files.items() if k not in left}
         v, by = version_of(state)
@@ -689,10 +810,8 @@ def run(state, cfg, dry_run=False, names=None):
             if os.path.isfile(p) and not skip:
                 shutil.copy2(p, os.path.join(work, name))
         fs = FileState(work)
-        fs.cfg = cfg
         L, _n = steps(fs, cfg, dry_run, names)
-        moved = legacy(fs)
-        items, tree = _items(moved), tree_texts(moved)
+        items = _items(legacy(fs))
         db = os.path.relpath(state.database_path, state.root)
         if files:
             L.append(t("migrate.import_head", db=db, **_counts(items)))
@@ -704,16 +823,12 @@ def run(state, cfg, dry_run=False, names=None):
         n_texts, n_versions = text_counts(work)
         if n_texts:
             L.append(t("migrate.texts", db=db, n=n_texts, versions=n_versions))
-        if tree:
-            from .storage import portrait_version
-
-            n_tree = len({(portrait_version(k) or (k,))[0] for k in tree})
-            L.append(t("migrate.tree_texts", db=db, files=len(tree), n=n_tree))
         if dry_run:
             return [t("migrate.dry_run"), *L], 1
         tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
-        _load_checked(items, tmp, work, tree, cfg)
-        for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state, no record or text: files in git
+        _load_checked(items, tmp, work)
+        moved = set(legacy(fs))
+        for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state (the archives): files in git
             for name in names_:
                 p = os.path.join(d, name)
                 rel = os.path.relpath(p, work)
@@ -732,7 +847,6 @@ def run(state, cfg, dry_run=False, names=None):
         for p in gone:
             os.unlink(p)
         _prune_texts(state)
-        _prune_tree(state, tree_texts(files).values())
         if files:
             L.append(t("migrate.import_checked"))
         for p in gone:

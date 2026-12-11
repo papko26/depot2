@@ -40,9 +40,17 @@ FETCH_ROWS = 256  # a query whose rows carry bodies (db check) is read this many
 # What a text is: the briefs, rules, documents, decisions, a round's input, a brainstorm's topic, an order's result,
 # the table of defects, a car's file; born in the depot: a round's or a reflection's texts, a character's, a merge
 # resolution, an archive of before.
+BRIEF_KIND = "brief"  # a car's or an object's brief (briefs.py)
+RULE_KIND = "rule"  # a rule of the depot (rules.py)
+# Born in the depot, each by its path there (storage.depot_text):
+ROUND_KIND = "round"  # a round's bundle, prompts and report
+REFLECTION_KIND = "reflection"  # a reflection's prompts
+CHARACTER_KIND = "character"  # a character's spec, portrait and its English summary
+RESOLUTION_KIND = "resolution"  # a prepared merge resolution that is UTF-8
+ARCHIVE_KIND = "archive"  # an archive of before (the trains' and the queues' files, exports/, seed/)
 KINDS = (
-    "brief",
-    "rule",
+    BRIEF_KIND,
+    RULE_KIND,
     "doc",
     "decisions",
     "input",
@@ -50,11 +58,11 @@ KINDS = (
     "result",
     "bugs",
     "file",
-    "round",
-    "reflection",
-    "character",
-    "resolution",
-    "archive",
+    ROUND_KIND,
+    REFLECTION_KIND,
+    CHARACTER_KIND,
+    RESOLUTION_KIND,
+    ARCHIVE_KIND,
 )
 EXPORT_HEADS = "texts.json"  # the export (migrate.export_texts): the heads and their versions' data, no body
 EXPORT_BODIES = "texts"  # texts/<name>: each text's current body, its bytes as they are
@@ -69,6 +77,55 @@ HEAD_COLUMNS = "key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gon
 
 class NotText(ValueError):
     """The bytes are not a text by the rule (not strict UTF-8, a NUL, over the limit): they stay a file."""
+
+
+# What stops a file from becoming a text, for every importer (the brief's meeting, the rules, the data step, `texts
+# put|sync`): not a text by the rule, or a file that cannot be read (permission, a directory...). A file that is not
+# there at all is a FileNotFoundError, which an importer may say apart.
+REFUSED = (NotText, OSError)
+# The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
+# has run: a depot born at this storage schema has it from its start (sqlite.py, remote.py), one moved from schema 3
+# gets it from the step.
+STEP_TEXTS = "data_step.texts"
+# The metadata key that says the data step `tree` of `migrate` (the texts a depot2 of before left in the depot's tree
+# as files come into the database: storage.depot_text) has run; a depot born with it has it from its start.
+STEP_TREE = "data_step.tree"
+DATA_STEPS = (STEP_TREE, STEP_TEXTS)  # migrate's data steps in their order, each known by its mark (steps_due)
+
+
+# The records that name a brief by path (storage/rows.py), written once for every query that asks who names one: a car
+# (`CAR_REFS`: the car, its track; its ref is `CAR_REF`) and a stack object. BRIEF_OWNERS: (brief, ref) of each.
+CAR_REFS = "cars c JOIN tracks t ON t.record_id=c.track_record_id"
+CAR_REF = "t.id || ':' || c.n"
+BRIEF_OWNERS = (
+    f"SELECT c.brief AS brief, {CAR_REF} AS ref FROM {CAR_REFS} WHERE c.brief IS NOT NULL AND c.brief<>'' "
+    "UNION SELECT brief, id FROM stack_objects WHERE brief IS NOT NULL AND brief<>''"
+)
+
+
+def mark_step(db, steps=DATA_STEPS):
+    """The one write of the data steps' marks (when, in the depot's own time format): every one at a depot's birth (it
+    has nothing of before), a step's own at its end.
+    """
+    from ..store import now_iso  # store imports storage: taken when called
+
+    at = now_iso()
+    db.executemany("INSERT OR REPLACE INTO metadata(key,value) VALUES(?,?)", [(step, at) for step in steps])
+
+
+def steps_due(repo):
+    """The data steps (DATA_STEPS) whose mark the repository's database lacks, in their order: the one rule `pending`
+    reads, one query and none of the disk. None while there is no database or it keeps no texts yet (the move of its
+    storage schema comes first, and leaves them due).
+    """
+    if not repo.available():
+        return ()
+    with repo.connection() as db:
+        if not repo.keeps_texts():
+            return ()
+        marks = ",".join("?" * len(DATA_STEPS))
+        done = {r[0] for r in db.execute(f"SELECT key FROM metadata WHERE key IN ({marks})", DATA_STEPS)}
+    return tuple(step for step in DATA_STEPS if step not in done)
 
 
 def settings(cfg):

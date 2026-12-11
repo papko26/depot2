@@ -238,8 +238,18 @@ STAYING = {  # what stays a file: the raw streams, a resolution that is no text
 }
 
 
+def before_the_tree(st):
+    """The depot as a depot2 of before the step `tree` left it: its database without the step's mark."""
+    from depot2.storage.texts import STEP_TREE
+
+    with st.repository.connection(write=True) as db:
+        db.execute("DELETE FROM metadata WHERE key=?", (STEP_TREE,))
+
+
 def old_tree(st):
-    """The tree's texts as files and the records that name them (a round, the portraits' index of before)."""
+    """The tree's texts as files and the records that name them (a round, the portraits' index of before), in a depot
+    whose step `tree` has not run.
+    """
     import hashlib
 
     for key, data in {**OLD_TREE, **STAYING}.items():
@@ -257,6 +267,7 @@ def old_tree(st):
                     summary_en_path="history/v0001.en.md", summary_en_sha256=hashlib.sha256(b"Kraski.\n").hexdigest()
                 )
             st.append_event(index, rec)
+    before_the_tree(st)
 
 
 class TreeTextsTest(Base):
@@ -301,7 +312,8 @@ class TreeTextsTest(Base):
         self.assertIn(RID, round_ids(st))
         for gone in (f"rounds/{RID}/prompts", "characters", "exports", "seed"):  # emptied, taken away
             self.assertFalse(os.path.exists(st.path(gone)), gone)
-        self.assertEqual(migrate.legacy(st), {})
+        self.assertEqual(migrate.tree_files(st), {})
+        self.assertEqual(migrate.steps_due(st), ())  # the step's mark, which pending reads
         self.assertIn("нечего переносить", self.team("migrate")[1])
         self.assertEqual(st.repository.check(), "ok")
 
@@ -312,15 +324,16 @@ class TreeTextsTest(Base):
         old_tree(st)
         st.git("add", "--", ".")
         st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
-        files = migrate.legacy(st)
-        self.assertEqual(set(migrate.tree_texts(files)), set(OLD_TREE))  # no raw stream, no picture
+        files = migrate.tree_files(st)
+        self.assertEqual(set(files), set(OLD_TREE))  # no raw stream, no picture
+        self.assertEqual(migrate.legacy(st), {})  # no record of before: the mark alone says the depot waits
         rc, _out, err = self.team("tracks")
         self.assertEqual(rc, 1)  # a reading waits for migrate, which says why
         self.assertIn("тексты ещё файлами в дереве депо", err)
         rc, out, err = self.team("migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
         self.assertIn(f"файлов {len(OLD_TREE)}, текстов 12", out)
-        self.assertEqual(migrate.legacy(st), files)
+        self.assertEqual(migrate.tree_files(st), files)
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         self.assertIn(f"файлов {len(OLD_TREE)}, текстов 12", out)
@@ -329,6 +342,36 @@ class TreeTextsTest(Base):
         self.assertFalse(set(OLD_TREE) & set(tracked))  # their git keeps them, in its history
         self.assertLessEqual(set(STAYING), set(tracked))
         self.assertEqual(st.git("status", "--porcelain").stdout, "")
+
+    def test_a_database_of_storage_schema_3_moves_its_tree_after_its_storage(self):
+        """The depot as the depot2 before the texts left it: a database of storage schema 3 and its texts in the tree.
+        One `migrate` moves the storage, then the tree, then marks the briefs' step.
+        """
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        with contextlib.closing(sqlite3.connect(st.database_path)) as db, db:
+            db.executescript(
+                "DROP TABLE search_fts; DROP VIEW search_rows; DROP TABLE text_chunks; DROP TABLE text_versions; "
+                "DROP TABLE texts; CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='entities', "
+                "content_rowid='id', tokenize='unicode61'); INSERT INTO search_fts(search_fts) VALUES('rebuild'); "
+                "DELETE FROM metadata WHERE key LIKE 'data_step.%'; PRAGMA user_version=3;"
+            )
+        st = State(self.t.dir)
+        self.assertTrue(migrate.pending(st))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"3 → {STORAGE}", out)
+        self.assertIn(f"файлов {len(OLD_TREE)}, текстов 12", out)
+        self.moved(st)
+
+    def test_a_depot_born_today_has_every_mark_and_no_tree_to_walk(self):
+        st = self.t.state
+        self.assertEqual(migrate.steps_due(st), ())
+        os.makedirs(st.path("rounds", RID))
+        with open(st.path("rounds", RID, "report.md"), "w", encoding="utf-8") as f:
+            f.write("# a file nobody asked for\n")
+        self.assertFalse(migrate.pending(State(self.t.dir)))  # the marks alone: the disk is not looked at
 
     def test_a_depot_of_files_moves_its_tree_with_the_rest(self):
         st = self.t.state
@@ -348,10 +391,12 @@ class TreeTextsTest(Base):
         v1 = st.path("characters", "painter", "history", "v0001.md")
         os.makedirs(os.path.dirname(v1))
         for p, key in ((report, f"rounds/{RID}/report.md"), (v1, "characters/painter/history/v0001.md")):
-            with open(p, "wb") as f:  # a move cut short after the database took its place: they simply go
+            with open(p, "wb") as f:  # a move cut short after the step's commit, git: they simply go
                 f.write(OLD_TREE[key])
-        rc, _out, err = self.team("migrate")
+        self.assertFalse(migrate.pending(State(self.t.dir)))  # the mark says the step ran: nothing waits for them
+        rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
+        self.assertIn("файлов ушло из дерева 2", out)
         self.assertFalse(os.path.exists(report) or os.path.exists(v1))
         with open(report, "w", encoding="utf-8") as f:  # one that says otherwise: two truths, a person chooses
             f.write("# другой отчёт\n")
@@ -369,7 +414,7 @@ class TreeTextsTest(Base):
         st = self.t.state
         at_schema(st, SCHEMA)
         old_tree(st)
-        before = {k: open(p, "rb").read() for k, p in migrate.legacy(st).items()}  # noqa: SIM115
+        before = {k: open(p, "rb").read() for k, p in migrate.tree_files(st).items()}  # noqa: SIM115
         real = Texts.read
 
         def wrong(texts, key, version=None):
@@ -380,8 +425,9 @@ class TreeTextsTest(Base):
             rc, _out, err = self.team("migrate")
         self.assertEqual(rc, 1)
         self.assertIn("report.md", err)
-        self.assertEqual({k: open(p, "rb").read() for k, p in migrate.legacy(st).items()}, before)  # noqa: SIM115
-        self.assertIsNone(State(self.t.dir).texts.head(f"rounds/{RID}/report.md"))
+        self.assertEqual({k: open(p, "rb").read() for k, p in migrate.tree_files(st).items()}, before)  # noqa: SIM115
+        self.assertIsNone(State(self.t.dir).texts.head(f"rounds/{RID}/report.md"))  # nothing written, no mark
+        self.assertIn("data_step.tree", migrate.steps_due(State(self.t.dir)))
         self.assertEqual(glob.glob(os.path.join(self.t.dir, ".sqlite-import-*")), [])
 
 

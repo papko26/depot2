@@ -14,8 +14,10 @@ import re
 from .artifacts import iso, size_text, when
 from .i18n import t
 from .stack import _cell
+from .storage.texts import RULE_KIND
 from .store import now_iso
 
+KIND = RULE_KIND  # a rule is a text of this kind (storage/texts.py KINDS)
 RE_TITLE = re.compile(r"^#\s+(.+?)(?:\s+#+)?\s*$")
 
 
@@ -119,6 +121,24 @@ def named(cfg):
         else:
             not_shown.append((p, t(key)))
     return shown, not_shown
+
+
+def give(state, cfg, shown, by="agents start"):
+    """The rules the run is handed: each shown file (named) enters the database, or as a new version when it changed
+    (storage/texts.py, kind `rule`), so the run reads it with `texts show`. → ([(path, version)], [(path, why)] for a
+    file the database refuses: a binary, one over texts.max_bytes); a state with no database gives the paths bare.
+    """
+    from .storage.texts import REFUSED, Texts
+
+    if not (state.is_sqlite and state.repository.available()):
+        return [(p, None) for p in shown], []
+    tx, given, refused = Texts(state.repository, cfg), [], []
+    for p in shown:
+        try:
+            given.append((p, tx.import_file(p, KIND, by=by)["version"]))
+        except REFUSED as e:
+            refused.append((p, str(e)))
+    return given, refused
 
 
 def listing_md(j):

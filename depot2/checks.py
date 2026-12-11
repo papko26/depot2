@@ -23,7 +23,7 @@ agents' role `check`, and the checker's marks the gates count for priority 1 (`g
 
 import hashlib
 
-from . import i18n
+from . import briefs, i18n
 from .agentsbase import parse_ts, windows_of
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
@@ -248,13 +248,12 @@ def start_lines(state, cfg, ag, body):
 
     tr = Tracks(state, cfg)
     _, c = tr.car(ag["car"])
-    obj = tr.stack.get(c["st"]) if c.get("st") and tr.stack._dep_open(c["st"]) else {}
     given = ag.get("check") or {}
     pr, repo = given.get("pr"), given.get("repo") or "OWNER/REPO"
     L = [t("checks.start_head", pr=pr, repo=repo, head=str(given.get("head") or "?")[:12])]
     L.append(t("checks.start_diff", cmd=f"gh pr diff {pr} -R {repo}"))
-    brief = c.get("brief") or obj.get("brief")
-    L.append(t("checks.start_brief", path=brief) if brief else t("checks.start_no_brief"))
+    if not briefs.of_ref(state, ag["car"])[1]:  # the brief itself is named once, with the rules (cli._texts_given)
+        L.append(t("checks.start_no_brief"))
     if c.get("carries"):
         L.append(t("checks.start_carries", cars=", ".join(c["carries"])))
     pl = marks.plist(state, cfg)

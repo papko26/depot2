@@ -37,6 +37,7 @@ License 2.0 ([License](#license)).
 - [Executors](#executors)
 - [Storage and search](#storage-and-search)
 - [Texts](#texts)
+- [Briefs in the database](#briefs-in-the-database)
 - [The state's backup](#the-states-backup)
 - [JSON formats](#json-formats)
 - [Languages](#languages)
@@ -188,7 +189,7 @@ change, and a fresh run's marks of the PR by the principles; *acceptance* is the
 merge queue; *rolling* is merged and on its way out; *arrived* is in production. `depot2 car show` prints a car's
 history of moves; `depot2 board` (and the web view) shows every live car in the column of its stage.
 
-**Gates.** Moving into the build passes the DoR (definition of ready: the brief exists, no open question, its `after`
+**Gates.** Moving into the build passes the DoR (definition of ready: the brief exists — its text is in the database, [Briefs](#briefs-in-the-database) — no open question, its `after`
 is met, the *project* stage passed where required, the brief has the sections of the checks); moving into the
 acceptance passes the DoD (definition of done: CI, the heavy test run, the scan, screenshots, the principles' marks,
 the docs — each item on or off in `gates.dod`); with `gates.principles_by: check` a car enters the acceptance from the
@@ -450,10 +451,9 @@ A depot from before SQLite keeps its state in files: JSON documents (`tracks.jso
 histories beside them. `depot2 migrate` (or the first command that writes) moves them into `depot.sqlite3`: the
 schema steps above run on a copy in a work folder, the whole is loaded into a new database, every document and history
 is read back and compared, and only then does the new database take its place and the files leave the depot's tree
-(one commit in the depot's git, which keeps them; the archives of before become [texts](#texts) too). A database of an
-older schema
-goes the same way through its export, and the database of before is kept beside the new one as
-`depot.sqlite3-schema-N`. Cut short anywhere, the depot is as it was; no command makes an empty database beside a
+(one commit in the depot's git, which keeps them; the archives of before become [texts](#texts) too, by the data step
+`tree`). A database of an older schema goes the same way through its export, and the database of before is kept beside
+the new one as `depot.sqlite3-schema-N`. Cut short anywhere, the depot is as it was; no command makes an empty database beside a
 depot's files. `depot2 db export DIR` writes everything the database holds back out as those files (the way back, or
 a text copy for a backup).
 
@@ -512,11 +512,13 @@ only as a brief is: a real `.md` file inside `web.docs.dirs`, at most 2 MB of it
 `web.docs.dirs`, not there) is listed with the reason, and nothing of it is read. No request names a path: the list
 is the config's alone.
 
-`agents start` names them too, under the run's folder, for the orchestrator to hand to the run: a line
-`rules: <path>, <path>` with the files shown (the same check, reading nothing; each path as the config names it, in
-its order), also recorded in the agent (`rules`, in `agents show` and `agents --json`) and in its start's history
-row. A file not shown gets its own line, `⚠ rule <path> not handed to the run: <why>`; when `rules.files` names no
-file, the answer says nothing of rules.
+`agents start` (and `agents hand`) hands them on from the database: each file shown (the same check) comes in as a
+text of kind `rule`, or as a new version when it changed, and a line
+`rules, read from the database: `depot2 texts show <path> --version N` (version N), …` under the run's folder names the command
+that reads each and its version (the paths as the config names them, in their order); the paths are also recorded in the
+agent (`rules`, in `agents show` and `agents --json`) and in its start's history row. A file not shown, or one the
+database refuses (a binary, over `texts.max_bytes`), gets its own line, `⚠ rule <path> not handed to the run: <why>`;
+when `rules.files` names no file, the answer says nothing of rules.
 
 ## Connecting your project
 
@@ -659,7 +661,8 @@ window, the context ceiling `agents.ctx_max` (the run's context now, its last tu
 --why` passes them, recorded on the window. `depot2 agents role ag-N ROLE` keeps the run and the car in its hands
 and changes the role (a sketch, then its build) through that role's gates — on the locomotive a start's, a build
 going onto a line first; never to `check`, nor `agents carry` in it: a check is a new run of its own. Both print the message the orchestrator sends the run (its executor's message to a run
-that rests, e.g. SendMessage): the car, its title, its brief, what to do at its end. The depot still starts and stops
+that rests, e.g. SendMessage): the car, its title, its brief (the command that reads it from the database and its
+version: [Briefs](#briefs-in-the-database)), what to do at its end. The depot still starts and stops
 nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tracks-and-trains)) gets them as its
 queue, in order, in its role (one another live run works on stays there, said; one an earlier run of the locomotive
 handed in — moved on from it, or handed it back before its `agents stop` — is delivered and stays out, said with the
@@ -962,7 +965,14 @@ kept by its path as before. The content decides; the extension (`texts.extension
 folder whose name starts with a dot).
 
 A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/report.md`); a text of the project,
-its path as a record holds it (from `/`, as a car's brief). No key is a folder of another's.
+its path as a record holds it (from `/`, as a car's brief). No key is a folder of another's. Its head says its kind
+(`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
+`resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
+from), its current version, size, lines and title (its first heading, else its name), when and by what that version
+was written, and since when its source is gone. Each version keeps its body once, its bytes as they were (a BOM, CRLF
+kept), and a new version is written only when the bytes differ from the current one's (sha256); versions are
+append-only. The records never hold a body: they keep a key or a path, and a body is read by its key, once per command
+or web request.
 
 The texts born in the depot live only in its database, written and read by their keys, never as files: a round's
 Markdown (`rounds/<id>/bundle.md`, `report.md`, `prompts/*.md`), a reflection's prompts (`reflections/<id>/*.md`), a
@@ -971,17 +981,14 @@ character's `spec.md`, `portrait.md` (each portrait a version of it; `portraits.
 UTF-8), and the archives of before (`trains-v1.json`, `<queue>-v5.json` and their histories, `exports/*`, `seed/*`).
 The executors' raw streams (`rounds/<id>/raw/`, `reflections/<id>/raw/`) are machine output and stay files, as does a
 resolution that is no text (a picture); an executor that reads its system prompt from a file gets a copy of the text
-for the call, removed when the round ends. A depot whose tree still holds such texts as files (a depot2 of before
-wrote them) waits for `depot2 migrate`, as for any file of before: each becomes its text (a portrait's `history/vNNNN.md`
-the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and compared byte for
-byte, and only then leaves the tree (the depot's git keeps it). Its head says its kind
-(`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
-`resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
-from), its current version, size, lines and title (its first heading, else its name), when and by what that version
-was written, and since when its source is gone. Each version keeps its body once, its bytes as they were (a BOM, CRLF
-kept), and a new version is written only when the bytes differ from the current one's (sha256); versions are
-append-only. The records never hold a body: they keep a key or a path, and a body is read by its key, once per command
-or web request.
+for the call, removed when the round ends. Such texts a depot2 of before left in the tree as files come in once, in
+`depot2 migrate` (the data step `tree`, before the step `texts`): each becomes its text (a portrait's
+`history/vNNNN.md` the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and
+compared byte for byte in the transaction that leaves the step's mark, and only then leaves the tree (one commit in
+the depot's git, which keeps it). Each data step leaves its mark in the database, and `migrate` counts as pending by
+the marks alone, never by the disk; a depot born with this depot2 has every mark from its start. Once the step has
+run, a file of the tree that is back (a move cut short after its commit, git) goes at the next `migrate` when its text
+holds its bytes, and is refused otherwise.
 
 ```sh
 depot2 texts                              # key, kind, owner, version, size, when; a source changed or gone marked
@@ -1007,6 +1014,32 @@ chunks anew, and `db check` compares them with the current versions. The export 
 data, no body), `texts/<key>` (each current body) and `texts-versions/<key>/<NNNN>` (each earlier one), as their
 bytes; a key from `/` lies below the folder `%2F`. Restoring from the export (its files in the depot's top, then
 `depot2 migrate`) brings every version back byte for byte, written out again and compared before the files leave.
+
+## Briefs in the database
+
+A car's or a stack object's brief is a text of the database (kind `brief`; its key is the path the record keeps in
+`brief`). The file stays the author's draft: depot2 never writes it. One rule brings it in: the depot meets the file,
+it enters (version 1); it meets it changed, a new version enters. It meets it
+- in the command that names it: `--brief PATH` of `tracks car add|set` and `stack add|set` (the line printed names the
+  version: `brief <path>: version 2`; the same command with the same path after an edit makes the new version), and
+  `texts put`;
+- in the command that hands it on: `agents start`, `next`, `role`, `resume` (the locomotive's tail is a `next`) and `hand`
+  all go the same way: the car's brief and the rules (`rules.files`) are met again, a changed file entering as a new
+  version, and the message to the run names the command that reads each, pinned to its version: `depot2 texts show
+  <car or object ref> --version N` for the brief (`texts show` leads a car's ref to its brief and to nothing else),
+  `depot2 texts show <path> --version N` for a rule. A file that stopped being a text leaves the last version, and the
+  message says so;
+- in `depot2 texts sync`, which takes the briefs the records name beside every text with a source;
+- once in `depot2 migrate` (the data step `texts`): every brief path the records name whose file exists and has no text
+  yet. Until then `migrate` counts as pending, as for any other step.
+
+The gates (the DoR's brief and checks, the sketch's `Docs:` line), the locomotive's sections of its pulled cars, `GET
+/api/brief/<ref>` (with the version, when and by whom) and the agents' hand-over read only the database: no command of
+reading opens a brief's file (the one place that looks at the disk is the gate's refusal, to tell `brief not found` from
+`brief not imported`). A car's brief is its own, else its stack object's, by one rule. A record whose brief has no text yet fails its DoR with `brief not imported: <command>`
+instead of passing silently; a file edited since the depot last met it shows its text as it was until a command above
+meets it. The search finds a brief by its words and answers with the cars and objects that name it (`refs`; `ref` is
+the first) instead of the path.
 
 ## The state's backup
 

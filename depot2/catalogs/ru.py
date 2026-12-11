@@ -145,6 +145,10 @@ MESSAGES = {
         "Проверка целостности базы не прошла: текст {text}: {what} не то, что говорят его версии "
         "(`{depot2} search --rebuild` нарезает куски заново)"
     ),
+    "briefs.imported": "бриф {path}: версия {version}",
+    "briefs.same": "бриф {path}: версия {version}, без изменений",
+    "briefs.refused": "бриф {path}: его файл теперь не текст ({why}); остаётся последняя версия",
+    "briefs.no_file": "бриф {path}: нет такого файла, ничего не импортировано",
     "texts.too_big": "{where}: {size} байт, больше texts.max_bytes ({max}): остаётся файлом",
     "texts.not_utf8": "{where}: не текст UTF-8: остаётся файлом",
     "texts.nul": "{where}: в нём байт NUL, это не текст: остаётся файлом",
@@ -271,10 +275,16 @@ MESSAGES = {
     ),
     "migrate.storage_3": "снимок JSON каждого документа и тело каждого события рядом с его строками",
     "migrate.storage_4": "таблицы текстов, один индекс поиска по записям и текстам",
+    "migrate.tree_left": "тексты дерева депо, которые база уже хранит: файлов ушло из дерева {n}",
     "migrate.tree_texts": (
         "тексты дерева депо → база ({db}): файлов {files}, текстов {n} (история портрета — версии его текста), каждый "
         "прочитан обратно и сверен байт в байт"
     ),
+    "migrate.in_briefs": "{v}, брифов, которые называют записи, ещё нет в базе",
+    "migrate.texts_planned": "брифы, которые называют записи, попадут в базу (после шагов выше)",
+    "migrate.texts_due": "брифы, которые называют записи, попадут в базу: к импорту {n}",
+    "migrate.texts_done": "брифы, которые называют записи, в базе: импортировано {n}",
+    "migrate.texts_refused": "бриф {path}: не импортирован: {why}",
     "migrate.texts": (
         "тексты → база ({db}): текстов {n}, версий {versions}, каждая выгружена снова и сверена байт в байт"
     ),
@@ -655,12 +665,15 @@ MESSAGES = {
         "{id} берёт запуск {other} ({state}, тот же вагон {car}): пишет с хода {n}; {other} больше не пишет"
     ),
     "agents.moved_why": "переставлен к {id}",
-    "agents.say_brief": " Бриф: {path}.",
+    "agents.say_brief": " Бриф: прочитай командой `{cmd}` (версия {version}).",
+    "agents.brief_refused": "Его файл теперь не текст ({why}): это последняя версия, что была.",
+    "agents.brief_none": "Брифа ({path}) ещё нет в базе: не продолжай без него, скажи оркестратору.",
+    "agents.say_rules": "Правила: прочитай каждое командой {cmds}.",
     "agents.say_next": (
         "Следующий вагон: {ref} «{title}» ({role}).{brief} Когда готов — сдай короткий отчёт по нему; "
         "потом получишь следующий (в очереди ещё {left})."
     ),
-    "agents.say_tail": "Очередь пройдена: снова локомотив {ref} «{title}» ({role}). Доведи его и сдай отчёт.",
+    "agents.say_tail": "Очередь пройдена: снова локомотив {ref} «{title}» ({role}).{brief} Доведи его и сдай отчёт.",
     "agents.say_role": "{ref} «{title}»: теперь {role}.{brief} Продолжай в том же запуске; в конце сдай отчёт.",
     "agents.show_ctx_cap": "- контекст: сейчас {now}, пик {max}, потолок {cap} (agents.ctx_max)",
     "agents.show_queue": "- вагоны (локомотив {lead}): {items}",
@@ -694,7 +707,6 @@ MESSAGES = {
     "agents.hand_head": (
         "Ты принимаешь локомотив {lead} «{title}» у {id} ({why}): та же ветка, тот же PR, та же папка прогона."
     ),
-    "agents.hand_brief": "Бриф: {path}.",
     "agents.hand_branch": "Ветка: {branch}{pr}.",
     "agents.hand_files": "Папка прогона: {folder}.",
     "agents.hand_worktree": "Рабочая копия: {path}.",
@@ -816,7 +828,10 @@ MESSAGES = {
     "worktree.link_failed": "⚠ {dir}: ссылки нет ({why})",
     "worktree.own_removed": "{id} закончил: его установка {dirs} в {path} убрана (ставится заново по lockfile)",
     "worktree.own_kept": "⚠ {id} закончил: его установка {dir} в {path} осталась ({why})",
-    "cli.agent_rules": "правила: {paths}",
+    "cli.agent_rules": "правила, из базы: {items}",
+    "cli.agent_rule_item": "`{cmd}` (версия {version})",
+    "cli.agent_brief": "бриф, из базы: `{cmd}` (версия {version})",
+    "cli.agent_brief_none": "⚠ брифа {path} нет в базе: {cmd}",
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
     "cli.agent_stopped": "{id} остановлен ({why}): процесс останавливает оркестратор",
@@ -1584,7 +1599,7 @@ MESSAGES = {
         "источников встречено: {checked}; новых версий {changed}, вернулось {back}, пропало {gone}, без изменений "
         "{same}, не взято {refused}"
     ),
-    "cli.texts_none": "нет текста {text} (ключ, путь в проекте или хозяин текстов)",
+    "cli.texts_none": "нет текста {text} (ключ, путь в проекте, ссылка вагона или объекта, или хозяин текстов)",
     "cli.texts_many": "{text} называет несколько текстов: {keys}",
     "cli.texts_no_version": "у текста {text} нет версии {version}",
     "cli.texts_log_line": "v{version}  {at}  {by}  {bytes} Б  sha256 {sha}  {why}",
@@ -2381,6 +2396,7 @@ MESSAGES = {
     "gates.checks_no_brief": "три проверки: нет брифа, нечего проверить",
     "gates.no_brief": "нет брифа",
     "gates.brief_not_found": "бриф не найден: {path}",
+    "gates.brief_not_imported": "бриф не импортирован: {cmd}",
     "gates.open_questions": "открытые вопросы: {n} ({list})",
     "gates.after_unmet": "after не выполнен: {blockers}",
     "gates.project_required": "проект обязателен ({need}), этапа «проект» не было ({depot2} car stage … project)",
@@ -3038,7 +3054,6 @@ MESSAGES = {
         "Проверить PR #{pr} ({repo}), голова {head}: его собственные изменения против базы — по брифу и принципам ниже."
     ),
     "checks.start_diff": "Изменения: `{cmd}` (новый коммит с кодом делает проверку устаревшей; влитая база — нет).",
-    "checks.start_brief": "Бриф вагона: {path}",
     "checks.start_no_brief": "У вагона нет брифа: что он делает — по заголовку и телу PR.",
     "checks.start_carries": (
         "Паровоз: тянет {cars}; заголовок с номером вагона и своим разделом даёт отметки этому вагону, иначе "
@@ -4436,6 +4451,7 @@ MESSAGES = {
     "webui.no_brief": "у {ref} нет брифа",
     "webui.no_text": "нет текста {text}",
     "webui.no_text_version": "у текста {text} нет версии {version}",
+    "webui.brief_not_imported": "брифа {ref} нет в базе: {cmd}",
     "webui.brief_not_served": "бриф не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "webui.file_not_served": "файл не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "in.webui.yes": r"да",

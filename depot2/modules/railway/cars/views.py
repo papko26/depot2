@@ -2,7 +2,7 @@
 
 import json
 
-from .... import i18n
+from .... import briefs, i18n
 from . import labels as stage_labels
 from . import lifecycle as stage_lifecycle
 from .lifecycle import MOVES
@@ -166,7 +166,7 @@ def to_json(car):
         "moves": list(MOVES.get(s, ())),
         "stages": r.get("stages") or [],
         "object_stages": (car.obj.get("stages") or []) if car.obj is not None and car.car is not None else None,
-        "brief": next((x.get("brief") for x in car.recs() if x.get("brief")), None),
+        "brief": briefs.brief_in(car.recs()),
         "size": next((x.get("size") for x in car.recs() if x.get("size")), None),
         "branch": next((x.get("branch") for x in car.recs() if x.get("branch")), None),
         "pr": next((x.get("pr") for x in car.recs() if x.get("pr")), None),
