@@ -150,6 +150,24 @@ class VersionsTest(_Depot):
         self.assertEqual(texts_.title_of("/p/no-heading.txt", "просто текст\n"), "no-heading.txt")
         self.assertEqual(texts_.plan("/p/empty.md", ""), [])
 
+    def test_a_crlf_text_is_cut_at_its_blank_lines_too_and_no_word_is_split(self):
+        """A long section with CRLF line ends is cut at its last blank line within the limit, as with LF: a cut at the
+        limit itself would split the word there, and the index would not know it.
+        """
+        para = "lorem " * 49 + "lorem\r\n\r\n"
+        body = "# CRLF\r\n"
+        while len(body) + len(para) < CHUNK_CHARS - 100:
+            body += para
+        body += "x" * (CHUNK_CHARS - 4 - len(body)) + " migration " + "tail words\r\n\r\n" * 5
+        self.assertEqual(body.index("migration"), CHUNK_CHARS - 3)  # across the limit: a cut there splits it
+        data = body.encode("utf-8")
+        pieces = [data[p[1] : p[1] + p[2]].decode("utf-8") for p in texts_.plan("/p/crlf.md", body)]
+        self.assertGreater(len(pieces), 1)
+        self.assertTrue(all(x.endswith("\r\n\r\n") for x in pieces[:-1]))
+        self.assertEqual(sum("migration" in x for x in pieces), 1)
+        self.texts.write("/p/crlf.md", body, "doc")
+        self.assertEqual(search(self.state.repository, '"migration"')["results"][0]["key"], "/p/crlf.md")
+
 
 class SearchTest(_Depot):
     def setUp(self):
@@ -320,6 +338,11 @@ class ExportTest(_Depot):
             f.write(b"\r\nmore")
         self.assertEqual(back.source_states(back.listing()), {path: "changed"})
 
+    def test_one_export_path_both_ways(self):
+        self.assertEqual(texts_.export_path("/p/100%/a.md", 3, True), "texts/%2F/p/100%25/a.md")
+        self.assertEqual(texts_.export_path("rounds/r1/x.md", 3, False), "texts-versions/rounds/r1/x.md/0003")
+        self.assertEqual(len(texts_.export_path("a.md", 1, False).rsplit("/", 1)[1]), texts_.EXPORT_VERSION_DIGITS)
+
     def test_a_restore_that_differs_from_the_database_is_refused(self):
         self.fill()
         out = os.path.join(self.files, "export")
@@ -401,6 +424,11 @@ class TextsCliTest(_Depot):
         self.assertEqual(json.loads(self.cli("texts", "show", "tr-0001:1", "--version", "1", "--json")[0])["text"],
                          BRIEF_V1)  # fmt: skip
         self.assertEqual(len(json.loads(self.cli("texts", "log", path, "--json")[0])["versions"]), 2)
+        with open(path, "wb") as f:
+            f.write(b"\xff\xfe\0")
+        _, err = self.cli("texts", "sync", rc=1)  # a source no longer a text: refused, exit 1, as `texts put`
+        self.assertIn(path, err)
+        self.assertEqual(self.texts.head(path)["version"], 2)  # its text stays as it was
         os.unlink(path)
         self.cli("texts", "sync")
         self.assertTrue(self.texts.head(path)["gone"])

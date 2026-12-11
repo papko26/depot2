@@ -118,6 +118,15 @@ def _texts_out(body):
     out.flush()
 
 
+def _texts_refused(refused):
+    """The files a texts command could not take, one line each on stderr ((path, why)): the one exit rule of
+    `texts put` and `texts sync`, 1 when any was refused, else 0.
+    """
+    for path, why in refused:
+        print(t("cli.texts_refused", path=path, why=why), file=sys.stderr)
+    return 1 if refused else 0
+
+
 def cmd_texts(state, cfg, a):
     """The depot's texts (storage/texts.py): list, show, log, put (a project's files in), sync (their sources again)."""
     from .storage.texts import NotText, Texts
@@ -127,19 +136,17 @@ def cmd_texts(state, cfg, a):
     texts = Texts(state.repository, cfg)
     act = a.action or "list"
     if act == "put":
-        refused = 0
+        refused = []
         for path in a.paths:
             try:
                 r = texts.import_file(path, a.kind, a.owner, by="texts put", why=a.why)
             except (NotText, OSError) as e:
-                why = t("texts.missing", where=path) if isinstance(e, FileNotFoundError) else e
-                print(t("cli.texts_refused", path=path, why=why), file=sys.stderr)
-                refused += 1
+                refused.append((path, t("texts.missing", where=path) if isinstance(e, FileNotFoundError) else e))
                 continue
             print(t("cli.texts_put_new" if r["changed"] else "cli.texts_put_same", text=r["key"], version=r["version"]))
             if r["changed"]:
                 state.repository.audit(now_iso(), "texts put %s v%d" % (r["key"], r["version"]))  # noqa: UP031
-        return 1 if refused else 0
+        return _texts_refused(refused)
     if act == "sync":
         r = texts.sync(dry_run=a.dry_run, by="texts sync")
         head = [t("cli.texts_sync_dry")] if a.dry_run else []
@@ -151,13 +158,11 @@ def cmd_texts(state, cfg, a):
             head.append(t("cli.texts_sync_gone", text=key))
         for line in head:
             print(line)
-        for key, why in r["refused"]:
-            print(t("cli.texts_refused", path=key, why=why), file=sys.stderr)
         print(t("cli.texts_sync_done", checked=r["checked"], changed=len(r["changed"]), back=len(r["back"]),
                 gone=len(r["gone"]), same=r["same"], refused=len(r["refused"])))  # fmt: skip
         if not a.dry_run and (r["changed"] or r["back"] or r["gone"]):
             state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
-        return 0
+        return _texts_refused(r["refused"])
     if act in ("show", "log"):
         keys = texts.find(a.key)
         if not keys:

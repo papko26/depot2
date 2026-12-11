@@ -960,8 +960,9 @@ A file of the project stays its author's draft: depot2 reads it and never writes
 it (`texts put`, `texts sync`), and again, as a new version, when one meets it changed; a source that went missing
 leaves its text as it is, marked gone. Its size and mtime as last read are kept with the head (and in the export):
 `texts` marks a source whose size or mtime differs, without reading it; a head without an mtime is not marked, and
-`texts sync` reads its source and keeps its mtime. `/api/text?key=K` (and `&version=N`) serves a text, read only: its
-head, its versions' data and the body.
+`texts sync` reads its source and keeps its mtime. A file `texts put` or `texts sync` could not take (not a text, not
+there) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
+text, read only: its head, its versions' data and the body.
 
 The current version is cut into chunks at its markdown headings (a section longer than 2000 characters again at a
 blank line), and the one FTS5 index reads the records' entries and the texts' chunks together, through a view (no body

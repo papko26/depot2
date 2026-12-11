@@ -18,7 +18,6 @@ import json
 import os
 import re
 import stat as stat_
-import time
 
 from ..config import DEFAULTS
 from ..i18n import t
@@ -60,7 +59,9 @@ KINDS = (
 EXPORT_HEADS = "texts.json"  # the export (migrate.export_texts): the heads and their versions' data, no body
 EXPORT_BODIES = "texts"  # texts/<name>: each text's current body, its bytes as they are
 EXPORT_VERSIONS = "texts-versions"  # texts-versions/<name>/<NNNN>: each version before the current one
+EXPORT_VERSION_DIGITS = 4  # an earlier version's file name: its number, zero-padded to this many digits
 RE_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t#]*$")
+RE_BLANK = re.compile(r"\n[ \t]*\r?\n")  # a blank line (LF or CRLF, or only spaces): where a long section is cut
 # A head's columns, as the export carries them: mtime is its source's as last read (ns), so a restored depot tells
 # a source changed since from one as it was without reading it.
 HEAD_COLUMNS = "key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gone,mtime"
@@ -68,12 +69,6 @@ HEAD_COLUMNS = "key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gon
 
 class NotText(ValueError):
     """The bytes are not a text by the rule (not strict UTF-8, a NUL, over the limit): they stay a file."""
-
-
-def now_iso():
-    tm = time.localtime()
-    off = time.strftime("%z", tm)
-    return time.strftime("%Y-%m-%dT%H:%M:%S", tm) + off[:3] + ":" + off[3:]
 
 
 def settings(cfg):
@@ -155,8 +150,8 @@ def chunks(body):
     for s, n, h in sections:
         end = s + n
         while end - s > CHUNK_CHARS:
-            cut = body.rfind("\n\n", s, s + CHUNK_CHARS)
-            cut = cut + 2 if cut > s + CHUNK_CUT_MIN else s + CHUNK_CHARS
+            blanks = list(RE_BLANK.finditer(body, s, s + CHUNK_CHARS))  # the last one within the limit is the cut
+            cut = blanks[-1].end() if blanks and blanks[-1].start() > s + CHUNK_CUT_MIN else s + CHUNK_CHARS
             out.append((s, cut - s, h))
             s = cut
         if end > s:
@@ -301,6 +296,8 @@ class Texts:
         as_text(data, self.max_bytes, key)  # the one rule
         owner = owner or None
         digest = hashlib.sha256(data).hexdigest()
+        from ..store import now_iso  # store imports storage: taken when called
+
         at = now_iso()
         with self.repo.connection(write=True) as db:
             row = db.execute("SELECT id,version,sha256,owner FROM texts WHERE key=?", (key,)).fetchone()
@@ -416,6 +413,8 @@ class Texts:
         return out
 
     def _mark_gone(self, key):
+        from ..store import now_iso  # store imports storage: taken when called
+
         with self.repo.connection(write=True) as db:
             db.execute("UPDATE texts SET gone=? WHERE key=? AND gone IS NULL", (now_iso(), key))
 
@@ -549,14 +548,20 @@ def export_items(repo):
         value = {"texts": [dict(_head(h[1:]), versions=meta.get(h[0], [])) for h in heads]}
         yield EXPORT_HEADS, json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         for h in heads:
-            name = export_name(h[1])
             for version, body in db.execute(
                 "SELECT version,body FROM text_versions WHERE text_id=? ORDER BY version", (h[0],)
             ).fetchall():
-                if version == h[5]:
-                    yield f"{EXPORT_BODIES}/{name}", body.encode("utf-8")
-                else:
-                    yield f"{EXPORT_VERSIONS}/{name}/{version:04d}", body.encode("utf-8")
+                yield export_path(h[1], version, version == h[5]), body.encode("utf-8")
+
+
+def export_path(key, version, current):
+    """The export's path of a text's version: texts/<name> for its current one, texts-versions/<name>/<NNNN> for an
+    earlier one (export_items writes it, load_export reads it).
+    """
+    name = export_name(key)
+    if current:
+        return f"{EXPORT_BODIES}/{name}"
+    return f"{EXPORT_VERSIONS}/{name}/{version:0{EXPORT_VERSION_DIGITS}d}"
 
 
 def export_files(folder):
@@ -600,7 +605,6 @@ def load_export(repo, folder):
             raise ValueError(t("texts.load_into_empty"))
         for h in heads:
             key = check_key(h["key"])
-            name = export_name(key)
             text_id = db.execute(
                 f"INSERT INTO texts({HEAD_COLUMNS}) VALUES({','.join('?' * len(HEAD_COLUMNS.split(',')))})",
                 tuple(h[c] for c in HEAD_COLUMNS.split(",")),
@@ -608,7 +612,7 @@ def load_export(repo, folder):
             body = None
             for v in h["versions"]:
                 current = v["version"] == h["version"]
-                part = f"{EXPORT_BODIES}/{name}" if current else f"{EXPORT_VERSIONS}/{name}/{v['version']:04d}"
+                part = export_path(key, v["version"], current)
                 with open(os.path.join(folder, *part.split("/")), "rb") as f:
                     data = f.read()
                 if hashlib.sha256(data).hexdigest() != v["sha256"]:
@@ -618,7 +622,7 @@ def load_export(repo, folder):
                 if current:
                     body = text
             if body is None:
-                raise ValueError(t("texts.export_differs", path=f"{EXPORT_BODIES}/{name}"))
+                raise ValueError(t("texts.export_differs", path=export_path(key, h["version"], True)))
             _chunk(db, text_id, key, body)
         index_chunks(db)
     return len(heads)
