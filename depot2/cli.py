@@ -127,6 +127,30 @@ def _texts_refused(refused):
     return 1 if refused else 0
 
 
+def _texts_given(ags):
+    """The lines of a start or a hand-over that name what the run reads from the database (the brief, the rules): the
+    command to type and the version of each, then the rules not handed on, with why.
+    """
+    from . import briefs
+
+    out = []
+    if ags.brief_given:
+        path, version = ags.brief_given
+        out.append(
+            t("cli.agent_brief", cmd=briefs.show_command(path), version=version)
+            if version is not None
+            else t("cli.agent_brief_none", path=path, cmd=briefs.import_command(path))
+        )
+    items = [
+        t("cli.agent_rule_item", cmd=briefs.show_command(p), version=v if v is not None else "—")
+        for p, v in ags.rules_given
+    ]
+    if items:
+        out.append(t("cli.agent_rules", items=", ".join(items)))
+    out += ["⚠ " + t("cli.agent_rule_not", path=p, why=why) for p, why in ags.rules_named[1]]
+    return out
+
+
 def cmd_texts(state, cfg, a):
     """The depot's texts (storage/texts.py): list, show, log, put (a project's files in), sync (their sources again)."""
     from .storage.texts import NotText, Texts
@@ -148,7 +172,9 @@ def cmd_texts(state, cfg, a):
                 state.repository.audit(now_iso(), "texts put %s v%d" % (r["key"], r["version"]))  # noqa: UP031
         return _texts_refused(refused)
     if act == "sync":
-        r = texts.sync(dry_run=a.dry_run, by="texts sync")
+        from . import briefs
+
+        r = texts.sync([(p, briefs.KIND, None) for p in briefs.named(state)], dry_run=a.dry_run, by="texts sync")
         head = [t("cli.texts_sync_dry")] if a.dry_run else []
         for key in r["changed"]:
             head.append(t("cli.texts_sync_changed", text=key))
@@ -1000,11 +1026,8 @@ def cmd_agents(state, cfg, a):
             print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
         for line in ags.worktree_made:  # a build's or a mergefix's worktree (agents.worktree)
             print(line)
-        rules_shown, rules_not = ags.rules_named  # the builders' rules (rules.files), for the run's brief
-        if rules_shown:
-            print(t("cli.agent_rules", paths=", ".join(rules_shown)))
-        for path, why in rules_not:
-            print("⚠ " + t("cli.agent_rule_not", path=path, why=why))
+        for line in _texts_given(ags):  # the brief and the rules the run reads from the database
+            print(line)
         if ag["role"] == "check":  # what the fresh agent checks and how it files its marks (checks.py)
             from .checks import start_lines
 
@@ -1120,11 +1143,8 @@ def cmd_agents(state, cfg, a):
         shown, why = ags.files_made
         if shown or why:
             print(t("cli.agent_files", path=shown) if shown else "⚠ " + why)
-        rules_shown, rules_not = ags.rules_named
-        if rules_shown:
-            print(t("cli.agent_rules", paths=", ".join(rules_shown)))
-        for path, why in rules_not:
-            print("⚠ " + t("cli.agent_rule_not", path=path, why=why))
+        for line in _texts_given(ags):  # the brief and the rules the run reads from the database
+            print(line)
         if ag.get("agent_id"):  # --to: the run that rests gets it by the orchestrator's message
             print(t("cli.agent_say", to=ag["agent_id"]))
         else:
@@ -1675,6 +1695,8 @@ def _cmd_car(state, cfg, tr, a):
             note="%s: %s" % (today(), a.note.strip()) if (a.note or "").strip() else None,  # noqa: UP031
         )
         print(i18n.t("cli.car_added", ref=f"{t['id']}:{c['n']}", priority=pri.cell(c)))
+        for line in tr.stage_lines:
+            print(line)
     elif act == "set":
         before = [tr.moved_note(a.ref), tr.closed_note(*tr.car(a.ref))]  # the car as it was, before the write
         t, c = tr.car_set(

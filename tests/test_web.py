@@ -792,6 +792,8 @@ class WebTest(WebBase):
         code, j = self.web.json("/api/brief/st-0001")
         self.assertEqual(code, 200, j)
         self.assertEqual((j["path"], j["cut"]), (self.web_brief, False))
+        self.assertEqual(j["version"], 1)  # from the database: its version, when and by whom
+        self.assertTrue(j["at"] and j["by"])
         self.assertIn("<script>alert(1)</script>", j["text"])  # as text: the page escapes it
         self.assertEqual(self.web.json("/api/brief/tr-0001%3A0")[0], 200)
         self.assertEqual(self.web.json("/api/brief/st-0002")[0], 404)  # no brief

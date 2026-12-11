@@ -110,7 +110,7 @@ class Board:
             repair={"of": own.get("repairs"), "bug": own.get("bug")} if own.get("kind") == "repair" else None,
         )
         if kind in ("car", "stack"):
-            d = gates.docs_state(recs, stage, ref=ref)
+            d = gates.docs_state(self.stk.state, recs, stage, ref=ref)
             it["docs"] = d if d["need"] else None
         if with_gates and kind in ("car", "stack"):
             if stage in ("sketch", "project"):

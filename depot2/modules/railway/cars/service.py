@@ -280,7 +280,7 @@ class CarService:
 
         if self.left is not None:
             return None
-        return gates.docs_state(self.recs(), self.stage(), ref=self.car_ref or self.ref)
+        return gates.docs_state(self.stack.state, self.recs(), self.stage(), ref=self.car_ref or self.ref)
 
     def verdict(self):
         """The verdict on its marks by the principles (marks.py): a track's car's, else its live stack object's; None

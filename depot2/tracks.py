@@ -20,8 +20,8 @@ import json
 import os
 import re
 
+from . import briefs, gates, i18n
 from . import effort as eff
-from . import gates, i18n
 from . import priority as pri
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -128,6 +128,7 @@ class Tracks:
         self._started: list = []  # the pulled cars `follow` set running: their trains see them started (`_save`)
         self.follow_lines: list = []  # what `follow` and `uncouple` say, for the command to print (`pop_follow_lines`)
         self._coupling = None
+        self.stage_lines: list = []  # what a car command says beyond its own line (a stage moved, a brief imported)
 
     # --- reading ---------------------------------------------------------------------------------
 
@@ -785,9 +786,18 @@ class Tracks:
         nt, nc = self.car("{}:{}".format(src["id"], n))
         return nc["n"] if not m and nt is t else "{}:{}".format(nt["id"], nc["n"])
 
+    def meet_brief(self, path, by):
+        """The depot meets the brief's file (briefs.py): it enters the database, or as a new version when it changed;
+        the line that names the version is the command's.
+        """
+        line = briefs.meet(self.state, self.cfg, path, by)
+        if line:
+            self.stage_lines.append(line)
+
     def car_add(self, tid, title, at=None, **kw):
         t = self.get(tid)
         c = self._new_car(t, title, **kw)
+        self.meet_brief(c.get("brief"), kw.get("by", "tracks car add"))
         self.check_refs(c["after"], t, own=c["n"])
         c["after"] = list(dict.fromkeys(self.after_ref(r, t) for r in c["after"]))
         self._place_car(t, c, at)
@@ -958,6 +968,7 @@ class Tracks:
                 self.stack.set(c["st"], spent_mtok=float(spent_mtok))
         if brief is not None:
             c["brief"] = changed["brief"] = os.path.abspath(os.path.expanduser(brief))
+            self.meet_brief(c["brief"], by)
         if branch is not None:
             c["branch"] = changed["branch"] = branch
             if forced:
@@ -1925,7 +1936,7 @@ class Tracks:
         flag after its own), or None.
         """
         obj = self.stack.get(c["st"]) if c.get("st") and self.stack._dep_open(c["st"]) else None
-        return gates.docs_need([r for r in (c, obj) if r is not None])
+        return gates.docs_need(self.state, [r for r in (c, obj) if r is not None])
 
     def pointer_now(self, t, p):
         """Where the car a pointer names stands now (a car moved twice: the end of the chain), or None."""

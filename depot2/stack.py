@@ -12,7 +12,7 @@ ballots.json        the ballot queue: the rounds' points waiting for the owner, 
 import datetime
 import os
 
-from . import characters, effort, i18n
+from . import briefs, characters, effort, i18n
 from . import priority as pri
 from .i18n import is_word, t
 from .modules.railway.cars import labels as stage_labels
@@ -169,7 +169,9 @@ class Stack:
         if not self.STAGES:
             return None
         ref, car = (self.car_recs() if recs is None else recs).get(o["id"]) or (None, None)
-        return gates.docs_state([r for r in (car, o) if r is not None], self.stage_of(o), ref=ref or o["id"])
+        return gates.docs_state(
+            self.state, [r for r in (car, o) if r is not None], self.stage_of(o), ref=ref or o["id"]
+        )
 
     def stage_cell(self, o, recs=None):
         s = self.stage_of(o)
@@ -377,6 +379,7 @@ class Stack:
         if bad:
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         effort.check_size(size, self.cfg)
+        self.meet_brief(brief, by)
         oid = self._new_id()
         obj = {
             "id": oid,
@@ -402,6 +405,14 @@ class Stack:
                 obj, stage or ("sketch" if brief else "bogie"), by, why, forced=bool(forced), gates=forced or None
             )
         return self._insert(obj, at)
+
+    def meet_brief(self, path, by):
+        """The depot meets the brief's file (briefs.py): it enters the database, or as a new version when it changed;
+        the line that names the version is among the command's notes.
+        """
+        line = briefs.meet(self.state, self.cfg, os.path.abspath(os.path.expanduser(path)), by) if path else None
+        if line:
+            self.notes.append(line)
 
     def _new_id(self):
         oid = "%s-%04d" % (self.PREFIX, self.data["next"])  # noqa: UP031
@@ -540,6 +551,7 @@ class Stack:
             changed["dod"] = dict(o.get("dod") or {}, **handed)
         if "brief" in changed:
             changed["brief"] = os.path.abspath(os.path.expanduser(changed["brief"]))
+            self.meet_brief(changed["brief"], "stack set")
         if "autostart" in changed:
             changed["autostart"] = bool(changed["autostart"])
         if "priority" in changed:

@@ -28,7 +28,7 @@ import time
 import urllib.parse
 from collections.abc import Callable
 
-from . import i18n
+from . import briefs, i18n
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
@@ -408,6 +408,21 @@ def safe_md(path, dirs, base=DOCS_BASE):
     if not real.endswith(".md") or not os.path.isfile(real) or not inside(real, dirs):
         return None
     return real
+
+
+def served_md(path, dirs, base=DOCS_BASE):
+    """Whether a brief's path is one the web view serves: a .md whose real path is inside the read dirs. As safe_md, by
+    the path alone: the file's bytes are in the database, and nothing here opens it.
+    """
+    if not isinstance(path, str) or not path or "\0" in path or len(path) > 1024 or not dirs:
+        return False
+    p = os.path.expanduser(path.strip())
+    if not os.path.isabs(p):
+        if not base:
+            return False
+        p = os.path.join(os.path.expanduser(base), p)
+    real = os.path.realpath(p)
+    return real.endswith(".md") and inside(real, dirs)
 
 
 def url_doc(rel, dirs, base=DOC_BASE):
@@ -824,11 +839,20 @@ class Server(http.server.ThreadingHTTPServer):
         path = j.get("brief")
         if not path:
             raise NotFound(i18n.t("webui.no_brief", ref=ref))
-        real = safe_md(path, self.read_dirs, self.docs_base)
-        if real is None:
+        if not served_md(path, self.read_dirs, self.docs_base):  # by its path alone: the file is not opened
             raise NotFound(i18n.t("webui.brief_not_served", path=path))
-        text, cut = read_md(real)
-        return {"ref": ref, "path": path, "text": text, "cut": cut}
+        text, h = briefs.read(self.state, path), briefs.head(self.state, path)
+        if text is None:
+            raise NotFound(i18n.t("webui.brief_not_imported", ref=ref, cmd=briefs.import_command(path)))
+        return {
+            "ref": ref,
+            "path": path,
+            "text": text[:MAX_DOC],
+            "cut": len(text) > MAX_DOC,
+            "version": h["version"],
+            "at": h["at"],
+            "by": h["by"],
+        }
 
     def rules(self, cfg):
         """`rules --json`: the project's rules for its builders (rules.files), each shown only as a brief is (safe_md

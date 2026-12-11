@@ -123,7 +123,7 @@ class QueueTest(QueueBase):
         self.assertIn("ag-0001: на вагон tr-0001:1 записано", out)
         self.assertIn(
             "сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "  # noqa: UP031
-            "%s. Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
+            "прочитай командой `depot2 texts show %s` (версия 1). Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
             % (RUN, self.brief),
             out,
         )
@@ -336,7 +336,8 @@ class RoleTest(QueueBase):
         self.assertIn("tr-0001:1 → st-0001 в очереди стека", out)  # the build's slot, as a start of it gives
         self.assertIn("ag-0001: tr-0001:1 — теперь сборка (было: эскиз)", out)
         self.assertIn(
-            "tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт." % self.brief,  # noqa: UP031
+            f"tr-0001:1 «эскиз»: теперь сборка. Бриф: прочитай командой `depot2 texts show {self.brief}` (версия 1). "
+            "Продолжай в том же запуске; в конце сдай отчёт.",
             out,
         )
         ag = self.agents().get(aid)

@@ -2,7 +2,7 @@
 
 import contextlib
 
-from . import gates, i18n
+from . import briefs, gates, i18n
 from .agentsbase import ROLE_LABELS, STATE_LABELS, AgentError, hands, lead_role, windows_of
 from .agentstables import _hm
 from .i18n import t
@@ -186,9 +186,7 @@ class HandMixin:
         else:
             with contextlib.suppress(ValueError):
                 self.files_made = self.run_folder(nag, self.tracks.car(ag["car"])[1])
-        from . import rules
-
-        self.rules_named = rules.named(self.cfg)
+        self.give_texts(self.tracks.car(ag["car"])[1], "agents hand")
         if self.rules_named[0]:
             nag["rules"] = list(self.rules_named[0])
         n = None
@@ -270,6 +268,32 @@ class HandMixin:
     def _item(self, ref, role):
         return t("agents.hand_item", ref=ref, title=self._title(ref), role=ROLE_LABELS.get(role, role))
 
+    def brief_words(self, c, by="agents"):
+        """The words that hand a car's brief on: the command that reads it from the database and its version. The file
+        is met first (briefs.py): changed since the database took it, it enters as a new version, named here. "" when
+        the car has no brief.
+        """
+        path = c.get("brief")
+        if not path:
+            return ""
+        version = briefs.version_of(self.state, self.cfg, path, by)
+        if version is None:
+            return " " + t("agents.brief_none", path=path, cmd=briefs.import_command(path))
+        return t("agents.say_brief", cmd=briefs.show_command(path), version=version)
+
+    def give_texts(self, c, by="agents start"):
+        """What a run is handed from the database: the car's brief (met first) and the rules (rules.files, each met
+        first), as `self.brief_given` ((path, version) or None) and `self.rules_given` ([(path, version)]); the rules the
+        database refuses join `self.rules_named`'s «not shown».
+        """
+        from . import rules
+
+        path = c.get("brief")
+        self.brief_given = (path, briefs.version_of(self.state, self.cfg, path, by)) if path else None
+        self.rules_named = rules.named(self.cfg)
+        self.rules_given, refused = rules.give(self.state, self.cfg, self.rules_named[0], by)
+        self.rules_named = (self.rules_named[0], [*self.rules_named[1], *refused])
+
     def hand_text(self, old, nag, c, ref, handed):
         """«The hand-over»: what the run that takes a locomotive's rest is told — the locomotive, its brief, its branch
         and PR, the run's folder; the cars handed in (their commits on the branch, each with its ref in its title); the
@@ -284,7 +308,7 @@ class HandMixin:
         w = nag["windows"][-1]
         L = [t("agents.hand_head", lead=lead, title=lc.get("title") or "", id=old["id"], why=nag["hand_from"]["why"])]
         if lc.get("brief"):
-            L.append(t("agents.hand_brief", path=lc["brief"]))
+            L.append(t("agents.hand_brief", words=self.brief_words(lc, "agents hand").strip()))
         L.append(t("agents.hand_branch", branch=b or "—", pr=" · PR #%s" % pr if pr else ""))  # noqa: UP031
         if nag.get("files"):
             L.append(t("agents.hand_files", folder=self.files_made[0] or nag["files"]))
@@ -300,7 +324,7 @@ class HandMixin:
             if done
             else t("agents.hand_done_none")
         )
-        brief = t("agents.say_brief", path=c["brief"]) if c.get("brief") and c["brief"] != lc.get("brief") else ""
+        brief = self.brief_words(c, "agents hand") if c.get("brief") and c["brief"] != lc.get("brief") else ""
         key = "agents.hand_on" if not handed else "agents.hand_next" if w["car"] != lead else "agents.hand_tail"
         L.append(t(key, car=self._item(ref, w["role"]), brief=brief, id=old["id"]))
         rest = [self._item(x["car"], x["role"]) for x in nag["queue"]]
@@ -326,7 +350,7 @@ class HandMixin:
         """What the orchestrator sends the run (its message, SendMessage): the car given, its brief, what to do at its
         end. kind: next (a car of its queue), tail (its locomotive again), role (the same car, a new role).
         """
-        brief = t("agents.say_brief", path=c["brief"]) if c.get("brief") else ""
+        brief = self.brief_words(c, "agents " + kind)
         left = len(ag.get("queue") or [])
         return t(
             "agents.say_" + kind,

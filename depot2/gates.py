@@ -1,7 +1,7 @@
 """The gates between a car's stages, and the columns' limits.
 
 DoR, the definition of ready: the way into the build from a planning stage (bogie, sketch, project):
-  brief      the brief is there (the record's `brief`, and the file exists)
+  brief      the brief is there (the record's `brief`, and its text in the database: briefs.py)
   questions  no open question (`car ask`, `car answer`)
   after      the car's `after` is met (a stack object that is no car: its `depends_on`)
   project    the stage «project» passed where it is required: size L, or `car needs-project`
@@ -14,13 +14,12 @@ The columns' limits: the build's slots (`stack.slots`), the acceptance's post-st
 The gates are soft: a gate not passed refuses the move and says why; `--force --why «…»` passes it, recorded.
 """
 
-import os
 import re
 
-from . import i18n
+from . import briefs, i18n
 from .i18n import is_word, rx, t
 from .modules.railway.cars import lifecycle as stage_lifecycle
-from .store import now_iso, read_text
+from .store import now_iso
 
 DOR = ("brief", "questions", "after", "project", "checks")
 DOD = ("ci", "heavy", "scan", "shots", "principles", "docs")
@@ -131,12 +130,13 @@ def dod_cells(cfg, obj, principles=None, docs=None):
     return " · ".join(out)
 
 
-def brief_docs(path):
-    m = RE_DOCS.search(read_text(os.path.expanduser(path)) or "") if path else None
+def brief_docs(state, path):
+    """The sketch's line «Docs: needed» / «not needed» in the brief's text (from the database), or None."""
+    m = RE_DOCS.search(briefs.read(state, path) or "") if path else None
     return None if m is None else not m.group(1)
 
 
-def docs_need(recs):
+def docs_need(state, recs):
     """Why the car's docs are needed, or None: its flag `docs` (`tracks car set --docs yes|no`, the car's first, then
     its object's) wins; with none set, its sketch's line, read as it is now.
     """
@@ -144,13 +144,13 @@ def docs_need(recs):
         if r.get("docs") is not None:
             return t("gates.docs_flag") if r["docs"] else None
     brief = next((r.get("brief") for r in recs if r.get("brief")), None)
-    return t("gates.docs_sketch") if brief and os.path.isfile(os.path.expanduser(brief)) and brief_docs(brief) else None
+    return t("gates.docs_sketch") if brief and brief_docs(state, brief) else None
 
 
 DOCS_WORD = i18n.Labels("gates.docs_word", ("ahead", "now", "passed", "skipped"))
 
 
-def docs_state(recs, stage, ref=None):
+def docs_state(depot, recs, stage, ref=None):
     if stage == "docs":
         state = "now"
     elif stage in (*stage_lifecycle.PLANNING, "build"):
@@ -160,7 +160,7 @@ def docs_state(recs, stage, ref=None):
             "passed" if any(row.get("stage") == "docs" for r in recs for row in r.get("stages") or []) else "skipped"
         )
     return {
-        "need": docs_need(recs),
+        "need": docs_need(depot, recs),
         "state": state,
         "word": DOCS_WORD[state],
         "done": state == "now",
@@ -191,8 +191,9 @@ def open_questions(recs):
     return [q for r in recs for q in r.get("asks") or [] if not q.get("answered")]
 
 
-def checks_missing(path):
-    heads = [ln for ln in (read_text(path) or "").splitlines() if RE_SECTION.match(ln)]
+def checks_missing(text):
+    """The checks' sections the brief's text lacks (their shown names)."""
+    heads = [ln for ln in (text or "").splitlines() if RE_SECTION.match(ln)]
     return [t("gates.section." + code) for code, rx_ in CHECK_SECTIONS if not any(rx_.search(h) for h in heads)]
 
 
@@ -221,10 +222,10 @@ def checks_old(cfg, car=None, obj=None):
     return day is None or day < since
 
 
-def _checks_unmet(items, brief):
-    path = os.path.expanduser(brief) if brief else None
-    if path and os.path.isfile(path):
-        missing = checks_missing(path)
+def _checks_unmet(state, items, brief):
+    text = briefs.read(state, brief) if brief else None
+    if text is not None:
+        missing = checks_missing(text)
         if missing:
             return [t("gates.checks_missing", sections=", ".join(f"«{m}»" for m in missing))]
     elif "brief" not in items:
@@ -240,7 +241,7 @@ def dor_notes(stack, obj=None, car=None, items=None):
     if "checks" not in items or not checks_old(stack.cfg, car=car, obj=obj):
         return []
     brief = next((r.get("brief") for r in (car, obj) if r is not None and r.get("brief")), None)
-    return [checks_old_note()] if _checks_unmet(items, brief) else []
+    return [checks_old_note()] if _checks_unmet(stack.state, items, brief) else []
 
 
 def dor_items(cfg):
@@ -258,8 +259,8 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
         pass
     elif not brief:
         out.append(t("gates.no_brief"))
-    elif not os.path.isfile(os.path.expanduser(brief)):
-        out.append(t("gates.brief_not_found", path=brief))
+    elif briefs.read(stack.state, brief) is None:  # the database only: a file is read when the depot meets it
+        out.append(briefs.not_imported(brief))
     qs = open_questions(recs) if "questions" in items else []
     if qs:
         out.append(
@@ -282,7 +283,7 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
     if need and not project_passed(recs):
         out.append(t("gates.project_required", need=need))
     if "checks" in items and not checks_old(stack.cfg, car=car, obj=obj):
-        out += _checks_unmet(items, brief)
+        out += _checks_unmet(stack.state, items, brief)
     return out
 
 

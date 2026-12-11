@@ -121,6 +121,24 @@ def named(cfg):
     return shown, not_shown
 
 
+def give(state, cfg, shown, by="agents start"):
+    """The rules the run is handed: each shown file (named) enters the database, or as a new version when it changed
+    (storage/texts.py, kind `rule`), so the run reads it with `texts show`. → ([(path, version)], [(path, why)] for a
+    file the database refuses: a binary, one over texts.max_bytes); a state with no database gives the paths bare.
+    """
+    from .storage.texts import NotText, Texts
+
+    if not (state.is_sqlite and state.repository.available()):
+        return [(p, None) for p in shown], []
+    tx, given, refused = Texts(state.repository, cfg), [], []
+    for p in shown:
+        try:
+            given.append((p, tx.import_file(os.path.expanduser(p), "rule", by=by)["version"]))
+        except (NotText, OSError) as e:
+            refused.append((p, str(e)))
+    return given, refused
+
+
 def listing_md(j):
     L = [t("rules.heading", ts=when(now_iso())), ""]
     if not j["files"]:

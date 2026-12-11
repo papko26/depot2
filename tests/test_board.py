@@ -88,7 +88,7 @@ class DorTest(GateBase):
             s = self.stk()
             return gates.dor_unmet(s, None, obj=s.get(oid))
 
-        self.assertEqual(un("st-0001"), [f"бриф не найден: {missing}"])
+        self.assertEqual(un("st-0001"), [f"бриф не импортирован: depot2 texts put {missing} --kind brief"])
         self.assertEqual(
             un("st-0002"), ["проект обязателен (размер L), этапа «проект» не было (depot2 car stage … project)"]
         )
@@ -578,7 +578,9 @@ class DocsTest(GateBase):
         self.assertEqual(stage_lifecycle.STAGES.index("docs"), stage_lifecycle.STAGES.index("build") + 1)
         self.assertTrue(stage_lifecycle.is_return("queued", "docs"))
         self.assertFalse(stage_lifecycle.is_return("docs", "build"))
-        self.assertEqual([gates.brief_docs(p) for p in (self.docs_brief, self.brief, None)], [True, None, None])
+        self.assertEqual(
+            [gates.brief_docs(self.t.state, p) for p in (self.docs_brief, self.brief, None)], [True, None, None]
+        )
 
     def test_the_sketch_line_gates_the_way_into_the_acceptance(self):
         self.assertRegex(

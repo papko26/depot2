@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 import tempfile
 
-from . import i18n
+from . import briefs, i18n
 from . import priority as pri
 from .i18n import t
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -149,7 +149,7 @@ def pending(state):
         if legacy(state) or db_behind(state):
             return True
         v = version(state)
-        return v is not None and v < SCHEMA
+        return (v is not None and v < SCHEMA) or bool(briefs.unimported(state))
 
 
 def _exists(state, name):
@@ -498,7 +498,42 @@ def history_rows(state):
 
 
 def run(state, cfg, dry_run=False, names=None):
-    """The schemas' steps and the move into the database, as far as they are due. → (lines, 1 when it wrote).
+    """The schemas' steps and the move into the database, as far as they are due, then the data step `texts`: the briefs
+    the records name come into the database, once. → (lines, 1 when it wrote).
+    """
+    lines, n = _run_schemas(state, cfg, dry_run, names)
+    more, wrote = step_texts(state, dry_run=dry_run, planned=dry_run and bool(n))
+    return lines + more, 1 if n or wrote else 0
+
+
+def step_texts(state, dry_run=False, planned=False, by="migrate"):
+    """The data step `texts` (storage schema 4): every brief path a record names whose file exists and has no text yet
+    enters the database (kind `brief`), once; a path whose file is gone has nothing to enter (the gate says it is not
+    imported). Not a schema step: the depot is due for it (`pending`) while one such path is left. planned: the schema
+    steps above are not on the disk yet (a dry run): it only says so.
+    Returns (lines, whether it wrote).
+    """
+    if planned:
+        return [t("migrate.texts_planned")], False
+    paths = briefs.unimported(state)
+    if not paths:
+        return [], False
+    if dry_run:
+        return [t("migrate.texts_due", n=len(paths))], False
+    from .storage.texts import NotText
+
+    L, done = [], 0
+    for path in paths:
+        try:
+            briefs.texts(state).import_file(path, briefs.KIND, by=by, why="migrate")
+            done += 1
+        except (NotText, OSError) as e:
+            L.append(t("migrate.texts_refused", path=path, why=e))
+    return [t("migrate.texts_done", n=done), *L], bool(done)
+
+
+def _run_schemas(state, cfg, dry_run=False, names=None):
+    """The schemas' steps and the move into the database (`run`'s first part).
 
     One way for every depot: its database (if any) exported to a work folder, its files of before laid beside them,
     the steps run there, the whole loaded into a new database, read back and compared, which then takes the old one's

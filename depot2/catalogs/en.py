@@ -141,6 +141,9 @@ MESSAGES = {
         "Database integrity check failed: the text {text}: its {what} is not what its versions say "
         "(`{depot2} search --rebuild` makes the chunks anew)"
     ),
+    "briefs.imported": "brief {path}: version {version}",
+    "briefs.same": "brief {path}: version {version}, unchanged",
+    "briefs.no_file": "brief {path}: no such file, nothing imported",
     "texts.too_big": "{where}: {size} bytes, over texts.max_bytes ({max}): it stays a file",
     "texts.not_utf8": "{where}: not UTF-8 text: it stays a file",
     "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
@@ -272,6 +275,10 @@ MESSAGES = {
     ),
     "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
+    "migrate.texts_planned": "the briefs the records name come into the database (after the steps above)",
+    "migrate.texts_due": "the briefs the records name come into the database: {n} to import",
+    "migrate.texts_done": "the briefs the records name are in the database: {n} imported",
+    "migrate.texts_refused": "brief {path}: not imported: {why}",
     "migrate.texts": (
         "the texts → the database ({db}): {n} texts, {versions} versions, each written out again and compared byte "
         "for byte"
@@ -662,7 +669,8 @@ MESSAGES = {
         "{id} takes the run of {other} ({state}, the same car {car}): it books from turn {n} on; {other} books no more"
     ),
     "agents.moved_why": "carried to {id}",
-    "agents.say_brief": " Its brief: {path}.",
+    "agents.say_brief": " Its brief: read it with `{cmd}` (version {version}).",
+    "agents.brief_none": "Its brief {path} is not in the database yet; import it first: {cmd}",
     "agents.say_next": (
         "Next car: {ref} «{title}» ({role}).{brief} When it is done, hand back a short report on it; "
         "then you get the next one ({left} more in the queue)."
@@ -706,7 +714,7 @@ MESSAGES = {
         "You take over the locomotive {lead} «{title}» from {id} ({why}): the same branch, the same "
         "PR, the same run's folder."
     ),
-    "agents.hand_brief": "Its brief: {path}.",
+    "agents.hand_brief": "{words}",
     "agents.hand_branch": "Branch: {branch}{pr}.",
     "agents.hand_files": "The run's folder: {folder}.",
     "agents.hand_worktree": "The worktree: {path}.",
@@ -829,7 +837,10 @@ MESSAGES = {
     "worktree.link_failed": "⚠ {dir}: no link ({why})",
     "worktree.own_removed": "{id} is over: its own install {dirs} in {path} removed (rebuilt from its lockfile)",
     "worktree.own_kept": "⚠ {id} is over: its own install {dir} in {path} stays ({why})",
-    "cli.agent_rules": "rules: {paths}",
+    "cli.agent_rules": "rules, read from the database: {items}",
+    "cli.agent_rule_item": "`{cmd}` (version {version})",
+    "cli.agent_brief": "brief, read from the database: `{cmd}` (version {version})",
+    "cli.agent_brief_none": "⚠ brief {path} is not in the database: {cmd}",
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
     "cli.agent_stopped": "{id} stopped ({why}): the orchestrator stops the process",
@@ -2414,7 +2425,7 @@ MESSAGES = {
     "gates.checks_missing": "the brief lacks the sections of the three checks: {sections} ({depot2} principles checks)",
     "gates.checks_no_brief": "three checks: no brief, nothing to check",
     "gates.no_brief": "no brief",
-    "gates.brief_not_found": "brief not found: {path}",
+    "gates.brief_not_imported": "brief not imported: {cmd}",
     "gates.open_questions": "open questions: {n} ({list})",
     "gates.after_unmet": "after not met: {blockers}",
     "gates.project_required": (
@@ -4475,6 +4486,7 @@ MESSAGES = {
     "webui.no_brief": "{ref} has no brief",
     "webui.no_text": "no text {text}",
     "webui.no_text_version": "the text {text} has no version {version}",
+    "webui.brief_not_imported": "the brief of {ref} is not in the database: {cmd}",
     "webui.brief_not_served": "the brief is not served: {path} (only .md files in the web.docs.dirs folders)",
     "webui.file_not_served": "the file is not served: {path} (only .md files in the web.docs.dirs folders)",
     "in.webui.yes": r"1|true|yes",
