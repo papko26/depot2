@@ -1609,7 +1609,7 @@ MESSAGES = {
     "cli.texts_sync_done": (
         "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, {refused} not taken"
     ),
-    "cli.texts_none": "no text {text} (a key, a project's path, or an owner of texts)",
+    "cli.texts_none": "no text {text} (a key, a project's path, a car's or an object's ref, or an owner of texts)",
     "cli.texts_many": "{text} names several texts: {keys}",
     "cli.texts_no_version": "the text {text} has no version {version}",
     "cli.texts_log_line": "v{version}  {at}  {by}  {bytes} B  sha256 {sha}  {why}",
@@ -3101,7 +3101,8 @@ MESSAGES = {
     "checks.start_diff": (
         "The changes: `{cmd}` (a new commit with code makes the check stale; the base merged in does not)."
     ),
-    "checks.start_brief": "The car's brief: {path}",
+    "checks.start_brief": "The car's brief: `{cmd}` (version {version})",
+    "checks.start_brief_none": "The car's brief {path} is not in the database yet; import it first: {cmd}",
     "checks.start_no_brief": "The car has no brief: the PR's title and body say what it is for.",
     "checks.start_carries": (
         "A locomotive: it pulls {cars}; a heading that names a car, with a section of its own, gives that car "

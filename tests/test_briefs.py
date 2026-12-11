@@ -124,6 +124,8 @@ class BriefTest(GateBase):
         self.assertEqual([h["type"] for h in hits], ["brief"])
         self.assertEqual((hits[0]["ref"], hits[0]["refs"], hits[0]["key"]), ("st-0001", ["st-0001", "st-0002"], path))
         self.assertIn("[уникальноеслово]", hits[0]["excerpt"])
+        # `texts show` takes the car's or the object's ref as well as the path
+        self.assertEqual(self.team("texts", "show", "st-0002")[1], text)
 
 
 class MigrateTextsTest(GateBase):

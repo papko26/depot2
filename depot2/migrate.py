@@ -523,12 +523,13 @@ def step_texts(state, dry_run=False, planned=False, by="migrate"):
     from .storage.texts import NotText
 
     L, done = [], 0
-    for path in paths:
-        try:
-            briefs.texts(state).import_file(path, briefs.KIND, by=by, why="migrate")
-            done += 1
-        except (NotText, OSError) as e:
-            L.append(t("migrate.texts_refused", path=path, why=e))
+    with state.transaction():  # one write for all of them
+        for path in paths:
+            try:
+                briefs.texts(state).import_file(path, briefs.KIND, by=by, why="migrate")
+                done += 1
+            except (NotText, OSError) as e:
+                L.append(t("migrate.texts_refused", path=path, why=e))
     return [t("migrate.texts_done", n=done), *L], bool(done)
 
 

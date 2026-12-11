@@ -191,6 +191,11 @@ def cmd_texts(state, cfg, a):
         return _texts_refused(r["refused"])
     if act in ("show", "log"):
         keys = texts.find(a.key)
+        if not keys:  # a car's or an object's ref: its brief
+            from . import briefs
+
+            key = briefs.of_ref(state, a.key)
+            keys = [key] if key and texts.head(key) else []
         if not keys:
             raise ValueError(t("cli.texts_none", text=a.key))
         if len(keys) > 1:

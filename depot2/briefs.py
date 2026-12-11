@@ -92,19 +92,17 @@ def version_of(state, cfg, path, by, why=None):
     return h["version"] if h else None
 
 
-def owners(state, key):
-    """The cars and stack objects that name the brief `key` as their own: their refs (`tr-0001:3`, `st-0004`)."""
-    out = []
+def of_ref(state, ref):
+    """The key of the brief a car (`tr-0001:3`) or a stack object (`st-0004`) names, or None: `texts show <car>`."""
     if not state.is_sqlite or not state.repository.available():
-        return out
+        return None
     with state.repository.connection() as db:
-        for ref in db.execute(
-            "SELECT t.id || ':' || c.n FROM cars c JOIN tracks t ON t.record_id=c.track_record_id WHERE c.brief=? "
-            "UNION SELECT id FROM stack_objects WHERE brief=? ORDER BY 1",
-            (key, key),
-        ).fetchall():
-            out.append(ref[0])
-    return out
+        row = db.execute(
+            "SELECT c.brief FROM cars c JOIN tracks t ON t.record_id=c.track_record_id WHERE t.id || ':' || c.n=? "
+            "UNION SELECT brief FROM stack_objects WHERE id=?",
+            (ref, ref),
+        ).fetchone()
+    return row[0] if row and row[0] else None
 
 
 def unimported(state):
