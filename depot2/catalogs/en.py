@@ -150,6 +150,7 @@ MESSAGES = {
     "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
     "texts.not_a_file": "{where}: not a regular file",
     "texts.missing": "{where}: no such file",
+    "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it",
     "texts.bad_key": "a text's key is a normalized path (from /, or relative, without . and ..): {text}",
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
@@ -2751,7 +2752,7 @@ MESSAGES = {
     "artifacts.of_car": "{ref} «{title}», {stage}",
     "artifacts.files_heading": "## {folder} — {car}",
     "artifacts.files_summary": "Files: {files}, {size}, the newest {newest}.",
-    "artifacts.files_header": "| File | Size | Date |",
+    "artifacts.files_header": "| File | Size | Date | In the database |",
     "artifacts.more": "… and {n} more: the newest {shown} are shown.",
     "artifacts.not_made": "the run's folder {path} is not made: {error} (the start is recorded all the same)",
     "rules.heading": "## Rules for builders ({ts})",

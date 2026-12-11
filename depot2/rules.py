@@ -2,10 +2,12 @@
 named in the config's `rules.files` (each a path from / or ~), shown read only.
 
 depot2 keeps no rules of its own: a project says which of its files are the rules its builders follow, and the depot
-shows them. A file is shown only as a brief is (webui.safe_md): a real .md file whose real path is inside
-web.docs.dirs, at most webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read.
-No request names a path: the list is the config's alone. `agents start` names the same files (`named`): the ones
-shown, for the orchestrator to hand to the run, and the others with the reason — by the same check, reading nothing.
+shows them. A rule is a text of the database (storage/texts.py, kind `rule`): it enters when `agents start` hands it on
+or `texts sync` meets it, again as a new version when it changed, and the list reads the database, never the file. A
+file is shown only as a brief is (webui.served_md): a .md file whose real path is inside web.docs.dirs, at most
+webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read. No request names a path:
+the list is the config's alone. `agents start` names the same files (`named`): the ones shown, for the orchestrator to
+hand to the run, and the others with the reason — by the same check.
 """
 
 import os
@@ -27,8 +29,10 @@ def docs_of(cfg):
     return tuple(d.get("dirs") or ()), d.get("base")
 
 
-def why_not(path, dirs):
-    """Why a rule's file is not shown (a catalog key), looked at before anything of it is read; None: it is."""
+def why_not(path, dirs, on_disk=True):
+    """Why a rule's file is not shown (a catalog key), looked at before anything of it is read; None: it is. on_disk
+    False: the path alone (the database holds the file's text; the file may be gone).
+    """
     from .webui import inside
 
     p = os.path.expanduser(path)
@@ -41,7 +45,7 @@ def why_not(path, dirs):
         return "rules.not_md"
     if not inside(real, dirs):
         return "rules.outside"
-    if not os.path.isfile(real):
+    if on_disk and not os.path.isfile(real):
         return "rules.no_file"
     return None
 
@@ -55,17 +59,21 @@ def title_of(text, path):
     return os.path.basename(path)
 
 
-def check(path, dirs, base=None):
+def check(path, dirs, base=None, on_disk=True):
     """(its real path, None) when the file is shown, else (None, why not: a catalog key); nothing of it is read."""
-    from .webui import safe_md
+    from .webui import served_md
 
-    key = why_not(path, dirs)
-    real = safe_md(path, dirs, base) if key is None else None  # the briefs' own check, last
+    key = why_not(path, dirs, on_disk)
+    real = served_md(path, dirs, base) if key is None else None  # the briefs' own check, last
     return (real, None) if real else (None, key or "rules.no_file")
 
 
-def entry(path, dirs, base=None):
-    from .webui import read_md
+def entry(tx, path, dirs, base=None):
+    """One rule as the list shows it: from the database (tx: the texts, None for a state with none); the file is not
+    opened. A rule whose text is not there yet says which command brings it.
+    """
+    from .storage.texts import key_of
+    from .webui import cut_md
 
     out = {
         "path": path,
@@ -78,33 +86,39 @@ def entry(path, dirs, base=None):
         "text": None,
         "cut": False,
     }
-    real, key = check(path, dirs, base)
+    real, key = check(path, dirs, base, on_disk=False)
     if real is None:
         out["why"] = t(key)
         return out
-    try:
-        st = os.stat(real)
-        text, cut = read_md(real)
-    except OSError:
-        out["why"] = t("rules.no_file")
+    head = tx.head(key_of(path)) if tx is not None else None
+    text = tx.read(key_of(path)) if head is not None else None
+    if text is None:
+        from .textsrc import not_imported
+
+        # the file is only looked for (not opened), to tell a rule not brought yet from a path with nothing at it
+        out["why"] = not_imported(path) if os.path.isfile(os.path.expanduser(path)) else t("rules.no_file")
         return out
+    shown, cut = cut_md(text.encode("utf-8"))
     out.update(
-        title=title_of(text, path),
+        title=title_of(shown, path),
         shown=True,
-        bytes=st.st_size,
-        size=size_text(st.st_size),
-        mtime=iso(st.st_mtime),
-        text=text,
+        bytes=head["bytes"],
+        size=size_text(head["bytes"]),
+        mtime=iso((head["mtime"] or 0) / 1e9) if head["mtime"] else None,
+        text=shown,
         cut=cut,
     )
     return out
 
 
-def listing(cfg, dirs=None, base=None):
+def listing(state, cfg, dirs=None, base=None):
     """`rules --json` (the web's /api/rules): every file of rules.files in its order, with its text or why not."""
+    from . import briefs
+
     if dirs is None:
         dirs, base = docs_of(cfg)
-    files = [entry(p, tuple(dirs), base) for p in (cfg.get("rules") or {}).get("files") or []]
+    tx = briefs.texts(state, cfg)
+    files = [entry(tx, p, tuple(dirs), base) for p in (cfg.get("rules") or {}).get("files") or []]
     return {"v": 1, "files": files, "n": len(files), "shown": sum(1 for f in files if f["shown"])}
 
 
@@ -121,6 +135,12 @@ def named(cfg):
         else:
             not_shown.append((p, t(key)))
     return shown, not_shown
+
+
+def sources(cfg):
+    """[(path, kind, owner)] for `texts sync`: the files of rules.files the Rules tab may show (by their paths alone)."""
+    dirs, base = docs_of(cfg)
+    return [(p, KIND, None) for p in (cfg.get("rules") or {}).get("files") or [] if check(p, dirs, base, False)[0]]
 
 
 def give(state, cfg, shown, by="agents start"):

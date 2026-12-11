@@ -508,7 +508,9 @@ depot2 keeps no rules of its own: a project names the Markdown files its builder
 `rules.files` (a list of paths from `/` or `~`), and the depot shows them. `depot2 rules` lists them — each one's
 title (its first line when that is a `# heading`, else the file's name), path, size and date — and `rules --json`
 carries their texts; the web view shows them on its Rules tab, a fold per file, drawn as a brief is. A file is shown
-only as a brief is: a real `.md` file inside `web.docs.dirs`, at most 2 MB of it. Any other (not `.md`, outside
+only as a brief is: a `.md` file inside `web.docs.dirs`, at most 2 MB of it. A rule is a text of the database (kind
+`rule`): it comes in when `agents start` hands it on or `texts sync` meets it, and the list and the Rules tab read the
+database, never the file; a rule not brought yet says which command brings it. Any other file (not `.md`, outside
 `web.docs.dirs`, not there) is listed with the reason, and nothing of it is read. No request names a path: the list
 is the config's alone.
 
@@ -1002,7 +1004,14 @@ A file of the project stays its author's draft: depot2 reads it and never writes
 it (`texts put`, `texts sync`), and again, as a new version, when one meets it changed; a source that went missing
 leaves its text as it is, marked gone. Its size and mtime as last read are kept with the head (and in the export):
 `texts` marks a source whose size or mtime differs, without reading it; a head without an mtime is not marked, and
-`texts sync` reads its source and keeps its mtime. A file `texts put` or `texts sync` could not take (not a text, not
+`texts sync` reads its source and keeps its mtime. `texts sync` meets, besides the briefs the records name: `rules.files` (kind `rule`), the Markdown below `web.docs.dirs`
+(kind `doc`, what `/api/doc` serves), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
+(`bugs`) and the text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a
+run ends; never node_modules or a dot-folder; the `artifacts --car` listing marks them). A round's `--input` and
+`--context` come in when the round takes them (`input`); an order's text results are texts at the place their file
+would have (`result`: a picture or a file over the limit is copied as before); a brainstorm's topic is a text born in
+the depot (`topics/…`, `topic`); the backup's git export leaves the cars' files out
+(the database's snapshot keeps them). A file `texts put` or `texts sync` could not take (not a text, not
 there) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
 text, read only: its head, its versions' data and the body.
 

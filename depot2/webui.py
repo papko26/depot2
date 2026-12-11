@@ -28,7 +28,7 @@ import time
 import urllib.parse
 from collections.abc import Callable
 
-from . import briefs, i18n
+from . import briefs, i18n, textsrc
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
@@ -399,8 +399,8 @@ def inside(real, dirs):
 
 def served_md(path, dirs, base=DOCS_BASE):
     """The real path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
-    it): inside the read dirs, else None. safe_md adds that the file is there; a brief's bytes are in the database, so
-    its view asks only this.
+    it): inside the read dirs, else None. Every body it serves is a text of the database (a brief, a rule, a document:
+    `texts sync` brings them), so the files are never opened.
     """
     if not isinstance(path, str) or not path or "\0" in path or len(path) > MAX_PATH or not dirs:
         return None
@@ -413,14 +413,9 @@ def served_md(path, dirs, base=DOCS_BASE):
     return real if real.endswith(".md") and inside(real, dirs) else None
 
 
-def safe_md(path, dirs, base=DOCS_BASE):
-    real = served_md(path, dirs, base)
-    return real if real and os.path.isfile(real) else None
-
-
 def url_doc(rel, dirs, base=DOC_BASE):
-    """`/api/doc?path=`: a relative path under web.docs.base; never absolute, never `..`, and the real path inside
-    the read dirs (web.docs.dirs).
+    """`/api/doc?path=`: the key of the document (its path, below web.docs.base): a relative path, never absolute, never
+    `..`, whose real path is inside the read dirs (web.docs.dirs); None when it is not one.
     """
     if (
         not base
@@ -437,17 +432,12 @@ def url_doc(rel, dirs, base=DOC_BASE):
     joined = os.path.join(os.path.realpath(os.path.expanduser(base)), *parts)
     if not inside(joined, dirs):
         return None
-    return safe_md(joined, dirs, base)
+    return joined if served_md(joined, dirs, base) else None
 
 
 def cut_md(data):
     """(the text of the first MAX_DOC bytes, whether it was cut): the one cut of everything the view serves."""
     return data[:MAX_DOC].decode("utf-8", errors="replace"), len(data) > MAX_DOC
-
-
-def read_md(real):
-    with open(real, "rb") as f:
-        return cut_md(f.read(MAX_DOC + 1))
 
 
 def csp_for(html):
@@ -853,17 +843,20 @@ class Server(http.server.ThreadingHTTPServer):
         }
 
     def rules(self, cfg):
-        """`rules --json`: the project's rules for its builders (rules.files), each shown only as a brief is (safe_md
+        """`rules --json`: the project's rules for its builders (rules.files), each shown only as a brief is (served_md
         with the read dirs this server started with); the request names no path.
         """
         from . import rules
 
-        return rules.listing(cfg, self.read_dirs, self.docs_base)
+        return rules.listing(self.state, cfg, self.read_dirs, self.docs_base)
 
     def doc(self, q):
         rel = (q.get("path") or [""])[-1]
-        real = url_doc(rel, self.read_dirs, self.doc_base)
-        if real is None:
+        key = url_doc(rel, self.read_dirs, self.doc_base)
+        if key is None:
             raise NotFound(i18n.t("webui.file_not_served", path=rel))
-        text, cut = read_md(real)
+        body = textsrc.stored(self.state, self.cfg(), key)
+        if body is None:
+            raise NotFound(textsrc.not_imported(key))
+        text, cut = cut_md(body.encode("utf-8"))
         return {"path": rel, "text": text, "cut": cut}

@@ -247,13 +247,20 @@ def topic_text(entry, gender):
     return "\n".join(lines)
 
 
-def write_topic(cfg, entry, gender):
+def write_topic(state, cfg, entry, gender):
+    """The topic's text: born in the depot, so in its database (storage.depot_text: the key is its path below the
+    depot, `topics/<date>-brainstorm-<slug>.md`), and the round that takes it reads it by that path. A topics_dir set
+    outside the depot is the project's own folder: the topic is a file there, which the round meets as it meets any.
+    """
     d = os.path.expanduser(cfg["brainstorm"]["topics_dir"])
     base = os.path.join(d, "{}-brainstorm-{}".format(today(), slugify(entry["topic"])))
     path, n = base + ".md", 2
-    while os.path.exists(path):
+    while state.path_exists(path):
         path, n = "%s-%d.md" % (base, n), n + 1  # noqa: UP031
-    write_new(path, topic_text(entry, gender))
+    if state.text_key(path):
+        state.atomic_write(path, topic_text(entry, gender))
+    else:
+        write_new(path, topic_text(entry, gender))
     return path
 
 

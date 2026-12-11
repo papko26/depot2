@@ -432,11 +432,19 @@ class OrdersTest(Base):
         rc, out, err = self.team("order", "settle", "ord-0001", "moved", "--reason", "рано")  # noqa: RUF059
         self.assertEqual(rc, 1)
         self.assertIn("закрывается только выполненный заказ", err)
+        pic = os.path.join(self.out, "shot.png")
+        with open(pic, "wb") as f:
+            f.write(b"\x89PNG\0")
         for oid in ("ord-0001", "ord-0002", "ord-0003"):
-            rc, _out, err = self.team("order", "done", oid, "--result", res, "--note", "nice 10, CPU")
+            more = (pic,) if oid == "ord-0003" else ()
+            rc, _out, err = self.team("order", "done", oid, "--result", res, *more, "--note", "nice 10, CPU")
             self.assertEqual(rc, 0, err)
         dest = os.path.join(self.t.cfg["orders"]["results_dir"], "ord-0001", "run.json")
-        self.assertEqual(slurp(dest), '{"p90": 6.2}\n')
+        self.assertEqual(self.t.state.texts.read(dest), '{"p90": 6.2}\n')  # a text: in the database, no copy
+        self.assertFalse(os.path.exists(dest))
+        shot = os.path.join(self.t.cfg["orders"]["results_dir"], "ord-0003", "shot.png")
+        self.assertTrue(os.path.isfile(shot))  # not a text: a file, copied as before
+        self.assertIsNone(self.t.state.texts.head(shot))
         self.assertEqual(self.team("order", "done", "ord-0001", "--result", res)[0], 1)  # done already
         # The owner settles: moved = the price back + 1, refund = the price back, burn = nothing.
         for oid, outcome in (("ord-0001", "moved"), ("ord-0002", "refund"), ("ord-0003", "burn")):

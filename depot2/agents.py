@@ -37,11 +37,12 @@ states, the run's log, its windows), agentsqueue.py (its queue), agentshand.py (
 """
 
 import collections
+import contextlib
 import datetime
 import os
 import re
 
-from . import effort, gates, i18n
+from . import artifacts, effort, gates, i18n
 from .agentsbase import (
     GIVEN,
     RE_AGENT_ID,
@@ -410,6 +411,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 ag.pop("paused", None)  # its user stopped it at its pause: it is over (the pause is in the history)
                 self._book(ag, rd, by, key="agents.booked_finished")
                 self._close(ag, ag["finished"])
+                self._files_in(ag)
                 dropped = self.drop_own(ag)
                 self._save("finish", ag, booked=ag.get("booked"), upto=ag.get("booked_upto"), dropped=dropped or None)
             else:
@@ -427,6 +429,14 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         if not ag.get("windows"):
             ag["windows"] = [dict(w) for w in windows_of(ag)]
         return ag["windows"]
+
+    def _files_in(self, ag):
+        """The run is over: the text files of its folder (artifacts.py) enter the database, or enter again when they
+        changed. A file that cannot be taken is left as it is (`texts sync` says it); the run's end never waits for it.
+        """
+        if ag.get("files") and self.state.is_sqlite:
+            with contextlib.suppress(OSError):
+                artifacts.import_folder(self.state, self.cfg, ag["files"])
 
     def _close(self, ag, at):
         """The window in the run's hands closed at `at` (its end, `agents next|role|stop`)."""
@@ -1211,6 +1221,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         ag.pop("paused", None)  # its pause is in the history
         self._book(ag, rd, "agents stop", key="agents.booked_stopped")
         self._close(ag, ag["stopped"]["ts"])
+        self._files_in(ag)
         self._save("stop", ag, why=why.strip(), by=ag["stopped"]["by"], booked=ag.get("booked"))
         return ag
 

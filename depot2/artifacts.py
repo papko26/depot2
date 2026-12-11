@@ -5,7 +5,11 @@ A run leaves files besides its pull request: screenshots, builds, logs. They go 
 <artifacts.dir>/<the car's branch> (`tr-0001-2`; a sketch's `sketch-tr-0001-2`, a plan's `plan-tr-0001-2`): `agents
 start` makes the folder (and artifacts.dir) when it is not there, owner only (0700), and prints it; the runs write
 there, and only the owner's word clears a folder. Nothing in depot2 ever deletes or rewrites anything there: a folder
-that is there is left as it is. The listing reads names, sizes and dates, never a file's content, and never makes a
+that is there is left as it is. A file there that is a text by the one rule of storage/texts.py (a Markdown or plain text
+file, strict UTF-8, at most texts.max_bytes: `texts.extensions` name which the walk takes) is also a text of the database,
+kind `file`, key its path (`text_sources`): it enters when its run closes (`agents` finish or stop) and in `texts sync`,
+as a new version when it changed; the files stay where they are, and the listing says which are in the database. The
+listing reads names, sizes and dates, never a file's content, and never makes a
 folder. A symbolic link is never followed nor listed, a name that starts with a dot is left out, and a folder is
 named only as one the listing found, so no path from a command or a request is ever opened.
 
@@ -163,6 +167,65 @@ def _walk(top, budget):
     return out, False
 
 
+def text_sources(cfg, only=None):
+    """[(path, kind, owner)]: the text files below the cars' folders (texts.walk: the config's `texts.extensions`, never
+    node_modules nor a dot-folder), by the rule of the listing (no link followed or listed, no dot-name); owner the
+    folder's name. only: that one folder's. Nothing is opened.
+    """
+    from .storage.texts import FILE_KIND, settings, walk
+
+    _, top = root(cfg)
+    if top is None:
+        return []
+    limit, extensions = settings(cfg)
+    out = []
+    for name, _ in _names(top):
+        if only is None or name == only:
+            for p in walk(os.path.join(top, name), extensions):
+                if not os.path.islink(p) and os.path.getsize(p) <= limit:  # a larger file stays a file: no refusal
+                    out.append((p, FILE_KIND, name))
+    return out
+
+
+def import_folder(state, cfg, name):
+    """A run's folder met as its run closes: its text files enter the database, or enter again when they changed (the
+    folder itself is untouched). → texts.sync's result; None when there is no folder or no database.
+    """
+    from . import briefs
+
+    tx = briefs.texts(state, cfg)
+    sources = text_sources(cfg, name) if tx is not None else []
+    return tx.sync(sources, by="agents", all_known=False) if sources else None
+
+
+def _in_database(state, cfg, top, name):
+    """{key} of the texts of the folder `name` the database holds (a range of keys, one query), for the listing's mark."""
+    from . import briefs
+
+    tx = briefs.texts(state, cfg)
+    if tx is None:
+        return set()
+    prefix = os.path.join(top, name) + "/"
+    with tx.repo.connection() as db:
+        if not tx.repo.keeps_texts():
+            return set()
+        return {r[0] for r in db.execute("SELECT key FROM texts WHERE key>? AND key<?", (prefix, prefix[:-1] + "0"))}
+
+
+def _counts(state, cfg):
+    """{folder name: its texts in the database} of the cars' files (kind `file`, owner the folder), in one query."""
+    from . import briefs
+    from .storage.texts import FILE_KIND
+
+    tx = briefs.texts(state, cfg)
+    if tx is None:
+        return {}
+    with tx.repo.connection() as db:
+        if not tx.repo.keeps_texts():
+            return {}
+        return dict(db.execute("SELECT owner,count(*) FROM texts WHERE kind=? GROUP BY owner", (FILE_KIND,)).fetchall())
+
+
 class Cars:
     """A folder's name → its car: {ref, title, stage, stage_ru}, or None."""
 
@@ -239,7 +302,7 @@ def _head(cfg):
     return {"on": top is not None, "dir": value, "path": top, "exists": bool(top) and os.path.isdir(top)}
 
 
-def _folder(name, car, files, cut):
+def _folder(name, car, files, cut, texts=0):
     n = sum(f[1] for f in files)
     newest = max((f[2] for f in files), default=None)
     out = {
@@ -249,6 +312,7 @@ def _folder(name, car, files, cut):
         "stage": None,
         "stage_ru": None,
         "files": len(files),
+        "texts": texts,  # of them, the files the database holds as texts (text_sources)
         "bytes": n,
         "size": size_text(n),
         "newest": iso(newest) if newest is not None else None,
@@ -266,10 +330,16 @@ def listing(state, cfg):
     out.update(folders=[], files=0, bytes=0, size=size_text(0), cut=False)
     if not out["exists"]:
         return out
-    cars, budget, seen = Cars(state, cfg), [MAX_WALK], []
+    cars, budget, seen, held = Cars(state, cfg), [MAX_WALK], [], _counts(state, cfg)
     for name, made in _names(out["path"]):  # the order: by the newest file; an empty folder by its own date
         found, cut = _walk(os.path.join(out["path"], name), budget)
-        seen.append((max((f[2] for f in found), default=made), name, _folder(name, cars.of(name), found, cut)))
+        seen.append(
+            (
+                max((f[2] for f in found), default=made),
+                name,
+                _folder(name, cars.of(name), found, cut, held.get(name, 0)),
+            )
+        )
     out["folders"] = [f for _, _, f in sorted(seen, key=lambda x: (x[0], x[1]), reverse=True)]
     out["files"] = sum(f["files"] for f in out["folders"])
     out["bytes"] = sum(f["bytes"] for f in out["folders"])
@@ -304,9 +374,19 @@ def files(state, cfg, ask, folder_only=False):
     budget = [MAX_WALK]
     for name in picked:
         found, cut = _walk(os.path.join(out["path"], name), budget)
-        f = _folder(name, cars.of(name), found, cut)
+        keys = _in_database(state, cfg, out["path"], name)
+        f = _folder(name, cars.of(name), found, cut, len(keys))
         found.sort(key=lambda x: (x[2], x[0]), reverse=True)
-        f["entries"] = [{"name": n, "bytes": b, "size": size_text(b), "mtime": iso(m)} for n, b, m in found[:MAX_FILES]]
+        f["entries"] = [
+            {
+                "name": n,
+                "bytes": b,
+                "size": size_text(b),
+                "mtime": iso(m),
+                "text": os.path.join(out["path"], name, n) in keys,  # the database holds it as a text
+            }
+            for n, b, m in found[:MAX_FILES]
+        ]
         f["more"] = max(0, len(found) - MAX_FILES)
         out["folders"].append(f)
     return out
@@ -374,8 +454,11 @@ def files_md(j):
             "",
         ]
         if f["entries"]:
-            L += [t("artifacts.files_header"), "|---|---|---|"]
-            L += ["| %s | %s | %s |" % (_cell(e["name"]), e["size"], when(e["mtime"])) for e in f["entries"]]  # noqa: UP031
+            L += [t("artifacts.files_header"), "|---|---|---|---|"]
+            L += [
+                "| %s | %s | %s | %s |" % (_cell(e["name"]), e["size"], when(e["mtime"]), "✓" if e["text"] else "")  # noqa: UP031
+                for e in f["entries"]
+            ]
         if f["more"]:
             L += ["", t("artifacts.more", n=f["more"], shown=MAX_FILES)]
         if f["cut"]:

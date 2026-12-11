@@ -118,6 +118,9 @@ class WebBase(GateBase):
         ]
         self.dirs = (os.path.join(self.scratch, "briefs"), os.path.join(self.scratch, "design"))
         self.web = Served(self.t.state, self.sets, read_dirs=self.dirs, doc_base=self.scratch, docs_base=self.scratch)
+        # the briefs, documents and rules the view serves are texts of the database: `texts sync` brings them
+        sync = [x for kv in self.sets for x in ("--set", kv)]
+        self.team(*sync, "--set", "web.docs.dirs=" + json.dumps(list(self.dirs)), "texts", "sync")
 
     def tearDown(self):
         self.web.close()

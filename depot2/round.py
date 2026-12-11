@@ -1011,7 +1011,7 @@ def add_to_ballots(state, rec):
     from .report import order_points
 
     order = [p["id"] for p, _ in order_points(rec.get("points") or [], rec.get("finals") or {})]
-    return stack_mod.Ballots(state).add(rec, order, stack_mod.round_title(rec))
+    return stack_mod.Ballots(state).add(rec, order, stack_mod.round_title(rec, state))
 
 
 def _locks_lifted_since_last_round(state, stk):
@@ -1135,7 +1135,7 @@ def _brainstorm_check(state, cfg, ledger, rid, proposals, invalid, votes, took_p
                 "why": r["why"],
                 "questions": r["questions"],
             }
-            path = extras.write_topic(cfg, entry, genders.get(r["initiator"]))
+            path = extras.write_topic(state, cfg, entry, genders.get(r["initiator"]))
             log.add(
                 bid,
                 "approved",

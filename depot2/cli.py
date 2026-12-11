@@ -175,9 +175,9 @@ def cmd_texts(state, cfg, a):
                 state.repository.audit(now_iso(), "texts put %s v%d" % (r["key"], r["version"]))  # noqa: UP031
         return _texts_refused(refused)
     if act == "sync":
-        from . import briefs
+        from . import textsrc
 
-        r = texts.sync([(p, briefs.KIND, None) for p in briefs.named(state)], dry_run=a.dry_run, by="texts sync")
+        r = texts.sync(textsrc.sources(state, cfg), dry_run=a.dry_run, by="texts sync")
         head = [t("cli.texts_sync_dry")] if a.dry_run else []
         for key in r["changed"]:
             head.append(t("cli.texts_sync_changed", text=key))
@@ -511,6 +511,7 @@ def cmd_order(state, cfg, a):
     import shutil
 
     from .extras import Orders
+    from .storage.texts import REFUSED, Texts, key_of
 
     log = Orders(state)
     o = log.get(a.id)
@@ -521,14 +522,26 @@ def cmd_order(state, cfg, a):
         if missing:
             raise ValueError(t("cli.order_no_result", files=", ".join(missing)))
         d = os.path.join(os.path.expanduser(cfg["orders"]["results_dir"]), a.id)
-        os.makedirs(d, exist_ok=True)
-        dest = []
+        texts = Texts(state.repository, cfg) if state.is_sqlite and state.repository.available() else None
+        todo = []  # (the result's place in the results folder, its body when it is a text by the one rule)
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
-            if os.path.exists(to):
+            if os.path.exists(to) or (texts is not None and texts.head(key_of(to)) is not None):
                 raise ValueError(t("cli.order_result_exists", path=to))
-            shutil.copy2(f, to)
-            dest.append(to)
+            try:
+                body = texts.read_file(f)[0] if texts is not None else None
+            except REFUSED:  # a picture, a binary, a file over the limit: a file, copied as it is
+                body = None
+            todo.append((f, to, body))
+        os.makedirs(d, exist_ok=True)
+        dest = []
+        with state.transaction():
+            for f, to, body in todo:
+                if body is None:
+                    shutil.copy2(f, to)
+                else:  # a text: in the database, at the place its file would have (no copy)
+                    texts.write(key_of(to), body, "result", owner=a.id, by="order done", why=a.note)
+                dest.append(to)
         log.add(a.id, "done", results=dest, note=a.note)
         print(t("cli.order_done", id=a.id, files=", ".join(dest)))
         state.commit(f"team: order {a.id} done")
@@ -2264,7 +2277,7 @@ def cmd_artifacts(state, cfg, a):
 def cmd_rules(state, cfg, a):
     from . import rules
 
-    j = rules.listing(cfg)
+    j = rules.listing(state, cfg)
     if a.json:
         print(json.dumps(j, ensure_ascii=False, indent=1))
     else:

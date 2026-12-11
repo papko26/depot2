@@ -41,18 +41,29 @@ def bugs_path(cfg):
     return os.path.expanduser((cfg.get("repair") or {}).get("bugs") or "")
 
 
-def read_bugs(cfg):
+def read_bugs(state, cfg, meet=False):
+    """{id: row} of the table of defects (repair.bugs), read from the database (storage/texts.py, kind `bugs`); meet:
+    the file enters the database first (or again, a new version, when it changed): a command of `repair` does, a report
+    does not open the file. {} when the settings name none or the database holds no text of it.
+    """
+    from . import textsrc
+
     path = bugs_path(cfg)
     out: dict[str, dict[str, str]] = {}
-    if not path or not os.path.isfile(path):
+    if not path:
         return out
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if not line.startswith("|"):
-                continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")] + [""] * 5
-            if cells[0] != "id" and RE_BUG.match(cells[0]):
-                out.setdefault(cells[0], dict(zip(("id", "who", "what", "where", "status"), cells, strict=False)))
+    try:
+        body = textsrc.read(state, cfg, path, textsrc.BUGS_KIND, "repair") if meet else textsrc.stored(state, cfg, path)
+    except ValueError:  # no longer a text: the version the database holds stays the table
+        body = textsrc.stored(state, cfg, path)
+    if body is None:
+        return out
+    for line in body.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] + [""] * 5
+        if cells[0] != "id" and RE_BUG.match(cells[0]):
+            out.setdefault(cells[0], dict(zip(("id", "who", "what", "where", "status"), cells, strict=False)))
     return out
 
 
@@ -185,11 +196,13 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
         raise ClaimError(t("claims.of_needed"))
     ref = canon(culprit) if culprit else None
     unmet = _on_prod(culprit, ref) if culprit else []
-    bugs = read_bugs(cfg)
+    from . import textsrc
+
+    bugs = read_bugs(state, cfg, meet=True)
     if bug and bug not in bugs:
         unmet.append(
             t("claims.no_bug", bug=bug, path=bugs_path(cfg))
-            if os.path.isfile(bugs_path(cfg))
+            if textsrc.stored(state, cfg, bugs_path(cfg)) is not None
             else t("claims.no_bugs_file", path=bugs_path(cfg))
         )
     # the gate's name is a shown word (it is kept in the forced history row as it is shown, in the run's language)
@@ -514,7 +527,7 @@ def report(state, cfg, since=None, until=None):
     stk = Stack(state, cfg)
     tr = Tracks(state, cfg)
     tr._stack = stk
-    bugs = read_bugs(cfg)
+    bugs = read_bugs(state, cfg)
     cars, tracks, repairs = [], {}, []
     for u, ret, cl in events(stk, tr):
         rec = u["rec"]

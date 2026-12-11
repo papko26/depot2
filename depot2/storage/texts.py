@@ -48,16 +48,21 @@ REFLECTION_KIND = "reflection"  # a reflection's prompts
 CHARACTER_KIND = "character"  # a character's spec, portrait and its English summary
 RESOLUTION_KIND = "resolution"  # a prepared merge resolution that is UTF-8
 ARCHIVE_KIND = "archive"  # an archive of before (the trains' and the queues' files, exports/, seed/)
+TOPIC_KIND = "topic"  # a brainstorm's topic, written by the depot as the team's proposal is approved
+# Of the project, each by its path: a car's file in the folder of its run (the one kind a git export leaves out: a run's
+# own notes and logs, not the depot's data; the database's snapshot keeps them).
+FILE_KIND = "file"
+EXPORT_SKIP_KINDS = (FILE_KIND,)  # the kinds `push`'s export into the depot's git leaves out (export_items(skip_kinds))
 KINDS = (
     BRIEF_KIND,
     RULE_KIND,
     "doc",
     "decisions",
     "input",
-    "topic",
+    TOPIC_KIND,
     "result",
     "bugs",
-    "file",
+    FILE_KIND,
     ROUND_KIND,
     REFLECTION_KIND,
     CHARACTER_KIND,
@@ -428,20 +433,18 @@ class Texts:
         body, st = self.read_file(key)
         return self.write(key, body, kind, owner, source=key, by=by, why=why, mtime=st.st_mtime_ns)
 
-    def sync(self, sources=(), dry_run=False, by="depot2"):
+    def sync(self, sources=(), dry_run=False, by="depot2", all_known=True):
         """Every text read from a source, and the sources given ([(path, kind, owner)]: a project's files by their
         key), met again: a source whose size and mtime are as last read is not read; a changed one becomes a new
         version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
-        text leaves it as it is too. → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same"}.
+        text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has one
+        (a run's folder at its end). → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same"}.
         """
         with self.repo.connection() as db:
-            known = {
-                r[0]: r[1:]
-                for r in db.execute(
-                    "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
-                ).fetchall()
-            }
-        todo = {key: (r[0], r[1], r[2]) for key, r in known.items()}
+            query = "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
+            known_rows = {r[0]: r[1:] for r in db.execute(query).fetchall()}
+        todo = {key: (r[0], r[1], r[2]) for key, r in known_rows.items()} if all_known else {}
+        known = known_rows
         for path, kind, owner in sources:
             todo[key_of(path)] = (key_of(path), kind, owner)
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0}
@@ -592,15 +595,20 @@ class Texts:
 # --- the export and the way back (migrate.py), the check and the index's rebuild -----------------------------------
 
 
-def export_items(repo):
+def export_items(repo, skip_kinds=()):
     """(path, data) of the texts' export, by key: texts.json (the heads and each version's data, no body: JSON, keys
     sorted), texts/<name> (each current body) and texts-versions/<name>/<NNNN> (each earlier one), the bodies as bytes,
-    exactly as kept. Nothing when the database keeps no text. Read inside the caller's snapshot.
+    exactly as kept. Nothing when the database keeps no text. Read inside the caller's snapshot. skip_kinds: the kinds
+    left out altogether (heads, bodies, versions).
     """
     with repo._reading() as db:
         if not repo.keeps_texts():
             return
-        heads = db.execute(f"SELECT id,{HEAD_COLUMNS} FROM texts ORDER BY key").fetchall()
+        heads = [
+            h
+            for h in db.execute(f"SELECT id,{HEAD_COLUMNS} FROM texts ORDER BY key").fetchall()
+            if h[2] not in skip_kinds  # HEAD_COLUMNS[1] is the kind
+        ]
         if not heads:
             return
         meta: dict = {}

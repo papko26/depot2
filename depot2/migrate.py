@@ -24,7 +24,7 @@ import shutil
 import sqlite3
 import tempfile
 
-from . import briefs, i18n
+from . import briefs, i18n, textsrc
 from . import priority as pri
 from .i18n import t
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -429,11 +429,12 @@ def _prune_tree(state, gone):
             d = os.path.dirname(d)
 
 
-def export_texts(state, skip=()):
+def export_texts(state, skip=(), skip_kinds=()):
     """(key, text) of every resource of the depot's database, by name, as the files of before hold it: a document as
     JSON (json_text: keys sorted, indent 2), a history as JSONL (a record a line, keys sorted, in the order written);
     then its texts (storage/texts.py export_items): texts.json, and each version's body as bytes, as it is kept.
-    The same data give the same bytes. skip: key prefixes left out. Read inside one snapshot for a consistent whole.
+    The same data give the same bytes. skip: key prefixes left out; skip_kinds: the texts' kinds left out. Read inside one
+    snapshot for a consistent whole.
     """
     from .storage.texts import export_items
 
@@ -449,7 +450,7 @@ def export_texts(state, skip=()):
             yield key, "".join(dumps_line(r) + "\n" for r in state.repository.records(key))
         else:
             yield key, json_text(state.repository.read(key))
-    for key, data in export_items(state.repository):
+    for key, data in export_items(state.repository, skip_kinds):
         if not (skip and key.startswith(tuple(skip))):
             yield key, data
 
@@ -737,6 +738,14 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
                 L.append(t("gates.brief_not_found", path=path))
             except texts_.REFUSED as e:
                 L.append(t("migrate.texts_refused", path=path, why=e))
+        # the other files the settings name (rules, documents, decisions, the table of defects, the cars' folders): met once
+        met = briefs.texts(state, cfg).sync(textsrc.sources(state, cfg), by=by)
+        done += len(met["changed"])
+        L += [
+            t("migrate.texts_refused", path=k, why=w)
+            for k, w in met["refused"]
+            if k not in {texts_.key_of(p) for p in paths}
+        ]
         with state.repository.connection(write=True) as db:
             texts_.mark_step(db, (texts_.STEP_TEXTS,))
     return [t("migrate.texts_done", n=done), *L], True

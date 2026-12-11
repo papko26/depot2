@@ -30,6 +30,7 @@ import time
 from . import backup, i18n
 from .i18n import t
 from .storage.repository import TEXT_DIRS
+from .storage.texts import EXPORT_SKIP_KINDS
 from .store import now_iso
 
 STAMP = "git.json"  # all four in .backup/, which git ignores and the Drive archive leaves out
@@ -39,6 +40,7 @@ SPAWNED = "git.spawned"
 # The export: what it leaves out (the backup's own stamps: git never held them), and the note in its folder that says
 # the folder is the export's (a folder without it is someone else's, and the export never writes into it).
 EXPORT_SKIP = (backup.DIR + "/",)
+# EXPORT_SKIP_KINDS (storage/texts.py): the texts of a run's folder are left out too; the database's snapshot keeps them.
 EXPORT_NOTE = "README"
 EXPORT_NOTE_TEXT = (
     "The depot's database as text: written by depot2 before each backup push (backup.git.export), as\n"
@@ -269,7 +271,10 @@ def write_export(state, folder):
     keep, size, changed = {note}, 0, 0
     with state.repository.snapshot():
         mark = db_writes(state)
-        for key, text in [(EXPORT_NOTE, i18n.typed(EXPORT_NOTE_TEXT)), *export_texts(state, skip=EXPORT_SKIP)]:
+        for key, text in [
+            (EXPORT_NOTE, i18n.typed(EXPORT_NOTE_TEXT)),
+            *export_texts(state, skip=EXPORT_SKIP, skip_kinds=EXPORT_SKIP_KINDS),
+        ]:
             path = os.path.join(folder, *key.split("/"))
             keep.add(path)
             data = text if isinstance(text, bytes) else text.encode("utf-8")  # a text's body: its bytes, as kept

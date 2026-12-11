@@ -461,6 +461,7 @@ class DepotTextTest(Base):
             "reflections": f"reflections/{RID}/a/x.md",
             "characters": "characters/painter/spec.md",
             RESOLUTION_DIR: f"{RESOLUTION_DIR}/{blob}-{blob}",
+            "topics": "topics/2026-01-01-brainstorm-x.md",
             "exports": "exports/x.md",
             "seed": "seed/x.json",
         }

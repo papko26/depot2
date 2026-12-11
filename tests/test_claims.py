@@ -320,8 +320,12 @@ class ReportTest(ClaimBase):
         rc, _, err = self.team("claims", "--since", "12.11")
         self.assertEqual(rc, 1)
         self.assertIn("--since — дата YYYY-MM-DD", err)
-        self.assertEqual(claims.read_bugs({"repair": {"bugs": self.bugs}})["t1_q2"]["status"], "новый")
-        self.assertEqual(claims.read_bugs({"repair": {"bugs": os.path.join(self.t.dir, "нет.md")}}), {})
+        # the table is read from the database (the repair command met the file), never from the file
+        cfg = {"repair": {"bugs": self.bugs}}
+        self.assertEqual(claims.read_bugs(self.t.state, cfg)["t1_q2"]["status"], "новый")
+        os.unlink(self.bugs)
+        self.assertEqual(claims.read_bugs(self.t.state, cfg)["t1_q2"]["status"], "новый")
+        self.assertEqual(claims.read_bugs(self.t.state, {"repair": {"bugs": os.path.join(self.t.dir, "нет.md")}}), {})
 
 
 if __name__ == "__main__":

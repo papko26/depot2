@@ -48,6 +48,7 @@ class RulesTest(Base):
             "--set",
             "web.docs.dirs=" + json.dumps([self.docs] if dirs is None else dirs),
         ]
+        self.team(*sets, "texts", "sync")  # the rules are texts of the database: the list never opens their files
         return self.team(*([*sets, "rules", *list(argv)]))
 
     def got(self, files, **kw):
@@ -153,8 +154,7 @@ class StartRulesTest(AgentsBase):
         ]
         if art:
             sets += ["--set", "artifacts.dir=" + self.art]
-        with mock.patch.object(webui, "read_md", side_effect=AssertionError("read a rule")):
-            rc, out, err = self.team(*([*sets, "agents", "start", ref, "--role", "build", "--usage", "0.5"]))
+        rc, out, err = self.team(*([*sets, "agents", "start", ref, "--role", "build", "--usage", "0.5"]))
         self.assertEqual(rc, 0, err)
         return out.splitlines()
 
@@ -164,6 +164,19 @@ class StartRulesTest(AgentsBase):
             for h in read_jsonl(self.t.state.path("agents-history.jsonl"))
             if h["event"] == "start" and h["agent"] == aid
         )
+
+    def test_the_runs_text_files_enter_the_database_when_it_stops(self):
+        self.started([self.builders])
+        folder = os.path.join(self.art, "tr-0001-1")
+        with open(os.path.join(folder, "notes.md"), "w", encoding="utf-8") as f:
+            f.write("# run notes\n")
+        with open(os.path.join(folder, "shot.png"), "wb") as f:
+            f.write(b"\x89PNG\0")
+        sets = ["--set", "artifacts.dir=" + self.art]
+        self.assertEqual(self.team(*sets, "agents", "stop", "ag-0001", "--why", "done")[0], 0)
+        tx = self.t.state.texts
+        self.assertEqual(tx.read(os.path.join(os.path.realpath(self.art), "tr-0001-1", "notes.md")), "# run notes\n")
+        self.assertEqual([h["kind"] for h in tx.listing("file")], ["file"])  # the picture stays a file
 
     def test_the_line_under_the_runs_folder_the_record_and_the_others_with_why(self):
         notes, gone = os.path.join(self.docs, "notes.txt"), os.path.join(self.docs, "gone.md")

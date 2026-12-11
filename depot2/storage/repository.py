@@ -10,7 +10,7 @@ texts of the database too (storage/texts.py), keyed by their path in the depot: 
 import re
 from typing import Protocol
 
-from .texts import ARCHIVE_KIND, CHARACTER_KIND, REFLECTION_KIND, RESOLUTION_KIND, ROUND_KIND
+from .texts import ARCHIVE_KIND, CHARACTER_KIND, REFLECTION_KIND, RESOLUTION_KIND, ROUND_KIND, TOPIC_KIND
 
 DATABASE = "depot.sqlite3"
 DOCUMENTS = frozenset(
@@ -80,6 +80,9 @@ ARCHIVES = frozenset(
 # The folders of the depot whose every file is an archive text (a person's or an old command's, read by no command):
 # the characters' export of before, a seed's input.
 ARCHIVE_DIRS = ("exports", "seed")
+TOPIC_DIR = (
+    "topics"  # a brainstorm's topics, one Markdown file each (the config's brainstorm.topics_dir, when in the depot)
+)
 RESOLUTION_DIR = "merge-resolutions"  # a resolution's body, by the two sides' blobs (merge.RES_DIR is this)
 BLOB = "[0-9a-f]{40}(?:[0-9a-f]{24})?"  # a git blob id, sha1 or sha256 (merge.BLOB_RE is this)
 RE_RESOLUTION = re.compile(rf"^{BLOB}-{BLOB}$")
@@ -89,7 +92,7 @@ CHARACTER_TEXTS = ("spec.md", "portrait.md", "portrait.en.md")  # characters/<id
 
 # The top folders of the depot's tree that hold texts born in the depot (depot_text, below): the one list that
 # migrate's walk of the tree and the export's taken names (push.EXPORT_TAKEN) are made of.
-TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, *ARCHIVE_DIRS)
+TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, TOPIC_DIR, *ARCHIVE_DIRS)
 
 
 def text_walk(top, depth, name):
@@ -125,6 +128,8 @@ def depot_text(key):
         return CHARACTER_KIND, parts[1]
     if top == RESOLUTION_DIR and len(parts) == 2 and RE_RESOLUTION.match(parts[1]):
         return RESOLUTION_KIND, parts[1]
+    if top == TOPIC_DIR and len(parts) == 2 and key.endswith(".md"):
+        return TOPIC_KIND, None
     if (len(parts) == 1 and key in ARCHIVES) or (top in ARCHIVE_DIRS and len(parts) == 2):
         return ARCHIVE_KIND, None
     return None

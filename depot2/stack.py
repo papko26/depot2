@@ -12,7 +12,7 @@ ballots.json        the ballot queue: the rounds' points waiting for the owner, 
 import datetime
 import os
 
-from . import briefs, characters, effort, i18n
+from . import briefs, characters, effort, i18n, textsrc
 from . import priority as pri
 from .i18n import is_word, t
 from .modules.railway.cars import labels as stage_labels
@@ -1144,22 +1144,21 @@ class Ballots:
         return "\n".join(L) + "\n"
 
 
-def round_title(rec):
-    """A ballot's title: the input's first heading, the PR, or the kind."""
+def round_title(rec, state=None):
+    """A ballot's title: the input's first heading (from the database: the round took it in), the PR, or the kind."""
     from .prompts import KIND_LABELS
 
     if rec.get("only"):
         rest = dict(rec)
         rest.pop("only")
-        return t("stack.title_solo", title=round_title(rest), who=characters.name(rec["only"]))
+        return t("stack.title_solo", title=round_title(rest, state), who=characters.name(rec["only"]))
     if rec.get("brainstorm_of"):
         return t("stack.title_brainstorm", id=rec["brainstorm_of"]["id"])
     if rec.get("pr"):
         return "PR #{} {}".format(rec["pr"], rec.get("pr_title") or "")
     path = rec.get("input")
-    if path and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("# "):
-                    return line[2:].strip()
+    body = textsrc.stored(state, None, path) if path and state is not None else None
+    for line in (body or "").splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
     return KIND_LABELS.get(rec["kind"], rec["kind"])

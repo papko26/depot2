@@ -62,4 +62,7 @@ printf 'query,ms\ntitle,3\nauthor,5\n' > "$ART/tr-0001-1/bench/query-times.csv"
 printf 'rank by title first, then by author\n' > "$ART/sketch-tr-0001-0/ranking-notes.txt"
 printf 'covers cached by their ISBN\n' > "$ART/spike-cover-cache/notes.txt"
 
+# the texts the settings name (the rules, the documents, the cars' text files) come into the database
+d texts sync
+
 echo "demo depot at $DIR, its cars' files at $ART"
