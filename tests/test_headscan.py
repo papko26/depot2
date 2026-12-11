@@ -165,7 +165,7 @@ class ErrorTest(ScanBase):
         rc, _, err = self.post()  # the next gate scans again: clean now
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.scan()["verdict"], "clean")
-        rc, _, err = self.team("--set", "merge.scan=/nonexistent/scan", "tracks", "car", "check", "tr-0001:0")
+        rc, _, err = self.team("--set", "gates.scan=/nonexistent/scan", "tracks", "car", "check", "tr-0001:0")
         self.assertEqual(rc, 0, err)  # the views never scan
 
     def test_no_scan_set_holds_and_false_keeps_the_words(self):
@@ -174,9 +174,9 @@ class ErrorTest(ScanBase):
         self.pr(head=HEAD_B, diff=DIFF_B)
         aid = self.checker()
         self.assertEqual(self.file(aid, GOOD)[0], 0)
-        err = self.refused("--set", "merge.scan=null", "stack", "post", "st-0001", *self.handed("st-0001"))
-        self.assertIn("merge.scan не задан", err)
-        rc, out, err = self.team("--set", "merge.scan=false", "stack", "post", "st-0001", *self.handed("st-0001"))
+        err = self.refused("--set", "gates.scan=null", "stack", "post", "st-0001", *self.handed("st-0001"))
+        self.assertIn("gates.scan не задан", err)
+        rc, out, err = self.team("--set", "gates.scan=false", "stack", "post", "st-0001", *self.handed("st-0001"))
         self.assertEqual(rc, 0, err)  # the project goes without a scan: the words count, as before
         self.assertNotIn("Скан депо", out)
 
@@ -276,7 +276,7 @@ class ConfigTest(ScanBase):
         self.assertIn("gates.scan_args — список строк с {dir}", err)
 
     def test_the_look_command(self):
-        cfg = {"merge": {"scan": "/x/scan it"}, "gates": {"scan_args": ["--root={dir}", "--no-git"]}}
+        cfg = {"gates": {"scan": "/x/scan it", "scan_args": ["--root={dir}", "--no-git"]}}
         self.assertEqual(
             headscan.look(cfg, "o/r", HEAD_A),
             "d=$(mktemp -d) && gh api repos/o/r/tarball/"

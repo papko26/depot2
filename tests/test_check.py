@@ -120,7 +120,7 @@ class CheckBase(DepotBase):
             "--set",
             "gates.principles_by=" + self.by,
             "--set",
-            "merge.scan=" + FAKE_SCAN,  # the depot's scan of the PR's head at the stage «check» (headscan.py)
+            "gates.scan=" + FAKE_SCAN,  # the depot's scan of the PR's head at the stage «check» (headscan.py)
             "--set",
             'gates.scan_args=["--root", "{dir}"]',
             *argv,

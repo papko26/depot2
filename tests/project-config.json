@@ -106,15 +106,7 @@
         "NOTES.md",
         "docs/*/GUIDE.md"
       ]
-    },
-    "scan_args": [
-      "--repo",
-      "{worktree}"
-    ],
-    "trial_scan_args": [
-      "--root",
-      "{dir}"
-    ]
+    }
   },
   "model": "model-a",
   "effort": "xhigh",

@@ -1883,9 +1883,8 @@ MESSAGES = {
     "config.trial_lead_step": (
         "merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)"
     ),
-    "config.trial_scan_args": (
-        "merge.trial_scan_args must be a list of strings with {{dir}} (what the trial's push carries)"
-    ),
+    "config.gates_scan": "gates.scan must be a command's path, null (not set: the gate holds) or false (no depot's scan)",
+    "config.gates_scan_timeout": "gates.scan_timeout_s must be a number of seconds above 0",
     "config.gates_scan_args": "gates.scan_args must be a list of strings with {{dir}} (the PR head's tree the depot scans)",
     "config.strings": "{name} must be a list of strings",
     "config.merge_auto": "merge.auto must be an object (or null: no rule)",
@@ -1895,7 +1894,6 @@ MESSAGES = {
     "config.after_resolve": "merge.after_resolve must be a list of commands",
     "config.merge_str": "{name} must be a non-empty string",
     "config.merge_str_or_null": "{name} must be a non-empty string or null",
-    "config.merge_scan": "merge.scan must be a command's path, null (not set: no push) or false (push without a scan)",
     "config.site_ok": "merge.site_ok must be a list of HTTP codes",
     "config.cd_fallback": (
         '{name} must be null or {{"var": a name, "main": [labels], "fallback": [labels]}}, with "jobs": [job names] '
@@ -3155,10 +3153,10 @@ MESSAGES = {
     "headscan.state.error": "error",
     "headscan.state_error": "error ({what})",
     "headscan.why.exit": "exit {code}",
-    "headscan.why.timeout": "it took over merge.scan_timeout_s",
+    "headscan.why.timeout": "it took over gates.scan_timeout_s",
     "headscan.why.fetch_timeout": "the tree took over {s} s",
-    "headscan.why.missing": "merge.scan is no executable file",
-    "headscan.why.not_set": "merge.scan is not set: a scan command, or false to count the words",
+    "headscan.why.missing": "gates.scan is no executable file",
+    "headscan.why.not_set": "gates.scan is not set: a scan command, or false to count the words",
     "headscan.why.fetch": "the head's tree was not read: {error}",
     "headscan.why.unknown": "unknown",
     "headscan.line": "Depot's scan: {state} — PR #{pr} at {head}, {at} ({by}){tail}.",
@@ -3359,7 +3357,6 @@ MESSAGES = {
     "mergetrials.no_branch": "no {remote}/{branch}",
     "mergetrials.merged_already": "PR #{n} is merged on GitHub already",
     "mergetrials.golden": "{file} takes main's side and is re-recorded at its turn: the trial is not pushed",
-    "mergetrials.scan_not_clean": "the private scan of what {name} carries is not CLEAN: no push",
     "mergetrials.on_github": "{sha} on GitHub (the branch moved)",
     "mergetrials.not_on_github": "not on GitHub",
     "mergetrials.own_moved": "no trial of #{n}: {remote}/{branch} is {where}, not the head {head} its CI tested",
@@ -3404,13 +3401,13 @@ MESSAGES = {
     "mergetrials.line_auto": "; the queue resolved: {auto}",
     "mergetrials.line_riding_with_push": (
         "trial {name} (#{n} riding, its head on {on}): {sha} pushed before the push of {branch} (the same "
-        "commits, after its scan), tree {tree}: the full run of its tree on {name}, waited for before the merge"
+        "commits), tree {tree}: the full run of its tree on {name}, waited for before the merge"
     ),
     "mergetrials.line_riding": (
-        "trial {name} (#{n} riding, its head on {on}): {sha} pushed as it is (GitHub has it: no scan of its "
-        "own), tree {tree}: the full run of its tree on {name}, waited for before the merge"
+        "trial {name} (#{n} riding, its head on {on}): {sha} pushed as it is (GitHub has it), "
+        "tree {tree}: the full run of its tree on {name}, waited for before the merge"
     ),
-    "mergetrials.line_pushed": "{head}: {sha} pushed after the scan, tree {tree}: CI on {name}{auto}",
+    "mergetrials.line_pushed": "{head}: {sha} pushed, tree {tree}: CI on {name}{auto}",
     "mergetrials.line_same": "{head}: its head {sha} has them already: the head is the trial (nothing pushed)",
     "mergetrials.line_other": "{head}: {status}: {reason}",
     "mergetrials.line.stop": "it would stop",
@@ -3424,7 +3421,7 @@ MESSAGES = {
     "merge.status.stopped": "stopped",
     "merge.status.merged": "merged",
     "merge.status.dropped": "dropped",
-    "merge.step.sync": "pulling main in, the scan, the push",
+    "merge.step.sync": "pulling main in, the push",
     "merge.step.ci": "CI on the head and its trial",
     "merge.step.merge": "the merge and stack done",
     "merge.step.deploy": "CI/CD of main, the deploy, the site",
@@ -3564,9 +3561,6 @@ MESSAGES = {
     "merge.report_none": "no PR merged by the queue yet",
     "merge.report_queue": "The queue: {counts}; the runner: {runner}.",
     "merge.report_queue_empty": "empty",
-    "merge.scan_not_set": "merge.scan is not set: a scan command (its last line CLEAN), or false to push without one",
-    "merge.no_scan": "no private scan {scan} (merge.scan): no push",
-    "merge.scan_timeout": "the private scan of {name} took over {s} s: no push",
     "merge.full_run": "the full run of #{n}'s tree {tree} on its trial {branch} @ {sha}",
     "merge.no_entry": "no {id} in the merge queue",
     "merge.bad_entry": "a merge queue entry is mq-NNNN or a PR number, got {ref}",
@@ -3664,7 +3658,6 @@ MESSAGES = {
     "merge.no_scratch": "no throwaway worktree for the {what} at {sha}: {why}",
     "merge.ff_failed": "{branch}: the fast-forward to the merge {sha} failed: {why}",
     "merge.after_resolve_fails": "after the prepared resolution on {branch}, `{cmd}` fails ({how}): {why}",
-    "merge.scan_not_clean": "the private scan of {branch} is not CLEAN: no push (run it by hand: {cmd})",
     "merge.merged_already": "#{pr} is merged already ({sha}): the queue takes its merge commit",
     "merge.no_worktree": "no worktree {wt} (git -C {clone} worktree add {wt} {branch})",
     "merge.detached": "a detached HEAD",
@@ -3677,8 +3670,7 @@ MESSAGES = {
     "merge.ff_only_failed": "git merge --ff-only {ref} failed in {wt}",
     "merge.fast_forwarded": "{branch}: fast-forwarded to {ref} ({sha})",
     "merge.local_ahead": (
-        "{branch}: the local head {head} is {n} commit(s) ahead of {ref} ({commits}): pushed after the scan, not "
-        "waited for"
+        "{branch}: the local head {head} is {n} commit(s) ahead of {ref} ({commits}): pushed, not waited for"
     ),
     "merge.diverged": "{branch} and {ref} have diverged ({head} / {sha})",
     "merge.empty_commit_failed": "the empty commit on {branch} failed: {why}",
@@ -3808,7 +3800,7 @@ MESSAGES = {
     "merge.plan_merged_github": "  merged on GitHub already ({sha}): the runner takes its merge commit",
     "merge.plan_wt_none": "  worktree: none at {wt} — the real run stops here",
     "merge.plan_behind": "behind {ref} (fast-forward)",
-    "merge.plan_ahead": "{head} ahead of {ref} by {n} commit(s): the real run pushes it after the scan",
+    "merge.plan_ahead": "{head} ahead of {ref} by {n} commit(s): the real run pushes it",
     "merge.plan_diverged": "diverged from {ref} ({head} / {sha}) — the real run stops here",
     "merge.plan_wt": "  worktree: {wt}, on {on}, {state}, {rel}",
     "merge.plan_dirty": "DIRTY — the real run stops here",
@@ -3825,14 +3817,12 @@ MESSAGES = {
     "merge.plan_ci_kind.pending": "running",
     "merge.plan_ci_kind.none": "no run",
     "merge.plan_sync": (
-        "  sync: would merge {what} into {branch} with a merge commit{resolved}{auto}; private scan; git push "
+        "  sync: would merge {what} into {branch} with a merge commit{resolved}{auto}; git push "
         "{remote} {branch}; CI anew on the new head (now: {ci})"
     ),
     "merge.plan_resolved": "; resolved from the prepared resolutions: {files} (then merge.after_resolve)",
     "merge.plan_auto": "; the queue resolves by itself: {how}",
-    "merge.plan_sync_local": (
-        "  sync: {note}; the local head is not on GitHub: private scan, git push {remote} {branch}, CI on it"
-    ),
+    "merge.plan_sync_local": ("  sync: {note}; the local head is not on GitHub: git push {remote} {branch}, CI on it"),
     "merge.plan_sync_none": "  sync: {note} — no push; {ci}",
     "merge.plan_merge": "  merge: gh pr merge {n} --merge --match-head-commit <the head CI tested>",
     "merge.plan_stack_done": "stack done {st} --car merged{car}",
@@ -3844,12 +3834,11 @@ MESSAGES = {
     "merge.plan_trial_own": (
         "  trial: {name} = its head after the sync: pushed with the sync's push and before it, which waits until "
         "its run tests (merge.trial_lead_s at most), or, when the sync pushes nothing, as it is at its CI step "
-        "(GitHub has it: no scan of its own); it merges only when the full run of its tree there is green, with "
+        "(GitHub has it); it merges only when the full run of its tree there is green, with "
         "its own CI; now: {now}"
     ),
     "merge.plan_trial": (
-        "  trial: {name} = #{pr} + ({label}), built while {prev} rides (the merge as above, the private scan of "
-        "what it carries, git push {remote} {name}; CI on it); {turn}; now: {now}"
+        "  trial: {name} = #{pr} + ({label}), built while {prev} rides (the merge as above, git push {remote} {name}; CI on it); {turn}; now: {now}"
     ),
     "merge.plan_trial_turn": (
         "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is the "
