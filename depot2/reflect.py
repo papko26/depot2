@@ -24,7 +24,7 @@ from .executors import (
 from .i18n import t
 from .ledger import OWNER_TYPES, Decisions, Ledger
 from .persona import Persona, genders
-from .round import Guard, RoundStop, round_ids, saved_answers, system_file, to_utc
+from .round import Guard, RoundStop, round_ids, system_file, to_utc
 from .store import now_iso
 
 
@@ -99,9 +99,9 @@ def owner_facts(owner, dec):
 def _round_extras(rj, rdir, state, cid):
     """This character's main point and its rebuttals (its own and those aimed at it) in a round."""
     lines = []
-    a1 = saved_answers(state, rdir).get((cid, "r1")) or {}
+    a1 = state.load(os.path.join(rdir, "answers", f"{cid}-r1.json")) or {}
     if a1.get("main_point"):
-        lines.append(t("reflect.main_point", text=prompts._clip(a1["main_point"], 300)))
+        lines.append(t("reflect.main_point", text=a1["main_point"]))
     for rb in rj.get("rebuttals") or []:
         if rb.get("from") == cid:
             key, other = "reflect.rebuttal_from", rb.get("to")
@@ -109,9 +109,7 @@ def _round_extras(rj, rdir, state, cid):
             key, other = "reflect.rebuttal_to", rb.get("from")
         else:
             continue
-        lines.append(
-            t(key, name=characters.name(other), point=rb.get("point", ""), text=prompts._clip(rb.get("text", ""), 300))
-        )
+        lines.append(t(key, name=characters.name(other), point=rb.get("point", ""), text=rb.get("text", "")))
     return lines
 
 

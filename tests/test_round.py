@@ -219,6 +219,19 @@ class RoundTest(unittest.TestCase):
         k = "\n".join(rounds_since(st, "keeper", None))
         self.assertNotIn("rebuttal-by-counter", k)  # between two others
 
+    def test_reflection_keeps_a_full_length_rebuttal(self):
+        long_text = "x" * 399 + "Z"  # the schema allows 400
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")]),
+                ("counter", "r2"): {
+                    "points": [{"id": "B49", "position": "disagree", "stake": 2, "comment": "c"}],
+                    "rebuttals": [{"to": "builder", "point": "B49", "text": long_text}],
+                },
+            }
+        )
+        self.assertIn(long_text, "\n".join(rounds_since(self.t.state, "builder", None)))
+
     def test_round1_system_prompt_is_shared(self):
         r, runner = self.play({})
         r1 = [c for c in runner.calls if c[1] == "r1"]
