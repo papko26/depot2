@@ -1831,7 +1831,8 @@ MESSAGES = {
     "config.trial_prefix": "merge.trial_prefix — префикс ветки, кончающийся на «/» (mq/)",
     "config.trial_run_lead": "merge.trial_run_lead — true или false (пуш головы с деревом её пробы ждёт, пока прогон пробы начнёт тестировать, или пока он не кончится)",
     "config.trial_lead_step": "merge.trial_lead_step — имя шага задачи CI или null (достаточно идущей задачи)",
-    "config.trial_scan_args": "merge.trial_scan_args — список строк с {{dir}} (что несёт пуш пробы)",
+    "config.gates_scan": "gates.scan — путь команды, null (не задан: ворота держат) или false (без скана депо)",
+    "config.gates_scan_timeout": "gates.scan_timeout_s — число секунд больше 0",
     "config.gates_scan_args": "gates.scan_args — список строк с {{dir}} (дерево головы PR, которое сканирует депо)",
     "config.strings": "{name} должен быть списком строк",
     "config.merge_auto": "merge.auto должен быть объектом (или null — без правила)",
@@ -1841,7 +1842,6 @@ MESSAGES = {
     "config.after_resolve": "merge.after_resolve — список команд",
     "config.merge_str": "{name} должен быть непустой строкой",
     "config.merge_str_or_null": "{name} должен быть непустой строкой или null",
-    "config.merge_scan": "merge.scan — путь команды, null (не задан: без пуша) или false (пуш без скана)",
     "config.site_ok": "merge.site_ok — список HTTP-кодов",
     "config.cd_fallback": (
         '{name} — null или {{"var": имя, "main": [метки], "fallback": [метки]}}, с "jobs": [имена задач] или без '
@@ -3071,10 +3071,10 @@ MESSAGES = {
     "headscan.state.error": "ошибка",
     "headscan.state_error": "ошибка ({what})",
     "headscan.why.exit": "код выхода {code}",
-    "headscan.why.timeout": "дольше merge.scan_timeout_s",
+    "headscan.why.timeout": "дольше gates.scan_timeout_s",
     "headscan.why.fetch_timeout": "дерево шло дольше {s} с",
-    "headscan.why.missing": "merge.scan — не исполняемый файл",
-    "headscan.why.not_set": "merge.scan не задан: команда скана, или false — тогда засчитываются слова",
+    "headscan.why.missing": "gates.scan — не исполняемый файл",
+    "headscan.why.not_set": "gates.scan не задан: команда скана, или false — тогда засчитываются слова",
     "headscan.why.fetch": "дерево головы не прочитано: {error}",
     "headscan.why.unknown": "неизвестно",
     "headscan.line": "Скан депо: {state} — PR #{pr} на {head}, {at} ({by}){tail}.",
@@ -3275,7 +3275,6 @@ MESSAGES = {
     "mergetrials.no_branch": "нет {remote}/{branch}",
     "mergetrials.merged_already": "PR #{n} уже влит на GitHub",
     "mergetrials.golden": "{file} берёт сторону main и перезаписывается в свою очередь: проба не пушится",
-    "mergetrials.scan_not_clean": "приватный скан того, что несёт {name}, не CLEAN: пуша нет",
     "mergetrials.on_github": "{sha} на GitHub (ветка сдвинулась)",
     "mergetrials.not_on_github": "нет на GitHub",
     "mergetrials.own_moved": "пробы #{n} нет: {remote}/{branch} — {where}, а не голова {head}, которую проверил его CI",
@@ -3319,14 +3318,14 @@ MESSAGES = {
     "mergetrials.line_head": "проба {name} (#{n} поверх {on})",
     "mergetrials.line_auto": "; очередь разрешила сама: {auto}",
     "mergetrials.line_riding_with_push": (
-        "проба {name} (#{n} едет, его голова поверх {on}): {sha} запушен перед пушем {branch} (те же коммиты, "
-        "после его скана), дерево {tree}: полный прогон его дерева на {name}, его ждут перед мерджем"
+        "проба {name} (#{n} едет, его голова поверх {on}): {sha} запушен перед пушем {branch} (те же коммиты), "
+        "дерево {tree}: полный прогон его дерева на {name}, его ждут перед мерджем"
     ),
     "mergetrials.line_riding": (
-        "проба {name} (#{n} едет, его голова поверх {on}): {sha} запушен как есть (он уже на GitHub, своего "
-        "скана нет), дерево {tree}: полный прогон его дерева на {name}, его ждут перед мерджем"
+        "проба {name} (#{n} едет, его голова поверх {on}): {sha} запушен как есть (он уже на GitHub), "
+        "дерево {tree}: полный прогон его дерева на {name}, его ждут перед мерджем"
     ),
-    "mergetrials.line_pushed": "{head}: {sha} запушен после скана, дерево {tree}: CI на {name}{auto}",
+    "mergetrials.line_pushed": "{head}: {sha} запушен, дерево {tree}: CI на {name}{auto}",
     "mergetrials.line_same": "{head}: в его голове {sha} они уже есть: голова и есть проба (ничего не пушилось)",
     "mergetrials.line_other": "{head}: {status}: {reason}",
     "mergetrials.line.stop": "остановилась бы",
@@ -3340,7 +3339,7 @@ MESSAGES = {
     "merge.status.stopped": "остановлен",
     "merge.status.merged": "смерджен",
     "merge.status.dropped": "снят",
-    "merge.step.sync": "подтягиваю main, скан, пуш",
+    "merge.step.sync": "подтягиваю main, пуш",
     "merge.step.ci": "CI на голове и пробе",
     "merge.step.merge": "мердж и stack done",
     "merge.step.deploy": "CI/CD main, выкатка, сайт",
@@ -3476,11 +3475,6 @@ MESSAGES = {
     "merge.report_none": "смердженных очередью PR ещё нет",
     "merge.report_queue": "Очередь: {counts}; исполнитель: {runner}.",
     "merge.report_queue_empty": "пусто",
-    "merge.scan_not_set": (
-        "merge.scan не задан: команда скана (её последняя строка — CLEAN) или false, чтобы пушить без него"
-    ),
-    "merge.no_scan": "нет приватного скана {scan} (merge.scan): пуша нет",
-    "merge.scan_timeout": "приватный скан {name} шёл дольше {s} с: пуша нет",
     "merge.full_run": "полный прогон дерева #{n} {tree} на его пробе {branch} @ {sha}",
     "merge.no_entry": "в мердж-очереди нет {id}",
     "merge.bad_entry": "запись мердж-очереди — mq-NNNN или номер PR, дано {ref}",
@@ -3576,7 +3570,6 @@ MESSAGES = {
     "merge.no_scratch": "нет временного рабочего дерева для {what} на {sha}: {why}",
     "merge.ff_failed": "{branch}: перемотка на мердж {sha} не прошла: {why}",
     "merge.after_resolve_fails": "после готового разрешения на {branch} `{cmd}` падает ({how}): {why}",
-    "merge.scan_not_clean": "приватный скан {branch} не CLEAN: пуша нет (запустите его руками: {cmd})",
     "merge.merged_already": "#{pr} уже влит ({sha}): очередь берёт его мердж-коммит",
     "merge.no_worktree": "нет рабочего дерева {wt} (git -C {clone} worktree add {wt} {branch})",
     "merge.detached": "отсоединённом HEAD",
@@ -3589,8 +3582,7 @@ MESSAGES = {
     "merge.ff_only_failed": "git merge --ff-only {ref} не прошёл в {wt}",
     "merge.fast_forwarded": "{branch}: перемотан на {ref} ({sha})",
     "merge.local_ahead": (
-        "{branch}: локальная голова {head} впереди {ref} на коммитов: {n} ({commits}): пушится после скана, без "
-        "ожидания"
+        "{branch}: локальная голова {head} впереди {ref} на коммитов: {n} ({commits}): пушится, без ожидания"
     ),
     "merge.diverged": "{branch} и {ref} разошлись ({head} / {sha})",
     "merge.empty_commit_failed": "пустой коммит на {branch} не прошёл: {why}",
@@ -3720,7 +3712,7 @@ MESSAGES = {
     "merge.plan_merged_github": "  уже влит на GitHub ({sha}): исполнитель берёт его мердж-коммит",
     "merge.plan_wt_none": "  рабочее дерево: нет в {wt} — настоящий прогон здесь остановится",
     "merge.plan_behind": "позади {ref} (перемотка)",
-    "merge.plan_ahead": "{head} впереди {ref} на коммитов: {n}; настоящий прогон запушит его после скана",
+    "merge.plan_ahead": "{head} впереди {ref} на коммитов: {n}; настоящий прогон запушит его",
     "merge.plan_diverged": "разошёлся с {ref} ({head} / {sha}) — настоящий прогон здесь остановится",
     "merge.plan_wt": "  рабочее дерево: {wt}, на {on}, {state}, {rel}",
     "merge.plan_dirty": "ГРЯЗНОЕ — настоящий прогон здесь остановится",
@@ -3735,13 +3727,13 @@ MESSAGES = {
     "merge.plan_ci_kind.pending": "идёт",
     "merge.plan_ci_kind.none": "прогона нет",
     "merge.plan_sync": (
-        "  синхронизация: влила бы {what} в {branch} мердж-коммитом{resolved}{auto}; приватный скан; git push "
+        "  синхронизация: влила бы {what} в {branch} мердж-коммитом{resolved}{auto}; git push "
         "{remote} {branch}; CI заново на новой голове (сейчас: {ci})"
     ),
     "merge.plan_resolved": "; разрешено по готовым разрешениям: {files} (затем merge.after_resolve)",
     "merge.plan_auto": "; очередь разрешает сама: {how}",
     "merge.plan_sync_local": (
-        "  синхронизация: {note}; локальной головы нет на GitHub: приватный скан, git push {remote} {branch}, CI на ней"
+        "  синхронизация: {note}; локальной головы нет на GitHub: git push {remote} {branch}, CI на ней"
     ),
     "merge.plan_sync_none": "  синхронизация: {note} — без пуша; {ci}",
     "merge.plan_merge": "  мердж: gh pr merge {n} --merge --match-head-commit <голова, которую проверил CI>",
@@ -3754,12 +3746,11 @@ MESSAGES = {
     "merge.plan_trial_own": (
         "  проба: {name} = его голова после синхронизации: пушится вместе с пушем синхронизации и перед ним, а "
         "тот ждёт, пока её прогон начнёт тестировать (не дольше merge.trial_lead_s), или, когда синхронизация "
-        "ничего не пушит, как есть на его шаге CI (она уже на GitHub, своего скана нет); вливается, только когда "
+        "ничего не пушит, как есть на его шаге CI (она уже на GitHub); вливается, только когда "
         "полный прогон его дерева там зелёный, вместе с его собственным CI; сейчас: {now}"
     ),
     "merge.plan_trial": (
-        "  проба: {name} = #{pr} + ({label}), строится, пока едет {prev} (мердж как выше, приватный скан того, "
-        "что она несёт, git push {remote} {name}; CI на ней); {turn}; сейчас: {now}"
+        "  проба: {name} = #{pr} + ({label}), строится, пока едет {prev} (мердж как выше, git push {remote} {name}; CI на ней); {turn}; сейчас: {now}"
     ),
     "merge.plan_trial_turn": (
         "в свою очередь вливается, только когда полный прогон его дерева зелёный (этой пробы, когда дерево то "

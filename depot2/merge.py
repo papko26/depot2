@@ -4,7 +4,7 @@ A PR goes in only on the owner's word, kept verbatim (`merge add <PR> --word "�
 lock) takes the PRs one at a time, in the order they were added, so each PR is tested on top of the one before:
   1. sync: the branch's worktree (merge.worktrees/<branch>) gets the fresh base as a merge commit, made in a throwaway
      worktree and fast-forwarded; conflicts: a prepared resolution (`merge resolve add`) or the queue's own rules
-     (mergeauto.py, merge.auto); then merge.after_resolve, the scan, the push;
+     (mergeauto.py, merge.auto); then merge.after_resolve, the push;
   2. ci: the PR's run of merge.ci_workflow on its new head, green, and the full run of its tree on its trial
      (pushed with the sync's push, mergetrials.trial_with_push, or here, mergetrials.own_trial: one rule, a PR merges
      only when that run is green), green;
@@ -155,8 +155,8 @@ def argv_of(cmd, **subs):
 
 
 def run_scan(sh, cmd, timeout, **subs):
-    """The private scan, one rule of the call for every caller (the queue's push, its trials, the depot's scan of a
-    PR's head at the stage «check», headscan.py): cmd — the scan and its args, {name} substituted (argv_of) — run at a
+    """The private scan, one rule of the call for every caller (the depot's scan of a PR's head at the stage
+    «check», headscan.py): cmd — the scan and its args, {name} substituted (argv_of) — run at a
     low priority from the temp folder. → (verdict, argv, exit code): "clean" (its last line exactly CLEAN,
     push.is_clean), "dirty" (any other last line), "missing" (no executable file), "timeout". Its lines never come
     back: they name private things.
@@ -1527,22 +1527,6 @@ class Rider(TrialsMixin, WorktreesMixin):
                     )
                 )
 
-    def scan(self, wt, br):
-        if self.m.get("scan") is False:  # the project chose to push without a scan
-            return True
-        if not self.m.get("scan"):
-            raise Stop(i18n.t("merge.scan_not_set"))
-        verdict, argv, _ = run_scan(
-            self.sh, [self.m["scan"], *list(self.m["scan_args"])], int(self.m["scan_timeout_s"]), worktree=wt
-        )
-        if verdict == "missing":
-            raise Stop(i18n.t("merge.no_scan", scan=argv[0]))
-        if verdict == "timeout":
-            raise Stop(i18n.t("merge.scan_timeout", name=br, s=int(self.m["scan_timeout_s"])))
-        if verdict != "clean":  # its lines name private things: only the verdict is shown
-            raise Stop(i18n.t("merge.scan_not_clean", branch=br, cmd=" ".join(argv)))
-        return True
-
     def step_sync(self, e):
         eid, br, wt = e["id"], e["branch"], e["worktree"]
         pr = self.pr_view(e["pr"])
@@ -1636,7 +1620,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                     how="; ".join(res["auto"]),
                 ),
             )
-        if res.get("golden"):  # kept before the push: a stop at the scan or the push re-records it on the resume
+        if res.get("golden"):  # kept before the push: a stop at the push re-records it on the resume
             self.update(eid, "golden", golden_pending=res["head"])
         g = (self.m.get("auto") or {}).get("golden") or {}
         pend = self.entry(eid).get("golden_pending")
@@ -1731,11 +1715,11 @@ class Rider(TrialsMixin, WorktreesMixin):
             shutil.rmtree(out_dir, ignore_errors=True)
 
     def push(self, eid, wt, br, head, say, trial=False):
-        """The scan (CLEAN), then a plain push of the branch (never forced); GitHub then has the head CI runs on.
+        """A plain push of the branch (never forced; no scan here: the private scan of a PR is the stage «check»'s);
+        GitHub then has the head CI runs on.
         trial: the riding PR's own trial goes first, with the same commits (mergetrials.trial_with_push), and the
         branch's push waits until that run tests.
         """
-        self.scan(wt, br)
         if trial:
             self.trial_with_push(eid, wt, br, head)
         code, _, err = self.git(wt, "push", "-q", self.remote, br, timeout=300)
@@ -2302,7 +2286,7 @@ class Rider(TrialsMixin, WorktreesMixin):
     def nudge(self, e, why):
         """GitHub holds a merge of the PR's head that never ends (pr_merge: a transient failure, then «Merge already
         in progress», the PR not merged): a fresh head clears it. Back to the sync with nudge_due: a sync that pushes
-        (main moved) is that fresh head; else the sync pushes an empty commit on the head (the scan, a plain push).
+        (main moved) is that fresh head; else the sync pushes an empty commit on the head (a plain push).
         Then CI on it and the merge again — its trial's run stands for the same tree. merge.merge_nudges such heads
         a ride at most (from its resume), then a stop. → the next step.
         """

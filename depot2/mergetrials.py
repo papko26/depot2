@@ -1,8 +1,8 @@
 """The merge queue's trials: while one PR rides (its CI, its merge, the deploy), the next ones are tried on top of it.
 
 The trial of the PR after the one riding is `<merge.trial_prefix><PR>` = that PR's head with the riding one's head
-merged in, by the same merge as every sync, in a throwaway worktree; pushed after the scan of what that push carries,
-so CI runs on it early. The next trial is on top of that one, merge.presync_depth deep. A PR's own branch never gets
+merged in, by the same merge as every sync, in a throwaway worktree; pushed (no scan of its own: the private
+scan of a PR is the stage «check»'s, headscan.py), so CI runs on it early. The next trial is on top of that one, merge.presync_depth deep. A PR's own branch never gets
 another PR's commits before that PR is merged.
 
 The one riding has a trial too (own_trial): one rule, a PR merges only when the full run of its tree is green. At its
@@ -22,8 +22,6 @@ rather than testing the tree twice; the CI step then finds that trial and pushes
 from __future__ import annotations
 
 import os
-import shutil
-import tempfile
 from typing import TYPE_CHECKING
 
 from . import i18n
@@ -185,11 +183,6 @@ class TrialsMixin:
                     return self.trial_put(e2, rec)
                 head = res["head"]
                 rec.update(sha=head, tree=self.tree(tw, head))
-                try:
-                    self.scan_trial(tw, name, head, [own, base])
-                except Stop as s:
-                    rec.update(status="stop", reason=s.reason)
-                    return self.trial_put(e2, rec)
                 ok, why = self.push_trial(tw, name, head)
                 rec.update(status="pushed" if ok else "failed", reason=why)
         except Hold as h:
@@ -199,34 +192,6 @@ class TrialsMixin:
         except Exception as ex:  # noqa: BLE001
             rec.update(status="failed", reason=f"{type(ex).__name__}: {clip(ex, 200)}")
         return self.trial_put(e2, rec)
-
-    def scan_trial(self, tw, name, head, parents):
-        """The private scan of what the trial's push carries that GitHub has not: its merge commit and the files the
-        merge made (push.export_range, scanned with merge.trial_scan_args, as the depot's own push does); the rest of
-        its tree is on GitHub already, in the two branches it merges (each pushed after its scan). The whole tree's
-        scan (merge.scan_args) is the PR's own, at its turn. Stop when not CLEAN.
-        """
-        from .merge import Stop, run_scan
-        from .push import export_range
-
-        if self.m.get("scan") is False:  # the project chose to push without a scan
-            return
-        if not self.m.get("scan"):
-            raise Stop(t("merge.scan_not_set"))
-        d = tempfile.mkdtemp(prefix="merge-trial-scan-")
-        try:
-            export_range(tw, None, head, d, spec=[head, "--not"] + [p for p in parents if p])
-            verdict, argv, _ = run_scan(
-                self.sh, [self.m["scan"], *self.m["trial_scan_args"]], int(self.m["scan_timeout_s"]), dir=d
-            )
-            if verdict == "missing":
-                raise Stop(t("merge.no_scan", scan=argv[0]))
-            if verdict == "timeout":
-                raise Stop(t("merge.scan_timeout", name=name, s=int(self.m["scan_timeout_s"])))
-            if verdict != "clean":  # its lines name private things: only the verdict
-                raise Stop(t("mergetrials.scan_not_clean", name=name))
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
 
     def attribute(self, tw, files, bases, own):
         """Who each file a trial stopped on conflicts with: the first of bases (main, then main with each PR ahead)
@@ -268,8 +233,8 @@ class TrialsMixin:
         before its merge (and main then reuses that run: the same tree). → the trial's record (status pushed), or None
         (merge.presync_depth 0).
         The entry's trial when it has that tree and was pushed (built while the one ahead rode): its run is that full
-        run, nothing pushed again. Else the head goes to mq/<PR> as it is: GitHub has it (its branch, pushed after its
-        scan), so the push carries nothing new and needs no scan of its own. Stop when no trial can be pushed: no
+        run, nothing pushed again. Else the head goes to mq/<PR> as it is: GitHub has it (its branch, pushed
+        as it is), so the push carries nothing new. Stop when no trial can be pushed: no
         merge without that run.
         """
         from .merge import Stop, stamp
@@ -330,7 +295,7 @@ class TrialsMixin:
 
     def trial_with_push(self, eid, wt, br, head):
         """The riding PR's own trial with its branch's push, before it: mq/<PR> → the head about to be pushed (the
-        same commits as the branch's push, whose scan went first: no scan of its own), recorded as its trial
+        same commits as the branch's push), recorded as its trial
         (riding). Then the branch's push waits until that run tests (trial_lead): its CI, finding a full run of its
         tree going, waits for that run's tree mark and takes it (a CI that keeps tested-tree marks and waits for a run
         testing the same tree) rather than testing the tree a second time. Nothing when the trials are off or its

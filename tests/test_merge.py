@@ -113,7 +113,7 @@ class MergeBase(unittest.TestCase):
             "merge.clone=" + self.clone,
             "merge.worktrees=" + self.wt,
             "merge.poll_s=0",
-            "merge.scan=" + FAKE_SCAN,
+            "gates.scan=" + FAKE_SCAN,
             "merge.githubstatus=null",
             "merge.github_rerun_after_min=0",
             "merge.github_wait_max_min=0",
@@ -1375,22 +1375,27 @@ class AheadTest(MergeBase):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
         self.main_commit({"c.txt": "C\n"})
         self.team("merge", "add", "301", "--word", "мердж")
-        os.environ["FAKE_SCAN_RESULT"] = "dirty"
+        scans = os.path.join(self.tmp, "scan.jsonl")
+        os.environ["FAKE_SCAN_LOG"] = scans
+        os.environ["FAKE_SCAN_RESULT"] = "dirty"  # a scan that would stop any push: the queue has none of its own
+        fail = os.path.join(self.tmp, "git-fail")
+        with open(fail, "w") as f:
+            f.write("push 9 network down\n")  # the sync's pushes fail: its merge stays here, not pushed
+        os.environ["FAKE_GIT_FAIL"] = fail
         rc, out, _ = self.team("merge", "run")
         self.assertEqual(rc, 1)
-        self.assertIn("СТОП: приватный скан feat-a не CLEAN: пуша нет", out)
         wt = os.path.join(self.wt, "feat-a")
         local = self.g(wt, "rev-parse", "HEAD")
         self.assertNotEqual(local, self.bare_head("refs/heads/feat-a"))  # merged here, never pushed
         self.g(wt, "merge-base", "--is-ancestor", "origin/main", "HEAD")
-        self.assertEqual(self.pushes(), [])
-        os.environ.pop("FAKE_SCAN_RESULT")
-        self.team("merge", "resume", "--reason", "скан чист")
+        os.environ.pop("FAKE_GIT_FAIL")
+        self.team("merge", "resume", "--reason", "сеть вернулась")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.exists(scans))  # not called, however the project set gates.scan
         self.assertIn("впереди origin/feat-a на коммитов: 1", out)
         self.assertIn("запушена локальная голова feat-a: %s" % local[:7], out)  # noqa: UP031
-        self.assertEqual(len(self.branch_pushes()), 1)
+        self.assertEqual(len(self.branch_pushes()), 2)  # the one that failed, the one after the resume
         self.assertEqual(self.bare_head("refs/heads/feat-a"), local)
         ci = [c for c in self.gh_calls("run", "list") if "feat-a" in c]
         self.assertTrue(ci and all(c[c.index("--commit") + 1] == local for c in ci))
@@ -1983,9 +1988,7 @@ class DryRunTest(MergeBase):
         part = out[out.index("2. mq-0002 PR #301") : out.index("3. mq-0003 PR #303")]
         self.assertIn("СТОП: нет готового разрешения для a.txt", part)
         part = out[out.index("3. mq-0003 PR #303") :]
-        self.assertIn(
-            "влила бы origin/main + #302 в feat-c мердж-коммитом; приватный скан; git push origin feat-c", part
-        )
+        self.assertIn("влила бы origin/main + #302 в feat-c мердж-коммитом; git push origin feat-c", part)
         self.assertIn("stack done st-0003 --car merged", part)
         self.assertEqual(self.pushes(), [])
         self.assertEqual(self.gh_calls("pr", "merge"), [])

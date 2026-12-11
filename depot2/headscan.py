@@ -3,15 +3,15 @@ counts this scan's verdict, not the words `stack post --scan` hands in.
 
 - The rule (`rule`): the checker's (checks.under_rule: `gates.principles_by: check`, the day `gates.principles_since`)
   — the stage «check» holds both of its independent checks —, `scan` among the DoD's items, and a project's scan that
-  is not `false` (`merge.scan: false`: the project goes without one, and the words count as before).
+  is not `false` (`gates.scan: false`: the project goes without one, and the words count as before).
 - When (`gate`): as the car moves into the stage «check» (`car stage REF check`) and at the gates (`stack post`,
   `merge add`, `tracks car check REF --from-pr`), when the scan on the car is missing, stale or an error. Stale: the
   rule of the checker's marks (checks.staleness): a commit that changes the PR's own changes; the base merged in keeps
   it. The views read the record only: no GitHub, no scan.
 - What: the tree of the PR's head where the PR is open (marks.pr_view: the project's repo or one of `pr_repos`), as
   GitHub archives it (`gh api repos/R/tarball/SHA`, the rule of `git archive`), unpacked into a throwaway folder that
-  is removed after the scan. The command: `merge.scan` with `gates.scan_args` ({dir}: the folder), run by the queue's
-  one rule of the call (merge.run_scan). Its last line exactly CLEAN: clean; else, exit 0 or 1: dirty (it ran and did
+  is removed after the scan. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), run by one rule of the call
+  (merge.run_scan). Its last line exactly CLEAN: clean; else, exit 0 or 1: dirty (it ran and did
   not say CLEAN); any other end (another exit code, the time out, no scan, no tree): an error.
 - What it records on the car (its `scan`, a history row): the verdict, the exit code or why it could not run, the PR,
   its head and own changes, when, by which command and gate. Never what the scan found: the depot's records go into
@@ -27,6 +27,7 @@ import tarfile
 import tempfile
 
 from . import checks, i18n
+from .config import SCAN_TIMEOUT_S
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars.lifecycle import HANDED, ON_SLOT
@@ -45,22 +46,26 @@ def rule(cfg, recs, stage):
     """Whether the depot's scan counts for the car's DoD item `scan` (the module's head)."""
     from .gates import dod_items
 
-    return cfg["merge"].get("scan") is not False and "scan" in dod_items(cfg) and checks.under_rule(cfg, recs, stage)
+    return cfg["gates"].get("scan") is not False and "scan" in dod_items(cfg) and checks.under_rule(cfg, recs, stage)
 
 
 def scan_args(cfg):
     return list((cfg.get("gates") or {}).get("scan_args") or ["{dir}"])
 
 
+def scan_timeout_s(cfg):
+    return int((cfg.get("gates") or {}).get("scan_timeout_s") or SCAN_TIMEOUT_S)
+
+
 def cmd_text(cfg):
     """The scan's command as the config names it, {dir} for the folder: what the record keeps."""
-    return " ".join(str(x) for x in [cfg["merge"].get("scan") or "", *scan_args(cfg)])
+    return " ".join(str(x) for x in [cfg["gates"].get("scan") or "", *scan_args(cfg)])
 
 
 def look(cfg, repo, head):
     """The command that shows a user the findings in a console: the head's tree into a throwaway folder, the scan."""
     words = []
-    for x in [cfg["merge"].get("scan") or "", *scan_args(cfg)]:
+    for x in [cfg["gates"].get("scan") or "", *scan_args(cfg)]:
         x = os.path.expanduser(str(x))
         words.append('"$d"'.join(shlex.quote(p) if p else "" for p in x.split("{dir}")))
     return LOOK.format(repo=repo, head=head, scan=" ".join(words))
@@ -120,7 +125,7 @@ def run(state, cfg, pr, now, by):
     """
     from .merge import Rider, run_scan
 
-    m = cfg["merge"]
+    g = cfg["gates"]
     rec = {
         "verdict": "error",
         "code": None,
@@ -134,19 +139,19 @@ def run(state, cfg, pr, now, by):
         "by": by,
         "cmd": cmd_text(cfg),
     }
-    if not m.get("scan"):
+    if not g.get("scan"):
         return dict(rec, why="not_set")
-    scan = os.path.expanduser(str(m["scan"]))
+    scan = os.path.expanduser(str(g["scan"]))
     if not (os.path.isfile(scan) and os.access(scan, os.X_OK)):
         return dict(rec, why="missing")
-    rider, timeout = Rider(state, cfg), int(m["scan_timeout_s"])
+    rider, timeout = Rider(state, cfg), scan_timeout_s(cfg)
     d = tempfile.mkdtemp(prefix="depot2-head-scan-")
     try:
         tree = os.path.join(d, "tree")
         error = fetch(rider, rec["repo"], rec["head"], tree, timeout)
         if error is not None:
             return dict(rec, why="fetch", error=error)
-        verdict, _argv, code = run_scan(rider.sh, [m["scan"], *scan_args(cfg)], timeout, dir=tree)
+        verdict, _argv, code = run_scan(rider.sh, [g["scan"], *scan_args(cfg)], timeout, dir=tree)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     if verdict in ("missing", "timeout"):

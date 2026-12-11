@@ -226,22 +226,22 @@ not. A priority 1 «violated» sends the car back to its build with the checker'
 "…"`) is the owner's word and beats both. The cars handed in before the day `gates.principles_since` keep the author's
 lines (null: every car); no record changes form, so nothing is migrated.
 
-**The depot's scan** (the same rule and day; the DoD has `scan`, and `merge.scan` is not `false`). The stage *check*
+**The depot's scan** (the same rule and day; the DoD has `scan`, and `gates.scan` is not `false`). The stage *check*
 holds a second independent check: the private scan of the PR's head, run by the depot itself, so the DoD's `scan`
 counts its verdict, not the words of `stack post --scan` (they are printed as overridden). The depot scans as the car
 moves into the stage *check* and at the gates (`stack post`, `merge add`, `tracks car check REF --from-pr`) when the
 scan on the car is missing, stale or an error; stale goes by the check's rule (a commit with code; the base merged in
 keeps it). It reads the head's tree where the PR is open (the project's repo or one of `pr_repos`), as GitHub
 archives it (`gh api repos/OWNER/NAME/tarball/SHA`), into a throwaway folder removed after the scan, and runs
-`merge.scan` with `gates.scan_args` (`{dir}`: that folder). Its last line exactly `CLEAN` is clean; another last line
-with exit 0 or 1 is dirty; anything else (another exit code, `merge.scan_timeout_s`, no scan, no tree) is an error,
+`gates.scan` with `gates.scan_args` (`{dir}`: that folder). Its last line exactly `CLEAN` is clean; another last line
+with exit 0 or 1 is dirty; anything else (another exit code, `gates.scan_timeout_s`, no scan, no tree) is an error,
 which holds the gates and is tried again at the next one. The car keeps the verdict, the exit code or why it could not
 run, the PR, its head and own changes, when, which gate and which command — never what the scan found: the depot's
 records go into its backup, whose own scan would stop on a finding. A dirty scan at the stage *check* sends the car
 back to its build (as a checker's «violated» does); past it the gate holds. The views (`car show`, `tracks car check`,
 the board, the web view) read the record only, beside the checker's marks, and a dirty or failed scan's line ends with
-a command that shows the findings in your console. `merge.scan: false` keeps the words; the merge queue's own scan
-before its push stays (it scans the tree with the base merged in).
+a command that shows the findings in your console. `gates.scan: false` keeps the words. This is the PR's one private scan: the merge queue and its trials push
+without one.
 
 **Decisions** (`dec-`) are the owner's decisions, append-only; `depot2 decisions` reads them with their links.
 
@@ -350,7 +350,7 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
 1. **sync** — the PR's worktree (`merge.worktrees/<branch>`) gets the fresh base branch as a merge commit, made in a
    throwaway worktree; conflicts are solved by a prepared resolution (`merge resolve add`) or by the queue's own rules
    (`merge.auto`: a generated file rebuilt, snapshot files rebuilt by their test, a recorded file re-recorded after the
-   push, docs joined when both sides only added text); then `merge.after_resolve`, the scan, the push;
+   push, docs joined when both sides only added text); then `merge.after_resolve`, the push (the queue has no scan of its own: a PR's one private scan is the stage *check*'s, below);
 2. **ci** — the PR's CI run on its new head (`merge.ci_workflow`), green, and the full run of its tree on its trial
    (below), green: a PR merges only when the full run of its tree is green;
 3. **merge** — `gh pr merge`, the car and its stack object done: the object with the PR, else the one of its branch
@@ -379,18 +379,18 @@ each new try of `gh pr merge` the PR is looked at (merged after all: done). Past
 the count, the pause, who failed it and the text, for a `gh` read as for the merge. GitHub may also hold a merge in
 progress for ever: a try failed that way, then every try again answers «Merge already in progress». When one more look
 after the pause finds the PR still open, the runner gives it a fresh head — main's sync when main moved, else an empty
-commit on its head, after the scan, a plain push — waits for CI on it (its trial's run stands for the same tree) and
+commit on its head, a plain push — waits for CI on it (its trial's run stands for the same tree) and
 merges again, `merge.merge_nudges` (2) times a ride at most, then stops. Where GitHub may lag, the PR is
 looked at again: after a push until it shows the new head (6 looks), after the merge until it shows the merge commit
 (12 looks); the looks are up to 5 s apart, each one call with no tries of its own. A GitHub that fails then stops the
 entry in a minute or less, with the last look's text; `merge resume` goes on from there (a merged PR: its commit).
 While one PR rides, the next ones are tried on top of it on branches of their own (`merge.presync_depth`,
 `merge.trial_prefix`), so their CI runs early. The one riding has its trial too. When its sync pushes a new head,
-that head goes to `mq/<PR>` first, with the same commits (after the branch's scan), and the branch's push waits until
+that head goes to `mq/<PR>` first, with the same commits, and the branch's push waits until
 the trial's run tests — a job of it in progress, past the step `merge.trial_lead_step` names when set — for
 `merge.trial_lead_s` (120 s) at most: a CI that waits for a full run testing the same tree then takes that run's tree
 mark rather than testing the tree a second time. When the sync pushes nothing, the head goes to `mq/<PR>` at its CI
-step, once its own CI is green, as it is (GitHub has it: no scan of its own). Either way the trial built while the one
+step, once its own CI is green, as it is. Either way the trial built while the one
 ahead rode is that run when it has the same tree, and nothing is pushed again; the base branch's run after the merge
 then has a tree CI has run in full already (a CI that marks the trees it tested in full skips it). When the sync's
 head has the tree of that trial and its run still goes, the branch's push waits until that run is over (green: it
@@ -536,7 +536,6 @@ The config is read in layers, each deep-merged over the one before:
 | `merge.deploy_job` | null | the job of that workflow that deploys; null: no deploy to wait for |
 | `merge.site_check`, `merge.site_ok` | null, `[200]` | a command that prints the site's HTTP status, and the good ones |
 | `merge.smoke` | null | the smoke check after the deploy, run in the main clone |
-| `merge.scan`, `merge.scan_args` | null, `["{worktree}"]` | the scan before every push: its last line must be exactly `CLEAN`; null refuses to push, `false` pushes without a scan |
 | `merge.after_resolve` | `[]` | commands run after a prepared resolution, before the merge commit |
 | `merge.auto` | all off | the queue's own conflict rules: `generated`, `snapshots`, `golden`, `union` |
 | `merge.cd_fallback`, `merge.ci_fallback` | null | the spare runner pools (see the comment in `config.py`) |
@@ -555,7 +554,7 @@ The config is read in layers, each deep-merged over the one before:
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes: its lines, its queue, its post-stack |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)), whose stage also counts the depot's own scan of the PR's head for the DoD's `scan`; the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
-| `gates.scan_args` | `["{dir}"]` | the args of `merge.scan` for the depot's scan of a PR's head at the stage *check* (`{dir}`: the head's tree, a plain folder) |
+| `gates.scan`, `gates.scan_args`, `gates.scan_timeout_s` | null, `["{dir}"]`, 1800 | the one private scan of a PR, the depot's own, of its head at the stage *check* (`{dir}`: the head's tree, a plain folder): its command (last line exactly `CLEAN`; null: not set, the gate holds; `false`: none, the words count), its args, its time limit. The merge queue has no scan of its own; the old `merge.scan` and `merge.scan_timeout_s` are read as these, `merge.scan_args` and `merge.trial_scan_args` are dropped, each with a warning |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
 | `language` | `en` | the language of every message: `en` or `ru` (`$DEPOT2_LANG` beats it) |
 | `command` | `depot2` | how the command is typed in every hint, in `--help` and in the web view: a project that runs depot2 through its own entry point names that one (`python3 tools/run.py`) |
@@ -580,9 +579,10 @@ A minimal project config:
   "project": {"name": "Acme", "description": "a web shop for garden tools"},
   "repo": "acme/shop",
   "merge": {"clone": "~/src/shop", "worktrees": "~/src/shop-wt", "ci_workflow": "ci.yml",
-            "deploy_job": "Deploy", "scan": "~/bin/my-scan",
+            "deploy_job": "Deploy",
             "site_check": ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "https://shop.example/"],
             "smoke": ["make", "smoke"]},
+  "gates": {"scan": "~/bin/my-scan"},
   "plugins": ["~/src/shop/tools/depot2_hooks.py"],
   "stack": {"slots": 2}
 }

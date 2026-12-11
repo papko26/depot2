@@ -211,12 +211,7 @@ class TrialTest(AutoBase):
         os.environ["FAKE_SCAN_LOG"] = scans
         rc, out, err = self.team("merge", "run", "--once")
         self.assertEqual(rc, 0, out + err)
-        with open(scans) as f:
-            roots = [json.loads(ln) for ln in f if "--root" in json.loads(ln)["argv"]]
-        # a trial's scan: what its push carries (its merge commit, the map the merge made), not the whole tree
-        self.assertEqual(len(roots), 2)
-        for s in roots:
-            self.assertEqual(sorted(x.split("/")[-1] for x in s["files"]), ["GENERATED.md", "commits.txt"])
+        self.assertFalse(os.path.exists(scans))  # the queue's trials are pushed without a scan of their own
         m301 = self.load_gh()["prs"]["301"]["mergeCommit"]["oid"]
         t2, t3 = self.entry(302)["trial"], self.entry(303)["trial"]
         self.assertEqual((t2["status"], t2["branch"], t2["on"]), ("pushed", "mq/302", "origin/main + #301"))
@@ -511,13 +506,12 @@ class RidingTrialTest(AutoBase):
         both = [p for p in self.pushes() if "--delete" not in p["argv"]]
         self.assertEqual([p for p in both if p in pushes or p in self.pushed_to("feat-a")], both)
         self.assertLess(both.index(pushes[0]), both.index(self.pushed_to("feat-a")[0]))
-        with open(scans) as f:  # the PR's own push is scanned; its trial carries the same commits: no scan of its own
-            self.assertEqual([("--root" in json.loads(ln)["argv"]) for ln in f], [False])
+        self.assertFalse(os.path.exists(scans))  # neither the PR's push nor its trial calls the scan
         # the branch's push looked once (its run done already: it goes), the CI step waited for that run
         self.assertEqual(self.asked("mq/301"), [e["head"], e["head"]])
         lines = self.log(301)
         self.assertLess(
-            lines.index("запушен перед пушем feat-a (те же коммиты, после его скана)"),
+            lines.index("запушен перед пушем feat-a (те же коммиты)"),
             lines.index(f"прогон его пробы mq/301 @ {e['head'][:7]} закончен (success): пуш feat-a идёт"),
         )
         self.assertLess(lines.index("пуш feat-a идёт"), lines.index(f"в feat-a: {e['head'][:7]}, CI заново"))
@@ -737,7 +731,7 @@ class TrialWithPushTest(AutoBase):
         self.assertEqual(rc, 0, out + err)
         t = self.entry(301)["trial"]
         self.assertNotIn("with_push", t)
-        self.assertIn("запушен как есть (он уже на GitHub, своего скана нет)", self.log(301))
+        self.assertIn("запушен как есть (он уже на GitHub)", self.log(301))
 
     def asked(self, branch):
         return [
@@ -761,7 +755,7 @@ class RideErrorTest(AutoBase):
             "ошибка исполнителя на шаге sync: MergeError: gh pr view: exit 1: no pull requests found for 301",
         )
         self.assertIn("depot2 merge resume 301", out)
-        self.assertIn("остановлен (шаг «подтягиваю main, скан, пуш»", self.team("merge")[1])
+        self.assertIn("остановлен (шаг «подтягиваю main, пуш»", self.team("merge")[1])
         self.gh = self.load_gh()
         self.gh["prs"]["301"] = pr
         self.save_gh()
@@ -1022,14 +1016,13 @@ class NetworkTest(AutoBase):
         e = self.entry(301)
         self.assertEqual((e["status"], e["nudges"], e.get("nudge_due")), ("merged", 1, None))
         head = self.bare_head("refs/heads/feat-a")
-        # the fresh head: an empty commit on the one GitHub held, pushed plainly after its scan; that head merged
+        # the fresh head: an empty commit on the one GitHub held, pushed plainly; that head merged
         self.assertEqual(self.bare_head(head + "^"), before)
         self.assertEqual(self.bare_head(head + "^{tree}"), self.bare_head(before + "^{tree}"))
         self.assertEqual(e["head"], head)
         self.assertEqual([c[-1] for c in self.gh_calls("pr", "merge")], [before, before, head])
         self.assertEqual(len(self.branch_pushes()), 1)
-        with open(scans) as f:
-            self.assertEqual(len([ln for ln in f if "--root" not in json.loads(ln)["argv"]]), 1)
+        self.assertFalse(os.path.exists(scans))  # the queue's pushes call no scan
         # its trial's run stands for the same tree: not pushed again
         self.assertEqual(len([p for p in self.pushed_to("mq/301") if "--delete" not in p["argv"]]), 1)
         log = self.log(301)

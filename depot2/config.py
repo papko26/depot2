@@ -16,6 +16,7 @@ from .i18n import t
 
 DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 
+SCAN_TIMEOUT_S = 1800  # gates.scan_timeout_s: how long the depot's scan of a PR's head may run, seconds
 DEFAULTS = {
     "storage": {"backend": "sqlite", "path": None, "url": None, "token_env": "DEPOT2_DB_AUTH_TOKEN", "timeout_s": 10.0},
     "search": {
@@ -130,9 +131,13 @@ DEFAULTS = {
         "principles_by": "author",
         "principles_since": None,
         # Under that rule ("check", its day) the DoD's `scan` counts the depot's own scan of the PR's head at the stage
-        # «check» (headscan.py), not the words of `stack post --scan`: merge.scan run with these args ({dir}: the
-        # head's tree, a plain folder, as GitHub archives it); merge.scan false: the words count as before.
+        # «check» (headscan.py), not the words of `stack post --scan`: `scan` run with `scan_args` ({dir}: the
+        # head's tree, a plain folder, as GitHub archives it). The one private scan of a PR: the merge queue has none
+        # of its own. scan: the command (its last line must be exactly CLEAN); null: none, the gate holds; false: the
+        # project goes without one and the words count as before. scan_timeout_s: how long it may run.
+        "scan": None,
         "scan_args": ["{dir}"],
+        "scan_timeout_s": SCAN_TIMEOUT_S,
     },
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
     "team_stack": {"slots": 2, "queue_max": 4},
@@ -257,9 +262,6 @@ DEFAULTS = {
         # failed on the spare too, by the queue or by hand); past it the job waits for the main runner
         "fallback_attempts_max": 3,
         "githubstatus": ["curl", "-s", "--max-time", "15", "https://www.githubstatus.com/api/v2/components.json"],
-        "scan": None,  # the scan before every push (its last line must be exactly CLEAN); null: none
-        "scan_args": ["{worktree}"],
-        "scan_timeout_s": 1800,
         # after a prepared resolution, in the worktree, before the merge commit
         "after_resolve": [],  # commands, e.g. [["make", "check"]]
         "after_resolve_timeout_s": 1800,
@@ -280,9 +282,6 @@ DEFAULTS = {
         # PR's own CI is the gate
         "presync_depth": 2,
         "trial_prefix": "mq/",
-        # a trial's push is scanned for what it carries that GitHub has not (its merge commit and the files the merge
-        # made, exported to {dir}), as the depot's own push does (backup.git.scan_pushed_args)
-        "trial_scan_args": ["{dir}"],
         "trial_retry_min": 10,
         # the riding PR's sync pushes its head to its trial first; the branch's push then waits until that run tests
         # (a job of it in progress, past the step trial_lead_step names when set: e.g. the CI's own look for a run
@@ -356,6 +355,11 @@ QUORUMS = ("unanimous", "majority")
 OBSOLETE = {
     "deep_levels": None,  # the price list of the paid passes
     "deep_dirs": "read_dirs",  # every pass read them already; the new name says so
+    # the merge queue has no scan of its own: the one private scan of a PR is the depot's at the stage «check»
+    "merge.scan": "gates.scan",
+    "merge.scan_timeout_s": "gates.scan_timeout_s",
+    "merge.scan_args": None,  # the queue's scan of the worktree before its push
+    "merge.trial_scan_args": None,  # the queue's scan of a trial's push
 }
 USD_KEYS = (
     ("free", "budget_usd_r1", "budget_mtok_r1"),
@@ -406,21 +410,47 @@ def parse_set(items):
     return over
 
 
+def _has(over, key):
+    """Whether the dotted key (`merge.scan`: over["merge"]["scan"]) is in the override dict."""
+    node = over
+    for p in key.split("."):
+        if not isinstance(node, dict) or p not in node:
+            return False
+        node = node[p]
+    return True
+
+
+def _pop(over, key):
+    parts = key.split(".")
+    node = over
+    for p in parts[:-1]:
+        node = node[p]
+    return node.pop(parts[-1])
+
+
+def _put(over, key, val):
+    parts = key.split(".")
+    node = over
+    for p in parts[:-1]:
+        node = node.setdefault(p, {})
+    node[parts[-1]] = val
+
+
 def drop_obsolete(over, where, warn=None):
     """Remove OBSOLETE keys from one override dict (config.json or --set), in place. An old name
     passes its value to the new one unless the new one is set too. Returns the warnings.
     """
     msgs = []
     for key, new in OBSOLETE.items():
-        if key not in over:
+        if not _has(over, key):
             continue
-        val = over.pop(key)
+        val = _pop(over, key)
         if new is None:
             msgs.append(t("config.obsolete", where=where, name=key))
-        elif new in over:
+        elif _has(over, new):
             msgs.append(t("config.old_name_both", where=where, name=key, new=new))
         else:
-            over[new] = val
+            _put(over, new, val)
             msgs.append(t("config.old_name", where=where, name=key, new=new))
     for m in msgs:
         if warn is not None:
@@ -576,6 +606,12 @@ def check(cfg):
             raise ValueError(t("config." + key, got=repr(since)))
     if cfg["gates"].get("principles_by", "author") not in ("author", "check"):
         raise ValueError(t("config.principles_by", got=repr(cfg["gates"].get("principles_by"))))
+    gscan = cfg["gates"].get("scan")
+    if gscan not in (None, False) and (not isinstance(gscan, str) or not gscan):
+        raise ValueError(t("config.gates_scan"))
+    gst = cfg["gates"].get("scan_timeout_s", 1800)
+    if isinstance(gst, bool) or not isinstance(gst, (int, float)) or gst <= 0:
+        raise ValueError(t("config.gates_scan_timeout"))
     gsa = cfg["gates"].get("scan_args", ["{dir}"])
     if not isinstance(gsa, list) or not all(isinstance(x, str) for x in gsa) or not any("{dir}" in x for x in gsa):
         raise ValueError(t("config.gates_scan_args"))
@@ -721,7 +757,6 @@ def check_merge(m):
         "github_reruns_max",
         "github_wait_max_min",
         "fallback_attempts_max",
-        "scan_timeout_s",
         "after_resolve_timeout_s",
         "smoke_timeout_s",
         "generate_timeout_s",
@@ -742,9 +777,6 @@ def check_merge(m):
         raise ValueError(t("config.trial_lead_step"))
     if not isinstance(m.get("trial_run_lead"), bool):
         raise ValueError(t("config.trial_run_lead"))  # noqa: TRY004
-    tsa = m.get("trial_scan_args")
-    if not isinstance(tsa, list) or not all(isinstance(x, str) for x in tsa) or not any("{dir}" in x for x in tsa):
-        raise ValueError(t("config.trial_scan_args"))
     pats = m.get("ci_net_patterns")
     if not isinstance(pats, list) or not all(isinstance(x, str) and x for x in pats):
         raise ValueError(t("config.strings", name="merge.ci_net_patterns"))
@@ -779,8 +811,6 @@ def check_merge(m):
 
     for key in ("githubstatus", "site_check", "smoke"):
         cmd(key, m.get(key))
-    if not isinstance(m.get("scan_args"), list) or not all(isinstance(x, str) for x in m["scan_args"]):
-        raise ValueError(t("config.strings", name="merge.scan_args"))
     if not isinstance(m.get("after_resolve"), list):
         raise ValueError(t("config.after_resolve"))  # noqa: TRY004
     for c in m["after_resolve"]:
@@ -791,8 +821,6 @@ def check_merge(m):
     for key in ("clone", "worktrees", "deploy_job"):
         if m.get(key) is not None and (not isinstance(m[key], str) or not m[key]):
             raise ValueError(t("config.merge_str_or_null", name=f"merge.{key}"))
-    if m.get("scan") not in (None, False) and (not isinstance(m["scan"], str) or not m["scan"]):
-        raise ValueError(t("config.merge_scan"))
     if not isinstance(m.get("site_ok"), list) or not m["site_ok"]:
         raise ValueError(t("config.site_ok"))
     for key in ("cd_fallback", "ci_fallback"):  # the runners' fallbacks (merge.py FALLBACKS)

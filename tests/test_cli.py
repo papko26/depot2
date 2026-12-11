@@ -276,6 +276,45 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("deep_levels", cfg)
         self.assertNotIn("deep_dirs", cfg)
 
+    def test_the_merge_queues_old_scan_keys_are_read_as_the_gates_or_dropped(self):
+        """The merge queue has no scan of its own: merge.scan and merge.scan_timeout_s are the old names of gates.scan
+        and gates.scan_timeout_s (they carry the value), merge.scan_args and merge.trial_scan_args are dropped; a
+        config with them loads, with one warning each. A new key set beside an old one wins.
+        """
+        self.team(
+            "seed", "--specs", os.path.join(self.dir, "brief.md"), "--ledger", os.path.join(self.dir, "seed.json")
+        )
+        with open(os.path.join(self.state, "config.json"), "w") as f:
+            json.dump(
+                {
+                    "merge": {
+                        "scan": "/bin/old-scan",
+                        "scan_timeout_s": 99,
+                        "scan_args": ["--repo", "{worktree}"],
+                        "trial_scan_args": ["--root", "{dir}"],
+                        "poll_s": 7,
+                    },
+                    "gates": {"scan_timeout_s": 55},
+                },
+                f,
+            )
+        p = subprocess.run([sys.executable, TEAM, "--state", self.state, "config"], capture_output=True, text=True)  # noqa: PLW1510
+        self.assertEqual(p.returncode, 0, p.stderr)
+        cfg = json.loads(p.stdout)
+        self.assertEqual((cfg["gates"]["scan"], cfg["gates"]["scan_timeout_s"]), ("/bin/old-scan", 55))
+        self.assertEqual(cfg["gates"]["scan_args"], ["{dir}"])
+        self.assertEqual(cfg["merge"]["poll_s"], 7)
+        for key in ("scan", "scan_timeout_s", "scan_args", "trial_scan_args"):
+            self.assertNotIn(key, cfg["merge"])
+        self.assertEqual(p.stderr.count("предупреждение:"), 4)
+        p = subprocess.run(  # noqa: PLW1510
+            [sys.executable, TEAM, "--state", self.state, "--set", "merge.scan=null", "config"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIsNone(json.loads(p.stdout)["gates"]["scan"])  # --set too
+
     def test_old_config_keys_are_ignored_with_a_warning(self):
         """An older state config may still have deep_levels and deep_dirs: no crash, one warning each;
         deep_dirs is the old name of read_dirs and keeps working until it is renamed.
