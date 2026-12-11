@@ -5,6 +5,10 @@ at once returned → the report. Calls run one after another, all on the same mo
 call by call through rounds 1 and 2, and from its first debit to its end it is one unit (`keep`); every call's raw
 stream passes the private scan first (push.gate_raw). A brainstorm is never resumed: its fee comes back when it aborts,
 and `round --resume` of one whose process died returns it (brainstorm_died).
+
+A round's texts (its bundle, prompts and report: rounds/<id>/…/*.md) are texts of the depot's database (storage/texts.py,
+through State); its raw streams stay files in rounds/<id>/raw/. The executor reads a system prompt from a file: a copy
+of its text in a folder of the pass's own, removed when the round ends (system_file).
 """
 
 import copy
@@ -26,10 +30,10 @@ from .persona import Persona
 from .persona import genders as personas_genders
 from .report import render as render_report
 from .store import (
+    atomic_write,
     now_iso,
     sha256_text,
     today,
-    write_new,
 )
 
 DIED_REASON = "its process died in {id}"  # the ledger's reason of a dead brainstorm's refunds (data, not a message)
@@ -55,23 +59,32 @@ def to_utc(ts):
 def new_round_id(state, kind, pr=None, only=None):
     base = f"{today()}-{kind}" + ("-pr%d" % int(pr) if pr is not None else "") + (f"-solo-{only}" if only else "")  # noqa: UP031
     rid, n = base, 2
-    while os.path.exists(os.path.join(state.rounds_dir(), rid)):
+    taken = set(round_ids(state))
+    while rid in taken or os.path.exists(os.path.join(state.rounds_dir(), rid)):
         rid = "%s-%d" % (base, n)  # noqa: UP031
         n += 1
     return rid
 
 
+def round_ids(state):
+    """The ids of the depot's rounds, by their records (rounds/<id>/round.json in the database), sorted: a round's
+    folder holds only its raw streams, if any.
+    """
+    return sorted(
+        k.split("/")[1] for k in state.repository.keys("rounds/") if k.count("/") == 2 and k.endswith("/round")
+    )
+
+
 def last_review_since(state):
     rd = state.rounds_dir()
     best = None
-    if os.path.isdir(rd):
-        for d in os.listdir(rd):
-            rj = state.load(os.path.join(rd, d, "round.json"))
-            if (
-                rj and rj.get("kind") == "review" and rj.get("status") in ("done", "imported") and not rj.get("pr")
-            ):  # a one-PR review does not move the merge window
-                ts = to_utc(rj["created"])
-                best = ts if best is None or ts > best else best
+    for d in round_ids(state):
+        rj = state.load(os.path.join(rd, d, "round.json"))
+        if (
+            rj and rj.get("kind") == "review" and rj.get("status") in ("done", "imported") and not rj.get("pr")
+        ):  # a one-PR review does not move the merge window
+            ts = to_utc(rj["created"])
+            best = ts if best is None or ts > best else best
     return best
 
 
@@ -302,8 +315,7 @@ def run_round(
                 holder,
             )
         finally:
-            if holder.get("dir"):
-                shutil.rmtree(holder["dir"], ignore_errors=True)
+            _cleanup(holder)
     holder = {"pr": pr, "only": only}
     if only is not None:
         if only not in characters.IDS:
@@ -323,8 +335,14 @@ def run_round(
     try:
         return _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, out, gh, snapshot, holder)
     finally:
-        if holder.get("dir"):
-            shutil.rmtree(holder["dir"], ignore_errors=True)
+        _cleanup(holder)
+
+
+def _cleanup(holder):
+    """The pass's own folders: the snapshot of the repo, the executor's copies of the system prompts."""
+    for name in ("dir", "prompts"):
+        if holder.get(name):
+            shutil.rmtree(holder[name], ignore_errors=True)
 
 
 def resumable(state, rid):
@@ -351,7 +369,7 @@ def resumable(state, rid):
         raise ValueError(t("round.resume_paid", id=rid, paid=", ".join(paid)))
     if brainstorm:
         return rec
-    if not os.path.isfile(os.path.join(rdir, "bundle.md")):
+    if not state.path_exists(os.path.join(rdir, "bundle.md")):
         raise ValueError(t("round.resume_no_bundle", id=rid))
     return rec
 
@@ -379,11 +397,30 @@ def brainstorm_died(state, rec, out=print, dry_run=False):
 
 
 def touch_dir(state, rdir):
-    """A dead pass's files (its bundle, prompts, raw streams, answers): this command commits them."""
-    for d, _, names in os.walk(rdir):
+    """A dead pass's raw streams (rounds/<id>/raw/, files): this command commits them. Its texts and records are in the
+    database already.
+    """
+    for d, _, names in os.walk(os.path.join(rdir, "raw")):
         for name in names:
             if ".tmp-" not in name:
                 state.touch(os.path.join(d, name))
+
+
+def system_file(state, folder, text, holder):
+    """The system prompt as the pass's text (<folder>/system-<sha256>.md, written once) and as a file for the executor
+    (--system-prompt-file): a copy in a folder of the pass's own (holder["prompts"], made at its first call), which
+    the pass removes when it ends. → that file's path.
+    """
+    name = f"system-{sha256_text(text)}.md"
+    key = os.path.join(folder, name)
+    if not state.path_exists(key):
+        state.atomic_write(key, text)
+    if not holder.get("prompts"):
+        holder["prompts"] = tempfile.mkdtemp(prefix="depot2-prompts-")
+    path = os.path.join(holder["prompts"], name)
+    if not os.path.exists(path):
+        atomic_write(path, text)
+    return path
 
 
 def quarantine_note(q):
@@ -445,8 +482,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         b = None
         shown = [o for o in extras.Orders(state).unshown_done() if o["id"] in (resume.get("orders_shown") or ())]
         points = [dict(p) for p in resume["points"] if not (p.get("source") == "proposal" and p.get("author"))]
-        with open(os.path.join(state.rounds_dir(), resume["id"], "bundle.md"), encoding="utf-8") as f:
-            context = f.read()
+        context = state.read_text(os.path.join(state.rounds_dir(), resume["id"], "bundle.md"), "")
     lifted = _locks_lifted_since_last_round(state, stk)
     balances = ledger.balances()
     personas = {cid: Persona(state, cid) for cid in characters.IDS}
@@ -549,8 +585,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
     if resume is None:
         rid = new_round_id(state, kind, pr, only)
         rdir = os.path.join(state.rounds_dir(), rid)
-        for sub in ("prompts", "raw", "answers"):
-            os.makedirs(os.path.join(rdir, sub), exist_ok=True)
+        os.makedirs(os.path.join(rdir, "raw"), exist_ok=True)  # the raw streams: files (the executor's cwd: rdir)
         _w(state, os.path.join(rdir, "bundle.md"), context)
         rec = {
             "id": rid,
@@ -636,10 +671,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         if said:
             out(said)
         guard.check(budget)
-        sys_path = os.path.join(rdir, "prompts", f"system-{sha256_text(system_text)}.md")
-        if not os.path.exists(sys_path):
-            write_new(sys_path, system_text)
-            state.touch(sys_path)
+        sys_path = system_file(state, os.path.join(rdir, "prompts"), system_text, holder)
         _w(state, os.path.join(rdir, "prompts", f"{cid}-{stage}.user.md"), user_text)
         raw_path = os.path.join(rdir, "raw", f"{cid}-{stage}.jsonl")
         spec = CallSpec(
@@ -658,6 +690,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             add_dirs=readable,
             deny=cfg["deny_read"],
             raw_path=raw_path,
+            system=system_text,
         )
         res = None
         try:
@@ -967,7 +1000,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             s=f"{summary['duration_s']:.0f}",
             spend=effort.fmt(summary["mtok"], cfg),
             window=_window(summary["utilization"]),
-            report=os.path.join(rdir, "report.md"),
+            report=state.depot_key(os.path.join(rdir, "report.md")),
         )
     )
     return {"id": rid, "dir": rdir, "report": report, "costs": summary, "fatal": fatal}
@@ -987,7 +1020,7 @@ def _locks_lifted_since_last_round(state, stk):
     """
     seen = 0
     rd = state.rounds_dir()
-    for d in os.listdir(rd) if os.path.isdir(rd) else ():
+    for d in round_ids(state):
         rj = state.load(os.path.join(rd, d, "round.json")) or {}
         if rj.get("status") == "done":
             seen = max(seen, rj.get("stack_history_n") or 0)
@@ -1221,8 +1254,7 @@ def _by(costs, key):
 
 
 def _w(state, path, text):
-    state.atomic_write(path, text)
-    state.touch(path)
+    state.atomic_write(path, text)  # a text of the round (storage/texts.py): a new version when its bytes differ
 
 
 def _wj(state, path, obj):

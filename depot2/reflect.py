@@ -5,10 +5,12 @@ owner payout, refund, forfeit, fine or order settlement for it, or an owner deci
 about everyone). The code's auto refunds and the team's own brainstorm fees and orders do not count.
 One call each.
 The code stores the new portrait as a new version and keeps every old one. No background loop:
-this runs only when called.
+this runs only when called. A reflection's prompts are texts of the depot's database
+(reflections/<id>/*.md, storage/texts.py); its raw streams stay files in reflections/<id>/raw/.
 """
 
 import os
+import shutil
 
 from . import characters, effort, i18n, prompts, push, schema
 from .executors import (
@@ -22,8 +24,8 @@ from .executors import (
 from .i18n import t
 from .ledger import OWNER_TYPES, Decisions, Ledger
 from .persona import Persona, genders
-from .round import Guard, RoundStop, to_utc
-from .store import now_iso, sha256_text, write_new
+from .round import Guard, RoundStop, round_ids, system_file, to_utc
+from .store import now_iso
 
 
 def changes_since(state, cid, entries=None, decisions=None):
@@ -98,10 +100,8 @@ def rounds_since(state, cid, since_iso):
     """This character's final positions in the rounds after its last reflection."""
     rd = state.rounds_dir()
     out = []
-    if not os.path.isdir(rd):
-        return out
     since = to_utc(since_iso) if since_iso else None
-    for d in sorted(os.listdir(rd)):
+    for d in round_ids(state):
         rj = state.load(os.path.join(rd, d, "round.json"))
         if not rj or rj.get("status") != "done":
             continue
@@ -175,6 +175,7 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
     os.makedirs(os.path.join(d, "raw"))
     guard = Guard(cfg)
     costs, status, quarantined = [], {}, []
+    own = {}  # the pass's own folder: the executor's copies of the system prompts (system_file)
     try:
         for cid, system_text, user_text in jobs:
             try:
@@ -182,13 +183,8 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
             except RoundStop as e:
                 status[cid] = f"skipped: {e}"
                 continue
-            sys_path = os.path.join(d, f"system-{sha256_text(system_text)}.md")
-            if not os.path.exists(sys_path):
-                write_new(sys_path, system_text)
-                state.touch(sys_path)
-            up = os.path.join(d, f"{cid}.user.md")
-            state.atomic_write(up, user_text)
-            state.touch(up)
+            sys_path = system_file(state, d, system_text, own)
+            state.atomic_write(os.path.join(d, f"{cid}.user.md"), user_text)
             raw = os.path.join(d, "raw", f"{cid}.jsonl")
             spec = CallSpec(
                 f"{os.path.basename(d)}/{cid}",
@@ -202,6 +198,7 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
                 timeout_s=rc["timeout_s"],
                 cwd=d,
                 raw_path=raw,
+                system=system_text,
             )
             res = None
             try:
@@ -252,6 +249,8 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
                 )
             )
     finally:
+        if own.get("prompts"):  # the calls are over: the executor's copies go first, whatever follows
+            shutil.rmtree(own["prompts"], ignore_errors=True)
         total = sum(c.get("cost_usd") or 0.0 for c in costs)
         tokens = sum(total_tokens(c.get("usage")) for c in costs)
         mtok = sum(c.get("mtok") or 0.0 for c in costs)

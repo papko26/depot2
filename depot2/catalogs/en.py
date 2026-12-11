@@ -263,6 +263,7 @@ MESSAGES = {
     "migrate.nothing_no_data": "depot data migration: nothing to move (no trains.json, tracks.json or queue of before: no data with a schema yet)",
     "migrate.import_head": "the state's files → the database ({db}): {docs} documents, {streams} histories ({rows} rows)",
     "migrate.import_checked": "each read back from the database and compared: the same; the files left the depot's tree (its git keeps them)",
+    "migrate.in_tree": "{v}, its texts still files in the depot's tree",
     "migrate.in_files": "{v}, in files (before SQLite)",
     "migrate.db_kept": "the database of before is kept beside the new one as {kept} (out of git)",
     "migrate.in_old_db": "{v}, in a database of storage schema {db} (this depot2 writes {now})",
@@ -272,6 +273,10 @@ MESSAGES = {
     ),
     "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
+    "migrate.tree_texts": (
+        "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "
+        "text's versions), each read back and compared byte for byte"
+    ),
     "migrate.texts": (
         "the texts → the database ({db}): {n} texts, {versions} versions, each written out again and compared byte "
         "for byte"
@@ -3585,6 +3590,7 @@ MESSAGES = {
     "merge.conflict_deleted": (
         "conflict in {file}: one side deleted it ({ours} / {theirs}): no prepared resolution covers that"
     ),
+    "merge.res_body": "the prepared resolution {name}… for {file}: neither its text nor its file holds the bytes it was added with",
     "merge.res_other_file": "the prepared resolution {name}… is for {its}, not {file}",
     "merge.add_failed_res": "git add {file} failed after the resolution",
     "merge.no_snapshot_test": "no {test} beside the snapshot to update it with",

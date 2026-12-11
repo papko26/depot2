@@ -1,7 +1,9 @@
 """SQLite state and file artifacts.
 
-State routes operational records through SQL repositories. JSON file helpers are
-used only for configuration and external API inputs; Git tracks file artifacts.
+State routes operational records through SQL repositories, and the texts born in the depot (storage.depot_text: a
+round's, a reflection's, a character's, a merge resolution, an archive of before) through its texts
+(storage/texts.py), by their path in the depot. JSON file helpers are used only for configuration and external API
+inputs; Git tracks file artifacts (a raw stream, a resolution that is not a text).
 """
 
 import contextlib
@@ -14,7 +16,7 @@ import subprocess
 import time
 
 from .i18n import t
-from .storage import DATABASE, Repository, SQLiteRepository, managed
+from .storage import DATABASE, Repository, SQLiteRepository, depot_text, managed
 
 
 class WriteCheckError(RuntimeError):
@@ -139,10 +141,13 @@ class State:
         self.database_path = self.path(DATABASE)
         self._storage_signature = None
         self._storage_timeout = LOCK_WAIT_S
+        self.cfg = None  # the config the texts' rule reads (texts.max_bytes), once configure_storage has it
+        self.by = "depot2"  # what writes a text: the command (cli.main names it)
 
     def configure_storage(self, cfg):
         from .storage.remote import RemoteRepository
 
+        self.cfg = cfg
         storage = cfg.get("storage") or {}
         backend = storage.get("backend", "auto")
         path = os.environ.get("DEPOT2_DB_PATH") or storage.get("path") or DATABASE
@@ -178,9 +183,26 @@ class State:
     def repository(self):
         return self._repository
 
+    def depot_key(self, path):
+        """The path's place in the depot, as its key names it ('rounds/<id>/report.md'; '../…' outside it)."""
+        return os.path.relpath(os.path.abspath(os.fspath(path)), self.root).replace(os.sep, "/")
+
     def storage_key(self, path):
-        key = os.path.relpath(os.path.abspath(os.fspath(path)), self.root).replace(os.sep, "/")
+        key = self.depot_key(path)
         return key if managed(key) else None
+
+    def text_key(self, path):
+        """(key, kind, owner) of a text born in the depot that the database keeps (storage.depot_text), else None."""
+        key = self.depot_key(path)
+        found = depot_text(key)
+        return (key, *found) if found else None
+
+    @property
+    def texts(self):
+        """The database's texts (storage/texts.py), with the config's rule (their bodies cached per unit of work)."""
+        from .storage.texts import Texts
+
+        return Texts(self._repository, self.cfg)
 
     def load(self, path, default=None):
         key = self.storage_key(path)
@@ -209,6 +231,9 @@ class State:
         return result
 
     def path_exists(self, path):
+        text = self.text_key(path)
+        if text:
+            return self.repository.available() and self.texts.head(text[0]) is not None
         key = self.storage_key(path)
         return self.repository.exists(key) if key else os.path.exists(path)
 
@@ -219,6 +244,10 @@ class State:
         return self.repository.revision(key)
 
     def read_text(self, path, default=None):
+        text = self.text_key(path)
+        if text:  # a text of the database: never its file (none is left once migrate moved them)
+            body = self.texts.read(text[0]) if self.repository.available() else None
+            return default if body is None else body
         key = self.storage_key(path)
         if not key or not self.is_sqlite:
             return read_text(path, default)
@@ -229,6 +258,10 @@ class State:
         return json.dumps(self.repository.read(key), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
     def atomic_write(self, path, text):
+        found = self.text_key(path)
+        if found:  # a new version of the text when its bytes differ (storage/texts.py), never a file
+            key, kind, owner = found
+            return self.texts.write(key, text, kind, owner, by=self.by)
         key = self.storage_key(path)
         if not key or not self.is_sqlite:
             return atomic_write(path, text)

@@ -27,7 +27,8 @@ never left «riding» with no runner); GitHub not starting a job is no failure.
 
 merge-queue.json         {"next": n, "entries": [...]}: in the order added (merged and dropped ones stay)
 merge-history.jsonl      every change
-merge-resolutions.json   the prepared resolutions' index; merge-resolutions/<ours>-<theirs> their files
+merge-resolutions.json   the prepared resolutions' index; merge-resolutions/<ours>-<theirs> their bodies: a text of
+                         the database (UTF-8, its bytes as they are), else a file (a picture)
 .merge/                  git-ignored: the runner's lock (run.lock) and its log (run.log, `--ensure`)
 """
 
@@ -244,7 +245,9 @@ def log_line(e, text):
 
 class Resolutions:
     """A conflict is resolved only from a resolution worked out and tested beforehand, keyed by the two
-    sides' blobs (ours = the branch's, theirs = main's) and checked against the file's path.
+    sides' blobs (ours = the branch's, theirs = main's) and checked against the file's path. Its body is a text of the
+    depot's database when its bytes are one by the texts' rule (strict UTF-8: a BOM and CRLF kept as they are), else a
+    file merge-resolutions/<key> (a picture); applied, it writes exactly the bytes it was added with (body()).
     """
 
     def __init__(self, state) -> None:
@@ -264,7 +267,25 @@ class Resolutions:
         return None
 
     def file_of(self, it):
+        """merge-resolutions/<key>: the key of its text, or the path of its file (a picture)."""
         return os.path.join(self.dir, it["key"])
+
+    def body(self, it):
+        """The bytes the resolution was added with (their sha256 in the index): its text's, else its file's; None
+        when neither holds them.
+        """
+        import hashlib
+
+        path = self.file_of(it)
+        text = self.state.read_text(path) if self.state.text_key(path) else None
+        if text is not None and hashlib.sha256(text.encode("utf-8")).hexdigest() == it["sha256"]:
+            return text.encode("utf-8")
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                data = f.read()
+            if hashlib.sha256(data).hexdigest() == it["sha256"]:
+                return data
+        return None
 
     def _save(self):
         self.state.save(self.path, self.data)
@@ -299,6 +320,8 @@ class Resolutions:
             )
         import hashlib
 
+        from .storage.texts import NotText, as_text
+
         it = {
             "key": f"{ours}-{theirs}",
             "file": file,
@@ -310,16 +333,29 @@ class Resolutions:
             "note": (note or "").strip() or None,
             "added": stamp(),
         }
-        os.makedirs(self.dir, exist_ok=True)
         dest = self.file_of(it)
-        tmp = "%s.tmp-%d" % (dest, os.getpid())  # noqa: UP031
-        with open(tmp, "wb") as f:
-            f.write(body)
-        os.replace(tmp, dest)
-        with open(dest, "rb") as f:
-            if f.read() != body:
-                raise MergeError(i18n.t("merge.res_read_back", path=dest))
-        self.state.touch(dest)
+        texts = self.state.texts
+        try:
+            text = as_text(body, texts.max_bytes, src)
+        except NotText:
+            text = None
+        if text is not None:  # a text: a new version of merge-resolutions/<key> when its bytes differ
+            self.state.atomic_write(dest, text)
+            if self.body(it) != body:
+                raise MergeError(i18n.t("merge.res_read_back", path=self.state.depot_key(dest)))
+            if os.path.exists(dest):  # a picture it replaces: the text is the body now
+                os.remove(dest)
+                self.state.touch(dest)
+        else:  # a file, as a picture stays
+            os.makedirs(self.dir, exist_ok=True)
+            tmp = "%s.tmp-%d" % (dest, os.getpid())  # noqa: UP031
+            with open(tmp, "wb") as f:
+                f.write(body)
+            os.replace(tmp, dest)
+            with open(dest, "rb") as f:
+                if f.read() != body:
+                    raise MergeError(i18n.t("merge.res_read_back", path=dest))
+            self.state.touch(dest)
         self.data["items"] = [x for x in self.data["items"] if x["key"] != it["key"]] + [it]
         self._save()
         return it, old is not None
@@ -1284,7 +1320,12 @@ class Rider(TrialsMixin, WorktreesMixin):
                 if it["file"] != f:
                     stops.append((f, i18n.t("merge.res_other_file", name=it["key"][:25], its=it["file"], file=f)))
                     continue
-                shutil.copyfile(res.file_of(it), os.path.join(wt, f))
+                body = res.body(it)
+                if body is None:
+                    stops.append((f, i18n.t("merge.res_body", name=it["key"][:25], file=f)))
+                    continue
+                with open(os.path.join(wt, f), "wb") as out:  # the bytes it was added with, exactly
+                    out.write(body)
                 if self.git(wt, "add", "--", f)[0] != 0:
                     raise Stop(i18n.t("merge.add_failed_res", file=f), files=[f])
                 got["prepared"].append(f)

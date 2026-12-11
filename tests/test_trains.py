@@ -643,8 +643,9 @@ class MigrateTest(TracksBase):
             [("migrate", 2), ("migrate", 3), ("migrate", 4), ("migrate", 5), ("migrate", 6)],
         )
         self.assertEqual(hist[-5]["planning"]["tr-0004"]["status"], "paused")
-        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_TRAINS), "rb").read(), before["trains.json"])  # noqa: SIM115
-        self.assertEqual(open(self.t.state.path(migrate.ARCHIVE_HISTORY), "rb").read(), before["trains-history.jsonl"])  # noqa: SIM115
+        st = self.t.state  # the archives: texts of the database, byte for byte
+        self.assertEqual(st.read_text(st.path(migrate.ARCHIVE_TRAINS)).encode(), before["trains.json"])
+        self.assertEqual(st.read_text(st.path(migrate.ARCHIVE_HISTORY)).encode(), before["trains-history.jsonl"])
         self.assertEqual([h["train"] for h in Trains(self.t.state, self.t.cfg).history()], ["akkaunty", "chitatelskiy"])
         # a second run changes nothing
         snap = files_of(self.t.dir)
@@ -662,6 +663,8 @@ class MigrateTest(TracksBase):
         # a depot of files whose run (by the code of before) was cut short before the gate flipped: trains.json still
         # the old one, everything else written
         to_files(self.t.state)
+        for name in (migrate.ARCHIVE_TRAINS, migrate.ARCHIVE_HISTORY):  # the export's (the archives are texts) where
+            shutil.copy(self.t.state.path("texts", name), self.t.state.path(name))  # the code of before left them
         shutil.copy(self.t.state.path(migrate.ARCHIVE_TRAINS), self.t.state.path("trains.json"))
         self.assertTrue(migrate.pending(self.t.state))
         rc, out, err = self.team("agents", "settle")  # a command that writes migrates first, once

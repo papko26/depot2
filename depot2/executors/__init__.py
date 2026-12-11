@@ -42,7 +42,9 @@ class CallFailed(RuntimeError):
 
 
 class CallSpec:
-    """One capped call: what the executor runs and within which limits."""
+    """One capped call: what the executor runs and within which limits. The system prompt: system_path, a file with it
+    for an executor that reads one (the depot keeps the text itself: round.system_file), and system, its text.
+    """
 
     def __init__(
         self,
@@ -61,6 +63,7 @@ class CallSpec:
         deny=(),
         raw_path=None,
         budget_mtok=None,
+        system=None,
     ) -> None:
         self.call_id = call_id
         self.model = model
@@ -77,6 +80,7 @@ class CallSpec:
         self.add_dirs = list(add_dirs)
         self.deny = list(deny)
         self.raw_path = raw_path
+        self.system = system
 
 
 def adapter(cfg):

@@ -43,8 +43,19 @@ EXPORT_NOTE_TEXT = (
     "The depot's database as text: written by depot2 before each backup push (backup.git.export), as\n"
     "`{depot2} db export` writes it. Every file here is replaced by the next export: do not edit.\n"
 )
-# The state's own folders, and the texts' in an export laid in the depot's top (storage/texts.py): not an export's name.
-EXPORT_TAKEN = ("rounds", "reflections", "characters", backup.DIR, "texts", "texts-versions")
+# The state's own folders (migrate.STATE_DIRS: what the database takes from them, storage.depot_text), and the texts' in
+# an export laid in the depot's top (storage/texts.py): not an export's name.
+EXPORT_TAKEN = (
+    "rounds",
+    "reflections",
+    "characters",
+    "merge-resolutions",
+    "exports",
+    "seed",
+    backup.DIR,
+    "texts",
+    "texts-versions",
+)
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")  # no ':', '+', '^', '~', '@', space

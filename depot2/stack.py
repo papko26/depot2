@@ -1053,7 +1053,8 @@ class Ballots:
             "round": rec["id"],
             "title": title,
             "kind": rec["kind"],
-            "report": os.path.join(self.state.rounds_dir(), rec["id"], "report.md"),
+            # the report's text by its key (`texts show rounds/<id>/report.md`), not a file
+            "report": self.state.depot_key(os.path.join(self.state.rounds_dir(), rec["id"], "report.md")),
             "created": rec.get("finished") or rec.get("created"),
             "status": "waiting",
             "at_point": None,

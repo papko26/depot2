@@ -4,13 +4,19 @@ before into its SQLite database, run by `migrate` or before the first command th
 The steps of the schemas read and write the files of before (FileState): a depot of files runs them in place, then its
 files go into the database, each read back and compared before they leave the tree (its git keeps them); a database of
 an older schema is exported to files, brought to today's form there and loaded into a new database that replaces it.
+The texts born in the depot that its tree still holds as files (storage.depot_text: a round's and a reflection's
+Markdown, a character's spec and portrait with the versions of its history/, a merge resolution that is UTF-8, the
+archives of before) are such files too: each becomes a text (storage/texts.py), read back and compared byte for byte,
+before it leaves the tree. The raw streams and a resolution that is not a text (a picture) stay files.
 
 Each step reads the data of one schema and writes the next, with a history row that keeps what it moved; a step that
 has nothing to move says so. A reading never migrates: the web view answers 503 and a reading command says «the depot
 waits for migrate», until a command that writes (or `migrate`) does it.
 """
 
+import codecs
 import contextlib
+import hashlib
 import os
 import shutil
 import sqlite3
@@ -128,10 +134,14 @@ def version_text(state):
     «6, in a database of storage schema 2» while its database is of an older storage schema.
     """
     v = version(state)
-    if legacy(state):
+    files = legacy(state)
+    tree = tree_texts(files)
+    if len(files) > len(tree):
         return t("migrate.in_files", v=v)
     old = db_behind(state)
-    return t("migrate.in_old_db", v=v, db=old, now=STORAGE_SCHEMA) if old else v
+    if old:
+        return t("migrate.in_old_db", v=v, db=old, now=STORAGE_SCHEMA)
+    return t("migrate.in_tree", v=v) if tree else v
 
 
 def db_behind(state):
@@ -178,56 +188,95 @@ def _head(state, name):
 
 # --- the files of before → the database -------------------------------------------------------------------------
 
-STATE_DIRS = ("rounds", "reflections", ".backup", "characters")
+STATE_DIRS = ("rounds", "reflections", ".backup", "characters", "merge-resolutions", "exports", "seed")
+TEXT_READ = 1 << 16  # a file is read this many bytes at a time to tell whether it is a text (is_text)
+
+
+def is_text(path, max_bytes):
+    """The file's bytes are a text by the texts' rule (storage/texts.py: strict UTF-8, no NUL, at most max_bytes): read
+    a block at a time, so a picture is told by its first block and a file over the limit by its size alone.
+    """
+    try:
+        if os.path.getsize(path) > max_bytes:
+            return False
+        decoder = codecs.getincrementaldecoder("utf-8")("strict")
+        with open(path, "rb") as f:
+            while True:
+                block = f.read(TEXT_READ)
+                if "\0" in decoder.decode(block, final=not block):
+                    return False
+                if not block:
+                    return True
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def legacy(state):
     """{key: path}: the state's files of before SQLite still in the depot's directory (the keys the database keeps,
-    storage.managed). A depot that has none is read from its database alone.
+    storage.managed) and the texts born in the depot its tree still holds as files (storage.depot_text, and a portrait's
+    versions in history/: storage.portrait_version) whose bytes are texts by the rule. A depot that has none is read
+    from its database alone.
     """
-    from .storage import managed
+    from .storage import depot_text, managed, portrait_version
+    from .storage.texts import settings
 
     root = state.root
     out = {}
     if not os.path.isdir(root):
         return out
+    max_bytes = settings(state.cfg)[0]
+
+    def take(key, p):
+        if managed(key):
+            if os.path.isfile(p):
+                out[key] = p
+        elif (depot_text(key) or portrait_version(key)) and os.path.isfile(p) and is_text(p, max_bytes):
+            out[key] = p
+
     for name in sorted(os.listdir(root)):
-        p = os.path.join(root, name)
-        if managed(name) and os.path.isfile(p):
-            out[name] = p
+        take(name, os.path.join(root, name))
     for top in STATE_DIRS:
         base = os.path.join(root, top)
         if not os.path.isdir(base):
             continue
         for d, dirs, names in os.walk(base):
             prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
-            # Every command asks this: the folders managed() never takes are not walked (a round's raw/, anything
-            # below characters/<id>/), each folder's key prefix made once.
+            # Every command asks this: the folders nothing here takes are not walked (a round's raw/, anything below
+            # characters/<id>/ but its history/, any folder in the others), each folder's key prefix made once.
+            depth = prefix.count("/")
             if top in ("rounds", "reflections"):
                 dirs[:] = [x for x in dirs if x != "raw"]
-            elif top == "characters" and prefix.count("/") > 1:
+            elif top == "characters":
+                dirs[:] = [x for x in dirs if depth == 1 or (depth == 2 and x == "history")]
+            elif top != ".backup":
                 dirs[:] = []
             dirs.sort()
             for n in sorted(names):
-                key = prefix + n
-                if managed(key):
-                    p = os.path.join(d, n)
-                    if os.path.isfile(p):
-                        out[key] = p
+                take(prefix + n, os.path.join(d, n))
     from .storage.texts import export_files as text_files
 
     out.update(text_files(root))  # the texts of an export laid in the depot's top (a restore): the database takes them
     return out
 
 
+def tree_texts(files):
+    """{key: path} of the files that are texts born in the depot (and a portrait's versions of before), of legacy()'s."""
+    from .storage import depot_text, portrait_version
+
+    return {k: p for k, p in files.items() if depot_text(k) or portrait_version(k)}
+
+
 def _items(files):
-    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows (the texts' files apart)."""
+    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows (the texts' files apart: an
+    export's, and those of the tree).
+    """
     from .storage.texts import is_export_key
 
+    tree = tree_texts(files)
     return [
         (k, read_jsonl(p) if k.endswith(".jsonl") else read_json(p))
         for k, p in sorted(files.items())
-        if not is_export_key(k)
+        if not is_export_key(k) and k not in tree
     ]
 
 
@@ -236,10 +285,10 @@ def _counts(items):
     return {"docs": len(items) - len(streams), "streams": len(streams), "rows": sum(len(v) for v in streams)}
 
 
-def _load_checked(items, db_path, texts_from=None):
-    """A new database at db_path with the items in it, each read back and compared, and the texts of an export in the
-    folder texts_from, written out again and compared byte for byte with its files; on any difference it is removed
-    and the move refused.
+def _load_checked(items, db_path, texts_from=None, tree=None, cfg=None):
+    """A new database at db_path with the items in it, each read back and compared, the texts of an export in the
+    folder texts_from, written out again and compared byte for byte with its files, and the texts of the tree (tree:
+    {key: path}, load_tree), each read back and compared; on any difference it is removed and the move refused.
     """
     from .storage import SQLiteRepository
     from .storage import texts as texts_
@@ -268,6 +317,8 @@ def _load_checked(items, db_path, texts_from=None):
                             same = f.read() == data
                     if not same:
                         raise MigrateError(t("migrate.err.read_back", name=rel))
+        if tree:
+            load_tree(repo, cfg, tree)
         repo.check()
         repo.enable_wal()
     except BaseException:
@@ -276,6 +327,85 @@ def _load_checked(items, db_path, texts_from=None):
                 os.unlink(p)
         raise
     return repo
+
+
+def tree_order(key):
+    """The order the tree's texts go in: a portrait's versions of before first, each portrait's in its versions'
+    order (its history/ makes its text's versions), then the others by key (a portrait.md after its history).
+    """
+    from .storage import portrait_version
+
+    pv = portrait_version(key)
+    return (0, pv[0], pv[1], key) if pv else (1, key, 0, key)
+
+
+def load_tree(repo, cfg, tree):
+    """The texts of the depot's tree (tree: {key: path}) into the database, in one transaction: each file its key's
+    text (storage.depot_text: its kind and owner), a portrait's version file of before a version of its text
+    (storage.portrait_version), a version the same as the one before it none of its own; then every file read back
+    from the database, the version written for it, and compared byte for byte. → {key: (the text's key, version)}.
+    """
+    from .storage import depot_text, portrait_version
+    from .storage.texts import Texts
+
+    texts = Texts(repo, cfg)
+    written = {}
+    with repo.transaction():
+        for key in sorted(tree, key=tree_order):
+            with open(tree[key], "rb") as f:
+                data = f.read()
+            pv = portrait_version(key)
+            target = pv[0] if pv else key
+            kind, owner = depot_text(target)
+            r = texts.write(target, data.decode("utf-8"), kind, owner, by="migrate")
+            written[key] = (target, r["version"], hashlib.sha256(data).hexdigest())
+    with repo.snapshot():
+        for key, (target, version, digest) in written.items():
+            body = texts.read(target, version)
+            if body is None or hashlib.sha256(body.encode("utf-8")).hexdigest() != digest:
+                raise MigrateError(t("migrate.err.read_back", name=key))
+    return {k: w[:2] for k, w in written.items()}
+
+
+def _tree_held(state, files):
+    """{key: path} of the tree's texts among the files that the database holds already (a move cut short after the
+    database took its place, a file the depot's git brought back: they only go): a file whose bytes are a version of
+    its text (a portrait's version file of before: of its portrait's). A text the database holds otherwise is refused:
+    two truths, a person chooses. None of them when the database keeps no text yet (an older storage schema: they are
+    what it takes).
+    """
+    from .storage import portrait_version
+
+    mine = tree_texts(files)
+    if not mine or db_behind(state):
+        return {}
+    texts, out = state.texts, {}
+    with state.repository.snapshot():
+        for key, path in sorted(mine.items()):
+            pv = portrait_version(key)
+            target = pv[0] if pv else key
+            if texts.head(target) is None:
+                continue
+            with open(path, "rb") as f:
+                digest = hashlib.sha256(f.read()).hexdigest()
+            if digest not in {v["sha256"] for v in texts.versions(target)}:
+                raise MigrateError(t("migrate.err.both_differ", name=key))
+            out[key] = path
+    return out
+
+
+def _prune_tree(state, gone):
+    """The folders the tree's texts (gone: their paths) left empty (rounds/<id>/prompts/, characters/<id>/history/,
+    exports/, …), taken away up to the depot's top: a round's raw/ keeps its folder, a command makes one it needs.
+    """
+    tops = {state.root, state.path(".backup")}
+    for d in sorted({os.path.dirname(p) for p in gone}, key=len, reverse=True):
+        while d not in tops and d.startswith(state.root + os.sep):
+            try:
+                os.rmdir(d)
+            except OSError:  # a folder something else still holds stays
+                break
+            d = os.path.dirname(d)
 
 
 def export_texts(state, skip=()):
@@ -521,8 +651,10 @@ def run(state, cfg, dry_run=False, names=None):
     has_db = state.repository.available()
     if has_db and files:
         left = _texts_held(state, files)
+        left.update(_tree_held(state, files))
+        tree = tree_texts(files)  # texts, not records: _tree_held has seen them
         for key, path in files.items():
-            if key in left or not state.repository.exists(key):
+            if key in left or key in tree or not state.repository.exists(key):
                 continue
             mine = read_jsonl(path) if key.endswith(".jsonl") else read_json(path)
             theirs = state.repository.records(key) if key.endswith(".jsonl") else state.repository.read(key)
@@ -535,6 +667,7 @@ def run(state, cfg, dry_run=False, names=None):
             for p in left.values():
                 os.unlink(p)
             _prune_texts(state)
+            _prune_tree(state, tree_texts(left).values())
             _commit_files(state, sorted(left.values()), "team: migrate: the files the database holds left the tree")
         files = {k: p for k, p in files.items() if k not in left}
         v, by = version_of(state)
@@ -556,8 +689,10 @@ def run(state, cfg, dry_run=False, names=None):
             if os.path.isfile(p) and not skip:
                 shutil.copy2(p, os.path.join(work, name))
         fs = FileState(work)
+        fs.cfg = cfg
         L, _n = steps(fs, cfg, dry_run, names)
-        items = _items(legacy(fs))
+        moved = legacy(fs)
+        items, tree = _items(moved), tree_texts(moved)
         db = os.path.relpath(state.database_path, state.root)
         if files:
             L.append(t("migrate.import_head", db=db, **_counts(items)))
@@ -569,12 +704,16 @@ def run(state, cfg, dry_run=False, names=None):
         n_texts, n_versions = text_counts(work)
         if n_texts:
             L.append(t("migrate.texts", db=db, n=n_texts, versions=n_versions))
+        if tree:
+            from .storage import portrait_version
+
+            n_tree = len({(portrait_version(k) or (k,))[0] for k in tree})
+            L.append(t("migrate.tree_texts", db=db, files=len(tree), n=n_tree))
         if dry_run:
             return [t("migrate.dry_run"), *L], 1
         tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
-        _load_checked(items, tmp, work)
-        moved = set(legacy(fs))
-        for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state (the archives): files in git
+        _load_checked(items, tmp, work, tree, cfg)
+        for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state, no record or text: files in git
             for name in names_:
                 p = os.path.join(d, name)
                 rel = os.path.relpath(p, work)
@@ -593,6 +732,7 @@ def run(state, cfg, dry_run=False, names=None):
         for p in gone:
             os.unlink(p)
         _prune_texts(state)
+        _prune_tree(state, tree_texts(files).values())
         if files:
             L.append(t("migrate.import_checked"))
         for p in gone:

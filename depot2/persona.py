@@ -1,13 +1,12 @@
-"""One character's identity: Markdown artifacts and structured records in SQLite.
+"""One character's identity: its texts and its records in the depot's database.
 
-characters/<id>/
-  spec.md            the character's spec (its config entry, then the owner's edits)
-  portrait.md        the current self-portrait (a copy of the newest version)
-  history/vNNNN.md   every portrait version ever written, never overwritten or deleted
+characters/<id>/spec.md          the character's spec (its config entry, then the owner's edits): a text
+characters/<id>/portrait.md      the self-portrait: a text whose versions are every portrait ever written
+characters/<id>/portrait.en.md   the English summary a portrait came with: a text, a version per summary
+characters/<id>/portraits.jsonl  the portraits' index: a record per portrait (its sha256, source, note, summary's sha256)
+characters/<id>/thoughts.jsonl   inner thoughts; meta.json: reflection markers and the grammatical gender
 
-SQLite stores the portrait version index, inner thoughts and reflection markers.
-The legacy suffixes below are logical resource names, not state files.
-
+The texts (storage/texts.py) keep every version and never change one; the paths are their keys, not files.
 The CODE replaces a portrait; the model only proposes the text.
 """
 
@@ -18,7 +17,6 @@ from .store import (
     WriteCheckError,
     now_iso,
     sha256_text,
-    write_new,
 )
 
 
@@ -29,7 +27,7 @@ class Persona:
         self.dir = state.char_dir(cid)
         self.spec_path = os.path.join(self.dir, "spec.md")
         self.portrait_path = os.path.join(self.dir, "portrait.md")
-        self.history_dir = os.path.join(self.dir, "history")
+        self.summary_path = os.path.join(self.dir, "portrait.en.md")
         self.index_path = os.path.join(self.dir, "portraits.jsonl")
         self.thoughts_path = os.path.join(self.dir, "thoughts.jsonl")
         self.meta_path = os.path.join(self.dir, "meta.json")
@@ -41,7 +39,6 @@ class Persona:
 
     def write_spec(self, text):
         self.state.atomic_write(self.spec_path, text.strip() + "\n")
-        self.state.touch(self.spec_path)
 
     # --- portrait -----------------------------------------------------------------------------
 
@@ -58,9 +55,8 @@ class Persona:
     def replace_portrait(self, text, source, cap, call_id=None, note=None, summary_en=None, summary_cap=1500):
         """Store a new portrait version, keep every old one, and verify all of it.
 
-        Returns the index record. Over-long text is cut at the last paragraph or sentence end
-        is stored next to the version as vNNNN.en.md.
-
+        Returns the index record. Over-long text is cut at the last paragraph or sentence end; an English summary
+        becomes the new version of the summary's text, and the record keeps its sha256.
         """
         text, truncated = cut_text(text, cap)
         if not text.strip():
@@ -69,31 +65,19 @@ class Persona:
         versions = self.versions()
         old = self.portrait()
         if versions:
-            # The current file must still be the newest recorded version before we move on.
+            # The current text must still be the newest recorded version before we move on.
             if sha256_text(old) != versions[-1]["sha256"]:
                 raise WriteCheckError(i18n.t("persona.differs", id=self.cid, v=f"{versions[-1]['version']:04d}"))
         elif old:
             raise WriteCheckError(i18n.t("persona.no_index", id=self.cid))
         n = (versions[-1]["version"] if versions else 0) + 1
-        hist = os.path.join(self.history_dir, "v%04d.md" % n)  # noqa: UP031
-        write_new(hist, text)
-        self.state.touch(hist)
-        en = None
-        if summary_en and summary_en.strip():
-            en_text = cut_text(summary_en, summary_cap)[0] + "\n"
-            en = os.path.join(self.history_dir, "v%04d.en.md" % n)  # noqa: UP031
-            write_new(en, en_text)
-            self.state.touch(en)
-        self.state.atomic_write(self.portrait_path, text)
-        self.state.touch(self.portrait_path)
-        digest = sha256_text(text)
+        self.state.atomic_write(self.portrait_path, text)  # the text's new version (none when it is the same)
         rec = {
             "version": n,
-            "sha256": digest,
+            "sha256": sha256_text(text),
             "chars": len(text),
             "ts": now_iso(),
             "source": source,
-            "path": os.path.relpath(hist, self.dir),
             "previous": versions[-1]["version"] if versions else None,
             "truncated": truncated,
         }
@@ -101,35 +85,45 @@ class Persona:
             rec["call"] = call_id
         if note:
             rec["note"] = note
-        if en:
-            rec["summary_en_path"] = os.path.relpath(en, self.dir)
-            rec["summary_en_sha256"] = sha256_text(self.state.read_text(en))
+        if summary_en and summary_en.strip():
+            en_text = cut_text(summary_en, summary_cap)[0] + "\n"
+            self.state.atomic_write(self.summary_path, en_text)
+            rec["summary_en_sha256"] = sha256_text(en_text)
         self.state.append_event(self.index_path, rec)
         self.state.touch(self.index_path)
         self.verify()
         return rec
 
     def verify(self):
-        """Every version file matches its full sha256, and portrait.md is the newest one."""
+        """Every version the index records is a version of the portrait's text (by its sha256; the database keeps each
+        body by it, append-only), every summary one of the summary's, and the portrait's current version is the newest
+        recorded (its summary's too, when it has one). → the versions recorded.
+        """
         versions = self.versions()
+        if not versions:
+            return 0
+        texts = self.state.texts
+        kept = {v["sha256"] for v in texts.versions(self.state.depot_key(self.portrait_path))}
+        kept_en = {v["sha256"] for v in texts.versions(self.state.depot_key(self.summary_path))}
         for v in versions:
-            body = self.state.read_text(os.path.join(self.dir, v["path"]))
-            if body is None or sha256_text(body) != v["sha256"]:
+            if v["sha256"] not in kept:
                 raise WriteCheckError(i18n.t("persona.sha", id=self.cid, v=f"{v['version']:04d}"))
-            if v.get("summary_en_path"):
-                en = self.state.read_text(os.path.join(self.dir, v["summary_en_path"]))
-                if en is None or sha256_text(en) != v["summary_en_sha256"]:
-                    raise WriteCheckError(i18n.t("persona.sha_en", id=self.cid, v=f"{v['version']:04d}"))
-        if versions and sha256_text(self.portrait()) != versions[-1]["sha256"]:
-            raise WriteCheckError(i18n.t("persona.not_newest", id=self.cid, v=f"{versions[-1]['version']:04d}"))
+            if v.get("summary_en_sha256") and v["summary_en_sha256"] not in kept_en:
+                raise WriteCheckError(i18n.t("persona.sha_en", id=self.cid, v=f"{v['version']:04d}"))
+        newest = versions[-1]
+        if sha256_text(self.portrait()) != newest["sha256"]:
+            raise WriteCheckError(i18n.t("persona.not_newest", id=self.cid, v=f"{newest['version']:04d}"))
+        en = newest.get("summary_en_sha256")
+        if en and sha256_text(self.state.read_text(self.summary_path, "")) != en:
+            raise WriteCheckError(i18n.t("persona.sha_en", id=self.cid, v=f"{newest['version']:04d}"))
         return len(versions)
 
     def summary_en(self):
         """The newest version's English summary, or None when that version has none."""
         v = self.versions()
-        if not v or not v[-1].get("summary_en_path"):
+        if not v or not v[-1].get("summary_en_sha256"):
             return None
-        return self.state.read_text(os.path.join(self.dir, v[-1]["summary_en_path"]))
+        return self.state.read_text(self.summary_path)
 
     # --- thoughts -----------------------------------------------------------------------------
 

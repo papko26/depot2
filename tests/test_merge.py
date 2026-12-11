@@ -1327,7 +1327,9 @@ class ConflictTest(MergeBase):
         )
         self.assertEqual(rc, 0, err)
         self.assertIn("добавлено заготовленное разрешение для a.txt", out)
-        self.assertTrue(os.path.isfile(self.t.state.path(merge.RES_DIR, f"{self.ours}-{self.theirs}")))
+        key = f"{merge.RES_DIR}/{self.ours}-{self.theirs}"
+        self.assertEqual(self.t.state.texts.read(key), "branch and main\n")  # UTF-8: a text, no file
+        self.assertFalse(os.path.exists(self.t.state.path(key)))
         self.assertIn("a.txt", self.team("merge", "resolve", "list")[1])
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
@@ -1340,6 +1342,92 @@ class ConflictTest(MergeBase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(merge.Resolutions(self.t.state).items(), [])
         self.assertFalse(os.path.exists(self.t.state.path(merge.RES_DIR, f"{self.ours}-{self.theirs}")))
+
+    def blob(self, spec):
+        return subprocess.run(
+            [self.git_bin, "--git-dir", self.bare, "cat-file", "blob", spec], capture_output=True, check=True
+        ).stdout
+
+    def resolve_and_ride(self, body):
+        """a.txt's resolution with these bytes added, the queue's ride → the bytes main's a.txt has after it."""
+        f = os.path.join(self.tmp, "a.resolved")
+        with open(f, "wb") as fh:
+            fh.write(body)
+        rc, _out, err = self.team(
+            "merge", "resolve", "add", "a.txt", "--ours", self.ours, "--theirs", self.theirs, "--from", f
+        )
+        self.assertEqual(rc, 0, err)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        return self.blob("main:a.txt")
+
+    def test_a_utf8_resolution_is_a_text_and_goes_in_byte_for_byte(self):
+        body = "\ufeffbranch\r\nи main\r\n".encode()  # a BOM and CRLF: kept as they are
+        self.assertEqual(self.resolve_and_ride(body), body)
+        key = f"{merge.RES_DIR}/{self.ours}-{self.theirs}"
+        self.assertEqual(self.t.state.texts.read(key).encode(), body)
+        self.assertEqual(self.t.state.texts.head(key)["kind"], "resolution")
+        self.assertFalse(os.path.exists(self.t.state.path(key)))
+
+    def test_a_resolution_that_is_no_text_stays_a_file_and_goes_in_byte_for_byte(self):
+        from depot2 import migrate
+        from depot2.store import State
+
+        body = b"\x89PNG\r\n\x1a\n\x00\xff branch and main\n"
+        self.assertEqual(self.resolve_and_ride(body), body)
+        key = f"{merge.RES_DIR}/{self.ours}-{self.theirs}"
+        with open(self.t.state.path(key), "rb") as fh:
+            self.assertEqual(fh.read(), body)
+        self.assertIsNone(self.t.state.texts.head(key))
+        self.assertFalse(migrate.pending(State(self.t.dir)))  # a file that is no text never waits for migrate
+
+    def test_a_resolution_whose_bytes_are_gone_stops_the_ride_and_says_so(self):
+        f = os.path.join(self.tmp, "a.resolved")
+        with open(f, "w") as fh:
+            fh.write("branch and main\n")
+        rc, _out, err = self.team(
+            "merge", "resolve", "add", "a.txt", "--ours", self.ours, "--theirs", self.theirs, "--from", f
+        )
+        self.assertEqual(rc, 0, err)
+        key = f"{merge.RES_DIR}/{self.ours}-{self.theirs}"
+        with self.t.state.transaction():  # its text changed behind the index's back: not the bytes it was added with
+            self.t.state.atomic_write(self.t.state.path(key), "other\n")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("ни его текст, ни его файл не хранят байты, с которыми его добавили", out)
+        self.assertEqual(self.entry(301)["status"], "stopped")
+
+    def test_a_resolution_written_before_waits_for_its_pr_across_the_move(self):
+        """A resolution an earlier depot2 left as a file while its PR waits in the queue: migrate makes it a text, and
+        the ride applies the very bytes it was added with.
+        """
+        import hashlib
+
+        from depot2 import migrate
+        from depot2.store import State
+
+        body = "\ufeffbranch\r\nand main\r\n".encode()
+        st = self.t.state
+        res = merge.Resolutions(st)
+        it = {"key": f"{self.ours}-{self.theirs}", "file": "a.txt", "ours": self.ours, "theirs": self.theirs,
+              "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body), "from": "/x", "note": None,
+              "added": "2026-12-01T00:00"}  # fmt: skip
+        os.makedirs(res.dir, exist_ok=True)
+        with open(res.file_of(it), "wb") as fh:  # the body as an earlier depot2 wrote it: a file
+            fh.write(body)
+        with st.transaction():
+            res.data["items"].append(it)
+            res._save()
+        self.assertTrue(migrate.pending(State(self.t.dir)))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.exists(res.file_of(it)))
+        self.assertFalse(os.path.exists(res.dir))  # emptied, taken away
+        self.assertEqual(State(self.t.dir).texts.read(f"{merge.RES_DIR}/{it['key']}").encode(), body)
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("a.txt разрешён по готовому разрешению", out)
+        self.assertEqual(self.blob("main:a.txt"), body)
 
     def test_a_resolutions_path_is_the_repos(self):
         f = os.path.join(self.tmp, "ci.resolved")

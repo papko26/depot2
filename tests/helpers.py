@@ -23,7 +23,7 @@ def state_for(path):
     while True:
         if os.path.isfile(os.path.join(current, "depot.sqlite3")):
             state = State(current)
-            if state.storage_key(path):
+            if state.storage_key(path) or state.text_key(path):  # a record, or a text born in the depot
                 return state
             return None
         parent = os.path.dirname(current)
@@ -36,6 +36,9 @@ def read_state(path, default=None):
     from depot2.store import read_json
 
     state = state_for(path)
+    if state and state.text_key(path):  # an archive of before: a text of the database
+        body = state.read_text(path)
+        return default if body is None else json.loads(body)
     return state.load(path, default) if state else read_json(path, default)
 
 
@@ -77,6 +80,8 @@ def to_files(state):
 
 def read_history(path):
     state = state_for(path)
+    if state and state.text_key(path):  # an archive's history of before: a text of the database
+        return [json.loads(line) for line in (state.read_text(path) or "").splitlines() if line.strip()]
     if state:
         return state.events(path)
     if not os.path.exists(path):

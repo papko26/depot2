@@ -287,7 +287,7 @@ class LockPassTest(Base):
         self.assertEqual(r3[0].budget_usd, 1.50)  # lock.budget_mtok 0.6 x usage.usd_per_mtok 2.5
         self.assertEqual(r3[0].add_dirs, [self.snaps[0]])
         self.assertIn("У тебя 15 ток.", next(c.user for c in r3 if "keeper" in c.call_id))
-        system = slurp(r3[0].system_path)
+        system = r3[0].system
         self.assertIn("## Стек: пути агентов и очередь задач", system)
         self.assertIn("st-0001 Импорт 3", system)
         self.assertIn("- Обложки и полки (предлагает Счетовод): одобрен: bs-0001, взнос списан", system)
@@ -399,10 +399,10 @@ class BallotsTest(Base):
         e = bq.get(r["id"])
         self.assertEqual((e["status"], e["kind"], e["title"]), ("waiting", "ballot", "Бюллетень"))
         self.assertEqual(e["points_left"], ["B50", "B49", "X1", "X2"])
-        self.assertEqual(e["report"], os.path.join(r["dir"], "report.md"))
+        self.assertEqual(e["report"], "rounds/{}/report.md".format(r["id"]))  # its text's key
         # The next round's bundle shows it to the characters.
         r2_, runner = self.play({})
-        system = slurp(runner.calls[0][3].system_path)
+        system = runner.calls[0][3].system
         self.assertIn("## Очередь бюллетеней владельца (ещё не решены)", system)
         self.assertIn("| 1 | {} | Бюллетень | ждёт | — | 4: B50, B49, X1, X2 |".format(r["id"]), system)
         self.assertEqual([x["round"] for x in Ballots(self.t.state).entries()], [r["id"], r2_["id"]])

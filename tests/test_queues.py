@@ -603,7 +603,8 @@ class QueuesOnlyTest(QBase):
         self.assertIn("todo: записей 1 — открытые 1 → вагоны нового трека «todo»", err)
         self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
         self.assertFalse(migrate.pending(self.t.state))
-        self.assertTrue(os.path.exists(self.t.state.path("todo-v5.json")))
+        self.assertTrue(self.t.state.path_exists(self.t.state.path("todo-v5.json")))  # a text of the database
+        self.assertFalse(os.path.exists(self.t.state.path("todo-v5.json")))
 
 
 class SchemaByFileTest(QBase):
@@ -735,7 +736,8 @@ class QueuesToTracksGitTest(QBase):
         tracked = st.git("ls-files").stdout.split()
         self.assertNotIn("tracks.json", tracked)  # the state left the tree: the database holds it, out of git
         self.assertNotIn("depot.sqlite3", tracked)
-        self.assertIn("todo-v5.json", tracked)
+        self.assertNotIn("todo-v5.json", tracked)  # the archive: a text of the database, out of git as the state
+        self.assertTrue(st.path_exists(st.path("todo-v5.json")))
         rc, out, err = self.team("tracks")
         self.assertEqual(rc, 0, err)
         self.assertNotIn("депо ждёт migrate", err)
@@ -755,6 +757,7 @@ class QueuesToTracksGitTest(QBase):
         files = t.state.git("ls-files").stdout.split()
         self.assertNotIn("todo.json", files)
         self.assertNotIn("todo-history.jsonl", files)
-        self.assertIn("todo-v5.json", files)
-        self.assertIn("todo-history-v5.jsonl", files)
+        self.assertNotIn("todo-v5.json", files)  # the archive and its history: texts of the database
+        self.assertNotIn("todo-history-v5.jsonl", files)
+        self.assertTrue(t.state.path_exists(t.state.path("todo-history-v5.jsonl")))
         self.assertEqual(Tracks(t.state, t.cfg).car("tr-0001:1")[1]["title"], "хвост")

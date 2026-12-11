@@ -124,10 +124,11 @@ def heading(line):
 
 def title_of(key, body):
     """The text's first markdown heading, else its name."""
-    for line in body.splitlines():
-        h = heading(line)
-        if h:
-            return h[:TITLE_CHARS]
+    if "#" in body:  # no heading without one (a long text's lines are many: told at once)
+        for line in body.splitlines():
+            h = heading(line) if "#" in line else None
+            if h:
+                return h[:TITLE_CHARS]
     return name_of(key)[:TITLE_CHARS]
 
 
@@ -137,7 +138,7 @@ def chunks(body):
     """
     sections, start, pos, head = [], 0, 0, ""
     for line in body.splitlines(keepends=True):
-        h = heading(line)
+        h = heading(line) if "#" in line else None  # no heading without one: most lines are told here, at once
         if h is not None:
             if pos > start:
                 sections.append((start, pos - start, head))

@@ -39,6 +39,8 @@ class FakeRunner:
     def __call__(self, spec) -> dict[str, object]:
         cid, stage = spec.call_id.split("/")[1].rsplit("-", 1)
         self.calls.append((cid, stage, Ledger(self.state).balance(cid), spec))
+        with open(spec.system_path, encoding="utf-8") as f:  # the executor's file: the system prompt's text
+            assert f.read() == spec.system, spec.system_path
         item = self.script.get((cid, stage))
         res = {
             "call": spec.call_id,
@@ -194,12 +196,18 @@ class RoundTest(unittest.TestCase):
         # Round 2 shares one system prompt with the round-1 table in it.
         systems = {c[3].system_path for c in r2}
         self.assertEqual(len(systems), 1)
-        self.assertIn("Итоги раунда 1", slurp(systems.pop()))
+        self.assertIn("Итоги раунда 1", next(c[3].system for c in r2))
 
     def test_round1_system_prompt_is_shared(self):
-        _, runner = self.play({})
+        r, runner = self.play({})
         r1 = [c for c in runner.calls if c[1] == "r1"]
         self.assertEqual(len({c[3].system_path for c in r1}), 1)
+        # the round's text by its sha256, written once; the executor's copy gone with the round; no prompts/ folder
+        spec = r1[0][3]
+        name = os.path.basename(spec.system_path)
+        self.assertEqual(self.t.state.texts.read("rounds/{}/prompts/{}".format(r["id"], name)), spec.system)
+        self.assertFalse(os.path.exists(os.path.dirname(spec.system_path)))
+        self.assertEqual(sorted(os.listdir(r["dir"])), ["raw"])
         self.assertEqual(len({c[3].user for c in r1}), 5)
         self.assertTrue(all(c[3].tools == ["Read", "Grep", "Glob"] for c in r1))
         self.assertTrue(all(c[3].max_tool_turns == 4 for c in r1))
@@ -393,7 +401,12 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(rj["status"], "running")  # saved call by call through rounds 1 and 2
         self.assertEqual(len(json.loads(slurp(os.path.join(rdir, "costs.json")))["items"]), 6)
         self.assertEqual([e for e in Ledger(self.t.state).entries() if e["type"] == "stake"], [])
-        self.assertIn(f"?? rounds/{rid}/bundle.md", self.untracked())
+        # its texts (the bundle, the prompts) are the database's; its raw streams (as an executor leaves them) files
+        self.assertIn("Бюллетень", self.t.state.read_text(os.path.join(rdir, "bundle.md")))
+        self.assertFalse(os.path.exists(os.path.join(rdir, "bundle.md")))
+        with open(os.path.join(rdir, "raw", "painter-r2.jsonl"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        self.assertIn(f"?? rounds/{rid}/raw/painter-r2.jsonl", self.untracked())
         _, _, lines = self.resume(rid, dry_run=True)
         self.assertIn(f"ПРОДОЛЖЕНИЕ раунда {rid} (ballot), его процесс умер на ходу", lines)
         self.assertIn(
@@ -595,9 +608,9 @@ class StakeReportTest(unittest.TestCase):
     def test_report_round_rebuilds_the_report_without_a_model(self):
         r = self.mixed()
         path = os.path.join(r["dir"], "report.md")
-        self.assertEqual(slurp(path), r["report"])
-        os.remove(path)
-        self.assertEqual(render(self.t.state, r["id"]), r["report"])  # reads files and the ledger only
+        self.assertEqual(slurp(path), r["report"])  # a text of the database
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(render(self.t.state, r["id"]), r["report"])  # reads the records and the ledger only
         with self.assertRaises(ValueError):
             render(self.t.state, "no-such-round")
 
@@ -801,6 +814,12 @@ class ReflectionGateTest(unittest.TestCase):
         from depot2.persona import Persona
 
         self.assertEqual(Persona(self.t.state, "counter").version(), 1)
+        # its prompts are texts of the database, its raw streams' folder a file folder; the executor's copy is gone
+        heads = self.t.state.texts.listing(kind="reflection")
+        self.assertEqual([h["key"].rsplit("/", 1)[1] for h in heads if "system-" not in h["key"]], ["counter.user.md"])
+        folder = self.t.state.path(*heads[0]["key"].split("/")[:2])
+        self.assertEqual(sorted(os.listdir(folder)), ["raw"])
+        self.assertIn("Я counter, новая версия.", self.t.state.texts.read("characters/counter/portrait.md"))
         reflect(self.t.state, self.t.cfg, runner=runner, out=lambda *a: None)
         self.assertEqual(calls, ["counter"])  # gated again until the owner acts
         from depot2.ledger import Decisions
@@ -1215,7 +1234,7 @@ class GenderTest(unittest.TestCase):
         self.assertIn("- Копилка: согласен\n", rep)
         spec = next(c[3] for c in runner.calls if c[0] == "builder" and c[1] == "r1")
         self.assertIn("Ты говоришь о себе в женском роде", spec.user)
-        system = slurp(spec.system_path)
+        system = spec.system
         self.assertIn("Строитель («Строгий строитель»): simple code, small budgets", system)
         self.assertIn(
             "Она говорит о себе в женском роде", system.split("Строитель («Строгий строитель»)")[1].split("\n")[0]

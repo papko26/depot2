@@ -23,7 +23,8 @@ from depot2.tracks import SCHEMA, Tracks
 
 
 def values_of(files):
-    return {k: migrate.read_jsonl(p) if k.endswith(".jsonl") else migrate.read_json(p) for k, p in files.items()}
+    """The JSON documents and histories among legacy()'s files (the texts apart: an export's, and the tree's)."""
+    return dict(migrate._items(files))
 
 
 class FilesBase(Base):
@@ -158,8 +159,9 @@ class OlderDatabaseTest(Base):
         self.assertTrue(os.path.exists(t.state.database_path + "-schema-5"))
         self.assertFalse(migrate.pending(t.state))
         self.assertEqual(migrate.version_of(State(t.dir)), (SCHEMA, "trains.json"))
-        self.assertTrue(os.path.exists(t.state.path("todo-v5.json")))  # the archive: a file, in git
-        self.assertIn("todo-v5.json", t.state.git("ls-files").stdout.split())
+        self.assertTrue(t.state.path_exists(t.state.path("todo-v5.json")))  # the archive: a text of the database
+        self.assertFalse(os.path.exists(t.state.path("todo-v5.json")))
+        self.assertNotIn("todo-v5.json", t.state.git("ls-files").stdout.split())
         self.assertEqual(Tracks(State(t.dir), t.cfg).car("tr-0001:1")[1]["title"], "хвост")
 
 
@@ -204,3 +206,220 @@ class OlderStorageTest(Base):
         self.assertEqual(st.repository.stored_schema(), STORAGE)
         self.assertEqual(self.both(st), (before, before))
         self.assertEqual(st.repository.check(), "ok")
+
+
+RID = "2026-12-01-ballot"
+REFL = "reflections/2026-12-02T100000-reflect"
+SHA = "a" * 64
+TEXT_RES = f"merge-resolutions/{'1' * 40}-{'2' * 40}"
+PICTURE_RES = f"merge-resolutions/{'3' * 40}-{'4' * 40}"
+V1, V2 = "Я Краски.\n", "Я Краски, вторая.\n"
+OLD_TREE = {  # the texts of the depot's tree as an earlier depot2 left them: files (CRLF, a BOM, Cyrillic kept)
+    f"rounds/{RID}/bundle.md": "# Бюллетень\r\n\r\nтело\r\n".encode(),
+    f"rounds/{RID}/report.md": "﻿# Отчёт\n\nвсё\n".encode(),
+    f"rounds/{RID}/prompts/system-{SHA}.md": b"system\n",
+    f"rounds/{RID}/prompts/painter-r1.user.md": "вопрос\n".encode(),
+    f"{REFL}/painter.user.md": b"facts\n",
+    "characters/painter/history/v0001.md": V1.encode(),
+    "characters/painter/history/v0001.en.md": b"Kraski.\n",
+    "characters/painter/history/v0002.md": V2.encode(),
+    "characters/painter/history/v0003.md": V2.encode(),  # a portrait the same as the one before
+    "characters/painter/portrait.md": V2.encode(),
+    TEXT_RES: "﻿a\r\nб\r\n".encode(),
+    "exports/2026-11-02T221632.md": "# экспорт\n".encode(),
+    "seed/2026-11-02.json": b'{"opening": {}}\n',
+    "todo-v5.json": json.dumps({"entries": [{"id": "td-0001", "status": "done", "title": "старое"}]}).encode(),
+    "todo-history-v5.jsonl": b'{"event": "add"}\n',
+}
+STAYING = {  # what stays a file: the raw streams, a resolution that is no text
+    f"rounds/{RID}/raw/painter-r1.jsonl": b'{"type": "x"}\n',
+    f"{REFL}/raw/painter.jsonl": b"{}\n",
+    PICTURE_RES: b"\x89PNG\r\n\x1a\n\x00\xff",
+}
+
+
+def old_tree(st):
+    """The tree's texts as files and the records that name them (a round, the portraits' index of before)."""
+    import hashlib
+
+    for key, data in {**OLD_TREE, **STAYING}.items():
+        p = st.path(*key.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(data)
+    with st.transaction():
+        st.save(st.path("rounds", RID, "round.json"), {"id": RID, "kind": "ballot", "status": "done"})
+        index = st.path("characters", "painter", "portraits.jsonl")
+        for n, text in ((1, V1), (2, V2), (3, V2)):
+            rec = {"version": n, "sha256": hashlib.sha256(text.encode()).hexdigest(), "path": f"history/v{n:04d}.md"}
+            if n == 1:
+                rec.update(
+                    summary_en_path="history/v0001.en.md", summary_en_sha256=hashlib.sha256(b"Kraski.\n").hexdigest()
+                )
+            st.append_event(index, rec)
+
+
+class TreeTextsTest(Base):
+    """The texts born in the depot that its tree holds as files move into the database once, inside migrate: each read
+    back and compared byte for byte before it leaves the tree; the raw streams and a resolution that is no text stay.
+    """
+
+    def team(self, *argv):
+        return super().team("--set", "deep_repo.clone=", "--set", "executor_bin=/nonexistent", *argv)
+
+    def moved(self, st):
+        """What the move must give, whichever way the depot came (its database, or its files of before)."""
+        from depot2 import queues
+        from depot2.persona import Persona
+        from depot2.round import round_ids
+
+        st = State(self.t.dir)
+        texts = st.texts
+        self.assertFalse(migrate.pending(st))
+        for key, data in OLD_TREE.items():
+            self.assertFalse(os.path.exists(st.path(*key.split("/"))), key)
+            if "/history/" not in key:
+                self.assertEqual(texts.read(key).encode(), data, key)  # byte for byte
+        for key, data in STAYING.items():
+            with open(st.path(*key.split("/")), "rb") as f:
+                self.assertEqual(f.read(), data, key)
+        self.assertIsNone(texts.head(PICTURE_RES))
+        heads = {h["key"]: h for h in texts.listing()}
+        self.assertEqual((heads[f"rounds/{RID}/report.md"]["kind"], heads[f"rounds/{RID}/report.md"]["owner"]),
+                         ("round", RID))  # fmt: skip
+        self.assertEqual(heads[f"{REFL}/painter.user.md"]["kind"], "reflection")
+        self.assertEqual((heads[TEXT_RES]["kind"], heads[TEXT_RES]["owner"]), ("resolution", TEXT_RES.split("/")[1]))
+        for key in ("exports/2026-11-02T221632.md", "seed/2026-11-02.json", "todo-v5.json", "todo-history-v5.jsonl"):
+            self.assertEqual(heads[key]["kind"], "archive", key)
+        # the portrait's history: its text's versions, one per different body; the index of before reads as before
+        self.assertEqual([texts.read("characters/painter/portrait.md", v) for v in (1, 2)], [V1, V2])
+        self.assertEqual(len(texts.versions("characters/painter/portrait.md")), 2)
+        self.assertEqual(texts.read("characters/painter/portrait.en.md"), "Kraski.\n")
+        p = Persona(st, "painter")
+        self.assertEqual((p.verify(), p.portrait(), p.summary_en()), (3, V2, None))
+        self.assertEqual(queues.archived(st, "td-0001")["title"], "старое")
+        self.assertIn(RID, round_ids(st))
+        for gone in (f"rounds/{RID}/prompts", "characters", "exports", "seed"):  # emptied, taken away
+            self.assertFalse(os.path.exists(st.path(gone)), gone)
+        self.assertEqual(migrate.legacy(st), {})
+        self.assertIn("нечего переносить", self.team("migrate")[1])
+        self.assertEqual(st.repository.check(), "ok")
+
+    def test_a_depot_with_its_database_moves_its_tree_once(self):
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        st.init_git()
+        old_tree(st)
+        st.git("add", "--", ".")
+        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
+        files = migrate.legacy(st)
+        self.assertEqual(set(migrate.tree_texts(files)), set(OLD_TREE))  # no raw stream, no picture
+        rc, _out, err = self.team("tracks")
+        self.assertEqual(rc, 1)  # a reading waits for migrate, which says why
+        self.assertIn("тексты ещё файлами в дереве депо", err)
+        rc, out, err = self.team("migrate", "--dry-run")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"файлов {len(OLD_TREE)}, текстов 12", out)
+        self.assertEqual(migrate.legacy(st), files)
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"файлов {len(OLD_TREE)}, текстов 12", out)
+        self.moved(st)
+        tracked = st.git("ls-files").stdout.split()
+        self.assertFalse(set(OLD_TREE) & set(tracked))  # their git keeps them, in its history
+        self.assertLessEqual(set(STAYING), set(tracked))
+        self.assertEqual(st.git("status", "--porcelain").stdout, "")
+
+    def test_a_depot_of_files_moves_its_tree_with_the_rest(self):
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        to_files(st)
+        rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.moved(st)
+
+    def test_a_tree_text_the_database_holds_the_same_goes_and_another_is_refused(self):
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        self.assertEqual(self.team("migrate")[0], 0)
+        report = st.path("rounds", RID, "report.md")
+        v1 = st.path("characters", "painter", "history", "v0001.md")
+        os.makedirs(os.path.dirname(v1))
+        for p, key in ((report, f"rounds/{RID}/report.md"), (v1, "characters/painter/history/v0001.md")):
+            with open(p, "wb") as f:  # a move cut short after the database took its place: they simply go
+                f.write(OLD_TREE[key])
+        rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(os.path.exists(report) or os.path.exists(v1))
+        with open(report, "w", encoding="utf-8") as f:  # one that says otherwise: two truths, a person chooses
+            f.write("# другой отчёт\n")
+        rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 1)
+        self.assertIn("report.md", err)
+        self.assertTrue(os.path.exists(report))
+        self.assertEqual(
+            State(self.t.dir).texts.read(f"rounds/{RID}/report.md").encode(), OLD_TREE[f"rounds/{RID}/report.md"]
+        )
+
+    def test_a_read_back_that_differs_moves_nothing(self):
+        from depot2.storage.texts import Texts
+
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        before = {k: open(p, "rb").read() for k, p in migrate.legacy(st).items()}  # noqa: SIM115
+        real = Texts.read
+
+        def wrong(texts, key, version=None):
+            body = real(texts, key, version)
+            return body + "x" if body is not None and key.endswith("report.md") else body
+
+        with mock.patch.object(Texts, "read", wrong):
+            rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 1)
+        self.assertIn("report.md", err)
+        self.assertEqual({k: open(p, "rb").read() for k, p in migrate.legacy(st).items()}, before)  # noqa: SIM115
+        self.assertIsNone(State(self.t.dir).texts.head(f"rounds/{RID}/report.md"))
+        self.assertEqual(glob.glob(os.path.join(self.t.dir, ".sqlite-import-*")), [])
+
+
+class DepotTextTest(Base):
+    def test_which_paths_of_the_depot_are_its_texts(self):
+        from depot2.storage import depot_text, portrait_version
+
+        self.assertEqual(depot_text(f"rounds/{RID}/prompts/x-r1.user.md"), ("round", RID))
+        self.assertIsNone(depot_text(f"rounds/{RID}/raw/x.md"))  # below raw/: a raw stream's folder
+        self.assertIsNone(depot_text(f"rounds/{RID}/round.json"))  # a record
+        self.assertIsNone(depot_text(f"rounds/{RID}/report.md.tmp-12"))
+        self.assertEqual(depot_text("characters/painter/portrait.en.md"), ("character", "painter"))
+        self.assertIsNone(depot_text("characters/painter/history/v0001.md"))  # of before: a version, not a text
+        self.assertEqual(portrait_version("characters/painter/history/v0012.en.md"),
+                         ("characters/painter/portrait.en.md", 12))  # fmt: skip
+        self.assertIsNone(depot_text("merge-resolutions/not-a-blob"))
+        self.assertIsNone(depot_text("merge-resolutions.json"))  # the index: a record
+        self.assertEqual(depot_text("wishes-history-v5.jsonl"), ("archive", None))
+        self.assertIsNone(depot_text("config.json"))
+        self.assertIsNone(depot_text("../elsewhere/x.md"))
+
+    def test_the_archives_named_are_the_steps(self):
+        from depot2 import queues
+        from depot2.storage.repository import ARCHIVES
+
+        names = {migrate.ARCHIVE_TRAINS, migrate.ARCHIVE_HISTORY}
+        names |= {f % q[0] for q in queues.OLD_QUEUES for f in (queues.ARCHIVE, queues.ARCHIVE_HISTORY)}
+        self.assertEqual(set(ARCHIVES), names)
+
+    def test_a_file_is_a_text_by_its_content(self):
+        d = self.t.dir
+        for name, data, want in (
+            ("a.md", "﻿п\r\n".encode(), True),
+            ("b.md", b"\x89PNG\x00", False),
+            ("c.md", b"a\x00b", False),
+            ("d.md", "я".encode() * (migrate.TEXT_READ // 2) + b"\xd1", False),  # cut inside a character at the end
+            ("e.md", b"x" * 11, False),
+        ):
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+            self.assertEqual(migrate.is_text(os.path.join(d, name), 10 if name == "e.md" else 1 << 21), want, name)

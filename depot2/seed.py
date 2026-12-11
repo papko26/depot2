@@ -69,9 +69,7 @@ def seed_ledger(state, seed):
         for cid in characters.IDS:
             for point, amount in sorted((r.get("stakes") or {}).get(cid, {}).items()):
                 led.stake(cid, int(amount), r["id"], point, reason=r["points"][point])
-        rdir = os.path.join(state.rounds_dir(), r["id"])
-        os.makedirs(rdir, exist_ok=True)
-        rj = os.path.join(rdir, "round.json")
+        rj = os.path.join(state.rounds_dir(), r["id"], "round.json")  # a record: no folder of its own
         state.save(
             rj,
             {

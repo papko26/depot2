@@ -10,6 +10,9 @@ import unittest
 import helpers
 from helpers import FAKE, HERE, slurp
 
+from depot2.round import round_ids
+from depot2.store import State
+
 TEAM = os.path.join(os.path.dirname(HERE), "depot2", "__main__.py")
 BRIEF = """# Brief
 
@@ -106,7 +109,7 @@ class CliTest(unittest.TestCase):
         # A dry run calls nothing and writes nothing.
         out = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md"), "--dry-run").stdout
         self.assertIn("ПРОБНЫЙ ПРОГОН", out)
-        self.assertEqual(sorted(os.listdir(os.path.join(self.state, "rounds"))), ["old-review"])
+        self.assertEqual(round_ids(State(self.state)), ["old-review"])  # the rounds' records, no folder of their own
         out = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md")).stdout
         self.assertIn("## Пункты по ставкам", out)
         self.assertIn("B49. Фильтры поиска", out)
@@ -138,16 +141,17 @@ class CliTest(unittest.TestCase):
             "seed", "--specs", os.path.join(self.dir, "brief.md"), "--ledger", os.path.join(self.dir, "seed.json")
         )
         self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md"))
-        rid = next(d for d in os.listdir(os.path.join(self.state, "rounds")) if d != "old-review")
+        rid = next(d for d in round_ids(State(self.state)) if d != "old-review")
         path = os.path.join(self.state, "rounds", rid, "report.md")
         saved = slurp(path)
         self.assertIn("Ставок нет.", saved)
         self.assertNotIn("размышлени", saved)
-        os.remove(path)
+        self.assertFalse(os.path.exists(path))  # the report is a text of the database
         os.environ["FAKE_MODE"] = "crash"  # any model call would fail the command
         out = self.team("--set", "executor_bin=/nonexistent/claude", "report", "--round", rid).stdout
         self.assertEqual(slurp(path), saved)
         self.assertEqual(out, saved)
+        self.assertEqual(State(self.state).texts.head(f"rounds/{rid}/report.md")["version"], 1)  # the same bytes
         st = subprocess.run(  # noqa: PLW1510
             ["git", "-C", self.state, "status", "--porcelain"], stdout=subprocess.PIPE, text=True
         ).stdout
@@ -194,7 +198,7 @@ class CliTest(unittest.TestCase):
         os.environ["FAKE_MODE"] = "quota"
         p = self.team("round", "--kind", "ballot", "--input", os.path.join(self.dir, "q.md"), ok=False)
         self.assertEqual(p.returncode, 2)
-        rid = next(d for d in os.listdir(os.path.join(self.state, "rounds")) if d != "old-review")
+        rid = next(d for d in round_ids(State(self.state)) if d != "old-review")
         self.assertIn(f"depot2 round --resume {rid}", p.stderr)
         os.environ["FAKE_MODE"] = "ok"
         p = self.team("round", "--resume", rid, "--kind", "ballot", ok=False)

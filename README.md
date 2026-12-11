@@ -229,8 +229,10 @@ lines (null: every car); no record changes form, so nothing is migrated.
 
 **Team rounds** (optional) ask a configurable team of characters for their views through capped executor calls:
 each character has a token balance, stakes tokens on the points it wants the owner to read first, and gets the stakes
-back when the round ends. The ledger and structured round data are in SQLite; portraits and reports remain
-Markdown files in the depot. The team comes from the config's `characters`; null, the default, is no team:
+back when the round ends. The ledger, the structured round data and the rounds' texts (the bundle, the prompts, the
+report; the characters' specs and portraits, every portrait a version) are in SQLite ([Texts](#texts)); only the
+executors' raw streams stay files in the depot. The team comes from the config's `characters`; null, the default, is
+no team:
 the rounds, the tokens, the reflection and the brainstorms
 answer «no team configured — set `characters`», and everything else (the stack, the cars, the trains, the gates, the
 merge queue, the backup) works the same. `examples/demo/config.json` has a team of five that shows the shape; a
@@ -330,7 +332,8 @@ A PR goes into the queue only on the owner's word, kept verbatim (`depot2 merge 
 (`depot2 merge run`, its own lock) takes the PRs one at a time, in order, so each is tested on top of the one before:
 
 1. **sync** — the PR's worktree (`merge.worktrees/<branch>`) gets the fresh base branch as a merge commit, made in a
-   throwaway worktree; conflicts are solved by a prepared resolution (`merge resolve add`) or by the queue's own rules
+   throwaway worktree; conflicts are solved by a prepared resolution (`merge resolve add`: its body a text of the
+   database when it is UTF-8, else a file; the very bytes it was added with go in) or by the queue's own rules
    (`merge.auto`: a generated file rebuilt, snapshot files rebuilt by their test, a recorded file re-recorded after the
    push, docs joined when both sides only added text); then `merge.after_resolve`, the scan, the push;
 2. **ci** — the PR's CI run on its new head (`merge.ci_workflow`), green, and the full run of its tree on its trial
@@ -429,7 +432,8 @@ A depot from before SQLite keeps its state in files: JSON documents (`tracks.jso
 histories beside them. `depot2 migrate` (or the first command that writes) moves them into `depot.sqlite3`: the
 schema steps above run on a copy in a work folder, the whole is loaded into a new database, every document and history
 is read back and compared, and only then does the new database take its place and the files leave the depot's tree
-(one commit in the depot's git, which keeps them; the archives of before stay files). A database of an older schema
+(one commit in the depot's git, which keeps them; the archives of before become [texts](#texts) too). A database of an
+older schema
 goes the same way through its export, and the database of before is kept beside the new one as
 `depot.sqlite3-schema-N`. Cut short anywhere, the depot is as it was; no command makes an empty database beside a
 depot's files. `depot2 db export DIR` writes everything the database holds back out as those files (the way back, or
@@ -939,7 +943,19 @@ kept by its path as before. The content decides; the extension (`texts.extension
 folder whose name starts with a dot).
 
 A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/report.md`); a text of the project,
-its path as a record holds it (from `/`, as a car's brief). No key is a folder of another's. Its head says its kind
+its path as a record holds it (from `/`, as a car's brief). No key is a folder of another's.
+
+The texts born in the depot live only in its database, written and read by their keys, never as files: a round's
+Markdown (`rounds/<id>/bundle.md`, `report.md`, `prompts/*.md`), a reflection's prompts (`reflections/<id>/*.md`), a
+character's `spec.md`, `portrait.md` (each portrait a version of it; `portraits.jsonl` indexes them by sha256) and
+`portrait.en.md` (the English summaries), a merge resolution's body (`merge-resolutions/<ours>-<theirs>`, when it is
+UTF-8), and the archives of before (`trains-v1.json`, `<queue>-v5.json` and their histories, `exports/*`, `seed/*`).
+The executors' raw streams (`rounds/<id>/raw/`, `reflections/<id>/raw/`) are machine output and stay files, as does a
+resolution that is no text (a picture); an executor that reads its system prompt from a file gets a copy of the text
+for the call, removed when the round ends. A depot whose tree still holds such texts as files (a depot2 of before
+wrote them) waits for `depot2 migrate`, as for any file of before: each becomes its text (a portrait's `history/vNNNN.md`
+the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and compared byte for
+byte, and only then leaves the tree (the depot's git keeps it). Its head says its kind
 (`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
 `resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
 from), its current version, size, lines and title (its first heading, else its name), when and by what that version

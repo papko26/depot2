@@ -274,9 +274,7 @@ def cmd_report(state, cfg, a):
     from .report import render
 
     text = render(state, a.round, cfg)
-    path = os.path.join(state.rounds_dir(), a.round, "report.md")
-    state.atomic_write(path, text)
-    state.touch(path)
+    state.atomic_write(os.path.join(state.rounds_dir(), a.round, "report.md"), text)  # its text, a new version
     print(text, end="")
     state.commit(f"team: report {a.round} rebuilt")
     return 0
@@ -3420,6 +3418,7 @@ def main(argv=None):
     ):
         a.mutates = True  # `merge run` takes the state's lock for each write itself: it runs for hours
     state = State(a.state)
+    state.by = a.cmd + (f" {act}" if isinstance(act, str) else "")  # what writes a text born in the depot
     if a.cmd not in ("seed", "init") and not os.path.isdir(state.root):
         print(t("cli.no_state", root=state.root), file=sys.stderr)
         return 1

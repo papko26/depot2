@@ -4,10 +4,11 @@ ballots, the agents, the decisions, the principles and the cars' files (artifact
 
 A depot of schema 5 kept three more queues: wishes (wl-NNNN), things to think over (th-NNNN) and todos (td-NNNN).
 Schema 6 made each one a track of the same name (`wishes`, `to-think`, `todo`; migrate.py): their open entries are
-cars there, and their files stay as an archive (`<name>-v5.json`, `<name>-history-v5.jsonl`) that an old ref — a car's
-`from`, a decision's link — still reads.
+cars there, and their files stay as an archive (`<name>-v5.json`, `<name>-history-v5.jsonl`: texts of the depot's
+database, by those names) that an old ref — a car's `from`, a decision's link — still reads.
 """
 
+import json
 import os
 import re
 
@@ -19,7 +20,7 @@ from .modules.railway.cars import migrations as car_migrations
 from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import views as car_views
 from .stack import _cell
-from .store import now_iso, read_json, today
+from .store import now_iso, today
 
 
 class QueueError(ValueError):
@@ -157,8 +158,8 @@ def archived(state, ref):
     name = old_queue(ref)
     if name is None:
         return None
-    path = state.path(ARCHIVE % name)
-    d = (read_json(path) if os.path.exists(path) else state.load(state.path(name + ".json"))) or {}
+    body = state.read_text(state.path(ARCHIVE % name))  # the archive's text (storage.depot_text), read once a command
+    d = (json.loads(body) if body is not None else state.load(state.path(name + ".json"))) or {}
     for e in d.get("entries") or []:
         if e.get("id") == ref:
             return e

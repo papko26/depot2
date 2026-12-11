@@ -196,7 +196,7 @@ class BrainstormTest(Base):
         # Round 2 saw the proposal and the vote; the schema is the same for every character.
         r2_calls = [c[3] for c in runner.calls if c[1] == "r2"]
         self.assertEqual(len({json.dumps(c.schema, sort_keys=True) for c in r2_calls}), 1)
-        self.assertIn("BR1. Поиск и фильтры (предлагает Счетовод)", slurp(r2_calls[0].system_path))
+        self.assertIn("BR1. Поиск и фильтры (предлагает Счетовод)", r2_calls[0].system)
         self.assertIn("В `brainstorm_votes` проголосуй", r2_calls[0].user)
         # The report.
         rep = r["report"]

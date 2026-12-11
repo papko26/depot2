@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from helpers import TempState, slurp
+from helpers import TempState
 
 from depot2 import schema
 from depot2.persona import Persona
@@ -91,24 +91,31 @@ class PortraitTest(unittest.TestCase):
         self.assertEqual((v1["version"], v2["version"]), (1, 2))
         self.assertEqual(v2["previous"], 1)
         self.assertEqual(self.p.portrait(), "Я Краски. Вторая версия.\n")
-        old = slurp(os.path.join(self.p.dir, v1["path"]))
+        texts = self.t.state.texts
+        old = texts.read("characters/painter/portrait.md", 1)  # a version of the portrait's text, not a file
         self.assertEqual(old, "Я Краски. Первая версия.\n")
         self.assertEqual(len(v1["sha256"]), 64)
         self.assertEqual(v1["sha256"], sha256_text(old))
+        self.assertEqual([v["sha256"] for v in texts.versions("characters/painter/portrait.md")], [v1["sha256"],
+                         v2["sha256"]])  # fmt: skip
+        self.assertFalse(os.path.exists(self.p.portrait_path))
+        self.assertFalse(os.path.exists(os.path.join(self.p.dir, "history")))
         self.assertEqual(self.p.verify(), 2)
 
     def test_history_is_never_overwritten(self):
         self.p.replace_portrait("one", "seed", cap=100)
-        with open(os.path.join(self.p.history_dir, "v0002.md"), "w") as f:
-            f.write("squatter")
-        with self.assertRaises(FileExistsError):
-            self.p.replace_portrait("two", "reflect", cap=100)
+        with self.t.state.repository.connection(write=True) as db, self.assertRaisesRegex(Exception, "append-only"):
+            db.execute("UPDATE text_versions SET body='squatter'")
         self.assertEqual(self.p.portrait(), "one\n")
+        # the same portrait again: a record of its own, the text's version the same one
+        v = self.p.replace_portrait("one", "reflect", cap=100)
+        self.assertEqual(v["version"], 2)
+        self.assertEqual(len(self.t.state.texts.versions("characters/painter/portrait.md")), 1)
+        self.assertEqual(self.p.verify(), 2)
 
     def test_a_hand_edited_portrait_is_refused(self):
         self.p.replace_portrait("one", "seed", cap=100)
-        with open(self.p.portrait_path, "w") as f:
-            f.write("edited outside the tool")
+        self.t.state.atomic_write(self.p.portrait_path, "edited outside the tool")  # a version the index never saw
         with self.assertRaises(WriteCheckError):
             self.p.replace_portrait("two", "reflect", cap=100)
         with self.assertRaises(WriteCheckError):
@@ -118,12 +125,14 @@ class PortraitTest(unittest.TestCase):
         v = self.p.replace_portrait("Я Краски.", "reflect", cap=100, summary_en="Kraski, she loves clean colours.")
         self.assertEqual(self.p.summary_en(), "Kraski, she loves clean colours.\n")
         self.assertEqual(len(v["summary_en_sha256"]), 64)
-        self.p.replace_portrait("Я Краски, вторая.", "reflect", cap=100)
-        self.assertIsNone(self.p.summary_en())  # the newest version has none
-        with open(os.path.join(self.p.dir, v["summary_en_path"]), "w") as f:
-            f.write("tampered")
+        self.assertEqual(self.t.state.texts.head("characters/painter/portrait.en.md")["version"], 1)
+        self.t.state.atomic_write(self.p.summary_path, "tampered")  # the summary's text, behind the index's back
         with self.assertRaises(WriteCheckError):
             self.p.verify()
+        self.t.state.atomic_write(self.p.summary_path, "Kraski, she loves clean colours.\n")
+        self.p.replace_portrait("Я Краски, вторая.", "reflect", cap=100)
+        self.assertIsNone(self.p.summary_en())  # the newest version has none
+        self.assertEqual(self.p.verify(), 2)
 
     def test_cap(self):
         text = ("Первое предложение. " * 30).strip()
