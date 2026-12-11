@@ -177,12 +177,12 @@ def text_sources(cfg, only=None):
     _, top = root(cfg)
     if top is None:
         return []
-    limit, extensions = settings(cfg)
+    extensions = settings(cfg)[1]
     out = []
     for name, _ in _names(top):
         if only is None or name == only:
             for p in walk(os.path.join(top, name), extensions):
-                if not os.path.islink(p) and os.path.getsize(p) <= limit:  # a larger file stays a file: no refusal
+                if not os.path.islink(p):  # whether it is a text, the sync says (file_text), the one rule
                     out.append((p, FILE_KIND, name))
     return out
 

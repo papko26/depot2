@@ -118,6 +118,14 @@ def _texts_out(body):
     out.flush()
 
 
+def _result_key(state, path):
+    """The key of an order's result text: its path below the depot (as a topic's), else the path as a project file's."""
+    from .storage.texts import key_of
+
+    key = state.depot_key(path)
+    return key_of(path) if key.startswith("../") else key
+
+
 def _texts_refused(refused):
     """The files a texts command could not take, one line each on stderr ((path, why)): the one exit rule of
     `texts put` and `texts sync`, 1 when any was refused, else 0.
@@ -188,7 +196,7 @@ def cmd_texts(state, cfg, a):
         for line in head:
             print(line)
         print(t("cli.texts_sync_done", checked=r["checked"], changed=len(r["changed"]), back=len(r["back"]),
-                gone=len(r["gone"]), same=r["same"], refused=len(r["refused"])))  # fmt: skip
+                gone=len(r["gone"]), same=r["same"], kept=r["kept"], dup=r["dup"], refused=len(r["refused"])))  # fmt: skip
         if not a.dry_run and (r["changed"] or r["back"] or r["gone"]):
             state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
         return _texts_refused(r["refused"])
@@ -511,7 +519,7 @@ def cmd_order(state, cfg, a):
     import shutil
 
     from .extras import Orders
-    from .storage.texts import REFUSED, Texts, key_of
+    from .storage.texts import REFUSED, Texts
 
     log = Orders(state)
     o = log.get(a.id)
@@ -526,7 +534,7 @@ def cmd_order(state, cfg, a):
         todo = []  # (the result's place in the results folder, its body when it is a text by the one rule)
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
-            if os.path.exists(to) or (texts is not None and texts.head(key_of(to)) is not None):
+            if os.path.exists(to) or (texts is not None and texts.head(_result_key(state, to)) is not None):
                 raise ValueError(t("cli.order_result_exists", path=to))
             try:
                 body = texts.read_file(f)[0] if texts is not None else None
@@ -540,7 +548,11 @@ def cmd_order(state, cfg, a):
                 if body is None:
                     shutil.copy2(f, to)
                 else:  # a text: in the database, at the place its file would have (no copy)
-                    texts.write(key_of(to), body, "result", owner=a.id, by="order done", why=a.note)
+                    key = _result_key(state, to)
+                    texts.write(  # a result in the depot is born there (no source), one outside is the project's file
+                        key, body, "result", owner=a.id, source=None if key == state.depot_key(to) else key,
+                        by="order done", why=a.note,
+                    )  # fmt: skip
                 dest.append(to)
         log.add(a.id, "done", results=dest, note=a.note)
         print(t("cli.order_done", id=a.id, files=", ".join(dest)))

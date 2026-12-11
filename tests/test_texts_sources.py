@@ -5,6 +5,7 @@ them all, a reading never opens their files. Every name and text is made up.
 
 import json
 import os
+import unittest
 
 from test_texts import _Depot
 
@@ -69,8 +70,25 @@ class SourcesTest(_Depot):
         self.file("cars/tr-0002-1/big.txt", "x" * 100)
         self.cfg["texts"] = {"max_bytes": 64, "extensions": [".md", ".txt"]}
         r = Texts(self.state.repository, self.cfg).sync(artifacts.text_sources(self.cfg, "tr-0002-1"))
-        self.assertEqual(r["refused"], [])
+        self.assertEqual((r["refused"], r["kept"]), ([], 1))  # counted, not refused
         self.assertEqual(list(self.keys()), ["cars/tr-0002-1/other.md"])
+
+    def test_a_copy_of_a_text_in_another_folder_stays_a_file_and_is_counted(self):
+        self.file("cars/tr-0002-1/copy.md", "# notes\n")  # the bytes of tr-0001-1/notes.md
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual(r["dup"], 1)
+        self.assertNotIn("cars/tr-0002-1/copy.md", self.keys())
+        self.assertIn("cars/tr-0001-1/notes.md", self.keys())  # the first by the key keeps it
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, self.cfg))["dup"], 1)
+
+    def test_a_big_and_a_not_utf8_file_of_a_car_are_counted_and_sync_exits_0(self):
+        self.file("cars/tr-0002-1/big.md", "x" * 100)
+        self.file("cars/tr-0002-1/latin.md", b"caf\xe9\n")
+        self.cfg["texts"] = {"max_bytes": 64, "extensions": [".md", ".txt"]}
+        self.write_config()
+        said, _ = self.cli("texts", "sync")  # exits 0
+        self.assertRegex(said, r"(2 files that are no text|не текст \(остались файлами\) 2)")
+        self.assertNotIn("cars/tr-0002-1/big.md", self.keys())
 
     def test_a_walked_folder_never_takes_a_text_of_another_kind(self):
         self.texts.sync(textsrc.sources(self.state, self.cfg))
@@ -129,18 +147,13 @@ class SourcesTest(_Depot):
         self.assertTrue(any("rules.md" in p for p in git))
         self.assertIn("file", push.EXPORT_SKIP_KINDS)
 
-    def test_cli_sync_dry_run_and_the_unreadable_are_said(self):
+    def write_config(self):
         self.cfg_file = os.path.join(self.dir, "config.json")
         with open(self.cfg_file, "w") as f:
-            json.dump(
-                {
-                    "rules": self.cfg["rules"],
-                    "web": self.cfg["web"],
-                    "repair": self.cfg["repair"],
-                    "artifacts": self.cfg["artifacts"],
-                },
-                f,
-            )
+            json.dump({k: self.cfg[k] for k in ("rules", "web", "repair", "artifacts", "texts") if k in self.cfg}, f)
+
+    def test_cli_sync_dry_run_and_the_unreadable_are_said(self):
+        self.write_config()
         said, _ = self.cli("texts", "sync", "--dry-run")
         self.assertEqual(self.texts.listing(), [])  # nothing written
         self.assertIn("rules.md", said)
@@ -150,6 +163,20 @@ class SourcesTest(_Depot):
             self.keys("file").keys(),
             {"cars/tr-0001-1/notes.md", "cars/tr-0001-1/raw/run.log.txt", "cars/tr-0002-1/other.md"},
         )
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any file")
+    def test_an_unreadable_named_file_is_refused_and_one_of_a_walked_folder_stays_a_file(self):
+        self.write_config()
+        self.cli("texts", "sync")
+        named, walked = self.bugs, self.file("cars/tr-0002-1/locked.md", "# locked\n")
+        for p in (named, walked):
+            os.chmod(p, 0)
+            self.addCleanup(os.chmod, p, 0o644)
+        os.utime(named, (1, 1))  # another mtime: the sync reads it again
+        said, err = self.cli("texts", "sync", rc=1)
+        self.assertIn("BUGS.md", err)
+        self.assertNotIn("locked.md", err)
+        self.assertRegex(said, r"(1 files that are no text|не текст \(остались файлами\) 1)")
 
 
 class TopicAndInputTest(_Depot):

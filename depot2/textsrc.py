@@ -12,15 +12,11 @@ import os
 
 from . import briefs, i18n
 from .i18n import t
-from .storage.texts import REFUSED, key_of, walk
+from .storage.texts import DOC_KIND, REFUSED, WALKED_KINDS, key_of, walk
 
-DOC_KIND = "doc"
 DECISIONS_KIND = "decisions"
 BUGS_KIND = "bugs"
 INPUT_KIND = "input"  # a round's --input and --context
-DOC_EXTENSIONS = (".md",)  # the web view serves Markdown only (webui.served_md)
-# A kind that never takes over a text another kind holds: a folder walked for its files may meet a brief or a rule.
-WEAK_KINDS = (DOC_KIND, "file")
 
 
 def read(state, cfg, path, kind, by, why=None):
@@ -61,12 +57,12 @@ def doc_dirs(cfg):
 
 def docs(cfg):
     """[(path, kind, owner)]: the Markdown files below web.docs.dirs that the web view may serve (webui.served_md)."""
-    from .webui import inside
+    from .webui import SERVED_EXTENSION, inside
 
     dirs, out = doc_dirs(cfg), []
     for d in dirs:
         top = os.path.abspath(os.path.expanduser(d))  # the key is the path as the settings give it, as a rule's is
-        for p in walk(top, DOC_EXTENSIONS):
+        for p in walk(top, (SERVED_EXTENSION,)):
             if os.path.islink(p) and not inside(os.path.realpath(p), dirs):  # a link out of the dirs is never served
                 continue
             out.append((p, DOC_KIND, None))
@@ -102,7 +98,7 @@ def sources(state, cfg):
     tx = briefs.texts(state, cfg)
     if tx is not None and listed:
         with tx.repo.connection() as db:
-            for (key,) in db.execute("SELECT key FROM texts WHERE kind NOT IN (?,?)", WEAK_KINDS).fetchall():
+            for (key,) in db.execute("SELECT key FROM texts WHERE kind NOT IN (?,?)", WALKED_KINDS).fetchall():
                 listed.pop(key, None)
     for src in (
         *((p, briefs.KIND, None) for p in briefs.named(state)),

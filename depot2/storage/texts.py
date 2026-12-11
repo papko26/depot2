@@ -52,6 +52,10 @@ TOPIC_KIND = "topic"  # a brainstorm's topic, written by the depot as the team's
 # Of the project, each by its path: a car's file in the folder of its run (the one kind a git export leaves out: a run's
 # own notes and logs, not the depot's data; the database's snapshot keeps them).
 FILE_KIND = "file"
+DOC_KIND = "doc"  # a Markdown file below web.docs.dirs (textsrc.docs)
+# The kinds of the folders a walk meets: a file there that is not a text (binary, over the limit, unreadable) stays a file,
+# `sync` counts it (`kept`), it is no refusal; a source the settings name by its file is refused.
+WALKED_KINDS = (DOC_KIND, FILE_KIND)
 EXPORT_SKIP_KINDS = (FILE_KIND,)  # the kinds `push`'s export into the depot's git leaves out (export_items(skip_kinds))
 KINDS = (
     BRIEF_KIND,
@@ -438,7 +442,9 @@ class Texts:
         key), met again: a source whose size and mtime are as last read is not read; a changed one becomes a new
         version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
         text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has one
-        (a run's folder at its end). → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same"}.
+        (a run's folder at its end). → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept", "dup"}; "kept": the files of a walked
+        folder (WALKED_KINDS) that are no text, counted and not refused; "dup": a new file of kind `file` whose bytes a
+        text already holds stays a file (counted), so a copy of a folder is stored once.
         """
         with self.repo.connection() as db:
             query = "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
@@ -447,7 +453,7 @@ class Texts:
         known = known_rows
         for path, kind, owner in sources:
             todo[key_of(path)] = (key_of(path), kind, owner)
-        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0}
+        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0, "dup": 0}
         for key, (path, kind, owner) in sorted(todo.items()):
             out["checked"] += 1
             head = known.get(key)  # (source, kind, owner, bytes, mtime, gone, sha256)
@@ -466,10 +472,19 @@ class Texts:
                 continue
             try:
                 body, st = self.read_file(path)
-            except (NotText, OSError) as e:
-                out["refused"].append((key, str(e)))
+            except REFUSED as e:
+                if kind in WALKED_KINDS:
+                    out["kept"] += 1  # a walked folder's file that is no text: it stays a file
+                else:
+                    out["refused"].append((key, str(e)))
                 continue
-            same = head is not None and head[6] == hashlib.sha256(body.encode("utf-8")).hexdigest()
+            digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+            if kind == FILE_KIND and head is None and self._held(digest):
+                out["dup"] += (
+                    1  # a copy of a text the database holds (a folder copied into a car's): one text is enough
+                )
+                continue
+            same = head is not None and head[6] == digest
             if not dry_run:
                 self.write(key, body, kind, owner, source=path, by=by, why="sync", mtime=st.st_mtime_ns)
             if not same:
@@ -479,6 +494,14 @@ class Texts:
             else:
                 out["same"] += 1
         return out
+
+    def _held(self, digest):
+        """Whether a text of the database (not gone) has these bytes (its sha256)."""
+        with self.repo.connection() as db:
+            return (
+                db.execute("SELECT 1 FROM texts WHERE sha256=? AND gone IS NULL LIMIT 1", (digest,)).fetchone()
+                is not None
+            )
 
     def _mark_gone(self, key):
         from ..store import now_iso  # store imports storage: taken when called

@@ -397,6 +397,9 @@ def inside(real, dirs):
     return False
 
 
+SERVED_EXTENSION = ".md"  # the web view serves Markdown only
+
+
 def served_md(path, dirs, base=DOCS_BASE):
     """The real path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
     it): inside the read dirs, else None. Every body it serves is a text of the database (a brief, a rule, a document:
@@ -410,7 +413,7 @@ def served_md(path, dirs, base=DOCS_BASE):
             return None
         p = os.path.join(os.path.expanduser(base), p)
     real = os.path.realpath(p)
-    return real if real.endswith(".md") and inside(real, dirs) else None
+    return real if real.endswith(SERVED_EXTENSION) and inside(real, dirs) else None
 
 
 def url_doc(rel, dirs, base=DOC_BASE):

@@ -1626,7 +1626,8 @@ MESSAGES = {
     "cli.texts_sync_back": "{text}: its source is back",
     "cli.texts_sync_gone": "{text}: its source is gone (the text stays)",
     "cli.texts_sync_done": (
-        "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, {refused} not taken"
+        "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, "
+        "{kept} files that are no text, {dup} copies of a text, {refused} not taken"
     ),
     "cli.texts_none": "no text {text} (a key, a project's path, a car's or an object's ref, or an owner of texts)",
     "cli.texts_many": "{text} names several texts: {keys}",
