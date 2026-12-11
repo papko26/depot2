@@ -7,6 +7,7 @@ the search finds a car by the words of its brief.
 import contextlib
 import json
 import os
+import sqlite3
 from unittest import mock
 
 from helpers import BRIEF_TEXT
@@ -137,6 +138,27 @@ class BriefTest(GateBase):
 
 
 class MigrateTextsTest(GateBase):
+    def test_a_depot_of_storage_schema_3_with_no_briefs_is_marked_by_migrate(self):
+        """The step marks the depot even with nothing to import: then a brief on a file not yet written does not stop
+        `stack` and `board` (exit 1, web 503) as an unmarked depot would.
+        """
+        with contextlib.closing(sqlite3.connect(self.t.state.database_path)) as db, db:
+            db.executescript(
+                "DROP TABLE search_fts; DROP VIEW search_rows; DROP TABLE text_chunks; DROP TABLE text_versions; "
+                "DROP TABLE texts; CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='entities', "
+                "content_rowid='id', tokenize='unicode61'); INSERT INTO search_fts(search_fts) VALUES('rebuild'); "
+                "DELETE FROM metadata WHERE key='data_step.texts'; PRAGMA user_version=3;"
+            )
+        self.assertTrue(migrate.pending(self.t.state))
+        rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(migrate.pending(self.t.state))
+        later = os.path.join(self.t.dir, "unwritten.md")
+        self.team("stack", "add", "--title", "Файла ещё нет", "--brief", later)
+        self.assertFalse(migrate.pending(self.t.state))
+        self.assertEqual(self.team("stack")[0], 0)
+        self.assertEqual(self.team("board")[0], 0)
+
     def test_the_data_step_imports_each_path_once(self):
         a, b = self.brief, os.path.join(self.t.dir, "b.md")
         rewrite(b, SECTIONS + "\nвторой\n")

@@ -41,9 +41,10 @@ FETCH_ROWS = 256  # a query whose rows carry bodies (db check) is read this many
 # the table of defects, a car's file; born in the depot: a round's or a reflection's texts, a character's, a merge
 # resolution, an archive of before.
 BRIEF_KIND = "brief"  # a car's or an object's brief (briefs.py)
+RULE_KIND = "rule"  # a rule of the depot (rules.py)
 KINDS = (
     BRIEF_KIND,
-    "rule",
+    RULE_KIND,
     "doc",
     "decisions",
     "input",

@@ -14,9 +14,10 @@ import re
 from .artifacts import iso, size_text, when
 from .i18n import t
 from .stack import _cell
+from .storage.texts import RULE_KIND
 from .store import now_iso
 
-KIND = "rule"  # a rule is a text of this kind (storage/texts.py KINDS)
+KIND = RULE_KIND  # a rule is a text of this kind (storage/texts.py KINDS)
 RE_TITLE = re.compile(r"^#\s+(.+?)(?:\s+#+)?\s*$")
 
 

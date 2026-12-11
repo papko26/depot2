@@ -145,15 +145,14 @@ def unimported(state):
 
 
 def step_due(state):
-    """The data step `texts` is due: it has not run on this database, and a record names a brief with no text. Two
-    queries, none of the disk; a step that ran stays done whatever the records name later (a gate says the rest).
+    """The data step `texts` is due: it has not run on this database (its mark is missing), whatever the records name:
+    the step always leaves its mark, so a depot that has none is not yet migrated. One query, none of the disk; a step
+    that ran stays done whatever the records name later (a gate says the rest).
     """
     if not state.is_sqlite or not state.repository.available():
         return False
     with state.repository.connection() as db:
-        if not state.repository.keeps_texts() or step_done(db):
-            return False
-    return bool(unimported(state))
+        return state.repository.keeps_texts() and not step_done(db)
 
 
 def named(state):

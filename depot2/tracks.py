@@ -740,7 +740,7 @@ class Tracks:
             "size": size,
             "est_mtok": e,
             "spent_mtok": eff.parse_mtok(spent_mtok),
-            "brief": os.path.abspath(os.path.expanduser(brief)) if brief else None,
+            "brief": briefs.key_of(brief) if brief else None,
             "branch": branch,
             "pr": int(pr) if pr is not None else None,
             "status": status,
@@ -959,7 +959,7 @@ class Tracks:
             if c.get("st") and self.stack._dep_open(c["st"]):  # its stack object shows the same spend
                 self.stack.set(c["st"], spent_mtok=float(spent_mtok))
         if brief is not None:
-            c["brief"] = changed["brief"] = os.path.abspath(os.path.expanduser(brief))
+            c["brief"] = changed["brief"] = briefs.key_of(brief)
             briefs.note(self.state, self.cfg, c["brief"], by, self.stage_lines)
         if branch is not None:
             c["branch"] = changed["branch"] = branch

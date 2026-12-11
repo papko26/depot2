@@ -369,12 +369,17 @@ class Coupling:
         lref, xref = ref_of(lt, lc), ref_of(xt, x)
         out = []
         if "brief" in items:
-            if not lc.get("brief"):
+            named, brief = briefs.of_ref(
+                self.tracks.state, lref
+            )  # the lead's brief by the one rule: its own, else its object's
+            if not named:
+                brief = briefs.brief_in([lc])
+            if not brief:
                 out.append(t("loco.no_brief", lead=lref))
-            elif briefs.read(self.tracks.state, lc["brief"]) is None:
-                out.append(briefs.not_imported(lc["brief"]))
+            elif briefs.read(self.tracks.state, brief) is None:
+                out.append(briefs.not_imported(brief))
             elif not section_named(
-                self.tracks.state, lc["brief"], [xref] + [m.get("from") for m in x.get("moved_from") or ()]
+                self.tracks.state, brief, [xref] + [m.get("from") for m in x.get("moved_from") or ()]
             ):
                 out.append(t("loco.no_section", ref=xref, lead=lref))
         if "questions" in items:
