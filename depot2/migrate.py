@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 import tempfile
 
-from . import i18n
+from . import briefs, i18n
 from . import priority as pri
 from .i18n import t
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -131,7 +131,9 @@ def version_text(state):
     if legacy(state):
         return t("migrate.in_files", v=v)
     old = db_behind(state)
-    return t("migrate.in_old_db", v=v, db=old, now=STORAGE_SCHEMA) if old else v
+    if old:
+        return t("migrate.in_old_db", v=v, db=old, now=STORAGE_SCHEMA)
+    return t("migrate.in_briefs", v=v) if briefs.step_due(state) and not pending_schema(state) else v
 
 
 def db_behind(state):
@@ -144,12 +146,17 @@ def db_behind(state):
     return stored if stored in STORAGE_READABLE and stored < STORAGE_SCHEMA else None
 
 
+def pending_schema(state):
+    """The schema steps or the move into the database are due (not the data step `texts`)."""
+    if legacy(state) or db_behind(state):
+        return True
+    v = version(state)
+    return v is not None and v < SCHEMA
+
+
 def pending(state):
     with state.snapshot():  # its checks in one read transaction: one connection, not one per check
-        if legacy(state) or db_behind(state):
-            return True
-        v = version(state)
-        return v is not None and v < SCHEMA
+        return pending_schema(state) or briefs.step_due(state)
 
 
 def _exists(state, name):
@@ -498,7 +505,47 @@ def history_rows(state):
 
 
 def run(state, cfg, dry_run=False, names=None):
-    """The schemas' steps and the move into the database, as far as they are due. → (lines, 1 when it wrote).
+    """The schemas' steps and the move into the database, as far as they are due, then the data step `texts`: the briefs
+    the records name come into the database, once. → (lines, 1 when it wrote).
+    """
+    lines, n = _run_schemas(state, cfg, dry_run, names)
+    more, wrote = step_texts(state, cfg, dry_run=dry_run, planned=dry_run and bool(n))
+    return lines + more, 1 if n or wrote else 0
+
+
+def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
+    """The data step `texts` (storage schema 4), once: every brief path a record names that has no text yet is imported
+    (kind `brief`, by the one rule of storage/texts.py); a file that is gone or is no text is said and left. The step
+    leaves its mark in the database (`storage.texts.STEP_TEXTS`), and `pending` reads that mark, never the disk. planned: the schema
+    steps above are not on the disk yet (a dry run): it only says so.
+    Returns (lines, whether it wrote).
+    """
+    if planned:
+        return [t("migrate.texts_planned")], False
+    if not briefs.step_due(state):
+        return [], False
+    paths = briefs.unimported(state)
+    if dry_run:
+        return [t("migrate.texts_due", n=len(paths))], False
+    from .storage import texts as texts_
+
+    L, done = [], 0
+    with state.transaction():  # one write for all of them, and the mark with them
+        for path in paths:
+            try:
+                briefs.texts(state, cfg).import_file(path, briefs.KIND, by=by, why="migrate")
+                done += 1
+            except FileNotFoundError:
+                L.append(t("gates.brief_not_found", path=path))
+            except texts_.REFUSED as e:
+                L.append(t("migrate.texts_refused", path=path, why=e))
+        with state.repository.connection(write=True) as db:
+            texts_.mark_step(db)
+    return [t("migrate.texts_done", n=done), *L], True
+
+
+def _run_schemas(state, cfg, dry_run=False, names=None):
+    """The schemas' steps and the move into the database (`run`'s first part).
 
     One way for every depot: its database (if any) exported to a work folder, its files of before laid beside them,
     the steps run there, the whole loaded into a new database, read back and compared, which then takes the old one's

@@ -10,7 +10,7 @@ from urllib.parse import quote_from_bytes
 
 from ..i18n import t
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
-from .texts import CHUNK_BASE
+from .texts import CHUNK_BASE, mark_step
 
 SCHEMA_VERSION = 4
 # Read only, for `depot2 migrate`, which moves them to today's: 2, before the JSON snapshots beside the rows; 3, before
@@ -308,6 +308,8 @@ class SQLiteRepository:
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
         self.create(self.path)
         self.enable_wal()
+        with self.connection(write=True) as db:  # born at today's storage schema: no brief of before to import
+            mark_step(db)
         return True
 
     def read(self, key, default=None):

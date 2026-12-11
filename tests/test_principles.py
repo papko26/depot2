@@ -13,7 +13,7 @@ from helpers import write_state as write_json
 from test_board import GateBase
 from test_extras import Base
 
-from depot2 import bundle, gates
+from depot2 import briefs, bundle, gates
 from depot2.principles import (
     Principles,
     banner_line,
@@ -597,20 +597,18 @@ class GatesTest(GateBase):
         o1 = s.add("голый", brief=bare)
         o2 = s.add("половина", brief=half)
         o3 = s.add("полный", brief=self.brief)
-        self.assertEqual(gates.checks_missing(bare), ["Сверка с кодом", "Проверка по принципам"])
-        self.assertEqual(gates.checks_missing(half), ["Проверка по принципам"])
-        self.assertEqual(gates.checks_missing(self.brief), [])
+        self.assertEqual(gates.checks_missing(slurp(bare)), ["Сверка с кодом", "Проверка по принципам"])
+        self.assertEqual(gates.checks_missing(slurp(half)), ["Проверка по принципам"])
+        self.assertEqual(gates.checks_missing(slurp(self.brief)), [])
         for head in (
             "### Проверка по принципам",
             "**Проверка по принципам (кратко)**",
             "## ПРОВЕРКА ПО  ПРИНЦИПАМ ДИЗАЙНА",
             "## Проверка по принципам",
         ):
-            self.assertEqual(
-                gates.checks_missing(write(self.t.dir, "h.md", f"## Сверка с кодом\n\n{head}\n")), [], head
-            )
+            self.assertEqual(gates.checks_missing(f"## Сверка с кодом\n\n{head}\n"), [], head)
         self.assertEqual(
-            gates.checks_missing(write(self.t.dir, "h.md", "## Сверка с кодом\n\n## Принципы\n")),
+            gates.checks_missing("## Сверка с кодом\n\n## Принципы\n"),
             ["Проверка по принципам"],
         )
         self.assertIn(
@@ -713,6 +711,9 @@ class GatesTest(GateBase):
             "не пройдены: открытые вопросы: 1 · три проверки: эскиз до правила",
         )  # a note never reads as unmet
         # an old car whose brief has the sections: nothing to note
+        briefs.meet(
+            self.t.state, self.t.cfg, self.brief, "test"
+        )  # the depot meets the file: its text enters the database
         full = dict(old, brief=self.brief)
         self.assertEqual((gates.dor_unmet(s, tr, car=full, track=t), gates.dor_notes(s, car=full)), ([], []))
         # car show and the board say it quietly
@@ -826,6 +827,6 @@ class BriefTextTest(unittest.TestCase):
     def test_the_brief_the_old_suites_use_passes_the_checks(self):
         d = tempfile.mkdtemp(prefix="team-brief-")
         try:
-            self.assertEqual(gates.checks_missing(write(d, "b.md", BRIEF_TEXT)), [])
+            self.assertEqual(gates.checks_missing(slurp(write(d, "b.md", BRIEF_TEXT))), [])
         finally:
             shutil.rmtree(d, ignore_errors=True)

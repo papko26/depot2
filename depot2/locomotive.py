@@ -19,15 +19,14 @@ with `tracks car set --model|--effort --why`); `agents start` prints them and it
 the pulled cars as its queue, in order.
 """
 
-import os
 import re
 
-from . import gates, i18n
+from . import briefs, gates, i18n
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars import views as car_views
-from .store import now_iso, read_text
+from .store import now_iso
 
 # What `car show`, `train` and the JSON say of a pulled car: handed in, in the run's hands now, waiting.
 MARKS = {"done": "✓", "hands": "▶", "waits": "○"}
@@ -121,11 +120,11 @@ def solo_of(tracks, t, c, cfg):
     return None
 
 
-def section_named(path, refs):
-    """Whether the brief at `path` has a heading (or a bold label at a line's start) that names one of `refs` as a
-    whole ref (tr-0001:3, not tr-0001:31).
+def section_named(state, path, refs):
+    """Whether the brief at `path` (its text in the database) has a heading (or a bold label at a line's start) that
+    names one of `refs` as a whole ref (tr-0001:3, not tr-0001:31).
     """
-    text = read_text(os.path.expanduser(path)) if path else None
+    text = briefs.read(state, path) if path else None
     if not text:
         return False
     rx = re.compile(r"(?<![\w:-])(?:%s)(?![\w-])" % "|".join(re.escape(r) for r in refs if r))  # noqa: UP031
@@ -370,9 +369,18 @@ class Coupling:
         lref, xref = ref_of(lt, lc), ref_of(xt, x)
         out = []
         if "brief" in items:
-            if not lc.get("brief") or not os.path.isfile(os.path.expanduser(lc["brief"])):
+            named, brief = briefs.of_ref(
+                self.tracks.state, lref
+            )  # the lead's brief by the one rule: its own, else its object's
+            if not named:
+                brief = briefs.brief_in([lc])
+            if not brief:
                 out.append(t("loco.no_brief", lead=lref))
-            elif not section_named(lc["brief"], [xref] + [m.get("from") for m in x.get("moved_from") or ()]):
+            elif briefs.read(self.tracks.state, brief) is None:
+                out.append(briefs.not_imported(brief))
+            elif not section_named(
+                self.tracks.state, brief, [xref] + [m.get("from") for m in x.get("moved_from") or ()]
+            ):
                 out.append(t("loco.no_section", ref=xref, lead=lref))
         if "questions" in items:
             qs = gates.open_questions([x])

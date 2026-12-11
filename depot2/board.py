@@ -6,7 +6,7 @@ train, its size, where it is, how long it has stood on its stage, and the next g
 and the acceptance have soft limits (`stack.slots`, `stack.post_max`).
 """
 
-from . import gates, headscan, i18n
+from . import briefs, gates, headscan, i18n
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -92,7 +92,7 @@ class Board:
             "where": where,
             "pr": next((r.get("pr") for r in recs if r.get("pr")), None),
             "branch": next((r.get("branch") for r in recs if r.get("branch")), None),
-            "brief": next((r.get("brief") for r in recs if r.get("brief")), None),
+            "brief": briefs.brief_in(recs),
             "moves": list(stage_lifecycle.MOVES.get(stage, ())),
             "merge": merge["id"] if merge else None,
             "gate": None,
@@ -116,7 +116,7 @@ class Board:
             repair={"of": own.get("repairs"), "bug": own.get("bug")} if own.get("kind") == "repair" else None,
         )
         if kind in ("car", "stack"):
-            d = gates.docs_state(recs, stage, ref=ref)
+            d = gates.docs_state(self.stk.state, recs, stage, ref=ref)
             it["docs"] = d if d["need"] else None
         if with_gates and kind in ("car", "stack"):
             if stage in ("sketch", "project"):

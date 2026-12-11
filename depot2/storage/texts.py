@@ -40,9 +40,11 @@ FETCH_ROWS = 256  # a query whose rows carry bodies (db check) is read this many
 # What a text is: the briefs, rules, documents, decisions, a round's input, a brainstorm's topic, an order's result,
 # the table of defects, a car's file; born in the depot: a round's or a reflection's texts, a character's, a merge
 # resolution, an archive of before.
+BRIEF_KIND = "brief"  # a car's or an object's brief (briefs.py)
+RULE_KIND = "rule"  # a rule of the depot (rules.py)
 KINDS = (
-    "brief",
-    "rule",
+    BRIEF_KIND,
+    RULE_KIND,
     "doc",
     "decisions",
     "input",
@@ -69,6 +71,33 @@ HEAD_COLUMNS = "key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gon
 
 class NotText(ValueError):
     """The bytes are not a text by the rule (not strict UTF-8, a NUL, over the limit): they stay a file."""
+
+
+# What stops a file from becoming a text, for every importer (the brief's meeting, the rules, the data step, `texts
+# put|sync`): not a text by the rule, or a file that cannot be read (permission, a directory...). A file that is not
+# there at all is a FileNotFoundError, which an importer may say apart.
+REFUSED = (NotText, OSError)
+# The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
+# has run: a depot born at this storage schema has it from its start (sqlite.py, remote.py), one moved from schema 3
+# gets it from the step.
+STEP_TEXTS = "data_step.texts"
+
+
+# The records that name a brief by path (storage/rows.py), written once for every query that asks who names one: a car
+# (`CAR_REFS`: the car, its track; its ref is `CAR_REF`) and a stack object. BRIEF_OWNERS: (brief, ref) of each.
+CAR_REFS = "cars c JOIN tracks t ON t.record_id=c.track_record_id"
+CAR_REF = "t.id || ':' || c.n"
+BRIEF_OWNERS = (
+    f"SELECT c.brief AS brief, {CAR_REF} AS ref FROM {CAR_REFS} WHERE c.brief IS NOT NULL AND c.brief<>'' "
+    "UNION SELECT brief, id FROM stack_objects WHERE brief IS NOT NULL AND brief<>''"
+)
+
+
+def mark_step(db):
+    """The one write of that mark, at a depot's birth and at the step's end: when, in the depot's own time format."""
+    from ..store import now_iso  # store imports storage: taken when called
+
+    db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES(?,?)", (STEP_TEXTS, now_iso()))
 
 
 def settings(cfg):

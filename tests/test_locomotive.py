@@ -101,6 +101,7 @@ class CarryTest(LocoBase):
         self.ok("tracks", "car", "set", "tr-0003:1", "--area", "tr-0002")
         with open(self.loco_brief, "a") as f:
             f.write("\n## tr-0003:1 из другого трека\n")
+        self.ok("texts", "sync")  # the changed file is met again: a new version of the brief
         err = self.refused("--set", 'locomotive.capacity={"*": 3}', "tracks", "car", "carry", "tr-0002:1", "tr-0003:1")
         self.assertIn(
             "tr-0002:1 не потянет tr-0003:1: ёмкость — tr-0002:1 уже тянет 3 из 3 (—: locomotive.capacity)", err

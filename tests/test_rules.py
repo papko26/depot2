@@ -173,7 +173,9 @@ class StartRulesTest(AgentsBase):
         self.assertEqual(
             out[files + 1 :],
             [
-                "правила: %s, %s" % (self.builders, self.review),  # noqa: UP031
+                "бриф, из базы: `depot2 texts show tr-0001:1 --version 1` (версия 1)",
+                "правила, из базы: `depot2 texts show %s --version 1` (версия 1), `depot2 texts show %s --version 1` (версия 1)"  # noqa: UP031
+                % (self.builders, self.review),
                 "⚠ правило %s не передано прогону: не файл .md" % notes,  # noqa: UP031
                 "⚠ правило %s не передано прогону: нет файла" % gone,  # noqa: UP031
                 "⚠ правило %s не передано прогону: вне web.docs.dirs" % secret,  # noqa: UP031
@@ -194,13 +196,14 @@ class StartRulesTest(AgentsBase):
         tilde = "~/docs/builders.md"
         with mock.patch.dict(os.environ, {"HOME": self.top}):  # a path from ~ is read as the home's
             out = self.started([tilde], dirs=["~/docs"], art=False)
-        self.assertEqual(out[-1], "правила: %s" % tilde)  # under the start's own line when artifacts.dir is off  # noqa: UP031
+        shown = os.path.join(self.top, "docs", "builders.md")  # a text's key: the path, `~` expanded
+        self.assertEqual(out[-1], "правила, из базы: `depot2 texts show %s --version 1` (версия 1)" % shown)  # noqa: UP031
         self.assertNotIn("файлы прогона", "\n".join(out))
         self.assertEqual(self.agents().get("ag-0001")["rules"], [tilde])
 
     def test_none_prints_nothing_and_records_nothing(self):
         out = self.started([])
-        self.assertEqual(out[-1], "файлы прогона: %s/tr-0001-1/" % self.art)  # noqa: UP031
+        self.assertEqual(out[-2], "файлы прогона: %s/tr-0001-1/" % self.art)  # noqa: UP031
         self.assertNotIn("правил", "\n".join(out))
         self.assertNotIn("rules", self.agents().get("ag-0001"))
         self.assertNotIn("rules", self.history("ag-0001"))
@@ -212,17 +215,18 @@ class StartRulesTest(AgentsBase):
             out[-1],
             "⚠ правило %s не передано прогону: web.docs.dirs пуст: ни один файл не показывается" % self.builders,  # noqa: UP031
         )
-        self.assertNotIn("правила:", "\n".join(out))
+        self.assertNotIn("правила, из базы", "\n".join(out))
         self.assertNotIn("rules", self.agents().get("ag-0001"))
 
     def test_in_english(self):
         with mock.patch.dict(os.environ, {"DEPOT2_LANG": "en"}):
             out = self.started([self.builders, os.path.join(self.docs, "gone.md")])
         self.assertEqual(
-            out[-3:],
+            out[-4:],
             [
                 "the run's files: %s/tr-0001-1/" % self.art,  # noqa: UP031
-                "rules: %s" % self.builders,  # noqa: UP031
+                "brief, read from the database: `depot2 texts show tr-0001:1 --version 1` (version 1)",
+                "rules, read from the database: `depot2 texts show %s --version 1` (version 1)" % self.builders,  # noqa: UP031
                 "⚠ rule %s not handed to the run: no file" % os.path.join(self.docs, "gone.md"),  # noqa: UP031
             ],
         )

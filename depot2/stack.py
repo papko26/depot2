@@ -12,7 +12,7 @@ ballots.json        the ballot queue: the rounds' points waiting for the owner, 
 import datetime
 import os
 
-from . import characters, effort, i18n
+from . import briefs, characters, effort, i18n
 from . import priority as pri
 from .i18n import is_word, t
 from .modules.railway.cars import labels as stage_labels
@@ -169,7 +169,9 @@ class Stack:
         if not self.STAGES:
             return None
         ref, car = (self.car_recs() if recs is None else recs).get(o["id"]) or (None, None)
-        return gates.docs_state([r for r in (car, o) if r is not None], self.stage_of(o), ref=ref or o["id"])
+        return gates.docs_state(
+            self.state, [r for r in (car, o) if r is not None], self.stage_of(o), ref=ref or o["id"]
+        )
 
     def stage_cell(self, o, recs=None):
         s = self.stage_of(o)
@@ -377,6 +379,7 @@ class Stack:
         if bad:
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         effort.check_size(size, self.cfg)
+        briefs.note(self.state, self.cfg, briefs.key_of(brief) if brief else None, by, self.notes)
         oid = self._new_id()
         obj = {
             "id": oid,
@@ -384,7 +387,7 @@ class Stack:
             "where": "queue",
             "branch": branch,
             "pr": pr,
-            "brief": os.path.abspath(os.path.expanduser(brief)) if brief else None,
+            "brief": briefs.key_of(brief) if brief else None,
             "depends_on": list(depends or ()),
             "status": status or t("stack.waiting"),
             "added": now_iso(),
@@ -539,7 +542,8 @@ class Stack:
         if handed:
             changed["dod"] = dict(o.get("dod") or {}, **handed)
         if "brief" in changed:
-            changed["brief"] = os.path.abspath(os.path.expanduser(changed["brief"]))
+            changed["brief"] = briefs.key_of(changed["brief"])
+            briefs.note(self.state, self.cfg, changed["brief"], "stack set", self.notes)
         if "autostart" in changed:
             changed["autostart"] = bool(changed["autostart"])
         if "priority" in changed:

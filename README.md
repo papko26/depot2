@@ -37,6 +37,7 @@ License 2.0 ([License](#license)).
 - [Executors](#executors)
 - [Storage and search](#storage-and-search)
 - [Texts](#texts)
+- [Briefs in the database](#briefs-in-the-database)
 - [The state's backup](#the-states-backup)
 - [JSON formats](#json-formats)
 - [Languages](#languages)
@@ -188,7 +189,7 @@ change, and a fresh run's marks of the PR by the principles; *acceptance* is the
 merge queue; *rolling* is merged and on its way out; *arrived* is in production. `depot2 car show` prints a car's
 history of moves; `depot2 board` (and the web view) shows every live car in the column of its stage.
 
-**Gates.** Moving into the build passes the DoR (definition of ready: the brief exists, no open question, its `after`
+**Gates.** Moving into the build passes the DoR (definition of ready: the brief exists — its text is in the database, [Briefs](#briefs-in-the-database) — no open question, its `after`
 is met, the *project* stage passed where required, the brief has the sections of the checks); moving into the
 acceptance passes the DoD (definition of done: CI, the heavy test run, the scan, screenshots, the principles' marks,
 the docs — each item on or off in `gates.dod`); with `gates.principles_by: check` a car enters the acceptance from the
@@ -508,11 +509,13 @@ only as a brief is: a real `.md` file inside `web.docs.dirs`, at most 2 MB of it
 `web.docs.dirs`, not there) is listed with the reason, and nothing of it is read. No request names a path: the list
 is the config's alone.
 
-`agents start` names them too, under the run's folder, for the orchestrator to hand to the run: a line
-`rules: <path>, <path>` with the files shown (the same check, reading nothing; each path as the config names it, in
-its order), also recorded in the agent (`rules`, in `agents show` and `agents --json`) and in its start's history
-row. A file not shown gets its own line, `⚠ rule <path> not handed to the run: <why>`; when `rules.files` names no
-file, the answer says nothing of rules.
+`agents start` (and `agents hand`) hands them on from the database: each file shown (the same check) comes in as a
+text of kind `rule`, or as a new version when it changed, and a line
+`rules, read from the database: `depot2 texts show <path> --version N` (version N), …` under the run's folder names the command
+that reads each and its version (the paths as the config names them, in their order); the paths are also recorded in the
+agent (`rules`, in `agents show` and `agents --json`) and in its start's history row. A file not shown, or one the
+database refuses (a binary, over `texts.max_bytes`), gets its own line, `⚠ rule <path> not handed to the run: <why>`;
+when `rules.files` names no file, the answer says nothing of rules.
 
 ## Connecting your project
 
@@ -655,7 +658,8 @@ window, the context ceiling `agents.ctx_max` (the run's context now, its last tu
 --why` passes them, recorded on the window. `depot2 agents role ag-N ROLE` keeps the run and the car in its hands
 and changes the role (a sketch, then its build) through that role's gates — on the locomotive a start's, a build
 going onto a line first; never to `check`, nor `agents carry` in it: a check is a new run of its own. Both print the message the orchestrator sends the run (its executor's message to a run
-that rests, e.g. SendMessage): the car, its title, its brief, what to do at its end. The depot still starts and stops
+that rests, e.g. SendMessage): the car, its title, its brief (the command that reads it from the database and its
+version: [Briefs](#briefs-in-the-database)), what to do at its end. The depot still starts and stops
 nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tracks-and-trains)) gets them as its
 queue, in order, in its role (one another live run works on stays there, said; one an earlier run of the locomotive
 handed in — moved on from it, or handed it back before its `agents stop` — is delivered and stays out, said with the
@@ -991,6 +995,32 @@ chunks anew, and `db check` compares them with the current versions. The export 
 data, no body), `texts/<key>` (each current body) and `texts-versions/<key>/<NNNN>` (each earlier one), as their
 bytes; a key from `/` lies below the folder `%2F`. Restoring from the export (its files in the depot's top, then
 `depot2 migrate`) brings every version back byte for byte, written out again and compared before the files leave.
+
+## Briefs in the database
+
+A car's or a stack object's brief is a text of the database (kind `brief`; its key is the path the record keeps in
+`brief`). The file stays the author's draft: depot2 never writes it. One rule brings it in: the depot meets the file,
+it enters (version 1); it meets it changed, a new version enters. It meets it
+- in the command that names it: `--brief PATH` of `tracks car add|set` and `stack add|set` (the line printed names the
+  version: `brief <path>: version 2`; the same command with the same path after an edit makes the new version), and
+  `texts put`;
+- in the command that hands it on: `agents start`, `next`, `role`, `resume` (the locomotive's tail is a `next`) and `hand`
+  all go the same way: the car's brief and the rules (`rules.files`) are met again, a changed file entering as a new
+  version, and the message to the run names the command that reads each, pinned to its version: `depot2 texts show
+  <car or object ref> --version N` for the brief (`texts show` leads a car's ref to its brief and to nothing else),
+  `depot2 texts show <path> --version N` for a rule. A file that stopped being a text leaves the last version, and the
+  message says so;
+- in `depot2 texts sync`, which takes the briefs the records name beside every text with a source;
+- once in `depot2 migrate` (the data step `texts`): every brief path the records name whose file exists and has no text
+  yet. Until then `migrate` counts as pending, as for any other step.
+
+The gates (the DoR's brief and checks, the sketch's `Docs:` line), the locomotive's sections of its pulled cars, `GET
+/api/brief/<ref>` (with the version, when and by whom) and the agents' hand-over read only the database: no command of
+reading opens a brief's file (the one place that looks at the disk is the gate's refusal, to tell `brief not found` from
+`brief not imported`). A car's brief is its own, else its stack object's, by one rule. A record whose brief has no text yet fails its DoR with `brief not imported: <command>`
+instead of passing silently; a file edited since the depot last met it shows its text as it was until a command above
+meets it. The search finds a brief by its words and answers with the cars and objects that name it (`refs`; `ref` is
+the first) instead of the path.
 
 ## The state's backup
 
