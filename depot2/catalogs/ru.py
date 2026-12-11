@@ -1791,7 +1791,10 @@ MESSAGES = {
     "config.worktree_needs": "agents.worktree требует merge.clone и merge.worktrees: главный клон и папку рабочих копий",
     "config.repo_unset": 'repo не задан: проект на GitHub, owner/name (config.json "repo" или --set repo=…)',
     "config.set_bad": "--set ждёт key=value, получено {item}",
-    "config.obsolete": "{where}: {name} устарел (платных проходов больше нет) и не читается; уберите его",
+    "config.obsolete": "{where}: {name} устарел ({why}) и не читается; уберите его",
+    "config.gone.paid_passes": "платных проходов больше нет",
+    "config.gone.queue_scan": "у очереди мерджа нет своего скана",
+    "config.gone.thoughts": "в ответе персонажа больше нет мыслей себе",
     "config.old_name_both": "{where}: {name} — старое имя {new}, а он тоже задан; {name} не читается; уберите его",
     "config.old_name": "{where}: {name} — старое имя {new}; прочитан как {new}; переименуйте",
     "config.usage_rate": "usage.{name} должен быть числом > 0",
@@ -4236,10 +4239,29 @@ MESSAGES = {
     "reflect.decision": "- {date} решение{where}: {text}",
     "reflect.decision_all": "- {date} решение{where} (для всех): {text}",
     "reflect.facts_owner": "## Что сделал владелец с твоей прошлой рефлексии",
-    "reflect.facts_rounds": "## Твои ответы в раундах с прошлой рефлексии (позиции, возражения)",
+    "reflect.facts_rounds": "## Твои ответы в раундах с прошлой рефлексии (все твои слова целиком и возражения тебе)",
+    "reflect.rounds_left_out": "(не вошли старейшие раунды: {n}; факты длиннее reflect.facts_max_chars)",
     "reflect.main_point": "- Твоя главная мысль: {text}",
-    "reflect.rebuttal_from": "- Ты возразил(а) {name} по {point}: {text}",
-    "reflect.rebuttal_to": "- {name} возразил(а) тебе по {point}: {text}",
+    "reflect.rebuttal_from": {
+        "m": "- Ты возразил {name} по {point}: {text}",
+        "f": "- Ты возразила {name} по {point}: {text}",
+    },
+    "reflect.rebuttal_to": {
+        "m": "- {name} возразил тебе по {point}: {text}",
+        "f": "- {name} возразила тебе по {point}: {text}",
+    },
+    "reflect.verdict": "- Твой вердикт: {verdict}",
+    "reflect.proposal": "- Твой новый пункт {id} «{title}» (ставка {stake}): {question}",
+    "reflect.bs_proposal": "- Твоё предложение брейншторма «{topic}»: {why}",
+    "reflect.order": (
+        "- Твой заказ (раунд {stage}): `{command}`; seeds: {seeds}; hardware: {hardware}; threshold: {threshold}; "
+        "forecast: {forecast}; why: {why}"
+    ),
+    "reflect.r2_positions": "- Раунд 2, твои позиции:",
+    "reflect.vote_line": "- Твой голос по брейншторму {proposal}: {vote}: {line}",
+    "reflect.vote.yes": "за",
+    "reflect.vote.no": "против",
+    "reflect.lock": "- Твой замок на {object}: условие: {condition}; зачем: {why}",
     "reflect.facts_stakes": "## Твои открытые ставки",
     "reflect.task": (
         "## Задача: рефлексия\nПрочитай свой автопортрет и факты выше и напиши новый "

@@ -10,6 +10,7 @@ import unittest
 import helpers
 from helpers import FAKE, HERE, slurp
 
+from depot2.i18n import t
 from depot2.round import round_ids
 from depot2.store import State
 
@@ -287,6 +288,16 @@ class CliTest(unittest.TestCase):
         msgs = drop_obsolete(over, "config.json")
         self.assertEqual(len(msgs), 2)
         self.assertEqual(over, {"reflect": {"facts_max_chars": 5}})
+        for m in msgs:  # the warning gives the right reason, not the paid passes'
+            self.assertIn(t("config.gone.thoughts"), m)
+            self.assertNotIn(t("config.gone.paid_passes"), m)
+
+    def test_every_removed_key_has_its_own_reason(self):
+        from depot2.config import OBSOLETE, WHY_GONE
+
+        self.assertEqual(sorted(k for k, new in OBSOLETE.items() if new is None), sorted(WHY_GONE))
+        for key in WHY_GONE.values():
+            t(key)  # in the catalog
 
     def test_the_merge_queues_old_scan_keys_are_read_as_the_gates_or_dropped(self):
         """The merge queue has no scan of its own: merge.scan and merge.scan_timeout_s are the old names of gates.scan

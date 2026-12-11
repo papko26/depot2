@@ -142,7 +142,9 @@ def task_r1(kind, points, cfg, turns, dirs, solo=False):
 
 
 def compact_answer(points, positions, max_comment=220):
-    """{pid: {position, stake, comment}} -> short lines in point order."""
+    """{pid: {position, stake, comment}} -> short lines in point order. max_comment None: every comment whole
+    (the reflection's facts: a character's own words reach it unclipped).
+    """
     out = []
     for p in points:
         a = positions.get(p["id"])
@@ -152,7 +154,7 @@ def compact_answer(points, positions, max_comment=220):
         if a["stake"]:
             s += " (%d)" % a["stake"]  # noqa: UP031
         if a.get("comment"):
-            s += ": " + _clip(a["comment"], max_comment)
+            s += ": " + (a["comment"].strip() if max_comment is None else _clip(a["comment"], max_comment))
         out.append("- " + s)
     return "\n".join(out) or t("prompts.no_positions")
 

@@ -12,7 +12,7 @@ this runs only when called. A reflection's prompts are texts of the depot's data
 import os
 import shutil
 
-from . import characters, effort, i18n, prompts, push, schema
+from . import characters, effort, extras, i18n, prompts, push, schema
 from .executors import (
     CallFailed,
     CallSpec,
@@ -96,59 +96,113 @@ def owner_facts(owner, dec):
     return "\n".join(lines) or t("prompts.none")
 
 
-def _round_extras(rj, rdir, state, cid):
-    """This character's main point and its rebuttals (its own and those aimed at it) in a round."""
-    lines = []
-    a1 = state.load(os.path.join(rdir, "answers", f"{cid}-r1.json")) or {}
+VOTE = i18n.Labels("reflect.vote", ("yes", "no"))
+
+
+def _said(state, rdir, cid, stage):
+    """The character's own answer of one pass (answers/<cid>-<stage>.json) as it gave it; {} when it gave none."""
+    return state.load(os.path.join(rdir, "answers", f"{cid}-{stage}.json")) or {}
+
+
+def _positions(points, answer):
+    """An answer's positions, stakes and comments in point order, every comment whole."""
+    by_id = {}
+    for it in answer.get("points") or []:
+        by_id.setdefault(it["id"], it)
+    return prompts.compact_answer(points, by_id, max_comment=None)
+
+
+def _order(o, stage):
+    return t("reflect.order", stage=stage, **{k: o.get(k, "") for k in extras.ORDER_FIELDS})
+
+
+def own_round(rj, rdir, state, cid, genders):
+    """Everything this character said in one round, whole, and nothing anybody else said but the rebuttals aimed
+    at it: its answer of every pass (positions with stakes and comments, main point, verdict, new points, brainstorm
+    proposal and votes, orders, lock) and its rebuttals. No clip here: the one bound is facts_max_chars on the whole
+    block (facts_text).
+    """
+    points = rj.get("points") or []
+    a1, a2, a3 = (_said(state, rdir, cid, s) for s in ("r1", "r2", "r3"))
+    lines = [_positions(points, a1)]
     if a1.get("main_point"):
         lines.append(t("reflect.main_point", text=a1["main_point"]))
+    if a1.get("verdict"):
+        lines.append(t("reflect.verdict", verdict=prompts.VERDICT_LABELS.get(a1["verdict"], a1["verdict"])))
+    new_ids = [p["id"] for p in points if p.get("source") == "proposal" and p.get("author") == cid]
+    for i, p in enumerate(a1.get("proposals") or []):
+        pid = new_ids[i] if i < len(new_ids) else "—"
+        lines.append(
+            t("reflect.proposal", id=pid, title=p["title"], question=p["question"], stake=int(p.get("stake") or 0))
+        )
+    bp = a1.get("brainstorm_proposal") or {}
+    if bp.get("topic") or bp.get("why") or bp.get("questions"):
+        lines.append(t("reflect.bs_proposal", topic=bp.get("topic", ""), why=bp.get("why", "")))
+        lines += ["  %d. %s" % (i, q) for i, q in enumerate(bp.get("questions") or [], 1)]  # noqa: UP031
+    if a1.get("order"):
+        lines.append(_order(a1["order"], 1))
+    if a2.get("points"):
+        lines += [t("reflect.r2_positions"), _positions(points, a2)]
+    for v in a2.get("brainstorm_votes") or []:
+        lines.append(
+            t("reflect.vote_line", proposal=v["proposal"], vote=VOTE.get(v["vote"], v["vote"]), line=v["line"])
+        )
+    if a2.get("order"):
+        lines.append(_order(a2["order"], 2))
     for rb in rj.get("rebuttals") or []:
         if rb.get("from") == cid:
-            key, other = "reflect.rebuttal_from", rb.get("to")
+            key, other, g = "reflect.rebuttal_from", rb.get("to"), genders.get(cid)
         elif rb.get("to") == cid:
-            key, other = "reflect.rebuttal_to", rb.get("from")
+            key, other, g = "reflect.rebuttal_to", rb.get("from"), genders.get(rb.get("from"))
         else:
             continue
-        lines.append(t(key, name=characters.name(other), point=rb.get("point", ""), text=rb.get("text", "")))
+        lines.append(t(key, gender=g, name=characters.name(other), point=rb.get("point", ""), text=rb.get("text", "")))
+    lock = a3.get("lock")
+    if lock:
+        lines.append(t("reflect.lock", object=lock["object"], condition=lock["condition"], why=lock["why"]))
     return lines
 
 
 def rounds_since(state, cid, since_iso):
-    """This character's answers in the rounds after its last reflection: positions, stakes, comments,
-    its main point and the rebuttals it wrote or got.
-    """
+    """This character's own words in the rounds after its last reflection, oldest round first (own_round)."""
     rd = state.rounds_dir()
     out = []
     since = to_utc(since_iso) if since_iso else None
+    gs = genders(state)
     for d in round_ids(state):
         rj = state.load(os.path.join(rd, d, "round.json"))
         if not rj or rj.get("status") != "done":
             continue
         if since and to_utc(rj["created"]) <= since:
             continue
-        fin = (rj.get("finals") or {}).get(cid) or {}
-        text = prompts.compact_answer(rj.get("points") or [], fin)
-        extra = _round_extras(rj, os.path.join(rd, d), state, cid)
-        out.append("### {}\n{}".format(rj["id"], "\n".join([text, *extra])))
+        lines = own_round(rj, os.path.join(rd, d), state, cid, gs)
+        out.append("### {}\n{}".format(rj["id"], "\n".join(lines)))
     return out
 
 
 def facts_text(state, cid, owner, dec, cap):
+    """The owner's acts, the character's rounds, its open stakes. Over cap, whole rounds give way, the oldest
+    first; the newest rounds and the open stakes stay. Only when no round is left and the text is still over cap
+    is it cut at its end.
+    """
     p = Persona(state, cid)
     led = Ledger(state)
     open_st = led.open_stakes(cid=cid)
-    parts = [t("reflect.facts_owner"), owner_facts(owner, dec), "", t("reflect.facts_rounds")]
-    parts += rounds_since(state, cid, p.meta().get("reflected_at")) or [t("prompts.none")]
-    parts += [
+    head = [t("reflect.facts_owner"), owner_facts(owner, dec), "", t("reflect.facts_rounds")]
+    tail = [
         "",
         t("reflect.facts_stakes"),
         "\n".join("- %s %s: %d" % (e.get("round"), e.get("point"), -e["amount"]) for e in open_st)  # noqa: UP031
         or t("prompts.none"),
     ]
-    text = "\n".join(parts)
-    if len(text) > cap:
-        text = text[:cap].rstrip() + "\n" + t("bundle.cut_mark")
-    return text
+    rounds = rounds_since(state, cid, p.meta().get("reflected_at"))
+    for left_out in range(len(rounds) + 1):
+        kept = rounds[left_out:]
+        note = [t("reflect.rounds_left_out", n=left_out)] if left_out else []
+        text = "\n".join(head + note + (kept or [t("prompts.none")]) + tail)
+        if len(text) <= cap:
+            return text
+    return text[:cap].rstrip() + "\n" + t("bundle.cut_mark")
 
 
 def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=False, source="reflect"):

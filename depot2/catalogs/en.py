@@ -1821,7 +1821,10 @@ MESSAGES = {
     "config.worktree_needs": "agents.worktree needs merge.clone and merge.worktrees: the main clone and the worktrees' folder",
     "config.repo_unset": 'repo is not set: the project on GitHub, owner/name (config.json "repo", or --set repo=…)',
     "config.set_bad": "--set wants key=value, got {item}",
-    "config.obsolete": "{where}: {name} is obsolete (the paid passes are gone) and ignored; remove it",
+    "config.obsolete": "{where}: {name} is obsolete ({why}) and ignored; remove it",
+    "config.gone.paid_passes": "the paid passes are gone",
+    "config.gone.queue_scan": "the merge queue has no scan of its own",
+    "config.gone.thoughts": "a character's answer has no thoughts to itself any more",
     "config.old_name_both": "{where}: {name} is the old name of {new}, which is set too; {name} ignored; remove it",
     "config.old_name": "{where}: {name} is the old name of {new}; used as {new}; rename it",
     "config.usage_rate": "usage.{name} must be a number > 0",
@@ -4326,10 +4329,25 @@ MESSAGES = {
     "reflect.decision": "- {date} decision{where}: {text}",
     "reflect.decision_all": "- {date} decision{where} (for everyone): {text}",
     "reflect.facts_owner": "## What the owner did since your last reflection",
-    "reflect.facts_rounds": "## Your answers in the rounds since your last reflection (positions, objections)",
+    "reflect.facts_rounds": (
+        "## Your answers in the rounds since your last reflection (all you said, whole, and the objections to you)"
+    ),
+    "reflect.rounds_left_out": "(the {n} oldest round(s) left out: the facts were over reflect.facts_max_chars)",
     "reflect.main_point": "- Your main point: {text}",
     "reflect.rebuttal_from": "- You objected to {name} on {point}: {text}",
     "reflect.rebuttal_to": "- {name} objected to you on {point}: {text}",
+    "reflect.verdict": "- Your verdict: {verdict}",
+    "reflect.proposal": "- Your new point {id} «{title}» (stake {stake}): {question}",
+    "reflect.bs_proposal": "- Your brainstorm proposal «{topic}»: {why}",
+    "reflect.order": (
+        "- Your order (round {stage}): `{command}`; seeds: {seeds}; hardware: {hardware}; threshold: {threshold}; "
+        "forecast: {forecast}; why: {why}"
+    ),
+    "reflect.r2_positions": "- Round 2, your positions:",
+    "reflect.vote_line": "- Your vote on the brainstorm {proposal}: {vote}: {line}",
+    "reflect.vote.yes": "yes",
+    "reflect.vote.no": "no",
+    "reflect.lock": "- Your lock on {object}: condition: {condition}; why: {why}",
     "reflect.facts_stakes": "## Your open stakes",
     "reflect.task": (
         "## Task: reflection\nRead your self-portrait and the facts above and write the new "

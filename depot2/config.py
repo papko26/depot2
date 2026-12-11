@@ -81,7 +81,7 @@ DEFAULTS = {
         "budget_mtok": 0.28,
         "timeout_s": 900,
         "portrait_max_chars": 3000,
-        "facts_max_chars": 12000,
+        "facts_max_chars": 12000,  # the one bound on a reflection's facts: over it, whole rounds give way, oldest first
         "summary_en_max_chars": 1500,
     },
     "round": {
@@ -362,6 +362,14 @@ OBSOLETE = {
     "thoughts_in_prompt": None,  # how many latest thoughts the character prompt listed
     "reflect.thoughts": None,  # how many thoughts a reflection read
 }
+# Why each removed key (None above) is gone: the catalog key of the reason its warning gives.
+WHY_GONE = {
+    "deep_levels": "config.gone.paid_passes",
+    "merge.scan_args": "config.gone.queue_scan",
+    "merge.trial_scan_args": "config.gone.queue_scan",
+    "thoughts_in_prompt": "config.gone.thoughts",
+    "reflect.thoughts": "config.gone.thoughts",
+}
 USD_KEYS = (
     ("free", "budget_usd_r1", "budget_mtok_r1"),
     ("free", "budget_usd_r2", "budget_mtok_r2"),
@@ -447,7 +455,7 @@ def drop_obsolete(over, where, warn=None):
             continue
         val = _pop(over, key)
         if new is None:
-            msgs.append(t("config.obsolete", where=where, name=key))
+            msgs.append(t("config.obsolete", where=where, name=key, why=t(WHY_GONE[key])))
         elif _has(over, new):
             msgs.append(t("config.old_name_both", where=where, name=key, new=new))
         else:
