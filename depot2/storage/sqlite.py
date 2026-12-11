@@ -393,7 +393,7 @@ class SQLiteRepository:
             key,
             "portrait_versions"
             if key.endswith("/portraits")
-            else "character_thoughts"
+            else "character_thoughts"  # history only: old thoughts, no longer written
             if key.endswith("/thoughts")
             else "history_records",
         )

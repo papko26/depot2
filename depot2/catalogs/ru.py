@@ -4236,7 +4236,10 @@ MESSAGES = {
     "reflect.decision": "- {date} решение{where}: {text}",
     "reflect.decision_all": "- {date} решение{where} (для всех): {text}",
     "reflect.facts_owner": "## Что сделал владелец с твоей прошлой рефлексии",
-    "reflect.facts_rounds": "## Твои позиции в раундах с прошлой рефлексии",
+    "reflect.facts_rounds": "## Твои ответы в раундах с прошлой рефлексии (позиции, возражения)",
+    "reflect.main_point": "- Твоя главная мысль: {text}",
+    "reflect.rebuttal_from": "- Ты возразил(а) {name} по {point}: {text}",
+    "reflect.rebuttal_to": "- {name} возразил(а) тебе по {point}: {text}",
     "reflect.facts_stakes": "## Твои открытые ставки",
     "reflect.task": (
         "## Задача: рефлексия\nПрочитай свой автопортрет и факты выше и напиши новый "

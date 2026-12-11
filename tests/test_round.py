@@ -12,7 +12,7 @@ from depot2.bundle import parse_points
 from depot2.executors import CallFailed, FatalError
 from depot2.ledger import Ledger, LedgerError
 from depot2.persona import Persona
-from depot2.reflect import changes_since, reflect
+from depot2.reflect import changes_since, reflect, rounds_since
 from depot2.report import order_points, render
 from depot2.round import RoundAborted, run_round, saved_answers, trim_to
 
@@ -195,6 +195,29 @@ class RoundTest(unittest.TestCase):
         systems = {c[3].system_path for c in r2}
         self.assertEqual(len(systems), 1)
         self.assertIn("Итоги раунда 1", next(c[3].system for c in r2))
+
+    def test_reflection_facts_carry_rebuttals_and_main_point(self):
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")], main="builder-main-point"),
+                ("counter", "r1"): ans([("B49", "agree", 1, "")], main="counter-main-point"),
+                ("counter", "r2"): {
+                    "points": [{"id": "B49", "position": "disagree", "stake": 2, "comment": "c"}],
+                    "rebuttals": [{"to": "builder", "point": "B49", "text": "rebuttal-by-counter"}],
+                },
+            }
+        )
+        st = self.t.state
+        b = "\n".join(rounds_since(st, "builder", None))
+        self.assertIn("builder-main-point", b)
+        self.assertIn("rebuttal-by-counter", b)  # aimed at it
+        self.assertNotIn("counter-main-point", b)
+        c = "\n".join(rounds_since(st, "counter", None))
+        self.assertIn("counter-main-point", c)
+        self.assertIn("rebuttal-by-counter", c)  # its own
+        self.assertNotIn("builder-main-point", c)
+        k = "\n".join(rounds_since(st, "keeper", None))
+        self.assertNotIn("rebuttal-by-counter", k)  # between two others
 
     def test_round1_system_prompt_is_shared(self):
         r, runner = self.play({})

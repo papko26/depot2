@@ -358,6 +358,9 @@ OBSOLETE = {
     "merge.scan_timeout_s": "gates.scan_timeout_s",
     "merge.scan_args": None,  # the queue's scan of the worktree before its push
     "merge.trial_scan_args": None,  # the queue's scan of a trial's push
+    # a character's answer no longer has "thoughts to itself": nothing asks for them, nothing shows them
+    "thoughts_in_prompt": None,  # how many latest thoughts the character prompt listed
+    "reflect.thoughts": None,  # how many thoughts a reflection read
 }
 USD_KEYS = (
     ("free", "budget_usd_r1", "budget_mtok_r1"),

@@ -4326,7 +4326,10 @@ MESSAGES = {
     "reflect.decision": "- {date} decision{where}: {text}",
     "reflect.decision_all": "- {date} decision{where} (for everyone): {text}",
     "reflect.facts_owner": "## What the owner did since your last reflection",
-    "reflect.facts_rounds": "## Your positions in the rounds since your last reflection",
+    "reflect.facts_rounds": "## Your answers in the rounds since your last reflection (positions, objections)",
+    "reflect.main_point": "- Your main point: {text}",
+    "reflect.rebuttal_from": "- You objected to {name} on {point}: {text}",
+    "reflect.rebuttal_to": "- {name} objected to you on {point}: {text}",
     "reflect.facts_stakes": "## Your open stakes",
     "reflect.task": (
         "## Task: reflection\nRead your self-portrait and the facts above and write the new "

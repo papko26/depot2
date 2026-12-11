@@ -280,6 +280,14 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("deep_levels", cfg)
         self.assertNotIn("deep_dirs", cfg)
 
+    def test_the_removed_thought_settings_are_dropped_with_a_warning(self):
+        from depot2.config import drop_obsolete
+
+        over = {"thoughts_in_prompt": 10, "reflect": {"thoughts": 30, "facts_max_chars": 5}}
+        msgs = drop_obsolete(over, "config.json")
+        self.assertEqual(len(msgs), 2)
+        self.assertEqual(over, {"reflect": {"facts_max_chars": 5}})
+
     def test_the_merge_queues_old_scan_keys_are_read_as_the_gates_or_dropped(self):
         """The merge queue has no scan of its own: merge.scan and merge.scan_timeout_s are the old names of gates.scan
         and gates.scan_timeout_s (they carry the value), merge.scan_args and merge.trial_scan_args are dropped; a
