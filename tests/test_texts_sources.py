@@ -15,6 +15,7 @@ from depot2.storage.texts import EXPORT_SKIP_KINDS, Texts, export_items
 class SourcesTest(_Depot):
     def setUp(self):
         super().setUp()
+        self.files = os.path.realpath(self.files)  # the cars' folder is read by its real path (macOS: /private/var)
         self.docs = os.path.join(self.files, "docs")
         self.art = os.path.join(self.files, "cars")
         os.makedirs(self.art)
