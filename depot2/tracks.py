@@ -786,21 +786,13 @@ class Tracks:
         nt, nc = self.car("{}:{}".format(src["id"], n))
         return nc["n"] if not m and nt is t else "{}:{}".format(nt["id"], nc["n"])
 
-    def meet_brief(self, path, by):
-        """The depot meets the brief's file (briefs.py): it enters the database, or as a new version when it changed;
-        the line that names the version is the command's.
-        """
-        line = briefs.meet(self.state, self.cfg, path, by)
-        if line:
-            self.stage_lines.append(line)
-
     def car_add(self, tid, title, at=None, **kw):
         t = self.get(tid)
         c = self._new_car(t, title, **kw)
-        self.meet_brief(c.get("brief"), kw.get("by", "tracks car add"))
         self.check_refs(c["after"], t, own=c["n"])
         c["after"] = list(dict.fromkeys(self.after_ref(r, t) for r in c["after"]))
         self._place_car(t, c, at)
+        briefs.note(self.state, self.cfg, c.get("brief"), kw.get("by", "tracks car add"), self.stage_lines)
         self._save(
             "car_add",
             tid,
@@ -968,7 +960,7 @@ class Tracks:
                 self.stack.set(c["st"], spent_mtok=float(spent_mtok))
         if brief is not None:
             c["brief"] = changed["brief"] = os.path.abspath(os.path.expanduser(brief))
-            self.meet_brief(c["brief"], by)
+            briefs.note(self.state, self.cfg, c["brief"], by, self.stage_lines)
         if branch is not None:
             c["branch"] = changed["branch"] = branch
             if forced:

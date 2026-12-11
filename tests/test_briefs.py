@@ -4,6 +4,7 @@ the database and never open the file; the data step `texts` of `migrate` imports
 the search finds a car by the words of its brief.
 """
 
+import contextlib
 import os
 from unittest import mock
 
@@ -14,15 +15,22 @@ from test_board import GateBase
 from depot2 import briefs, gates, migrate
 from depot2.stack import Stack
 from depot2.storage.search import search
+from depot2.storage.sqlite import STEP_TEXTS
 from depot2.storage.texts import Texts
 from depot2.tracks import Tracks
 
 SECTIONS = "# бриф\n\n## Сверка с кодом\n\n## Проверка по принципам\n"
 
 
-def before_the_step():
-    """The records name their briefs' paths, the database holds no text of them: the depot as it was before the step."""
-    return mock.patch.object(briefs, "meet", return_value=None)
+@contextlib.contextmanager
+def before_the_step(state):
+    """The records name their briefs' paths, the database holds no text of them and the step has not run: the depot
+    as it was before the step.
+    """
+    with mock.patch.object(briefs, "meet", return_value=None):
+        yield
+    with state.repository.connection(write=True) as db:
+        db.execute("DELETE FROM metadata WHERE key=?", (STEP_TEXTS,))
 
 
 def rewrite(path, text):
@@ -87,7 +95,7 @@ class BriefTest(GateBase):
         self.assertEqual(gates.dor_unmet(s, None, obj=s.get("st-0001")), [])
 
     def test_a_brief_not_imported_is_said_not_passed(self):
-        with before_the_step():
+        with before_the_step(self.t.state):
             o = Stack(self.t.state, self.t.cfg).add("эскиз", brief=self.brief)
         s = Stack(self.t.state, self.t.cfg)
         self.assertEqual(
@@ -134,22 +142,23 @@ class MigrateTextsTest(GateBase):
         rewrite(b, SECTIONS + "\nвторой\n")
         s = Stack(self.t.state, self.t.cfg)
         gone = os.path.join(self.t.dir, "gone.md")
-        with before_the_step():  # a depot from before the step: the records name the paths, the database no text
+        with before_the_step(
+            self.t.state
+        ):  # a depot from before the step: the records name the paths, the database no text
             s.add("один", brief=a)
             s.add("два", brief=b)
             s.add("три", brief=a)
             s.add("нет файла", brief=gone)
-        self.assertEqual(
-            briefs.unimported(self.t.state), sorted([a, b])
-        )  # the path whose file is gone waits for nothing
+        self.assertEqual(briefs.unimported(self.t.state), sorted([a, b, gone]))
         self.assertTrue(migrate.pending(self.t.state))
         rc, out, err = self.team("migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
-        self.assertIn("к импорту 2", out)
+        self.assertIn("к импорту 3", out)
         self.assertTrue(migrate.pending(self.t.state))  # a dry run writes nothing
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         self.assertIn("импортировано 2", out)
+        self.assertIn(f"бриф не найден: {gone}", out)  # said, not waited for: the step ran
         self.assertFalse(migrate.pending(self.t.state))
         self.assertEqual([h["key"] for h in Texts(self.t.state.repository).listing("brief")], sorted([a, b]))
         rc, out, err = self.team("migrate")  # once: the second run has nothing to do
@@ -158,19 +167,74 @@ class MigrateTextsTest(GateBase):
         self.assertEqual({h["version"] for h in Texts(self.t.state.repository).listing("brief")}, {1})
 
     def test_the_first_writing_command_does_it_before_itself(self):
-        with before_the_step():
+        with before_the_step(self.t.state):
             Stack(self.t.state, self.t.cfg).add("один", brief=self.brief)
         rc, out, err = self.team("stack", "set", "st-0001", "--note", "запись")
         self.assertEqual(rc, 0, err)
         self.assertIn("импортировано 1", err + out)
         self.assertEqual(Texts(self.t.state.repository).head(self.brief)["version"], 1)
 
+    def test_a_refused_file_does_not_keep_the_depot_waiting(self):
+        bad = os.path.join(self.t.dir, "bad.md")
+        with open(bad, "wb") as f:
+            f.write(b"\xff\xfe\0 not a text")
+        with before_the_step(self.t.state):
+            Stack(self.t.state, self.t.cfg).add("не текст", brief=bad)
+        self.assertTrue(migrate.pending(self.t.state))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("не импортирован", out)
+        self.assertFalse(migrate.pending(self.t.state))  # the mark, not the disk
+        self.assertEqual(self.team("stack")[0], 0)
+
+    def test_a_file_written_after_its_record_does_not_stop_the_reading_commands(self):
+        later = os.path.join(self.t.dir, "later.md")
+        self.team("stack", "add", "--title", "Раньше файла", "--brief", later)  # no file yet: nothing imported
+        self.assertFalse(migrate.pending(self.t.state))  # a depot born at this schema has the mark
+        rewrite(later, SECTIONS)
+        self.assertFalse(migrate.pending(self.t.state))
+        self.assertEqual(self.team("stack")[0], 0)
+        self.assertEqual(self.team("board")[0], 0)
+        self.assertIn(
+            "бриф не импортирован",
+            " ".join(gates.dor_unmet(Stack(self.t.state, self.t.cfg), None, obj={"id": "x", "brief": later})),
+        )
+
+    def test_texts_max_bytes_from_the_config_rules_every_import(self):
+        big = os.path.join(self.t.dir, "big.md")
+        rewrite(big, "# бриф\n" + "строка\n" * 100)
+        with before_the_step(self.t.state):
+            Stack(self.t.state, self.t.cfg).add("большой", brief=big)
+        rc, out, err = self.team("--set", "texts.max_bytes=100", "migrate")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("не импортирован", out)
+        self.assertIsNone(Texts(self.t.state.repository).head(big))
+
+
+class AtomicTest(GateBase):
+    def test_a_car_add_that_fails_leaves_no_text(self):
+        Tracks(self.t.state, self.t.cfg).add("Работа")
+        rc, _, err = self.team(
+            "tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief, "--after", "9"
+        )
+        self.assertEqual(rc, 1, err)
+        self.assertIsNone(Texts(self.t.state.repository).head(self.brief))
+        self.assertEqual(self.team("tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief)[0], 0)
+        self.assertEqual(Texts(self.t.state.repository).head(self.brief)["version"], 1)
+
+    def test_a_car_set_that_fails_after_the_brief_leaves_no_text(self):
+        Tracks(self.t.state, self.t.cfg).add("Работа")
+        self.team("tracks", "car", "add", "tr-0001", "--title", "вагон")
+        rc, _, err = self.team("tracks", "car", "set", "tr-0001:0", "--brief", self.brief, "--st", "st-9999")
+        self.assertEqual(rc, 1, err)
+        self.assertIsNone(Texts(self.t.state.repository).head(self.brief))
+
 
 class HandOverTest(QueueBase):
     def test_the_start_names_the_brief_and_its_version_and_the_next_one_a_changed_file(self):
         rc, out, err = self.team("agents", "start", "tr-0001:1", "--role", "sketch", "--usage", "0.5")
         self.assertEqual(rc, 0, err)
-        self.assertIn(f"бриф, из базы: `depot2 texts show {self.brief}` (версия 1)", out)
+        self.assertIn("бриф, из базы: `depot2 texts show tr-0001:1 --version 1` (версия 1)", out)
         rewrite(self.brief, BRIEF_TEXT + "\n## Новое\n")
         aid = "ag-0001"
         self.clock.m = 5
@@ -178,7 +242,7 @@ class HandOverTest(QueueBase):
         self.ok("agents", "attach", aid, RUN)
         out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
         self.assertIn(f"бриф {self.brief}: версия 2", out)  # met again at the hand-over: a new version
-        self.assertIn(f"прочитай командой `depot2 texts show {self.brief}` (версия 2)", out)
+        self.assertIn("прочитай командой `depot2 texts show tr-0001:1 --version 2` (версия 2)", out)
         shown = self.ok("texts", "show", self.brief)
         self.assertIn("## Новое", shown)
 

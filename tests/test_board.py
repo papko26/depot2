@@ -88,7 +88,7 @@ class DorTest(GateBase):
             s = self.stk()
             return gates.dor_unmet(s, None, obj=s.get(oid))
 
-        self.assertEqual(un("st-0001"), [f"бриф не импортирован: depot2 texts put {missing} --kind brief"])
+        self.assertEqual(un("st-0001"), [f"бриф не найден: {missing}"])
         self.assertEqual(
             un("st-0002"), ["проект обязателен (размер L), этапа «проект» не было (depot2 car stage … project)"]
         )

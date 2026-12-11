@@ -275,7 +275,7 @@ class RunFolderTest(AgentsBase):
         out = self.started("tr-0001:1", "build")
         self.assertEqual(out.splitlines()[0], "ag-0001")
         self.assertEqual(out.splitlines()[-2], "файлы прогона: %s/tr-0001-1/" % self.art)  # noqa: UP031
-        self.assertEqual(out.splitlines()[-1], "бриф, из базы: `depot2 texts show %s` (версия 1)" % self.brief)  # noqa: UP031
+        self.assertEqual(out.splitlines()[-1], "бриф, из базы: `depot2 texts show tr-0001:1 --version 1` (версия 1)")
         folder = os.path.join(self.art, "tr-0001-1")
         self.assertTrue(os.path.isdir(folder))
         self.assertEqual((mode(self.art), mode(folder)), (0o700, 0o700))

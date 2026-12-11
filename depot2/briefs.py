@@ -9,16 +9,13 @@ the file: a brief whose path has no text yet is a gate's «brief not imported: <
 
 import contextlib
 import os
-import stat
 
 from . import i18n
-from .config import DEFAULTS
 from .i18n import t
+from .storage.sqlite import STEP_TEXTS
 from .storage.texts import NotText, Texts, key_of
 
 KIND = "brief"
-# The tables of records that name a brief by path (storage/rows.py): the cars of the tracks, the stack's objects.
-RECORD_TABLES = ("cars", "stack_objects")
 
 
 def texts(state, cfg=None):
@@ -32,18 +29,6 @@ def read(state, path):
     return tx.read(key_of(path)) if tx is not None else None
 
 
-def read_many(state, paths):
-    """{path: body} of the paths that have a text, one query a few hundred at a time (a board's briefs): the bodies
-    wait in the unit of work's cache, so the gates' own reads of them cost nothing more.
-    """
-    tx = texts(state)
-    if tx is None:
-        return {}
-    keys = {p: key_of(p) for p in dict.fromkeys(paths) if p}
-    found = tx.read_many(keys.values())
-    return {p: found[k] for p, k in keys.items() if k in found}
-
-
 def head(state, path):
     """The brief's head (version, when, by whom, source...), or None when it is not imported."""
     tx = texts(state) if path else None
@@ -55,14 +40,27 @@ def import_command(path):
     return i18n.command("texts put %s --kind %s" % (key_of(path), KIND))  # noqa: UP031
 
 
-def show_command(path):
-    """The command a run types to read a brief or a rule from the database."""
-    return i18n.command("texts show " + key_of(path))
+def show_command(target, version=None):
+    """The command a run types to read a text from the database: `target` is a car's or an object's ref (its brief) or
+    a path (a rule); `version` pins the version named to the run.
+    """
+    return i18n.command("texts show %s%s" % (target, " --version %s" % version if version else ""))  # noqa: UP031
 
 
 def not_imported(path):
-    """A gate's words for a brief that is named but has no text."""
+    """A gate's words for a brief that is named but has no text: no such file (looked at only now, when there is no
+    text), or a file the depot has not met yet, with the command that imports it.
+    """
+    if not os.path.isfile(os.path.expanduser(path)):
+        return t("gates.brief_not_found", path=path)
     return t("gates.brief_not_imported", path=path, cmd=import_command(path))
+
+
+def note(state, cfg, path, by, lines):
+    """meet(), its line (the version) appended to the command's `lines`."""
+    line = meet(state, cfg, path, by)
+    if line:
+        lines.append(line)
 
 
 def meet(state, cfg, path, by, why=None):
@@ -105,33 +103,43 @@ def of_ref(state, ref):
     return row[0] if row and row[0] else None
 
 
+def step_done(db):
+    """The data step `texts` has run on this database (its metadata key); asked inside a connection."""
+    return db.execute("SELECT 1 FROM metadata WHERE key=?", (STEP_TEXTS,)).fetchone() is not None
+
+
+def mark_step(db, at):
+    """The step has run: once, whatever it found; `pending` reads this and not the disk."""
+    db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES(?,?)", (STEP_TEXTS, at))
+
+
 def unimported(state):
-    """The brief paths the records name that have no text and whose file exists: what `migrate` has yet to import
-    (one query, a disk look only at a path with no text: none once they are in). A path whose file is gone has
-    nothing to import: the gate says so.
-    """
+    """The brief paths the records name that have no text, from the database alone (no disk look)."""
     if not state.is_sqlite or not state.repository.available():
         return []
     with state.repository.connection() as db:
         if not state.repository.keeps_texts():
             return []
-        rows = db.execute(
-            "SELECT b.brief FROM (SELECT brief FROM cars UNION SELECT brief FROM stack_objects) b "
-            "WHERE b.brief IS NOT NULL AND b.brief<>'' AND NOT EXISTS (SELECT 1 FROM texts x WHERE x.key=b.brief) "
-            "ORDER BY 1"
-        ).fetchall()
-    return [r[0] for r in rows if _importable(r[0])]
+        return [
+            r[0]
+            for r in db.execute(
+                "SELECT b.brief FROM (SELECT brief FROM cars UNION SELECT brief FROM stack_objects) b "
+                "WHERE b.brief IS NOT NULL AND b.brief<>'' "
+                "AND NOT EXISTS (SELECT 1 FROM texts x WHERE x.key=b.brief) ORDER BY 1"
+            ).fetchall()
+        ]
 
 
-def _importable(path):
-    """The path is a regular file within texts.max_bytes (stat only): one that is not stays a file, and the migration
-    must not wait for what the database refuses.
+def step_due(state):
+    """The data step `texts` is due: it has not run on this database, and a record names a brief with no text. Two
+    queries, none of the disk; a step that ran stays done whatever the records name later (a gate says the rest).
     """
-    try:
-        st = os.stat(path)
-    except OSError:
+    if not state.is_sqlite or not state.repository.available():
         return False
-    return stat.S_ISREG(st.st_mode) and st.st_size <= DEFAULTS["texts"]["max_bytes"]
+    with state.repository.connection() as db:
+        if not state.repository.keeps_texts() or step_done(db):
+            return False
+    return bool(unimported(state))
 
 
 def named(state):

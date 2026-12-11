@@ -273,6 +273,7 @@ MESSAGES = {
     ),
     "migrate.storage_3": "снимок JSON каждого документа и тело каждого события рядом с его строками",
     "migrate.storage_4": "таблицы текстов, один индекс поиска по записям и текстам",
+    "migrate.in_briefs": "{v}, брифов, которые называют записи, ещё нет в базе",
     "migrate.texts_planned": "брифы, которые называют записи, попадут в базу (после шагов выше)",
     "migrate.texts_due": "брифы, которые называют записи, попадут в базу: к импорту {n}",
     "migrate.texts_done": "брифы, которые называют записи, в базе: импортировано {n}",
@@ -697,7 +698,6 @@ MESSAGES = {
     "agents.hand_head": (
         "Ты принимаешь локомотив {lead} «{title}» у {id} ({why}): та же ветка, тот же PR, та же папка прогона."
     ),
-    "agents.hand_brief": "{words}",
     "agents.hand_branch": "Ветка: {branch}{pr}.",
     "agents.hand_files": "Папка прогона: {folder}.",
     "agents.hand_worktree": "Рабочая копия: {path}.",
@@ -2380,6 +2380,7 @@ MESSAGES = {
     "gates.checks_missing": "в брифе нет разделов трёх проверок: {sections} ({depot2} principles checks)",
     "gates.checks_no_brief": "три проверки: нет брифа, нечего проверить",
     "gates.no_brief": "нет брифа",
+    "gates.brief_not_found": "бриф не найден: {path}",
     "gates.brief_not_imported": "бриф не импортирован: {cmd}",
     "gates.open_questions": "открытые вопросы: {n} ({list})",
     "gates.after_unmet": "after не выполнен: {blockers}",

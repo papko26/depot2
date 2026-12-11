@@ -396,8 +396,15 @@ def inside(real, dirs):
     return False
 
 
-def safe_md(path, dirs, base=DOCS_BASE):
-    if not isinstance(path, str) or not path or "\0" in path or len(path) > 1024 or not dirs:
+MAX_PATH = 1024  # a path longer than this (characters) is never served: the limit of what a request may name
+
+
+def served_md(path, dirs, base=DOCS_BASE):
+    """The real path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
+    it): inside the read dirs, else None. safe_md adds that the file is there; a brief's bytes are in the database, so
+    its view asks only this.
+    """
+    if not isinstance(path, str) or not path or "\0" in path or len(path) > MAX_PATH or not dirs:
         return None
     p = os.path.expanduser(path.strip())
     if not os.path.isabs(p):
@@ -405,24 +412,12 @@ def safe_md(path, dirs, base=DOCS_BASE):
             return None
         p = os.path.join(os.path.expanduser(base), p)
     real = os.path.realpath(p)
-    if not real.endswith(".md") or not os.path.isfile(real) or not inside(real, dirs):
-        return None
-    return real
+    return real if real.endswith(".md") and inside(real, dirs) else None
 
 
-def served_md(path, dirs, base=DOCS_BASE):
-    """Whether a brief's path is one the web view serves: a .md whose real path is inside the read dirs. As safe_md, by
-    the path alone: the file's bytes are in the database, and nothing here opens it.
-    """
-    if not isinstance(path, str) or not path or "\0" in path or len(path) > 1024 or not dirs:
-        return False
-    p = os.path.expanduser(path.strip())
-    if not os.path.isabs(p):
-        if not base:
-            return False
-        p = os.path.join(os.path.expanduser(base), p)
-    real = os.path.realpath(p)
-    return real.endswith(".md") and inside(real, dirs)
+def safe_md(path, dirs, base=DOCS_BASE):
+    real = served_md(path, dirs, base)
+    return real if real and os.path.isfile(real) else None
 
 
 def url_doc(rel, dirs, base=DOC_BASE):
@@ -839,16 +834,17 @@ class Server(http.server.ThreadingHTTPServer):
         path = j.get("brief")
         if not path:
             raise NotFound(i18n.t("webui.no_brief", ref=ref))
-        if not served_md(path, self.read_dirs, self.docs_base):  # by its path alone: the file is not opened
+        if served_md(path, self.read_dirs, self.docs_base) is None:  # by its path alone: the file is not opened
             raise NotFound(i18n.t("webui.brief_not_served", path=path))
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
         if text is None:
             raise NotFound(i18n.t("webui.brief_not_imported", ref=ref, cmd=briefs.import_command(path)))
+        data = text.encode("utf-8")  # MAX_DOC is in bytes: cut there, at a whole character
         return {
             "ref": ref,
             "path": path,
-            "text": text[:MAX_DOC],
-            "cut": len(text) > MAX_DOC,
+            "text": data[:MAX_DOC].decode("utf-8", errors="ignore"),
+            "cut": len(data) > MAX_DOC,
             "version": h["version"],
             "at": h["at"],
             "by": h["by"],

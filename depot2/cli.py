@@ -132,17 +132,18 @@ def _texts_given(ags):
     command to type and the version of each, then the rules not handed on, with why.
     """
     from . import briefs
+    from .storage.texts import key_of
 
     out = []
     if ags.brief_given:
-        path, version = ags.brief_given
+        ref, path, version = ags.brief_given
         out.append(
-            t("cli.agent_brief", cmd=briefs.show_command(path), version=version)
+            t("cli.agent_brief", cmd=briefs.show_command(ref, version), version=version)
             if version is not None
             else t("cli.agent_brief_none", path=path, cmd=briefs.import_command(path))
         )
     items = [
-        t("cli.agent_rule_item", cmd=briefs.show_command(p), version=v if v is not None else "—")
+        t("cli.agent_rule_item", cmd=briefs.show_command(key_of(p), v), version=v if v is not None else "—")
         for p, v in ags.rules_given
     ]
     if items:
@@ -1895,7 +1896,7 @@ def cmd_migrate(state, cfg, a):
     """The depot's data, brought to today's form once (migrate.py)."""
     from . import migrate
 
-    pending = migrate.pending(state)
+    pending = migrate.pending_schema(state)  # the spend's «planned»: only the schema steps are not on the disk yet
     with state.lock(database=False) if not a.dry_run else contextlib.nullcontext():  # it may make the database
         lines, n = migrate.run(state, cfg, dry_run=a.dry_run)
         if a.dry_run and not n:  # no schema step: the dry run's head for the spend below

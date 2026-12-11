@@ -275,6 +275,7 @@ MESSAGES = {
     ),
     "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
+    "migrate.in_briefs": "{v}, the briefs the records name are not in the database yet",
     "migrate.texts_planned": "the briefs the records name come into the database (after the steps above)",
     "migrate.texts_due": "the briefs the records name come into the database: {n} to import",
     "migrate.texts_done": "the briefs the records name are in the database: {n} imported",
@@ -714,7 +715,6 @@ MESSAGES = {
         "You take over the locomotive {lead} «{title}» from {id} ({why}): the same branch, the same "
         "PR, the same run's folder."
     ),
-    "agents.hand_brief": "{words}",
     "agents.hand_branch": "Branch: {branch}{pr}.",
     "agents.hand_files": "The run's folder: {folder}.",
     "agents.hand_worktree": "The worktree: {path}.",
@@ -2425,6 +2425,7 @@ MESSAGES = {
     "gates.checks_missing": "the brief lacks the sections of the three checks: {sections} ({depot2} principles checks)",
     "gates.checks_no_brief": "three checks: no brief, nothing to check",
     "gates.no_brief": "no brief",
+    "gates.brief_not_found": "brief not found: {path}",
     "gates.brief_not_imported": "brief not imported: {cmd}",
     "gates.open_questions": "open questions: {n} ({list})",
     "gates.after_unmet": "after not met: {blockers}",

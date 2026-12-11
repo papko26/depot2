@@ -16,6 +16,7 @@ from .i18n import t
 from .stack import _cell
 from .store import now_iso
 
+KIND = "rule"  # a rule is a text of this kind (storage/texts.py KINDS)
 RE_TITLE = re.compile(r"^#\s+(.+?)(?:\s+#+)?\s*$")
 
 
@@ -133,7 +134,7 @@ def give(state, cfg, shown, by="agents start"):
     tx, given, refused = Texts(state.repository, cfg), [], []
     for p in shown:
         try:
-            given.append((p, tx.import_file(os.path.expanduser(p), "rule", by=by)["version"]))
+            given.append((p, tx.import_file(os.path.expanduser(p), KIND, by=by)["version"]))
         except (NotText, OSError) as e:
             refused.append((p, str(e)))
     return given, refused

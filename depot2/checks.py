@@ -244,7 +244,7 @@ def start_lines(state, cfg, ag, body):
     else:  # from the database, as every run's brief is (briefs.py): the command that reads it and its version
         head = briefs.head(state, brief)
         L.append(
-            t("checks.start_brief", cmd=briefs.show_command(brief), version=head["version"])
+            t("checks.start_brief", cmd=briefs.show_command(ag["car"], head["version"]), version=head["version"])
             if head
             else t("checks.start_brief_none", path=brief, cmd=briefs.import_command(brief))
         )

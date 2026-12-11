@@ -379,7 +379,7 @@ class Stack:
         if bad:
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         effort.check_size(size, self.cfg)
-        self.meet_brief(brief, by)
+        briefs.note(self.state, self.cfg, os.path.abspath(os.path.expanduser(brief)) if brief else None, by, self.notes)
         oid = self._new_id()
         obj = {
             "id": oid,
@@ -405,14 +405,6 @@ class Stack:
                 obj, stage or ("sketch" if brief else "bogie"), by, why, forced=bool(forced), gates=forced or None
             )
         return self._insert(obj, at)
-
-    def meet_brief(self, path, by):
-        """The depot meets the brief's file (briefs.py): it enters the database, or as a new version when it changed;
-        the line that names the version is among the command's notes.
-        """
-        line = briefs.meet(self.state, self.cfg, os.path.abspath(os.path.expanduser(path)), by) if path else None
-        if line:
-            self.notes.append(line)
 
     def _new_id(self):
         oid = "%s-%04d" % (self.PREFIX, self.data["next"])  # noqa: UP031
@@ -551,7 +543,7 @@ class Stack:
             changed["dod"] = dict(o.get("dod") or {}, **handed)
         if "brief" in changed:
             changed["brief"] = os.path.abspath(os.path.expanduser(changed["brief"]))
-            self.meet_brief(changed["brief"], "stack set")
+            briefs.note(self.state, self.cfg, changed["brief"], "stack set", self.notes)
         if "autostart" in changed:
             changed["autostart"] = bool(changed["autostart"])
         if "priority" in changed:

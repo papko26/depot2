@@ -13,7 +13,7 @@ from helpers import write_state as write_json
 from test_board import GateBase
 from test_extras import Base
 
-from depot2 import bundle, gates
+from depot2 import briefs, bundle, gates
 from depot2.principles import (
     Principles,
     banner_line,
@@ -711,7 +711,9 @@ class GatesTest(GateBase):
             "не пройдены: открытые вопросы: 1 · три проверки: эскиз до правила",
         )  # a note never reads as unmet
         # an old car whose brief has the sections: nothing to note
-        s.meet_brief(self.brief, "test")  # the depot meets the file: its text enters the database
+        briefs.meet(
+            self.t.state, self.t.cfg, self.brief, "test"
+        )  # the depot meets the file: its text enters the database
         full = dict(old, brief=self.brief)
         self.assertEqual((gates.dor_unmet(s, tr, car=full, track=t), gates.dor_notes(s, car=full)), ([], []))
         # car show and the board say it quietly
