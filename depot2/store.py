@@ -60,20 +60,14 @@ def read_text(path, default=None):
 
 
 def atomic_write(path, text):
-    """Write via a temp file and rename, then read back and compare."""
-    path = os.fsdecode(path)
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = "%s.tmp-%d" % (path, os.getpid())  # noqa: UP031
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-        _sync(f)
-    os.replace(tmp, path)
-    if read_text(path) != text:
-        raise WriteCheckError(t("store.read_back", path=path))
+    """Write a text as UTF-8 via a temp file and rename, then read back and compare (atomic_write_bytes)."""
+    atomic_write_bytes(path, text.encode("utf-8"))
 
 
 def atomic_write_bytes(path, data):
-    """Bytes written as they are (a text's body: its CRLF, its BOM kept), via a temp file and rename, read back."""
+    """Bytes written as they are (a text's body: its CRLF, its BOM kept), via a temp file and rename, then read back
+    and compared.
+    """
     path = os.fsdecode(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = "%s.tmp-%d" % (path, os.getpid())  # noqa: UP031

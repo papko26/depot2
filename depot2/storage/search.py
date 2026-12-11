@@ -15,6 +15,7 @@ import struct
 import urllib.error
 import urllib.request
 
+from ..config import DEFAULTS
 from ..i18n import t
 
 
@@ -77,11 +78,10 @@ def embed(texts, settings):
     return [vector_blob(v, settings["dimensions"]) for v in vectors]
 
 
-# search.prefix_min by default: a word typed without quotes and at least this long is found by its beginning («brief»
-# finds «briefs», «briefing»); in quotes, a word or a phrase is found as it is. 0: every word as it is.
-PREFIX_MIN = 4
 RE_TERM = re.compile(r'"([^"]*)"|\'([^\']*)\'|([^\s"\']+)')
-CHUNK_BASE = 1 << 40  # storage/texts.py: the texts' chunks lie at and above it in the index, the entities below
+# bm25's weight of a hit in the reference, the title, the body: a record named by the query, then one titled so, first.
+BM25_WEIGHTS = "8.0,4.0,1.0"
+EXCERPT_TOKENS = 24  # an excerpt (FTS5's snippet) is this many tokens around the hit
 
 
 def terms(query):
@@ -95,10 +95,11 @@ def terms(query):
     return out
 
 
-def expression(query, prefix_min=PREFIX_MIN):
+def expression(query, prefix_min=None):
     """The FTS5 expression of a query: its terms combined with AND; a word without quotes of prefix_min letters or
-    more matched by its beginning.
+    more (`search.prefix_min` by default) matched by its beginning.
     """
+    prefix_min = prefix_of(None) if prefix_min is None else prefix_min
     parts = []
     for words, quoted in terms(query):
         phrase = '"' + words.replace('"', '""') + '"'
@@ -109,8 +110,9 @@ def expression(query, prefix_min=PREFIX_MIN):
 
 
 def prefix_of(cfg):
-    v = ((cfg or {}).get("search") or {}).get("prefix_min", PREFIX_MIN)
-    return PREFIX_MIN if v is None else v
+    """The config's `search.prefix_min` (config.check has checked it), else config.DEFAULTS'."""
+    v = ((cfg or {}).get("search") or {}).get("prefix_min")
+    return DEFAULTS["search"]["prefix_min"] if v is None else v
 
 
 LOOKUP_BATCH = 64  # the ranked hits are looked up (a record's or a chunk's head, the filters) this many at a time
@@ -138,14 +140,14 @@ def _heads(db, ids, kind, stage):
     return out
 
 
-def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=PREFIX_MIN):
+def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
     """The FTS5 hits, best first (a record whose reference is the query itself before all): one per record, one per
     text (its best chunk). The index ranks every hit alone (bm25, no join); the heads are looked up a batch at a time
     only until the page is full, and the excerpts made only for the page returned.
     """
     match = expression(query, prefix_min)
     hits = db.execute(
-        "SELECT rowid,bm25(search_fts,8.0,4.0,1.0) AS score FROM search_fts WHERE search_fts MATCH ? "
+        f"SELECT rowid,bm25(search_fts,{BM25_WEIGHTS}) AS score FROM search_fts WHERE search_fts MATCH ? "
         "ORDER BY score,rowid",
         (match,),
     ).fetchall()  # (id, score) only; a libSQL cursor is not iterable either
@@ -175,7 +177,8 @@ def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=PREFIX_
         ids = [r[0] for r in picked]
         excerpts = dict(
             db.execute(
-                "SELECT rowid,snippet(search_fts,2,'[',']',' \u2026 ',24) FROM search_fts WHERE search_fts MATCH ? "
+                f"SELECT rowid,snippet(search_fts,2,'[',']',' \u2026 ',{EXCERPT_TOKENS}) FROM search_fts "
+                "WHERE search_fts MATCH ? "
                 # +rowid: one pass over the match, the page's rows kept by SQLite (a rowid constraint would have
                 # FTS5 evaluate the whole match again for each of them)
                 f"AND +rowid IN ({','.join('?' * len(ids))})",

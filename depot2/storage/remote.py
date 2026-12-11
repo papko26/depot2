@@ -8,7 +8,7 @@ import sqlite3
 from ..i18n import t
 from .rows import DOMAIN_TABLES
 from .sqlite import APPLICATION_ID, SCHEMA, SCHEMA_VERSION, SQLiteRepository
-from .texts import CHUNK_BASE
+from .texts import index_chunks
 
 
 def statements(script):
@@ -121,12 +121,7 @@ class RemoteRepository(SQLiteRepository):
                     for row in source.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall():
                         placeholders = ",".join("?" for _ in row)
                         db.execute(f"INSERT INTO {table} VALUES({placeholders})", tuple(row))
-                # The entities came into the index by their triggers; the texts' chunks go in once, all together.
-                db.execute(
-                    "INSERT INTO search_fts(rowid,ref,title,body) SELECT rid,ref,title,body FROM search_rows "
-                    "WHERE rid >= ?",
-                    (CHUNK_BASE,),
-                )
+                index_chunks(db)  # the entities came into the index by their triggers; the texts' chunks go in at once
             destination.check()
         except BaseException:
             os.unlink(target)

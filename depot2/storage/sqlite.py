@@ -10,6 +10,7 @@ from urllib.parse import quote_from_bytes
 
 from ..i18n import t
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
+from .texts import CHUNK_BASE
 
 SCHEMA_VERSION = 4
 # Read only, for `depot2 migrate`, which moves them to today's: 2, before the JSON snapshots beside the rows; 3, before
@@ -31,7 +32,7 @@ def _uri(path, mode):
 # view `search_rows` by a key lookup: the records' entities below, the texts' chunks above.
 SCHEMA = (
     DATA_SCHEMA
-    + """
+    + f"""
 CREATE TABLE entities (
     id INTEGER PRIMARY KEY, ref TEXT NOT NULL,
     source TEXT NOT NULL, kind TEXT NOT NULL, stage TEXT,
@@ -62,7 +63,7 @@ CREATE TRIGGER text_versions_no_update BEFORE UPDATE ON text_versions
 CREATE TRIGGER text_versions_no_delete BEFORE DELETE ON text_versions
     BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
 CREATE TABLE text_chunks (
-    id INTEGER PRIMARY KEY CHECK(id >= 1099511627776),
+    id INTEGER PRIMARY KEY CHECK(id >= {CHUNK_BASE}),
     text_id INTEGER NOT NULL REFERENCES texts(id), n INTEGER NOT NULL,
     start INTEGER NOT NULL, length INTEGER NOT NULL, title TEXT NOT NULL,
     UNIQUE(text_id, n)

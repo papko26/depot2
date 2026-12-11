@@ -157,14 +157,14 @@ class SearchTest(_Depot):
         with self.state.lock():
             Tracks(self.state, self.cfg).add("Поиск брифов")
         self.texts.write("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1")
-        long = "# Отчёт\n\n" + "".join(f"## Раздел {i}\nпунктоза в разделе {i}\n\n" for i in range(30))
+        long = "# Отчёт\n\n" + "".join(f"## Раздел {i}\nкварцит в разделе {i}\n\n" for i in range(30))
         self.texts.write("rounds/r1/report.md", long, "round", owner="r1")
 
     def test_one_index_one_hit_per_text_and_its_key_and_version(self):
-        r = search(self.state.repository, "пунктоза")["results"]
+        r = search(self.state.repository, "кварцит")["results"]
         self.assertEqual([(x["ref"], x["type"], x["key"], x["version"]) for x in r], [("r1", "round",
                          "rounds/r1/report.md", 1)])  # fmt: skip
-        self.assertIn("[пунктоза]", r[0]["excerpt"])
+        self.assertIn("[кварцит]", r[0]["excerpt"])
         both = search(self.state.repository, "бриф")["results"]
         self.assertEqual({x["type"] for x in both}, {"track", "brief"})
         self.assertEqual([x["ref"] for x in search(self.state.repository, "бриф", kind="brief")["results"]],
@@ -217,13 +217,13 @@ class SearchTest(_Depot):
         rebuild(self.state.repository)
         self.assertEqual(self.state.repository.check(), "ok")
         fts_ok(self.state.repository)
-        self.assertTrue(search(self.state.repository, "пунктоза")["results"])
+        self.assertTrue(search(self.state.repository, "кварцит")["results"])
 
     def test_a_database_backup_keeps_the_texts_and_their_index(self):
         target = Path(self.dir) / "copy.sqlite3"
         self.state.repository.backup(target)
         copy = SQLiteRepository(target)
-        self.assertEqual(search(copy, "пунктоза"), search(self.state.repository, "пунктоза"))
+        self.assertEqual(search(copy, "кварцит"), search(self.state.repository, "кварцит"))
         self.assertEqual(Texts(copy).read("/p/brief.md"), BRIEF_V1)
 
     def test_libsql_keeps_the_texts_and_its_portable_backup_too(self):
@@ -252,7 +252,7 @@ class ExportTest(_Depot):
         w("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1", by="tester")
         w("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1", why="правка")
         w("/p/brief.md", BRIEF_V3, "brief", owner="tr-0001:1")
-        w("rounds/r1/report.md", "# Отчёт\n\nпунктоза\n", "round", owner="r1")
+        w("rounds/r1/report.md", "# Отчёт\n\nкварцит\n", "round", owner="r1")
         w("/p/100%/note.txt", "no heading, no newline", "doc")
         with self.state.lock():
             Tracks(self.state, self.cfg).add("одна тема")
@@ -289,9 +289,36 @@ class ExportTest(_Depot):
         self.assertEqual(self.all_versions(st.repository), before)
         self.assertEqual(st.repository.check(), "ok")
         fts_ok(st.repository)
-        self.assertEqual(search(st.repository, "пунктоза")["results"][0]["key"], "rounds/r1/report.md")
+        self.assertEqual(search(st.repository, "кварцит")["results"][0]["key"], "rounds/r1/report.md")
         with st.repository.snapshot(), self.state.repository.snapshot():
             self.assertEqual(list(texts_.export_items(st.repository)), list(texts_.export_items(self.state.repository)))
+
+    def test_a_source_s_mtime_rides_the_export_and_an_unknown_one_is_no_change(self):
+        """A text read from its source keeps the source's size and mtime; the export carries them, so the restored
+        depot does not mark an unchanged source as changed; a head without an mtime is unknown, not changed, and sync
+        reads its source and keeps the mtime.
+        """
+        path = self.file("notes/plan.md", BRIEF_V1)
+        self.texts.import_file(path, "doc")
+        self.assertEqual(self.texts.source_states(self.texts.listing()), {})
+        out = os.path.join(self.files, "export")
+        self.cli("db", "export", out)
+        other = tempfile.mkdtemp(prefix="depot-texts-restore-")
+        self.addCleanup(shutil.rmtree, other, True)
+        shutil.copytree(out, other, dirs_exist_ok=True)
+        self.cli("migrate", root=other)
+        back = Texts(State(other).repository)
+        self.assertEqual(back.head(path)["mtime"], os.stat(path).st_mtime_ns)
+        self.assertEqual(back.source_states(back.listing()), {})  # as it was read: not changed
+        with back.repo.connection(write=True) as db:
+            db.execute("UPDATE texts SET mtime=NULL")
+        self.assertEqual(back.source_states(back.listing()), {})  # unknown is no change
+        r = back.sync()
+        self.assertEqual((r["changed"], r["same"]), ([], 1))
+        self.assertEqual(back.head(path)["mtime"], os.stat(path).st_mtime_ns)  # the read keeps it
+        with open(path, "ab") as f:
+            f.write(b"\r\nmore")
+        self.assertEqual(back.source_states(back.listing()), {path: "changed"})
 
     def test_a_restore_that_differs_from_the_database_is_refused(self):
         self.fill()
@@ -381,6 +408,14 @@ class TextsCliTest(_Depot):
         self.cli("texts", "show", "/nowhere.md", rc=1)
         said = self.cli("search", "бриф", "--type", "brief")[0]
         self.assertIn(f"{path} v2", said)
+
+    def test_the_defaults_are_the_config_s(self):
+        d = config.DEFAULTS
+        self.assertEqual(texts_.settings(None), (d["texts"]["max_bytes"], tuple(d["texts"]["extensions"])))
+        self.assertEqual(Texts(self.state.repository).max_bytes, d["texts"]["max_bytes"])
+        word = "б" * d["search"]["prefix_min"]
+        self.assertEqual(expression(word), f'"{word}"*')
+        self.assertEqual(expression(word[1:]), f'"{word[1:]}"')
 
     def test_the_settings_are_checked(self):
         for setting in ("texts.max_bytes=0", 'texts.extensions=["md"]', "search.prefix_min=-1"):

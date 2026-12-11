@@ -8,7 +8,7 @@ A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/
 path as a record or a setting holds it (absolute, as a car's brief). No key is a folder of another's (the export
 writes each key as a file). Its head (`texts`) says what it is and which version is current; each version keeps its
 body once (`text_versions`, append-only); a new version is written only when the bytes differ (sha256). The current
-version is cut into chunks at its headings (`text_chunks`: offsets into that body, derived) and the one search index
+version is cut into chunks at its headings (`text_chunks`: byte offsets into that body, derived) and the one search index
 reads them beside the records' entities through the view `search_rows` (storage/sqlite.py). The depot's records keep
 keys or paths, never a body: a body is read lazily, by its key, once per unit of work.
 """
@@ -20,17 +20,24 @@ import re
 import stat as stat_
 import time
 
+from ..config import DEFAULTS
 from ..i18n import t
 
-# The chunks' row ids start here (2^40): the search index's rows of the records' entities lie below.
+# The chunks' row ids start here (2^40): the search index's rows of the records' entities lie below. The one place of
+# this number: the schema's CHECK (storage/sqlite.py) and every query that tells a chunk from a record take it here.
 CHUNK_BASE = 1 << 40
 # A section of a text longer than this (characters) is cut again at its last blank line within it, else at the limit:
 # a bigger chunk ranks a long section lower (bm25 weighs by length) and makes its excerpt vaguer, a smaller one splits
 # paragraphs. Changing it changes every text's chunks: `search --rebuild` makes them anew (`db check` says so until).
 CHUNK_CHARS = 2000
-MAX_BYTES = 2 * 1024 * 1024  # texts.max_bytes by default: a bigger file stays a file (as the web's MAX_DOC)
-EXTENSIONS = (".md", ".markdown", ".txt")  # texts.extensions by default: what a walk over a folder takes
-TITLE_CHARS = 200  # a text's title (its first heading, else its name), and a chunk's: cut to this
+# A blank line nearer than this (characters) to the start of the chunk being cut is not taken as its end: the chunk
+# would be a crumb; it ends at CHUNK_CHARS instead. At most CHUNK_CHARS.
+CHUNK_CUT_MIN = 500
+TITLE_CHARS = 200  # a text's title (its first heading, else its name): cut to this
+# A chunk's title, «the text's title > its section» (two titles and the mark): cut to this.
+CHUNK_TITLE_CHARS = 400
+READ_BATCH = 500  # read_many asks for this many keys in one query (well under SQLite's host parameter limit)
+FETCH_ROWS = 256  # a query whose rows carry bodies (db check) is read this many rows at a time
 # What a text is: the briefs, rules, documents, decisions, a round's input, a brainstorm's topic, an order's result,
 # the table of defects, a car's file; born in the depot: a round's or a reflection's texts, a character's, a merge
 # resolution, an archive of before.
@@ -54,7 +61,9 @@ EXPORT_HEADS = "texts.json"  # the export (migrate.export_texts): the heads and 
 EXPORT_BODIES = "texts"  # texts/<name>: each text's current body, its bytes as they are
 EXPORT_VERSIONS = "texts-versions"  # texts-versions/<name>/<NNNN>: each version before the current one
 RE_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t#]*$")
-HEAD_COLUMNS = "key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gone"
+# A head's columns, as the export carries them: mtime is its source's as last read (ns), so a restored depot tells
+# a source changed since from one as it was without reading it.
+HEAD_COLUMNS = "key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gone,mtime"
 
 
 class NotText(ValueError):
@@ -68,9 +77,9 @@ def now_iso():
 
 
 def settings(cfg):
-    """(max_bytes, extensions) of the config's `texts` (config.check has checked them), or the defaults."""
-    c = (cfg or {}).get("texts") or {}
-    return c.get("max_bytes", MAX_BYTES), tuple(e.lower() for e in c.get("extensions", EXTENSIONS))
+    """(max_bytes, extensions) of the config's `texts` (config.check has checked them), else config.DEFAULTS'."""
+    c, d = (cfg or {}).get("texts") or {}, DEFAULTS["texts"]
+    return c.get("max_bytes", d["max_bytes"]), tuple(e.lower() for e in c.get("extensions", d["extensions"]))
 
 
 def as_text(data, max_bytes, where):
@@ -147,7 +156,7 @@ def chunks(body):
         end = s + n
         while end - s > CHUNK_CHARS:
             cut = body.rfind("\n\n", s, s + CHUNK_CHARS)
-            cut = cut + 2 if cut > s + CHUNK_CHARS // 4 else s + CHUNK_CHARS
+            cut = cut + 2 if cut > s + CHUNK_CUT_MIN else s + CHUNK_CHARS
             out.append((s, cut - s, h))
             s = cut
         if end > s:
@@ -164,7 +173,7 @@ def plan(key, body):
     out, at = [], 0
     for n, (s, ln, h) in enumerate(chunks(body), 1):
         size = len(body[s : s + ln].encode("utf-8"))
-        out.append((n, at, size, (title if not h or h == title else f"{title} \u203a {h}")[: TITLE_CHARS * 2]))
+        out.append((n, at, size, (title if not h or h == title else f"{title} \u203a {h}")[:CHUNK_TITLE_CHARS]))
         at += size
     return out
 
@@ -184,10 +193,12 @@ def is_export_key(key):
     return key == EXPORT_HEADS or key.startswith((EXPORT_BODIES + "/", EXPORT_VERSIONS + "/"))
 
 
-def walk(top, extensions=EXTENSIONS):
-    """The files a walk over a folder the depot does not own takes as texts to read: by their extension, never inside
-    node_modules or a folder whose name starts with a dot; sorted. The content still decides (as_text).
+def walk(top, extensions=None):
+    """The files a walk over a folder the depot does not own takes as texts to read: by their extension (the config's
+    `texts.extensions` by default), never inside node_modules or a folder whose name starts with a dot; sorted. The
+    content still decides (as_text).
     """
+    extensions = settings(None)[1] if extensions is None else extensions
     for d, dirs, names in os.walk(top):
         dirs[:] = sorted(x for x in dirs if x != "node_modules" and not x.startswith("."))
         for n in sorted(names):
@@ -195,13 +206,25 @@ def walk(top, extensions=EXTENSIONS):
                 yield os.path.join(d, n)
 
 
-def _each(cursor, n=256):
+def _each(cursor, n=FETCH_ROWS):
     """A query's rows a few at a time (a libSQL cursor is not iterable; all at once, every body would be in memory)."""
     while True:
         rows = cursor.fetchmany(n)
         if not rows:
             return
         yield from rows
+
+
+def source_state(st, size, mtime, gone=None):
+    """A source met again (its os.stat) against its text's head, by size and mtime only, no read: «same» as last read;
+    «changed» (another size or mtime, or a text marked gone); «unknown» (no mtime kept for it: only a read tells, as
+    `texts sync` does, which keeps the mtime then).
+    """
+    if gone or st.st_size != size:
+        return "changed"
+    if mtime is None:
+        return "unknown"
+    return "same" if st.st_mtime_ns == mtime else "changed"
 
 
 def _head(row):
@@ -217,6 +240,14 @@ def _index(db, text_id, insert):
         "SELECT " + ("" if insert else "'delete',") + "rid,ref,title,body FROM search_rows "
         "WHERE rid IN (SELECT id FROM text_chunks WHERE text_id=?)",
         (text_id,),
+    )
+
+
+def index_chunks(db):
+    """Every chunk into the search index at once (a database filled without it: a restore, a remote's backup)."""
+    db.execute(
+        "INSERT INTO search_fts(rowid,ref,title,body) SELECT rid,ref,title,body FROM search_rows WHERE rid >= ?",
+        (CHUNK_BASE,),
     )
 
 
@@ -267,10 +298,7 @@ class Texts:
             data = body.encode("utf-8")
         except (AttributeError, UnicodeEncodeError):
             raise NotText(t("texts.not_utf8", where=key)) from None
-        if len(data) > self.max_bytes:
-            raise NotText(t("texts.too_big", where=key, size=len(data), max=self.max_bytes))
-        if "\0" in body:
-            raise NotText(t("texts.nul", where=key))
+        as_text(data, self.max_bytes, key)  # the one rule
         owner = owner or None
         digest = hashlib.sha256(data).hexdigest()
         at = now_iso()
@@ -368,7 +396,7 @@ class Texts:
                     if not dry_run:
                         self._mark_gone(key)
                 continue
-            if head is not None and not head[5] and st.st_size == head[3] and st.st_mtime_ns == head[4]:
+            if head is not None and source_state(st, head[3], head[4], head[5]) == "same":
                 out["same"] += 1
                 continue
             try:
@@ -429,8 +457,8 @@ class Texts:
             else:
                 ask.append(key)
         with self.repo._reading() as db:
-            for i in range(0, len(ask), 500):
-                part = ask[i : i + 500]
+            for i in range(0, len(ask), READ_BATCH):
+                part = ask[i : i + READ_BATCH]
                 found = dict(
                     db.execute(
                         "SELECT t.key,v.body FROM texts t JOIN text_versions v ON v.text_id=t.id AND v.version=t.version "
@@ -483,8 +511,6 @@ class Texts:
         """{key: «changed» or «gone»} of the heads whose source is not as it was last read (size and mtime only, no
         read); the others are not named.
         """
-        with self.repo._reading() as db:
-            mtimes = dict(db.execute("SELECT key,mtime FROM texts WHERE source IS NOT NULL").fetchall())
         out = {}
         for h in heads:
             if not h.get("source"):
@@ -494,7 +520,7 @@ class Texts:
             except OSError:
                 out[h["key"]] = "gone"
                 continue
-            if h.get("gone") or st.st_size != h["bytes"] or st.st_mtime_ns != mtimes.get(h["key"]):
+            if source_state(st, h["bytes"], h.get("mtime"), h.get("gone")) == "changed":
                 out[h["key"]] = "changed"
         return out
 
@@ -576,8 +602,7 @@ def load_export(repo, folder):
             key = check_key(h["key"])
             name = export_name(key)
             text_id = db.execute(
-                "INSERT INTO texts(key,kind,owner,source,version,sha256,bytes,lines,title,at,by,gone) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                f"INSERT INTO texts({HEAD_COLUMNS}) VALUES({','.join('?' * len(HEAD_COLUMNS.split(',')))})",
                 tuple(h[c] for c in HEAD_COLUMNS.split(",")),
             ).lastrowid
             body = None
@@ -595,10 +620,7 @@ def load_export(repo, folder):
             if body is None:
                 raise ValueError(t("texts.export_differs", path=f"{EXPORT_BODIES}/{name}"))
             _chunk(db, text_id, key, body)
-        db.execute(
-            "INSERT INTO search_fts(rowid,ref,title,body) SELECT rid,ref,title,body FROM search_rows WHERE rid >= ?",
-            (CHUNK_BASE,),
-        )
+        index_chunks(db)
     return len(heads)
 
 
