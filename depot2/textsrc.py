@@ -55,7 +55,7 @@ def stored(state, cfg, path):
 
 
 def doc_dirs(cfg):
-    """(the real paths of web.docs.dirs, as given)."""
+    """(web.docs.dirs, as given)."""
     return tuple((((cfg.get("web") or {}).get("docs") or {}).get("dirs")) or ())
 
 
@@ -65,7 +65,7 @@ def docs(cfg):
 
     dirs, out = doc_dirs(cfg), []
     for d in dirs:
-        top = os.path.realpath(os.path.expanduser(d))
+        top = os.path.abspath(os.path.expanduser(d))  # the key is the path as the settings give it, as a rule's is
         for p in walk(top, DOC_EXTENSIONS):
             if os.path.islink(p) and not inside(os.path.realpath(p), dirs):  # a link out of the dirs is never served
                 continue

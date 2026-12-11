@@ -429,9 +429,7 @@ def url_doc(rel, dirs, base=DOC_BASE):
     parts = rel.split("/")
     if any(x in ("", ".", "..") for x in parts) or not rel.endswith(".md"):
         return None
-    joined = os.path.join(os.path.realpath(os.path.expanduser(base)), *parts)
-    if not inside(joined, dirs):
-        return None
+    joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)  # the key as `texts sync` names it
     return joined if served_md(joined, dirs, base) else None
 
 
