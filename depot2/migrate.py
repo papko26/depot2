@@ -17,7 +17,6 @@ has nothing to move says so. A reading never migrates: the web view answers 503 
 waits for migrate», until a command that writes (or `migrate`) does it.
 """
 
-import codecs
 import contextlib
 import hashlib
 import os
@@ -209,8 +208,6 @@ def _head(state, name):
 # --- the files of before → the database -------------------------------------------------------------------------
 
 STATE_DIRS = ("rounds", "reflections", ".backup", "characters")
-TREE_DIRS = ("rounds", "reflections", "characters", "merge-resolutions", "exports", "seed")  # tree_files' folders
-TEXT_READ = 1 << 16  # a file is read this many bytes at a time to tell whether it is a text (is_text)
 
 
 def legacy(state):
@@ -252,63 +249,53 @@ def legacy(state):
     return out
 
 
-def is_text(path, max_bytes):
-    """The file's bytes are a text by the texts' rule (storage/texts.py: strict UTF-8, no NUL, at most max_bytes): read
-    a block at a time, so a picture is told by its first block and a file over the limit by its size alone.
-    """
-    try:
-        if os.path.getsize(path) > max_bytes:
-            return False
-        decoder = codecs.getincrementaldecoder("utf-8")("strict")
-        with open(path, "rb") as f:
-            while True:
-                block = f.read(TEXT_READ)
-                if "\0" in decoder.decode(block, final=not block):
-                    return False
-                if not block:
-                    return True
-    except (OSError, UnicodeDecodeError):
-        return False
-
-
-def tree_files(state, cfg=None):
-    """{key: path}: the texts born in the depot that its tree holds as files (storage.depot_text, and a portrait's
-    versions in history/: storage.portrait_version) whose bytes are texts by the rule (is_text). Only the data step
-    `tree` walks the tree for them (pending reads its mark): a round's raw/ is never walked, nor anything below
-    characters/<id>/ but its history/, nor any folder in the others.
+def tree_scan(state, cfg=None):
+    """({key: path}, [(key, why)]): the texts born in the depot that its tree holds as files (storage.depot_text, and a
+    portrait's versions in history/: storage.portrait_version) whose bytes are texts by the one rule (storage.texts.
+    file_text), and the files at such a path that are not (the reason: the rule's own words). A merge resolution
+    that is not a text is a picture, a file by design, and is neither. Only the data step `tree` walks the tree for
+    them (pending reads its mark); the folders are those of storage.repository (TEXT_DIRS, text_walk).
     """
     from .storage import depot_text, portrait_version
-    from .storage.texts import settings
+    from .storage.repository import TEXT_DIRS, text_walk
+    from .storage.texts import REFUSED, RESOLUTION_KIND, file_text, settings
 
     root = state.root
-    out = {}
+    out, refused = {}, []
     if not os.path.isdir(root):
-        return out
+        return out, refused
     max_bytes = settings(cfg)[0]
 
     def take(key, p):
-        if (depot_text(key) or portrait_version(key)) and os.path.isfile(p) and is_text(p, max_bytes):
+        found = depot_text(key)
+        if not (found or portrait_version(key)) or not os.path.isfile(p):
+            return
+        try:
+            file_text(p, max_bytes)
+        except REFUSED as e:
+            if not (found and found[0] == RESOLUTION_KIND):
+                refused.append((key, str(e)))
+        else:
             out[key] = p
 
     for name in sorted(os.listdir(root)):
         take(name, os.path.join(root, name))
-    for top in TREE_DIRS:
+    for top in TEXT_DIRS:
         base = os.path.join(root, top)
         if not os.path.isdir(base):
             continue
         for d, dirs, names in os.walk(base):
             prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
             depth = prefix.count("/")
-            if top in ("rounds", "reflections"):
-                dirs[:] = [x for x in dirs if x != "raw"]
-            elif top == "characters":
-                dirs[:] = [x for x in dirs if depth == 1 or (depth == 2 and x == "history")]
-            else:
-                dirs[:] = []
-            dirs.sort()
+            dirs[:] = sorted(x for x in dirs if text_walk(top, depth, x))
             for n in sorted(names):
                 take(prefix + n, os.path.join(d, n))
-    return out
+    return out, refused
+
+
+def tree_files(state, cfg=None):
+    """{key: path} of the tree's texts (tree_scan's first)."""
+    return tree_scan(state, cfg)[0]
 
 
 def _items(files):
@@ -683,7 +670,9 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     from .storage import portrait_version
     from .storage import texts as texts_
 
-    files = tree_files(state, cfg)
+    files, refused = tree_scan(state, cfg)
+    if refused:  # a file at a text's path no command could read: never left behind unseen
+        raise MigrateError(t("migrate.err.not_text", name=refused[0][0], why=refused[0][1], n=len(refused)))
     db = os.path.relpath(state.database_path, state.root)
     said = t("migrate.tree_texts", db=db, files=len(files), n=len({(portrait_version(k) or (k,))[0] for k in files}))
     if planned:
@@ -697,8 +686,10 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     if texts_.STEP_TREE not in steps_due(state):
         held = _tree_held(state, files)
         if held and not dry_run:
+            _queue_idle(state)
             _leave_tree(state, held, "team: migrate: the texts the database holds left the tree")
         return ([t("migrate.tree_left", n=len(held))] if held else []), bool(held) and not dry_run
+    _queue_idle(state)
     if dry_run:
         return [said], False
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
@@ -751,6 +742,15 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
     return [t("migrate.texts_done", n=done), *L], True
 
 
+def _queue_idle(state):
+    """The merge queue does not ride (its old code would write the files of before): else MigrateError."""
+    from .merge import lock_held
+
+    pid = lock_held(state)
+    if pid:
+        raise MigrateError(t("migrate.err.queue_riding", pid=pid))
+
+
 def _run_schemas(state, cfg, dry_run=False, names=None):
     """The schemas' steps and the move into the database (`run`'s first part).
 
@@ -767,11 +767,7 @@ def _run_schemas(state, cfg, dry_run=False, names=None):
         return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data")], 0
     if not state.is_sqlite:
         raise MigrateError(t("migrate.err.not_sqlite"))
-    from .merge import lock_held
-
-    pid = lock_held(state)
-    if pid:
-        raise MigrateError(t("migrate.err.queue_riding", pid=pid))
+    _queue_idle(state)
     has_db = state.repository.available()
     if has_db and files:
         left = _texts_held(state, files)

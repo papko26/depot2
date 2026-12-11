@@ -115,7 +115,7 @@ def mark_step(db, steps=DATA_STEPS):
 
 def steps_due(repo):
     """The data steps (DATA_STEPS) whose mark the repository's database lacks, in their order: the one rule `pending`
-    reads, one query and none of the disk. None while there is no database or it keeps no texts yet (the move of its
+    reads, one query and none of the disk. () while there is no database or it keeps no texts yet (the move of its
     storage schema comes first, and leaves them due).
     """
     if not repo.available():
@@ -145,6 +145,20 @@ def as_text(data, max_bytes, where):
     if "\0" in body:
         raise NotText(t("texts.nul", where=where))
     return body
+
+
+def file_text(path, max_bytes):
+    """(body, stat) of a file by the one rule (as_text), or NotText: the one place that says whether a file is a text;
+    a missing file: FileNotFoundError. At most max_bytes+1 bytes are read, so a file over the limit is told by its size.
+    """
+    st = os.stat(path)
+    if not stat_.S_ISREG(st.st_mode):
+        raise NotText(t("texts.not_a_file", where=path))
+    if st.st_size > max_bytes:
+        raise NotText(t("texts.too_big", where=path, size=st.st_size, max=max_bytes))
+    with open(path, "rb") as f:
+        data = f.read(max_bytes + 1)
+    return as_text(data, max_bytes, path), st
 
 
 def check_key(key):
@@ -406,14 +420,7 @@ class Texts:
 
     def read_file(self, path):
         """(body, stat) of a file by the rule, or NotText; a missing file: FileNotFoundError."""
-        st = os.stat(path)
-        if not stat_.S_ISREG(st.st_mode):
-            raise NotText(t("texts.not_a_file", where=path))
-        if st.st_size > self.max_bytes:
-            raise NotText(t("texts.too_big", where=path, size=st.st_size, max=self.max_bytes))
-        with open(path, "rb") as f:
-            data = f.read(self.max_bytes + 1)
-        return as_text(data, self.max_bytes, path), st
+        return file_text(path, self.max_bytes)
 
     def import_file(self, path, kind, owner=None, by="depot2", why=None):
         """A project's file into its text (its key: the path as a record keeps it; its source: the same) → write's."""

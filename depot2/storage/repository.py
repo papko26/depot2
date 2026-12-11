@@ -80,10 +80,28 @@ ARCHIVES = frozenset(
 # The folders of the depot whose every file is an archive text (a person's or an old command's, read by no command):
 # the characters' export of before, a seed's input.
 ARCHIVE_DIRS = ("exports", "seed")
-RESOLUTION_DIR = "merge-resolutions"  # merge.RES_DIR: a resolution's body, by the two sides' blobs
-RE_RESOLUTION = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?-[0-9a-f]{40}([0-9a-f]{24})?$")  # merge.BLOB_RE, twice
+RESOLUTION_DIR = "merge-resolutions"  # a resolution's body, by the two sides' blobs (merge.RES_DIR is this)
+BLOB = "[0-9a-f]{40}(?:[0-9a-f]{24})?"  # a git blob id, sha1 or sha256 (merge.BLOB_RE is this)
+RE_RESOLUTION = re.compile(rf"^{BLOB}-{BLOB}$")
 RE_PORTRAIT_VERSION = re.compile(r"^v(\d{4,})(\.en)?\.md$")  # characters/<id>/history/vNNNN(.en).md, of before
 CHARACTER_TEXTS = ("spec.md", "portrait.md", "portrait.en.md")  # characters/<id>/: the spec, the portrait, its summary
+
+
+# The top folders of the depot's tree that hold texts born in the depot (depot_text, below): the one list that
+# migrate's walk of the tree and the export's taken names (push.EXPORT_TAKEN) are made of.
+TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, *ARCHIVE_DIRS)
+
+
+def text_walk(top, depth, name):
+    """Whether a walk of the tree goes into the folder `name` found `depth` folders below the depot's top (a top
+    folder's own files are depth 1): the folders depot_text and portrait_version can name a file in, never a round's
+    raw/ nor anything else. The one place that says where below a top folder texts lie.
+    """
+    if top in ("rounds", "reflections"):
+        return name != "raw"
+    if top == "characters":
+        return depth == 1 or (depth == 2 and name == "history")
+    return False
 
 
 def _plain(name):

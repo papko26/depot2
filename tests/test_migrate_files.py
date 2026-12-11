@@ -18,6 +18,7 @@ from test_queues import at_schema, entry, old_queue
 from depot2 import migrate
 from depot2.stack import Stack
 from depot2.storage.sqlite import SCHEMA_VERSION as STORAGE
+from depot2.storage.texts import NotText, file_text
 from depot2.store import State
 from depot2.tracks import SCHEMA, Tracks
 
@@ -449,6 +450,76 @@ class DepotTextTest(Base):
         self.assertIsNone(depot_text("config.json"))
         self.assertIsNone(depot_text("../elsewhere/x.md"))
 
+    def test_the_walk_and_the_export_come_from_the_texts_folders(self):
+        from depot2 import merge, push
+        from depot2.storage import depot_text
+        from depot2.storage.repository import RESOLUTION_DIR, TEXT_DIRS, text_walk
+
+        blob = "a" * 40
+        samples = {
+            "rounds": f"rounds/{RID}/a/b/x.md",
+            "reflections": f"reflections/{RID}/a/x.md",
+            "characters": "characters/painter/spec.md",
+            RESOLUTION_DIR: f"{RESOLUTION_DIR}/{blob}-{blob}",
+            "exports": "exports/x.md",
+            "seed": "seed/x.json",
+        }
+        self.assertEqual(set(samples), set(TEXT_DIRS))  # a folder added to depot_text's kinds needs its sample here
+        for key in samples.values():
+            self.assertIsNotNone(depot_text(key), key)
+        st = self.t.state
+        for key in (*samples.values(), "characters/painter/history/v0001.md", "todo-v5.json"):
+            os.makedirs(os.path.dirname(st.path(*key.split("/"))), exist_ok=True)
+            with open(st.path(*key.split("/")), "w", encoding="utf-8") as f:
+                f.write("x\n")
+        self.assertEqual(
+            set(migrate.tree_files(st)), {*samples.values(), "characters/painter/history/v0001.md", "todo-v5.json"}
+        )
+        self.assertFalse(text_walk("rounds", 1, "raw"))
+        self.assertFalse(text_walk("characters", 2, "other"))
+        self.assertTrue(set(TEXT_DIRS) <= set(push.EXPORT_TAKEN))
+        self.assertEqual(merge.RES_DIR, RESOLUTION_DIR)
+        self.assertTrue(merge.BLOB_RE.match(blob) and merge.BLOB_RE.match("b" * 64))
+        self.assertIsNone(merge.BLOB_RE.match("b" * 41))
+
+    def test_a_file_at_a_texts_path_that_is_not_one_is_refused_by_name(self):
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        bad = st.path("rounds", RID, "notes.md")
+        with open(bad, "wb") as f:
+            f.write(b"\x89PNG\x00")
+        files, refused = migrate.tree_scan(st)
+        self.assertNotIn(f"rounds/{RID}/notes.md", files)
+        self.assertEqual([k for k, _ in refused], [f"rounds/{RID}/notes.md"])  # the picture of a resolution is none
+        for args in (("migrate", "--dry-run"), ("migrate",)):
+            rc, _out, err = self.team(*args)
+            self.assertEqual(rc, 1, args)
+            self.assertIn("notes.md", err)
+        self.assertTrue(os.path.exists(bad))
+        self.assertIn("data_step.tree", migrate.steps_due(State(self.t.dir)))  # nothing moved
+
+    def test_the_tree_does_not_move_while_the_merge_queue_rides(self):
+        import fcntl
+
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        os.makedirs(st.path(".merge"), exist_ok=True)
+        fd = os.open(st.path(".merge", "run.lock"), os.O_RDWR | os.O_CREAT)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.write(fd, b"4242")
+            rc, _out, err = self.team("migrate")
+            self.assertEqual(rc, 1)
+            self.assertIn("4242", err)
+            self.assertIn("data_step.tree", migrate.steps_due(State(self.t.dir)))
+            self.assertTrue(all(os.path.exists(p) for p in migrate.tree_files(st).values()))
+        finally:
+            os.close(fd)
+        rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+
     def test_the_archives_named_are_the_steps(self):
         from depot2 import queues
         from depot2.storage.repository import ARCHIVES
@@ -463,9 +534,14 @@ class DepotTextTest(Base):
             ("a.md", "﻿п\r\n".encode(), True),
             ("b.md", b"\x89PNG\x00", False),
             ("c.md", b"a\x00b", False),
-            ("d.md", "я".encode() * (migrate.TEXT_READ // 2) + b"\xd1", False),  # cut inside a character at the end
+            ("d.md", "я".encode() * 40000 + b"\xd1", False),  # cut inside a character at the end
             ("e.md", b"x" * 11, False),
         ):
             with open(os.path.join(d, name), "wb") as f:
                 f.write(data)
-            self.assertEqual(migrate.is_text(os.path.join(d, name), 10 if name == "e.md" else 1 << 21), want, name)
+            try:
+                file_text(os.path.join(d, name), 10 if name == "e.md" else 1 << 21)
+                got = True
+            except NotText:
+                got = False
+            self.assertEqual(got, want, name)

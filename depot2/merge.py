@@ -49,13 +49,14 @@ from . import hooks, i18n, mergeauto
 from .mergetrials import TrialsMixin, trial_brief, trial_cell
 from .mergewt import WorktreesMixin, size_text, wt_text
 from .modules.railway.cars import views as car_views
+from .storage.repository import BLOB, RESOLUTION_DIR
 from .store import LockBusy
 from .worktree import link_dirs
 
 FILE = "merge-queue.json"
 HISTORY = "merge-history.jsonl"
 RES_INDEX = "merge-resolutions.json"
-RES_DIR = "merge-resolutions"
+RES_DIR = RESOLUTION_DIR
 RUN_DIR = ".merge"
 RUN_LOCK = "run.lock"
 RUN_LOCK_TRIES = (10, 0.1)
@@ -74,7 +75,7 @@ SMOKE_LABELS = i18n.Labels("merge.smoke", ("ok", "skipped", "bad"))
 OK_CONCLUSIONS = ("success", "skipped", "neutral")
 BAD_CONCLUSIONS = ("failure", "timed_out", "cancelled", "startup_failure", "action_required", "stale")
 NOT_STARTED = ("queued", "waiting", "pending", "requested")
-BLOB_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+BLOB_RE = re.compile(rf"^{BLOB}$")
 RE_LOG_MERGED = re.compile(i18n.rx("in.merge.log_merged"))  # a log line of a car marked merged, in any language
 
 

@@ -380,6 +380,10 @@ MESSAGES = {
         "the merge queue is riding (pid {pid}): its old code would write the old trains.json; stop it (or let it "
         "finish), then migrate"
     ),
+    "migrate.err.not_text": (
+        "{name} is not a text ({why}), yet it lies where the database keeps one: no command would read it ({n} such); "
+        "move it out of the depot, or make it a text; nothing written"
+    ),
     "migrate.err.both_differ": (
         "both the database and the file {name} hold it, and not the same: move one away by hand; nothing written"
     ),
