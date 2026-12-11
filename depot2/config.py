@@ -81,7 +81,6 @@ DEFAULTS = {
         "budget_mtok": 0.28,
         "timeout_s": 900,
         "portrait_max_chars": 3000,
-        "thoughts": 30,
         "facts_max_chars": 12000,
         "summary_en_max_chars": 1500,
     },
@@ -329,7 +328,6 @@ DEFAULTS = {
         "smoke_timeout_s": 900,
         "usage": True,
     },
-    "thoughts_in_prompt": 10,
     # "cache": the shared rules and the bundle are the system prompt (identical for every
     # character, so the calls after the first read it from the prompt cache) and the character comes first in the user
     # turn. "brief": the character in the system prompt, the bundle in the user turn.

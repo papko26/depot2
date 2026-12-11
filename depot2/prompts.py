@@ -3,7 +3,7 @@
 A call's prompt is four pieces:
   rules     the shared rules (the team, the tokens, how to answer)
   context   the bundle (and in round 2 the round-1 table), the same for every character
-  identity  this character: spec, CURRENT portrait, last thoughts, balance
+  identity  this character: spec, CURRENT portrait, balance
   task      what to do now
 Layout "cache" (default): system = rules + context, user = identity + task.
 Layout "brief":           system = rules + identity, user = context + task.
@@ -52,14 +52,12 @@ def rules(cfg, kind, genders):
     )
 
 
-def identity(state_persona, cid, balance, n_thoughts):
+def identity(state_persona, cid, balance):
     portrait = state_persona.portrait().strip()
     version = state_persona.version()
-    thoughts = state_persona.thoughts(n_thoughts)
     head = t(
         "prompts.identity_head", gender=characters.check_gender(state_persona.gender()), label=characters.label(cid)
     )
-    said = "\n".join("- [{}] {}".format(th.get("round", ""), th["thought"]) for th in thoughts) or t("prompts.none")
     return (
         head
         + "\n\n"
@@ -68,7 +66,6 @@ def identity(state_persona, cid, balance, n_thoughts):
             spec=state_persona.spec().strip() or t("prompts.none"),
             version=int(version),
             portrait=portrait or t("prompts.portrait_empty"),
-            thoughts=said,
             balance=int(balance),
         )
     )

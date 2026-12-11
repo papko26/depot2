@@ -20,7 +20,6 @@ class SchemaTest(unittest.TestCase):
         return {
             "points": [{"id": "B49", "position": "agree", "stake": 2, "comment": "да"}],
             "main_point": "главное",
-            "inner_thought": "мысль",
         }
 
     def test_valid_answer(self):
@@ -42,14 +41,13 @@ class SchemaTest(unittest.TestCase):
         bad["points"][0]["id"] = "B1"
         self.assertTrue(schema.validate(bad, s))
         bad = self.good()
-        del bad["inner_thought"]
-        self.assertIn("$: нет inner_thought", schema.validate(bad, s))
+        bad["inner_thought"] = "x"  # the field is gone
+        self.assertIn("$: лишнее inner_thought", schema.validate(bad, s))
         bad = self.good()
         bad["extra"] = 1
         self.assertIn("$: лишнее extra", schema.validate(bad, s))
-        bad = self.good()
-        bad["inner_thought"] = "x" * 301
-        self.assertTrue(any("длиннее" in e for e in schema.validate(bad, s)))
+        self.assertNotIn("inner_thought", s["properties"])
+        self.assertNotIn("inner_thought", schema.reflection(self.cfg)["properties"])
         bad = self.good()
         bad["deep_request"] = {"level": 1, "reason": "больше ходов"}  # the paid pass is gone
         self.assertIn("$: лишнее deep_request", schema.validate(bad, s))

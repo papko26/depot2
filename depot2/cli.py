@@ -1428,9 +1428,6 @@ def cmd_show(state, cfg, a):
     print(t("cli.show_head", who=characters.name(cid), id=cid, balance=led.balance(cid), gram=p.gender()))
     print(t("cli.show_portrait", v=f"{p.version():04d}", n=p.verify()) + "\n")
     print(p.portrait().strip() or t("cli.no_portrait"))
-    print("\n## " + t("cli.show_thoughts"))
-    for thought in p.thoughts(cfg["thoughts_in_prompt"]):
-        print("- [{}] {}".format(thought.get("round", ""), thought["thought"]))
     st = led.open_stakes(cid=cid)
     if st:
         print("\n## " + t("cli.show_stakes"))

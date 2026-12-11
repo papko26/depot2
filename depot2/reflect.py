@@ -232,7 +232,6 @@ def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=
                 summary_en=ans.get("summary_en"),
                 summary_cap=rc["summary_en_max_chars"],
             )
-            p.add_thought(ans.get("inner_thought"), label, res["call"])
             mark_reflected(state, cid)
             status[cid] = "ok: v%04d (%d chars%s)" % (  # noqa: UP031
                 v["version"],
@@ -286,7 +285,7 @@ def reflect(state, cfg, only=None, dry_run=False, out=print, runner=None):
             skipped.append(cid)
             continue
         p = Persona(state, cid)
-        ident = prompts.identity(p, cid, balances[cid], cfg["reflect"]["thoughts"])
+        ident = prompts.identity(p, cid, balances[cid])
         facts = facts_text(state, cid, owner, dec, cfg["reflect"]["facts_max_chars"])
         task = t("reflect.task")
         jobs.append((cid, rules, ident + "\n\n" + facts + "\n\n" + task))

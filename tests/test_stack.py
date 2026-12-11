@@ -18,7 +18,7 @@ from depot2.tstack import TeamStack
 
 
 def lock(obj="st-0001", condition="тест «isbn-dedup-cap» зелёный", why="иначе каталог двоится"):
-    return {"lock": {"object": obj, "condition": condition, "why": why}, "inner_thought": "замок"}
+    return {"lock": {"object": obj, "condition": condition, "why": why}}
 
 
 class StackTest(Base):

@@ -17,11 +17,10 @@ from depot2.report import order_points, render
 from depot2.round import RoundAborted, run_round, saved_answers, trim_to
 
 
-def ans(points=(), main="главное", thought="мысль"):
+def ans(points=(), main="главное"):
     return {
         "points": [{"id": p[0], "position": p[1], "stake": p[2], "comment": p[3]} for p in points],
         "main_point": main,
-        "inner_thought": thought,
     }
 
 
@@ -185,7 +184,6 @@ class RoundTest(unittest.TestCase):
                 ("counter", "r2"): {
                     "points": [{"id": "B49", "position": "disagree", "stake": 2, "comment": "задел — это скрипт"}],
                     "rebuttals": [{"to": "builder", "point": "B49", "text": "не согласен"}],
-                    "inner_thought": "посмотрим",
                 },
             }
         )
@@ -250,12 +248,13 @@ class RoundTest(unittest.TestCase):
         self.assertTrue(any("и сразу возвращаются (auto_refund)" in l for l in lines))  # noqa: E741
         self.assertFalse(any("paid" in l or "level" in l for l in lines))  # noqa: E741
 
-    def test_thoughts_are_kept(self):
-        self.play({("chronicler", "r1"): ans(thought="каталог сверяют раз в год")})
+    def test_no_thought_channel(self):
+        self.play({})
         from depot2.persona import Persona
 
-        t = Persona(self.t.state, "chronicler").thoughts()
-        self.assertEqual(t[0]["thought"], "каталог сверяют раз в год")
+        self.assertFalse(hasattr(Persona, "thoughts"))
+        for cid in ("chronicler", "builder"):
+            self.assertIsNone(self.t.state.read_text(os.path.join(Persona(self.t.state, cid).dir, "thoughts.jsonl")))
 
 
 class ResumeTest(unittest.TestCase):
@@ -290,7 +289,7 @@ class ResumeTest(unittest.TestCase):
     def test_a_fatal_error_in_round_1_goes_on_with_the_missing_calls_only(self):
         rid, msg = self.abort(
             {
-                ("builder", "r1"): ans([("B49", "agree", 2, "x")], thought="одна мысль"),
+                ("builder", "r1"): ans([("B49", "agree", 2, "x")]),
                 ("painter", "r1"): FatalError("API error 400: the message was refused"),
             }
         )
@@ -311,15 +310,12 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual((rj["finals"]["builder"]["B49"]["stake"], rj["finals"]["painter"]["B50"]["stake"]), (2, 1))
         self.assertEqual(rj["calls"], 2 + 4 + 5)  # the aborted pass's two (one ok, the fatal one) count too
         self.assertIn("раунд продолжен после фатальной ошибки", r["report"])
-        # stakes debited once, when the round ended; the kept answer's thought kept once
+        # stakes debited once, when the round ended
         led = Ledger(self.t.state)
         self.assertEqual(
             [(e["character"], e["amount"]) for e in led.entries() if e["type"] == "stake"],
             [("builder", -2), ("painter", -1)],
         )
-        from depot2.persona import Persona
-
-        self.assertEqual([t["thought"] for t in Persona(self.t.state, "builder").thoughts()].count("одна мысль"), 1)
         with self.assertRaises(ValueError) as cm:  # done: nothing to go on with
             self.resume(rid)
         self.assertIn("— done", str(cm.exception))
@@ -439,7 +435,6 @@ class ResumeTest(unittest.TestCase):
         before = Ledger(self.t.state).balances()
         locked = {
             "lock": {"object": "st-0001", "condition": "тест зелёный", "why": "иначе двоится"},
-            "inner_thought": "-",
         }
         rid = self.die(
             {
@@ -503,7 +498,6 @@ class StakeReportTest(unittest.TestCase):
                 ("painter", "r2"): {
                     "points": [{"id": "B50", "position": "disagree", "stake": 1, "comment": "передумала"}],
                     "rebuttals": [],
-                    "inner_thought": "ок",
                 },
                 ("builder", "r1"): ans([("B50", "disagree", 1, "дорого")]),
                 ("keeper", "r1"): ans([("B49", "agree", 1, "дёшево")]),
@@ -792,7 +786,6 @@ class ReflectionGateTest(unittest.TestCase):
             "structured": {
                 "portrait": "Я {}, новая версия.".format(spec.call_id.split("/")[1]),
                 "what_changed": "учёл выплату",
-                "inner_thought": "хм",
             },
         }
 
@@ -899,7 +892,6 @@ class ReviewRoundTest(unittest.TestCase):
             return {
                 "points": [],
                 "main_point": "главное",
-                "inner_thought": "мысль",
                 "verdict": verdict,
                 "proposals": [{"title": t, "question": q, "stake": s} for t, q, s in props],
             }
@@ -910,7 +902,6 @@ class ReviewRoundTest(unittest.TestCase):
             ("keeper", "r2"): {
                 "points": [{"id": "N1", "position": "agree", "stake": 3, "comment": "да, срочно"}],
                 "rebuttals": [],
-                "inner_thought": "ок",
             },
         }
         runner = FakeRunner(self.t.state, script)
@@ -980,7 +971,6 @@ class DiscussRoundTest(unittest.TestCase):
             return {
                 "points": [{"id": i, "position": p, "stake": s, "comment": c} for i, p, s, c in points],
                 "main_point": "главное",
-                "inner_thought": "мысль",
                 "proposals": [{"title": t, "question": q, "stake": s} for t, q, s in props],
             }
 

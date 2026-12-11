@@ -132,7 +132,6 @@ def round1(kind, point_ids, cfg, solo=False):
             "maxItems": len(point_ids),
         }
     props["main_point"] = _str(300)
-    props["inner_thought"] = _str(300)
     if kind in ("review", "discuss", "brainstorm"):
         props["proposals"] = {
             "type": "array",
@@ -173,7 +172,6 @@ def round2(point_ids, cfg, char_ids, proposal_ids=()):
                 }
             ),
         },
-        "inner_thought": _str(300),
     }
     if proposal_ids:
         props["brainstorm_votes"] = {
@@ -200,9 +198,8 @@ def lock_pass(object_ids):
             "lock": _obj(
                 {"object": {"type": "string", "enum": list(object_ids)}, "condition": _str(300), "why": _str(300)}
             ),
-            "inner_thought": _str(300),
         },
-        ["inner_thought"],
+        [],
     )
 
 
@@ -212,6 +209,5 @@ def reflection(cfg):
             "portrait": _str(cfg["reflect"]["portrait_max_chars"]),
             "summary_en": _str(cfg["reflect"]["summary_en_max_chars"]),
             "what_changed": _str(400),
-            "inner_thought": _str(300),
         }
     )

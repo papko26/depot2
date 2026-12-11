@@ -402,7 +402,7 @@ class ReflectionInMtokTest(unittest.TestCase):
                 "status": "ok",
                 "reason": None,
                 "utilization": None,
-                "structured": {"portrait": "Я Копилка.", "what_changed": "учла", "inner_thought": "хм"},
+                "structured": {"portrait": "Я Копилка.", "what_changed": "учла"},
             }
 
         reflect(self.t.state, self.t.cfg, dry_run=True, out=lines.append)
