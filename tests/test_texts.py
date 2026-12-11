@@ -251,6 +251,8 @@ class SearchTest(_Depot):
             self.skipTest("optional libsql driver not installed")
         repo = RemoteRepository(str(Path(self.dir) / "libsql.db"))
         repo.initialize()
+        with repo.connection() as db:  # born with the data step's mark, as a local depot is
+            self.assertIsNotNone(db.execute("SELECT 1 FROM metadata WHERE key='data_step.texts'").fetchone())
         remote = Texts(repo)
         remote.write("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1")
         remote.write("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1")

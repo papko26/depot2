@@ -28,7 +28,7 @@ import time
 import urllib.parse
 from collections.abc import Callable
 
-from . import i18n
+from . import briefs, i18n
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
@@ -58,6 +58,7 @@ RE_REF = re.compile(r"^(?:st-\d{4}|tr-\d{4}:[^\s/\\:]{1,24})$")
 RE_TRACK = re.compile(r"^tr-\d{4}$")
 RE_TRAIN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_DOC = 2 * 1024 * 1024
+MAX_PATH = 1024  # a path longer than this (characters) is never served: the limit of what a request may name
 # the queues of the Queues tab: (name, the catalog key of its title, the command that edits it)
 QUEUES = (
     ("ballots", "webui.queue.ballots", "ballots"),
@@ -396,8 +397,12 @@ def inside(real, dirs):
     return False
 
 
-def safe_md(path, dirs, base=DOCS_BASE):
-    if not isinstance(path, str) or not path or "\0" in path or len(path) > 1024 or not dirs:
+def served_md(path, dirs, base=DOCS_BASE):
+    """The real path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
+    it): inside the read dirs, else None. safe_md adds that the file is there; a brief's bytes are in the database, so
+    its view asks only this.
+    """
+    if not isinstance(path, str) or not path or "\0" in path or len(path) > MAX_PATH or not dirs:
         return None
     p = os.path.expanduser(path.strip())
     if not os.path.isabs(p):
@@ -405,9 +410,12 @@ def safe_md(path, dirs, base=DOCS_BASE):
             return None
         p = os.path.join(os.path.expanduser(base), p)
     real = os.path.realpath(p)
-    if not real.endswith(".md") or not os.path.isfile(real) or not inside(real, dirs):
-        return None
-    return real
+    return real if real.endswith(".md") and inside(real, dirs) else None
+
+
+def safe_md(path, dirs, base=DOCS_BASE):
+    real = served_md(path, dirs, base)
+    return real if real and os.path.isfile(real) else None
 
 
 def url_doc(rel, dirs, base=DOC_BASE):
@@ -432,10 +440,14 @@ def url_doc(rel, dirs, base=DOC_BASE):
     return safe_md(joined, dirs, base)
 
 
+def cut_md(data):
+    """(the text of the first MAX_DOC bytes, whether it was cut): the one cut of everything the view serves."""
+    return data[:MAX_DOC].decode("utf-8", errors="replace"), len(data) > MAX_DOC
+
+
 def read_md(real):
     with open(real, "rb") as f:
-        data = f.read(MAX_DOC + 1)
-    return data[:MAX_DOC].decode("utf-8", errors="replace"), len(data) > MAX_DOC
+        return cut_md(f.read(MAX_DOC + 1))
 
 
 def csp_for(html):
@@ -824,11 +836,21 @@ class Server(http.server.ThreadingHTTPServer):
         path = j.get("brief")
         if not path:
             raise NotFound(i18n.t("webui.no_brief", ref=ref))
-        real = safe_md(path, self.read_dirs, self.docs_base)
-        if real is None:
+        if served_md(path, self.read_dirs, self.docs_base) is None:  # by its path alone: the file is not opened
             raise NotFound(i18n.t("webui.brief_not_served", path=path))
-        text, cut = read_md(real)
-        return {"ref": ref, "path": path, "text": text, "cut": cut}
+        text, h = briefs.read(self.state, path), briefs.head(self.state, path)
+        if text is None:
+            raise NotFound(i18n.t("webui.brief_not_imported", ref=ref, cmd=briefs.import_command(path)))
+        shown, cut = cut_md(text.encode("utf-8"))
+        return {
+            "ref": ref,
+            "path": path,
+            "text": shown,
+            "cut": cut,
+            "version": h["version"],
+            "at": h["at"],
+            "by": h["by"],
+        }
 
     def rules(self, cfg):
         """`rules --json`: the project's rules for its builders (rules.files), each shown only as a brief is (safe_md

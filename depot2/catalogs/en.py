@@ -141,6 +141,10 @@ MESSAGES = {
         "Database integrity check failed: the text {text}: its {what} is not what its versions say "
         "(`{depot2} search --rebuild` makes the chunks anew)"
     ),
+    "briefs.imported": "brief {path}: version {version}",
+    "briefs.same": "brief {path}: version {version}, unchanged",
+    "briefs.refused": "brief {path}: its file is no text now ({why}); the last version stays",
+    "briefs.no_file": "brief {path}: no such file, nothing imported",
     "texts.too_big": "{where}: {size} bytes, over texts.max_bytes ({max}): it stays a file",
     "texts.not_utf8": "{where}: not UTF-8 text: it stays a file",
     "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
@@ -272,6 +276,11 @@ MESSAGES = {
     ),
     "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
+    "migrate.in_briefs": "{v}, the briefs the records name are not in the database yet",
+    "migrate.texts_planned": "the briefs the records name come into the database (after the steps above)",
+    "migrate.texts_due": "the briefs the records name come into the database: {n} to import",
+    "migrate.texts_done": "the briefs the records name are in the database: {n} imported",
+    "migrate.texts_refused": "brief {path}: not imported: {why}",
     "migrate.texts": (
         "the texts → the database ({db}): {n} texts, {versions} versions, each written out again and compared byte "
         "for byte"
@@ -662,13 +671,16 @@ MESSAGES = {
         "{id} takes the run of {other} ({state}, the same car {car}): it books from turn {n} on; {other} books no more"
     ),
     "agents.moved_why": "carried to {id}",
-    "agents.say_brief": " Its brief: {path}.",
+    "agents.say_brief": " Its brief: read it with `{cmd}` (version {version}).",
+    "agents.brief_refused": "Its file is no text now ({why}): that is the last version that was.",
+    "agents.brief_none": "Its brief ({path}) is not in the database yet: do not go on without it, tell the orchestrator.",
+    "agents.say_rules": "Rules: read each with {cmds}.",
     "agents.say_next": (
         "Next car: {ref} «{title}» ({role}).{brief} When it is done, hand back a short report on it; "
         "then you get the next one ({left} more in the queue)."
     ),
     "agents.say_tail": (
-        "The queue is done: back to the locomotive {ref} «{title}» ({role}). Finish it and hand back your report."
+        "The queue is done: back to the locomotive {ref} «{title}» ({role}).{brief} Finish it and hand back your report."
     ),
     "agents.say_role": "{ref} «{title}»: now {role}.{brief} Go on in the same run; hand back a report at its end.",
     "agents.show_ctx_cap": "- context: now {now}, peak {max}, ceiling {cap} (agents.ctx_max)",
@@ -706,7 +718,6 @@ MESSAGES = {
         "You take over the locomotive {lead} «{title}» from {id} ({why}): the same branch, the same "
         "PR, the same run's folder."
     ),
-    "agents.hand_brief": "Its brief: {path}.",
     "agents.hand_branch": "Branch: {branch}{pr}.",
     "agents.hand_files": "The run's folder: {folder}.",
     "agents.hand_worktree": "The worktree: {path}.",
@@ -829,7 +840,10 @@ MESSAGES = {
     "worktree.link_failed": "⚠ {dir}: no link ({why})",
     "worktree.own_removed": "{id} is over: its own install {dirs} in {path} removed (rebuilt from its lockfile)",
     "worktree.own_kept": "⚠ {id} is over: its own install {dir} in {path} stays ({why})",
-    "cli.agent_rules": "rules: {paths}",
+    "cli.agent_rules": "rules, read from the database: {items}",
+    "cli.agent_rule_item": "`{cmd}` (version {version})",
+    "cli.agent_brief": "brief, read from the database: `{cmd}` (version {version})",
+    "cli.agent_brief_none": "⚠ brief {path} is not in the database: {cmd}",
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
     "cli.agent_stopped": "{id} stopped ({why}): the orchestrator stops the process",
@@ -1603,7 +1617,7 @@ MESSAGES = {
     "cli.texts_sync_done": (
         "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, {refused} not taken"
     ),
-    "cli.texts_none": "no text {text} (a key, a project's path, or an owner of texts)",
+    "cli.texts_none": "no text {text} (a key, a project's path, a car's or an object's ref, or an owner of texts)",
     "cli.texts_many": "{text} names several texts: {keys}",
     "cli.texts_no_version": "the text {text} has no version {version}",
     "cli.texts_log_line": "v{version}  {at}  {by}  {bytes} B  sha256 {sha}  {why}",
@@ -2419,6 +2433,7 @@ MESSAGES = {
     "gates.checks_no_brief": "three checks: no brief, nothing to check",
     "gates.no_brief": "no brief",
     "gates.brief_not_found": "brief not found: {path}",
+    "gates.brief_not_imported": "brief not imported: {cmd}",
     "gates.open_questions": "open questions: {n} ({list})",
     "gates.after_unmet": "after not met: {blockers}",
     "gates.project_required": (
@@ -3094,7 +3109,6 @@ MESSAGES = {
     "checks.start_diff": (
         "The changes: `{cmd}` (a new commit with code makes the check stale; the base merged in does not)."
     ),
-    "checks.start_brief": "The car's brief: {path}",
     "checks.start_no_brief": "The car has no brief: the PR's title and body say what it is for.",
     "checks.start_carries": (
         "A locomotive: it pulls {cars}; a heading that names a car, with a section of its own, gives that car "
@@ -4500,6 +4514,7 @@ MESSAGES = {
     "webui.no_brief": "{ref} has no brief",
     "webui.no_text": "no text {text}",
     "webui.no_text_version": "the text {text} has no version {version}",
+    "webui.brief_not_imported": "the brief of {ref} is not in the database: {cmd}",
     "webui.brief_not_served": "the brief is not served: {path} (only .md files in the web.docs.dirs folders)",
     "webui.file_not_served": "the file is not served: {path} (only .md files in the web.docs.dirs folders)",
     "in.webui.yes": r"1|true|yes",

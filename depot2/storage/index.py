@@ -21,7 +21,6 @@ TEXT_FIELDS = (
     "topic",
     "question",
     "recommendation",
-    "brief",
     "note",
     "notes",
     "words",

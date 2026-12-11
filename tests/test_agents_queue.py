@@ -123,8 +123,8 @@ class QueueTest(QueueBase):
         self.assertIn("ag-0001: на вагон tr-0001:1 записано", out)
         self.assertIn(
             "сообщение запуску %s (SendMessage):\nСледующий вагон: tr-0001:2 «второй эскиз» (сборка). Бриф: "  # noqa: UP031
-            "%s. Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
-            % (RUN, self.brief),
+            "прочитай командой `depot2 texts show tr-0001:2 --version 1` (версия 1). Когда готов — сдай короткий отчёт по нему; потом получишь следующий (в очереди ещё 0)."
+            % RUN,
             out,
         )
         # it hands car 2 back: it waits (booked so far, by settle), it has not finished
@@ -138,7 +138,11 @@ class QueueTest(QueueBase):
         self.clock.m = 10
         out = self.ok("agents", "next", aid, "--usage", "0.5")
         self.assertIn("ag-0001: tr-0001:2 сдан; в руках tr-0001:1 (сборка); в очереди 0", out)
-        self.assertIn("Очередь пройдена: снова локомотив tr-0001:1 «эскиз» (сборка). Доведи его и сдай отчёт.", out)
+        self.assertIn(
+            "Очередь пройдена: снова локомотив tr-0001:1 «эскиз» (сборка). Бриф: прочитай командой "
+            "`depot2 texts show tr-0001:1 --version 1` (версия 1). Доведи его и сдай отчёт.",
+            out,
+        )
         self.assertIn("ждёт сообщения: tr-0001:1 отдан в ", self.ok("agents"))
         # the tail, then its hand-back: finished
         self.turns([(11, 0)], finished=False)
@@ -336,7 +340,8 @@ class RoleTest(QueueBase):
         self.assertIn("tr-0001:1 → st-0001 в очереди стека", out)  # the build's slot, as a start of it gives
         self.assertIn("ag-0001: tr-0001:1 — теперь сборка (было: эскиз)", out)
         self.assertIn(
-            "tr-0001:1 «эскиз»: теперь сборка. Бриф: %s. Продолжай в том же запуске; в конце сдай отчёт." % self.brief,  # noqa: UP031
+            "tr-0001:1 «эскиз»: теперь сборка. Бриф: прочитай командой `depot2 texts show tr-0001:1 --version 1` (версия 1). "
+            "Продолжай в том же запуске; в конце сдай отчёт.",
             out,
         )
         ag = self.agents().get(aid)
