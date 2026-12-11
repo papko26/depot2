@@ -912,7 +912,8 @@ MESSAGES = {
         "поезд в «имплементации», в пределах его путей)"
     ),
     "cli.help.car_check": (
-        "его отметки по принципам: напечатать; --from-pr читает «Проверку по принципам» его PR; --agent AG --file "
+        "его отметки по принципам и скан депо над головой его PR: напечатать; --from-pr читает «Проверку по "
+        "принципам» его PR (и сканирует голову заново, если скана нет, он устарел или ошибся); --agent AG --file "
         "FILE подаёт отметки свежего проверяющего (этап «проверка»); N MARK --why ставит одну вручную (слово "
         "владельца: главнее строки PR и проверяющего)"
     ),
@@ -1013,7 +1014,10 @@ MESSAGES = {
     # --- справка командной строки по командам (cli.py: cli.cmd.<команда>, cli.arg.<команда>.<опция>; argparse читает в них %% и %(default)s) ---
     "cli.arg.force.why": "почему мимо ворот (с --force)",
     "cli.arg.dod.heavy": "Heavy (полный прогон тестов на другой машине): green, red, local, n/a или словами",
-    "cli.arg.dod.scan": "скан приватности: clean (последняя строка CLEAN), dirty или словами",
+    "cli.arg.dod.scan": (
+        "скан приватности: clean (последняя строка CLEAN), dirty или словами; при gates.principles_by: check "
+        "вместо них засчитывается скан депо над головой PR"
+    ),
     "cli.arg.dod.shots": "скриншоты: yes (просмотрены), n/a (смотреть нечего) или словами",
     "cli.arg.take.n": "имя нового вагона (по умолчанию — следующий свободный номер; занятое отклоняется)",
     "cli.arg.take.size": "размер нового вагона, ключ usage.sizes (doc S M L)",
@@ -1252,8 +1256,9 @@ MESSAGES = {
     "cli.cmd.car.stage": "сменить этап по маршруту; переходы, которые делает команда, отклоняются — с её именем",
     "cli.arg.car.stage.id": "st-NNNN или tr-NNNN:N",
     "cli.arg.car.stage.stage": (
-        "bogie sketch project build docs acceptance queued rolling arrived scrapped (или русское имя); build ⇄ docs "
-        "— собственный переход car stage, на пути"
+        "bogie sketch project build docs check acceptance queued rolling arrived scrapped (или русское имя); build "
+        "⇄ docs и вход в check — собственные переходы car stage, на пути; при входе в check депо сканирует голову "
+        "PR (gates.principles_by: check)"
     ),
     "cli.arg.car.stage.why": "причина; обязательна для шага назад и для scrapped",
     "cli.arg.car.stage.force": "поправка мимо маршрута и переходов команд (с --why; записывается как forced)",
@@ -1841,6 +1846,7 @@ MESSAGES = {
     "config.trial_run_lead": "merge.trial_run_lead — true или false (пуш головы с деревом её пробы ждёт, пока прогон пробы начнёт тестировать, или пока он не кончится)",
     "config.trial_lead_step": "merge.trial_lead_step — имя шага задачи CI или null (достаточно идущей задачи)",
     "config.trial_scan_args": "merge.trial_scan_args — список строк с {{dir}} (что несёт пуш пробы)",
+    "config.gates_scan_args": "gates.scan_args — список строк с {{dir}} (дерево головы PR, которое сканирует депо)",
     "config.strings": "{name} должен быть списком строк",
     "config.merge_auto": "merge.auto должен быть объектом (или null — без правила)",
     "config.merge_auto_rule": '{name} — null или {{"{field}": путь, "cmd": [команда]}}',
@@ -3073,6 +3079,33 @@ MESSAGES = {
     "checks.back": "{ref} → «{build}»: {why}",
     "checks.back_refused": "{ref} назад в сборку не ушёл: {error}",
     "checks.next_post": "ворота засчитывают проверку: дальше приёмка — {cmd}",
+    # --- скан депо над головой PR на этапе «проверка» (headscan.py) ---
+    "headscan.state.clean": "чисто",
+    "headscan.state.dirty": "грязно",
+    "headscan.state.error": "ошибка",
+    "headscan.state_error": "ошибка ({what})",
+    "headscan.why.exit": "код выхода {code}",
+    "headscan.why.timeout": "дольше merge.scan_timeout_s",
+    "headscan.why.fetch_timeout": "дерево шло дольше {s} с",
+    "headscan.why.missing": "merge.scan — не исполняемый файл",
+    "headscan.why.not_set": "merge.scan не задан: команда скана, или false — тогда засчитываются слова",
+    "headscan.why.fetch": "дерево головы не прочитано: {error}",
+    "headscan.why.unknown": "неизвестно",
+    "headscan.line": "Скан депо: {state} — PR #{pr} на {head}, {at} ({by}){tail}.",
+    "headscan.line_none": "Скан депо: ещё нет (он идёт при входе вагона на этап «{check}»).",
+    "headscan.tail_counts": "; засчитан в пункте DoD «скан»",
+    "headscan.tail_held": "; держит ворота",
+    "headscan.tail_beside": "; не засчитан: пункт «скан» у этого вагона — по словам stack post --scan",
+    "headscan.look": "Найденное не записано; посмотреть самому: {cmd}",
+    "headscan.gate_none": "скана депо ещё нет (этап «{check}»)",
+    "headscan.gate_unread": "скан депо не сравнить с PR сейчас: {error}",
+    "headscan.gate_stale": "скан депо устарел: собственные изменения PR поменялись ({head} → {now})",
+    "headscan.gate_dirty": "скан депо {head}: грязно (найденное не записано; как посмотреть — {cmd})",
+    "headscan.gate_error": "скан депо {head} не прошёл: {what}",
+    "headscan.cell": "депо: {state} на {head}",
+    "headscan.cell_none": "депо: ещё нет",
+    "headscan.words": "--scan «{words}» не засчитан: его перекрыл скан депо над головой PR (gates.principles_by: check)",
+    "headscan.back_why": "скан депо {head}: грязно",
     "in.marks.section": r"проверка\s+по\s+принципам",
     "in.marks.sublabel": r"приоритет|ворота|балл",
     "in.marks.principle": r"принцип",
@@ -3399,6 +3432,7 @@ MESSAGES = {
     "merge.plan_parked_merged": "вагон {car} → слит",
     "merge.no_word": "мердж только по слову владельца: --word «его слова» (дословно); без них PR в очередь не встаёт",
     "merge.dod_principles": "принципы, ворота: {unmet}",
+    "merge.dod_scan": "скан: {why}",
     "merge.forced": "{id}: ворота пройдены с --force ({why}): {gates}",
     "merge.why_queued": "слово владельца: «{word}» ({id}){force}",
     "merge.st_status": "в мердж-очереди ({id})",
@@ -4574,6 +4608,7 @@ MESSAGES = {
     "web.wait.no_train": "вне поездов: на путь — только вручную",
     "web.wait.forced": "⚑ последний переход — с --force",
     "web.wait.principles": "принципы: {cell}",
+    "web.wait.scan": "скан: {cell}",
     "web.car.branch": "ветка {branch}",
     "web.car.after": "после {refs}",
     "web.car.no_train": "вне поездов",

@@ -404,6 +404,7 @@ class BoardTest(GateBase):
                     "claims",
                     "repair",
                     "principles",
+                    "scan",
                     "docs",
                     "priority",
                 ]

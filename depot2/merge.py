@@ -154,18 +154,37 @@ def argv_of(cmd, **subs):
     return out
 
 
+def run_scan(sh, cmd, timeout, **subs):
+    """The private scan, one rule of the call for every caller (the queue's push, its trials, the depot's scan of a
+    PR's head at the stage «check», headscan.py): cmd — the scan and its args, {name} substituted (argv_of) — run at a
+    low priority from the temp folder. → (verdict, argv, exit code): "clean" (its last line exactly CLEAN,
+    push.is_clean), "dirty" (any other last line), "missing" (no executable file), "timeout". Its lines never come
+    back: they name private things.
+    """
+    from .backup import _nice
+    from .push import is_clean
+
+    argv = argv_of(cmd, **subs)
+    if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
+        return "missing", argv, None
+    code, out, _ = sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=timeout)
+    if code is None:
+        return "timeout", argv, None
+    return "clean" if is_clean(out) else "dirty", argv, code
+
+
 class Sh:
     def __init__(self, env=None) -> None:
         self.env = env
 
-    def run(self, argv, cwd=None, timeout=None, env_extra=None, input_text=None):
-        """→ (exit code or None on a timeout, stdout, stderr)."""
+    def run(self, argv, cwd=None, timeout=None, env_extra=None, input_text=None, stdout=None):
+        """→ (exit code or None on a timeout, stdout, stderr); stdout: a binary file the output goes to instead."""
         from .push import run_group
 
         env = dict(os.environ if self.env is None else self.env)
         env.update(env_extra or {})
         try:
-            return run_group(list(argv), env, timeout, cwd=cwd)
+            return run_group(list(argv), env, timeout, cwd=cwd, stdout=stdout)
         except OSError as e:
             return 127, "", f"{argv[0]}: {e}"
 
@@ -1509,20 +1528,18 @@ class Rider(TrialsMixin, WorktreesMixin):
                 )
 
     def scan(self, wt, br):
-        from .backup import _nice
-        from .push import is_clean
-
         if self.m.get("scan") is False:  # the project chose to push without a scan
             return True
         if not self.m.get("scan"):
             raise Stop(i18n.t("merge.scan_not_set"))
-        argv = argv_of([self.m["scan"], *list(self.m["scan_args"])], worktree=wt)
-        if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
+        verdict, argv, _ = run_scan(
+            self.sh, [self.m["scan"], *list(self.m["scan_args"])], int(self.m["scan_timeout_s"]), worktree=wt
+        )
+        if verdict == "missing":
             raise Stop(i18n.t("merge.no_scan", scan=argv[0]))
-        code, out, _ = self.sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=int(self.m["scan_timeout_s"]))
-        if code is None:
+        if verdict == "timeout":
             raise Stop(i18n.t("merge.scan_timeout", name=br, s=int(self.m["scan_timeout_s"])))
-        if not is_clean(out):  # its lines name private things: only the verdict is shown
+        if verdict != "clean":  # its lines name private things: only the verdict is shown
             raise Stop(i18n.t("merge.scan_not_clean", branch=br, cmd=" ".join(argv)))
         return True
 
@@ -2882,26 +2899,46 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
         b = tr.coupling_blockers(t, c)  # a locomotive's: the cars it pulls merge with it
         if b:
             raise MergeError(i18n.t("merge.waits_for", ref=car, cars=", ".join(b)))
-    from . import gates, marks
+    from . import gates, headscan, marks
 
-    reading, forced = None, None
+    reading, forced, unmet = None, None, {"DoD": []}
+    ref = car or (o["id"] if o is not None else None)
     if marks.wanted(cfg):
         body = r.gh_json("pr", "view", str(n), "-R", r.repo, "--json", "body") or {}
         reading = marks.Reading(
             state,
             cfg,
-            car or (o["id"] if o is not None else None),
+            ref,
             pr=n,
             body=str(body.get("body") or ""),
             head=pr.get("headRefOid"),  # a check filed on the car is stale against it or not (checks.py)
             repo=r.repo,
         )
         lines += reading.lines()
-        unmet = {
-            "DoD": [i18n.t("merge.dod_principles", unmet="; ".join(reading.verdict["unmet"]))]
-            if reading.verdict["unmet"]
-            else []
-        }
+        if reading.verdict["unmet"]:
+            unmet["DoD"].append(i18n.t("merge.dod_principles", unmet="; ".join(reading.verdict["unmet"])))
+    # the depot's own scan of the PR's head, fresh against it (headscan.py); kept when the gate refuses
+    scan = (
+        headscan.gate(
+            state,
+            cfg,
+            ref,
+            n,
+            "merge add",
+            repo=r.repo,
+            head=pr.get("headRefOid"),
+            now=((reading.side or {}) if reading else {}).get("now"),
+        )
+        if ref
+        else None
+    )
+    if scan is not None:
+        lines += scan["lines"]
+        if scan["wrote"]:
+            state.commit("team: scan {} (merge add): {}".format(ref, scan["side"]["filed"]["verdict"]))
+        if not scan["verdict"]["passed"]:
+            unmet["DoD"].append(i18n.t("merge.dod_scan", why=scan["verdict"]["why"]))
+    if reading is not None or scan is not None:
         from .modules.railway.cars.labels import stage_name
 
         try:

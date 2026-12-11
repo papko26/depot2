@@ -38,6 +38,9 @@ def gate_lines(car):
         from .... import marks
 
         L += marks.lines(v)
+    sc = car.scan_view()
+    if sc is not None:  # the depot's scan of the PR's head, beside the checker's marks
+        L.append(sc["line"])
     qs = [q for r in car.recs() for q in r.get("asks") or []]
     if qs:
         L.append(i18n.t("stages.questions"))
@@ -179,6 +182,7 @@ def to_json(car):
         "ci": o.get("ci"),
         "dod": o.get("dod") or {},
         "principles": car._verdict_json(),
+        "scan": car.scan_view(),
         "left": car.left is not None,
         "from": car.sources(),
         "spend": car.spend(),
