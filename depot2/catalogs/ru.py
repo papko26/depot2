@@ -141,6 +141,22 @@ MESSAGES = {
     "storage.integrity_snapshot": (
         "проверка целостности базы не прошла: {name}: его JSON-снимок не совпадает с его строками"
     ),
+    "storage.integrity_text": (
+        "Проверка целостности базы не прошла: текст {text}: {what} не то, что говорят его версии "
+        "(`{depot2} search --rebuild` нарезает куски заново)"
+    ),
+    "texts.too_big": "{where}: {size} байт, больше texts.max_bytes ({max}): остаётся файлом",
+    "texts.not_utf8": "{where}: не текст UTF-8: остаётся файлом",
+    "texts.nul": "{where}: в нём байт NUL, это не текст: остаётся файлом",
+    "texts.not_a_file": "{where}: не обычный файл",
+    "texts.missing": "{where}: нет такого файла",
+    "texts.bad_key": "ключ текста — нормализованный путь (от / или относительный, без . и ..): {text}",
+    "texts.kind": "вид текста — один из {kinds}, а не {kind}",
+    "texts.folder_clash": (
+        "текст {text} не сохранён: на месте его папки лежит текст {other} (выгрузка пишет каждый ключ файлом)"
+    ),
+    "texts.load_into_empty": "тексты загружаются только в базу, где их ещё нет",
+    "texts.export_differs": "{path}: тело в выгрузке не то, что говорит её texts.json; ничего не перенесено",
     # --- init (cli.py) ---
     "init.done": "депо создано в {root}: персонажей {n}, у каждого {balance} токенов",
     "init.done_no_team": "депо создано в {root}: без команды (команда — ключ `characters` в config.json)",
@@ -250,10 +266,17 @@ MESSAGES = {
     "migrate.db_kept": "прежняя база лежит рядом с новой как {kept} (вне git)",
     "migrate.in_old_db": "{v}, в базе схемы хранения {db} (этот depot2 пишет {now})",
     "migrate.db_schema": (
-        "база ({db}): схема хранения {old} → {new}, снимок JSON каждого документа и тело каждого события "
-        "рядом с его строками: документов {docs}, историй {streams} ({rows} строк)"
+        "база ({db}): схема хранения {old} → {new} ({what}): документов {docs}, историй {streams} ({rows} строк)"
     ),
-    "cli.db_export": "выгружено ресурсов базы: {n}, в {dir} (документы JSON, истории JSONL)",
+    "migrate.storage_3": "снимок JSON каждого документа и тело каждого события рядом с его строками",
+    "migrate.storage_4": "таблицы текстов, один индекс поиска по записям и текстам",
+    "migrate.texts": (
+        "тексты → база ({db}): текстов {n}, версий {versions}, каждая выгружена снова и сверена байт в байт"
+    ),
+    "cli.db_export": (
+        "выгружено ресурсов базы: {n}, текстов: {texts}, в {dir} (документы JSON, истории JSONL, версии каждого "
+        "текста — его байтами)"
+    ),
     "migrate.dry_run": "ПРОБНЫЙ ПРОГОН: ничего не записано",
     "migrate.history": (
         "история: {n} строк → tracks-history.jsonl; прежний файл — {hist}, прежний trains.json — {trains}"
@@ -968,9 +991,9 @@ MESSAGES = {
     "cli.cmd.db.check": "проверка целостности базы и внешних ключей",
     "cli.cmd.db.export": "каждый ресурс базы — в новую папку файлами прежнего вида (JSON, JSONL)",
     "cli.arg.db.export.target": "новая папка (её не должно быть)",
-    "cli.cmd.search": "поиск FTS5 или, если явно включён, векторный",
+    "cli.cmd.search": "поиск FTS5 по записям и текстам или, если явно включён, векторный",
     "cli.arg.search.query": "слова или фразы в кавычках",
-    "cli.arg.search.type": "тип сущности, например car, track, train, wish, decision",
+    "cli.arg.search.type": "тип сущности (car, track, train, wish, decision…) или вид текста (brief, doc…)",
     "cli.arg.search.stage": "этап жизненного цикла или статус",
     "cli.arg.search.limit": "результатов на страницу, 1..100 (по умолчанию 20)",
     "cli.arg.search.offset": "сколько результатов пропустить (по умолчанию 0)",
@@ -1509,6 +1532,42 @@ MESSAGES = {
     "cli.exists_new_folder": "{path} уже есть: назовите новую папку",
     "cli.db_uninitialized": "Создайте депо SQLite: {depot2} init",
     "cli.search_rebuild_alone": "--rebuild нельзя сочетать с запросом или --vector",
+    "cli.search_text": "{ref} [{type}] {title} · {text} v{version}",
+    "cli.texts_refused": "{path}: не взят: {why}",
+    "cli.texts_put_new": "{text}: версия {version}",
+    "cli.texts_put_same": "{text}: без изменений (версия {version})",
+    "cli.texts_sync_dry": "ПРОБНЫЙ ПРОГОН: ничего не записано",
+    "cli.texts_sync_changed": "{text}: новая версия (источник изменился)",
+    "cli.texts_sync_back": "{text}: источник вернулся",
+    "cli.texts_sync_gone": "{text}: источник пропал (текст остаётся)",
+    "cli.texts_sync_done": (
+        "источников встречено: {checked}; новых версий {changed}, вернулось {back}, пропало {gone}, без изменений "
+        "{same}, не взято {refused}"
+    ),
+    "cli.texts_none": "нет текста {text} (ключ, путь в проекте или хозяин текстов)",
+    "cli.texts_many": "{text} называет несколько текстов: {keys}",
+    "cli.texts_no_version": "у текста {text} нет версии {version}",
+    "cli.texts_log_line": "v{version}  {at}  {by}  {bytes} Б  sha256 {sha}  {why}",
+    "cli.texts_empty": "в базе пока нет текстов",
+    "cli.texts_changed": " · источник изменился",
+    "cli.texts_gone": " · источник пропал",
+    "cli.texts_line": "{text}  [{kind}] {owner}  v{version}  {bytes} Б  {at}{mark}",
+    "cli.cmd.texts": "тексты депо в его базе: список, показ, версии, импорт, сверка",
+    "cli.cmd.texts.list": "тексты: ключ, вид, хозяин, версия, размер, когда; изменённый или пропавший источник отмечен",
+    "cli.cmd.texts.show": "тело текста — его байты как хранятся (прежняя версия — --version)",
+    "cli.cmd.texts.log": "версии текста: когда, чем, размер, sha256, зачем",
+    "cli.cmd.texts.put": "файлы проекта — в тексты (новая версия, если байты другие); не текст — отказ",
+    "cli.cmd.texts.sync": "источник каждого текста прочитан снова: изменился — новая версия, пропал — отметка",
+    "cli.arg.texts.kind": "только тексты этого вида",
+    "cli.arg.texts.owner": "только тексты этого хозяина (вагон, раунд…)",
+    "cli.arg.texts.json": "в JSON (стабильный формат)",
+    "cli.arg.texts.key": "ключ текста, путь в проекте или хозяин, у которого один текст",
+    "cli.arg.texts.version": "эта версия, а не текущая",
+    "cli.arg.texts.paths": "файлы, которые взять (ключ каждого текста — его путь от /)",
+    "cli.arg.texts.put_kind": "вид текстов (по умолчанию doc)",
+    "cli.arg.texts.put_owner": "хозяин текстов: ссылка на то, чему они принадлежат",
+    "cli.arg.texts.why": "зачем эта версия (хранится с ней)",
+    "cli.arg.texts.dry_run": "сказать, что изменится, ничего не записывая",
     "cli.search_embeddings_rebuild": "--embeddings требует --rebuild",
     "cli.search_query": "Нужен поисковый запрос или --rebuild",
     "cli.round_resume_given": (
@@ -1712,6 +1771,9 @@ MESSAGES = {
     "config.pr_repos": "pr_repos — список реп на GitHub, owner/name (репа проекта — `repo`)",
     "config.artifacts_dir": "artifacts.dir — путь папки от / или ~, или null (выключено)",
     "config.rules_files": "rules.files — список Markdown-файлов правил, каждый — путь от / или ~",
+    "config.texts_max_bytes": "texts.max_bytes — целое число байт, не меньше 1",
+    "config.texts_extensions": 'texts.extensions — список расширений файлов, каждое с точкой (".md")',
+    "config.search_prefix_min": "search.prefix_min — целое число, 0 или больше (0: каждое слово точно)",
     "config.backup_drive": "backup.drive — true или false (ежедневная копия в Drive)",
     "config.at_least_one": "{name} должен быть >= 1",
     "config.standing_questions": "standing_questions: повторяющиеся id {ids}",
@@ -4223,6 +4285,8 @@ MESSAGES = {
         "состояние депо сейчас не дочитать ({kind}: {error}); страница повторит при следующем обновлении"
     ),
     "webui.no_brief": "у {ref} нет брифа",
+    "webui.no_text": "нет текста {text}",
+    "webui.no_text_version": "у текста {text} нет версии {version}",
     "webui.brief_not_served": "бриф не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "webui.file_not_served": "файл не отдаётся: {path} (только .md в папках web.docs.dirs)",
     "in.webui.yes": r"да",

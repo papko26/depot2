@@ -43,7 +43,8 @@ EXPORT_NOTE_TEXT = (
     "The depot's database as text: written by depot2 before each backup push (backup.git.export), as\n"
     "`{depot2} db export` writes it. Every file here is replaced by the next export: do not edit.\n"
 )
-EXPORT_TAKEN = ("rounds", "reflections", "characters", backup.DIR)  # the state's own folders
+# The state's own folders, and the texts' in an export laid in the depot's top (storage/texts.py): not an export's name.
+EXPORT_TAKEN = ("rounds", "reflections", "characters", backup.DIR, "texts", "texts-versions")
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")  # no ':', '+', '^', '~', '@', space
@@ -223,16 +224,22 @@ def export_folder(state, g):
 
 
 def db_writes(state):
-    """The database's writes so far to what the export carries: the sum of its resources' revisions. A write that
-    changes nothing leaves its resource's revision as it is and no resource is ever deleted, so it only grows; the
-    backup's own stamps (EXPORT_SKIP) are left out, or each push would count its own stamp.
+    """The database's writes so far to what the export carries: the sum of its resources' revisions and of its texts'
+    versions. A write that changes nothing leaves a revision (a version) as it is and no resource or text is ever
+    deleted, so it only grows; the backup's own stamps (EXPORT_SKIP) are left out, or each push would count its own
+    stamp.
     """
     skip = EXPORT_SKIP[0]
     with state.repository.connection() as db:
         row = db.execute(
             "SELECT COALESCE(SUM(revision), 0) FROM resources WHERE substr(name, 1, ?) != ?", (len(skip), skip)
         ).fetchone()
-    return int(row[0])
+        texts = (
+            db.execute("SELECT COALESCE(SUM(version), 0) FROM texts").fetchone()[0]
+            if state.repository.keeps_texts()
+            else 0
+        )
+    return int(row[0]) + int(texts)
 
 
 def writes_pending(state, g, st):
@@ -252,7 +259,7 @@ def write_export(state, folder):
     → {writes, files, bytes, changed}. A folder that holds files but not the export's note is refused.
     """
     from .migrate import export_texts
-    from .store import atomic_write
+    from .store import atomic_write_bytes
 
     note = os.path.join(folder, EXPORT_NOTE)
     if os.path.isdir(folder) and os.listdir(folder) and not os.path.isfile(note):
@@ -263,7 +270,7 @@ def write_export(state, folder):
         for key, text in [(EXPORT_NOTE, i18n.typed(EXPORT_NOTE_TEXT)), *export_texts(state, skip=EXPORT_SKIP)]:
             path = os.path.join(folder, *key.split("/"))
             keep.add(path)
-            data = text.encode("utf-8")
+            data = text if isinstance(text, bytes) else text.encode("utf-8")  # a text's body: its bytes, as kept
             size += len(data)
             try:
                 with open(path, "rb") as f:
@@ -271,7 +278,7 @@ def write_export(state, folder):
             except FileNotFoundError:
                 same = False
             if not same:
-                atomic_write(path, text)
+                atomic_write_bytes(path, data)
                 changed += 1
     for d, _dirs, names in os.walk(folder, topdown=False):
         for n in names:

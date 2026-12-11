@@ -137,6 +137,23 @@ MESSAGES = {
     "storage.files_into_empty": "files go only into an empty database",
     "storage.integrity": "Database integrity check failed: {result}",
     "storage.integrity_snapshot": "Database integrity check failed: {name}: its JSON snapshot is not its rows",
+    "storage.integrity_text": (
+        "Database integrity check failed: the text {text}: its {what} is not what its versions say "
+        "(`{depot2} search --rebuild` makes the chunks anew)"
+    ),
+    "texts.too_big": "{where}: {size} bytes, over texts.max_bytes ({max}): it stays a file",
+    "texts.not_utf8": "{where}: not UTF-8 text: it stays a file",
+    "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
+    "texts.not_a_file": "{where}: not a regular file",
+    "texts.missing": "{where}: no such file",
+    "texts.bad_key": "a text's key is a normalized path (from /, or relative, without . and ..): {text}",
+    "texts.kind": "a text's kind is one of {kinds}, not {kind}",
+    "texts.folder_clash": (
+        "the text {text} is not kept: the text {other} lies where its folder would be (the export writes each key as a "
+        "file)"
+    ),
+    "texts.load_into_empty": "texts go only into a database that keeps none",
+    "texts.export_differs": "{path}: the export's body is not what its texts.json says; nothing moved",
     # --- init (cli.py) ---
     "init.done": "depot initialised at {root}: {n} characters, {balance} tokens each",
     "init.done_no_team": "depot initialised at {root}: no team (set `characters` in config.json to have one)",
@@ -250,10 +267,19 @@ MESSAGES = {
     "migrate.db_kept": "the database of before is kept beside the new one as {kept} (out of git)",
     "migrate.in_old_db": "{v}, in a database of storage schema {db} (this depot2 writes {now})",
     "migrate.db_schema": (
-        "the database ({db}): storage schema {old} → {new}, each document's JSON snapshot and each event's body "
-        "beside its rows: {docs} documents, {streams} histories ({rows} rows)"
+        "the database ({db}): storage schema {old} → {new} ({what}): {docs} documents, {streams} histories "
+        "({rows} rows)"
     ),
-    "cli.db_export": "exported {n} resources of the database into {dir} (JSON documents, JSONL histories)",
+    "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
+    "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
+    "migrate.texts": (
+        "the texts → the database ({db}): {n} texts, {versions} versions, each written out again and compared byte "
+        "for byte"
+    ),
+    "cli.db_export": (
+        "exported {n} resources and {texts} texts of the database into {dir} (JSON documents, JSONL histories, each "
+        "text's versions as their bytes)"
+    ),
     "migrate.dry_run": "DRY RUN: nothing written",
     "migrate.history": (
         "history: {n} rows → tracks-history.jsonl; the old file — {hist}, the old trains.json — {trains}"
@@ -991,9 +1017,9 @@ MESSAGES = {
     "cli.cmd.db.check": "database integrity and foreign-key checks",
     "cli.cmd.db.export": "every resource of the database into a new folder as the files of before (JSON, JSONL)",
     "cli.arg.db.export.target": "a new folder (it must not exist)",
-    "cli.cmd.search": "FTS5 search, or explicitly enabled vector search",
+    "cli.cmd.search": "FTS5 search over the records and the texts, or explicitly enabled vector search",
     "cli.arg.search.query": "words or quoted phrases to find",
-    "cli.arg.search.type": "entity type, e.g. car, track, train, wish, decision",
+    "cli.arg.search.type": "an entity's type (car, track, train, wish, decision…) or a text's kind (brief, doc…)",
     "cli.arg.search.stage": "lifecycle stage or status",
     "cli.arg.search.limit": "results per page, 1..100 (default 20)",
     "cli.arg.search.offset": "number of results to skip (default 0)",
@@ -1531,6 +1557,43 @@ MESSAGES = {
     "cli.exists_new_folder": "{path} exists: name a new folder",
     "cli.db_uninitialized": "Initialize a SQLite depot with: {depot2} init",
     "cli.search_rebuild_alone": "--rebuild cannot be combined with a query or --vector",
+    "cli.search_text": "{ref} [{type}] {title} · {text} v{version}",
+    "cli.texts_refused": "{path}: not taken: {why}",
+    "cli.texts_put_new": "{text}: version {version}",
+    "cli.texts_put_same": "{text}: unchanged (version {version})",
+    "cli.texts_sync_dry": "DRY RUN: nothing written",
+    "cli.texts_sync_changed": "{text}: a new version (its source changed)",
+    "cli.texts_sync_back": "{text}: its source is back",
+    "cli.texts_sync_gone": "{text}: its source is gone (the text stays)",
+    "cli.texts_sync_done": (
+        "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, {refused} not taken"
+    ),
+    "cli.texts_none": "no text {text} (a key, a project's path, or an owner of texts)",
+    "cli.texts_many": "{text} names several texts: {keys}",
+    "cli.texts_no_version": "the text {text} has no version {version}",
+    "cli.texts_log_line": "v{version}  {at}  {by}  {bytes} B  sha256 {sha}  {why}",
+    "cli.texts_empty": "no texts in the database yet",
+    "cli.texts_changed": " · its source changed",
+    "cli.texts_gone": " · its source is gone",
+    "cli.texts_line": "{text}  [{kind}] {owner}  v{version}  {bytes} B  {at}{mark}",
+    "cli.cmd.texts": "the depot's texts in its database: list, show, versions, import, sync",
+    "cli.cmd.texts.list": "the texts: key, kind, owner, version, size, when; a source changed or gone is marked",
+    "cli.cmd.texts.show": "a text's body, its bytes as kept (an earlier version with --version)",
+    "cli.cmd.texts.log": "a text's versions: when, by what, size, sha256, why",
+    "cli.cmd.texts.put": (
+        "the project's files into texts (a new version when the bytes differ); a file that is not a text is refused"
+    ),
+    "cli.cmd.texts.sync": "every text's source read again: a new version when it changed, marked gone when it is missing",
+    "cli.arg.texts.kind": "only the texts of this kind",
+    "cli.arg.texts.owner": "only the texts of this owner (a car, a round…)",
+    "cli.arg.texts.json": "as JSON (a stable format)",
+    "cli.arg.texts.key": "the text's key, a project's path, or an owner that has one text",
+    "cli.arg.texts.version": "this version, not the current one",
+    "cli.arg.texts.paths": "the files to take (each text's key: its path from /)",
+    "cli.arg.texts.put_kind": "the texts' kind (default: doc)",
+    "cli.arg.texts.put_owner": "the texts' owner: the reference of what they belong to",
+    "cli.arg.texts.why": "why this version (kept with it)",
+    "cli.arg.texts.dry_run": "say what would change, write nothing",
     "cli.search_embeddings_rebuild": "--embeddings requires --rebuild",
     "cli.search_query": "Provide a search query or --rebuild",
     "cli.round_resume_given": "round --resume {round} goes on with the round's own kind, input and cast: no {given}",
@@ -1738,6 +1801,9 @@ MESSAGES = {
     "config.pr_repos": "pr_repos must be a list of repos on GitHub, owner/name (the project's is `repo`)",
     "config.artifacts_dir": "artifacts.dir must be a folder's path from / or ~, or null (off)",
     "config.rules_files": "rules.files must be a list of the rules' Markdown files, each a path from / or ~",
+    "config.texts_max_bytes": "texts.max_bytes must be a whole number of bytes, at least 1",
+    "config.texts_extensions": 'texts.extensions must be a list of file extensions, each starting with a dot (".md")',
+    "config.search_prefix_min": "search.prefix_min must be a whole number, 0 or more (0: every word as it is)",
     "config.backup_drive": "backup.drive must be true or false (the daily Drive run)",
     "config.at_least_one": "{name} must be >= 1",
     "config.standing_questions": "standing_questions: duplicate ids {ids}",
@@ -4297,6 +4363,8 @@ MESSAGES = {
         "the depot's state cannot be read right now ({kind}: {error}); the page tries again at the next refresh"
     ),
     "webui.no_brief": "{ref} has no brief",
+    "webui.no_text": "no text {text}",
+    "webui.no_text_version": "the text {text} has no version {version}",
     "webui.brief_not_served": "the brief is not served: {path} (only .md files in the web.docs.dirs folders)",
     "webui.file_not_served": "the file is not served: {path} (only .md files in the web.docs.dirs folders)",
     "in.webui.yes": r"1|true|yes",

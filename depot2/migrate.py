@@ -28,6 +28,7 @@ from .store import (
     FileState,
     append_jsonl,
     atomic_write,
+    atomic_write_bytes,
     dumps_line,
     json_text,
     now_iso,
@@ -213,12 +214,21 @@ def legacy(state):
                     p = os.path.join(d, n)
                     if os.path.isfile(p):
                         out[key] = p
+    from .storage.texts import export_files as text_files
+
+    out.update(text_files(root))  # the texts of an export laid in the depot's top (a restore): the database takes them
     return out
 
 
 def _items(files):
-    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows."""
-    return [(k, read_jsonl(p) if k.endswith(".jsonl") else read_json(p)) for k, p in sorted(files.items())]
+    """[(key, value)] of the files: a JSON document's value, a JSONL history's rows (the texts' files apart)."""
+    from .storage.texts import is_export_key
+
+    return [
+        (k, read_jsonl(p) if k.endswith(".jsonl") else read_json(p))
+        for k, p in sorted(files.items())
+        if not is_export_key(k)
+    ]
 
 
 def _counts(items):
@@ -226,11 +236,13 @@ def _counts(items):
     return {"docs": len(items) - len(streams), "streams": len(streams), "rows": sum(len(v) for v in streams)}
 
 
-def _load_checked(items, db_path):
-    """A new database at db_path with the items in it, each read back and compared; on any difference it is removed
+def _load_checked(items, db_path, texts_from=None):
+    """A new database at db_path with the items in it, each read back and compared, and the texts of an export in the
+    folder texts_from, written out again and compared byte for byte with its files; on any difference it is removed
     and the move refused.
     """
     from .storage import SQLiteRepository
+    from .storage import texts as texts_
     from .storage.rows import equivalent
 
     repo = SQLiteRepository.create(db_path)
@@ -241,6 +253,21 @@ def _load_checked(items, db_path):
             # Both ways of reading: the JSON snapshot (or event bodies) and the rows themselves.
             if not equivalent(back, value) or not equivalent(repo.rows(key), value):
                 raise MigrateError(t("migrate.err.read_back", name=key))
+        if texts_from is not None:
+            files = texts_.export_files(texts_from)
+            if files:
+                texts_.load_export(repo, texts_from)
+                with repo.snapshot():
+                    back = dict(texts_.export_items(repo))
+                for rel in sorted(set(files) | set(back)):
+                    data = back.get(rel)
+                    data = data.encode("utf-8") if isinstance(data, str) else data
+                    same = False
+                    if rel in files and data is not None:
+                        with open(files[rel], "rb") as f:
+                            same = f.read() == data
+                    if not same:
+                        raise MigrateError(t("migrate.err.read_back", name=rel))
         repo.check()
         repo.enable_wal()
     except BaseException:
@@ -253,9 +280,12 @@ def _load_checked(items, db_path):
 
 def export_texts(state, skip=()):
     """(key, text) of every resource of the depot's database, by name, as the files of before hold it: a document as
-    JSON (json_text: keys sorted, indent 2), a history as JSONL (a record a line, keys sorted, in the order written).
+    JSON (json_text: keys sorted, indent 2), a history as JSONL (a record a line, keys sorted, in the order written);
+    then its texts (storage/texts.py export_items): texts.json, and each version's body as bytes, as it is kept.
     The same data give the same bytes. skip: key prefixes left out. Read inside one snapshot for a consistent whole.
     """
+    from .storage.texts import export_items
+
     if not state.repository.available():
         return
     with state.repository.connection() as db:
@@ -268,15 +298,23 @@ def export_texts(state, skip=()):
             yield key, "".join(dumps_line(r) + "\n" for r in state.repository.records(key))
         else:
             yield key, json_text(state.repository.read(key))
+    for key, data in export_items(state.repository):
+        if not (skip and key.startswith(tuple(skip))):
+            yield key, data
 
 
 def export_files(state, dest):
     """Every resource of the depot's database written into dest as the files of before (a document as JSON, a history
-    as JSONL, the same names): the way back from the database, and what `db export` writes. → the keys written.
+    as JSONL, the same names) and its texts (texts.json, texts/, texts-versions/): the way back from the database,
+    and what `db export` writes. → the keys written.
     """
     written = []
-    for key, text in export_texts(state):
-        atomic_write(os.path.join(dest, *key.split("/")), text)
+    for key, data in export_texts(state):
+        path = os.path.join(dest, *key.split("/"))
+        if isinstance(data, bytes):
+            atomic_write_bytes(path, data)
+        else:
+            atomic_write(path, data)
         written.append(key)
     return written
 
@@ -482,9 +520,9 @@ def run(state, cfg, dry_run=False, names=None):
         raise MigrateError(t("migrate.err.queue_riding", pid=pid))
     has_db = state.repository.available()
     if has_db and files:
-        left = {}
+        left = _texts_held(state, files)
         for key, path in files.items():
-            if not state.repository.exists(key):
+            if key in left or not state.repository.exists(key):
                 continue
             mine = read_jsonl(path) if key.endswith(".jsonl") else read_json(path)
             theirs = state.repository.records(key) if key.endswith(".jsonl") else state.repository.read(key)
@@ -496,6 +534,7 @@ def run(state, cfg, dry_run=False, names=None):
         if left and not dry_run:  # a move cut short after the database took its place: the files only go
             for p in left.values():
                 os.unlink(p)
+            _prune_texts(state)
             _commit_files(state, sorted(left.values()), "team: migrate: the files the database holds left the tree")
         files = {k: p for k, p in files.items() if k not in left}
         v, by = version_of(state)
@@ -523,11 +562,17 @@ def run(state, cfg, dry_run=False, names=None):
         if files:
             L.append(t("migrate.import_head", db=db, **_counts(items)))
         if behind:
-            L.append(t("migrate.db_schema", db=db, old=behind, new=STORAGE_SCHEMA, **_counts(items)))
+            what = ", ".join(t(f"migrate.storage_{n}") for n in range(behind + 1, STORAGE_SCHEMA + 1))
+            L.append(t("migrate.db_schema", db=db, old=behind, new=STORAGE_SCHEMA, what=what, **_counts(items)))
+        from .storage.texts import counts as text_counts
+
+        n_texts, n_versions = text_counts(work)
+        if n_texts:
+            L.append(t("migrate.texts", db=db, n=n_texts, versions=n_versions))
         if dry_run:
             return [t("migrate.dry_run"), *L], 1
         tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
-        _load_checked(items, tmp)
+        _load_checked(items, tmp, work)
         moved = set(legacy(fs))
         for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state (the archives): files in git
             for name in names_:
@@ -547,6 +592,7 @@ def run(state, cfg, dry_run=False, names=None):
         gone = sorted(files.values())
         for p in gone:
             os.unlink(p)
+        _prune_texts(state)
         if files:
             L.append(t("migrate.import_checked"))
         for p in gone:
@@ -555,6 +601,37 @@ def run(state, cfg, dry_run=False, names=None):
         return L, 1
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _prune_texts(state):
+    """The texts' export folders in the depot's top, emptied by the move, taken away."""
+    from .storage.texts import EXPORT_BODIES, EXPORT_VERSIONS
+
+    for top in (EXPORT_BODIES, EXPORT_VERSIONS):
+        for d, _dirs, _names in os.walk(state.path(top), topdown=False):
+            with contextlib.suppress(OSError):  # a folder something else still holds stays
+                os.rmdir(d)
+
+
+def _texts_held(state, files):
+    """{key: path} of the texts' export files laid in the depot's top that its database holds the same (a restore cut
+    short after the database took its place: they only go); none when the database keeps no text (they are what it
+    takes). Any other difference is refused: two truths, a person chooses.
+    """
+    from .storage.texts import export_items, is_export_key
+
+    mine = {k: p for k, p in files.items() if is_export_key(k)}
+    if not mine:
+        return {}
+    with state.repository.snapshot():
+        theirs = {k: (v.encode("utf-8") if isinstance(v, str) else v) for k, v in export_items(state.repository)}
+    if not theirs:
+        return {}
+    for key, path in sorted(mine.items()):
+        with open(path, "rb") as f:
+            if f.read() != theirs.get(key):
+                raise MigrateError(t("migrate.err.both_differ", name=key))
+    return mine
 
 
 class _DatabaseOnly:

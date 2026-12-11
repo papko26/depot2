@@ -505,7 +505,30 @@ def search_results(state, cfg, q):
         stage=(q.get("stage") or [None])[0],
         limit=int((q.get("limit") or [20])[0]),
         offset=int((q.get("offset") or [0])[0]),
+        cfg=cfg,
     )
+
+
+def text_of(state, cfg, q):
+    """`/api/text?key=K[&version=N]`: a text of the database (storage/texts.py), read only: its head, its versions'
+    data and the body of the version asked (the current one by default).
+    """
+    from .storage.texts import Texts
+
+    key = (q.get("key") or [""])[-1]
+    version = (q.get("version") or [None])[-1]
+    try:
+        version = None if version in (None, "") else int(version)
+    except ValueError:
+        raise NotFound(i18n.t("webui.no_text_version", text=key, version=version)) from None
+    texts = Texts(state.repository, cfg)
+    head = texts.head(key) if key else None
+    if head is None:
+        raise NotFound(i18n.t("webui.no_text", text=key))
+    body = texts.read(key, version)
+    if body is None:
+        raise NotFound(i18n.t("webui.no_text_version", text=key, version=version))
+    return dict(head, shown=version or head["version"], versions=texts.versions(key), text=body)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -739,6 +762,7 @@ class Server(http.server.ThreadingHTTPServer):
             "queues": lambda c: queues_overview(st, c),
             "artifacts": lambda c: artifacts_listing(st, c),
             "rules": lambda c: self.rules(c),
+            "text": lambda c: text_of(st, c, q),
         }
         if rest is None and head in simple:
             return simple[head]

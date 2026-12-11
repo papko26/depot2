@@ -74,7 +74,7 @@ def main(image):
             "-c",
             "import sqlite3; from pathlib import Path; "
             "db = sqlite3.connect('file:/data/depot/depot.sqlite3?mode=ro', uri=True); "
-            "assert db.execute('PRAGMA user_version').fetchone()[0] == 3; "
+            "assert db.execute('PRAGMA user_version').fetchone()[0] == 4; "
             "assert not db.execute(\"SELECT 1 FROM sqlite_master WHERE name='documents'\").fetchall(); "
             "assert db.execute('SELECT count(*) FROM tracks').fetchone()[0] == 2; "
             "assert db.execute('SELECT count(*) FROM cars').fetchone()[0] == 5; "

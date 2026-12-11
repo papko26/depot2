@@ -36,6 +36,7 @@ License 2.0 ([License](#license)).
 - [Plugins (hooks)](#plugins-hooks)
 - [Executors](#executors)
 - [Storage and search](#storage-and-search)
+- [Texts](#texts)
 - [The state's backup](#the-states-backup)
 - [JSON formats](#json-formats)
 - [Languages](#languages)
@@ -761,8 +762,9 @@ written in the same transaction as the rows, so a read is one query: a derived c
 to a resource's rows, through depot2 or plain SQL, drops its snapshot (triggers), and the resource is read from its rows
 until it is written again or `depot2 search --rebuild` makes the snapshots anew; `depot2 db check` compares each
 snapshot with its rows. A command or a web request reads each resource once and hands every reader its own copy.
-A database of the previous storage schema (2, without the snapshots) is read but never written: `depot2 migrate`, or
-the first command that writes, moves it through its export into a new database and keeps the old one beside it.
+A database of an earlier storage schema (3, before the [texts](#texts); 2, before the snapshots) is read but never
+written: `depot2 migrate`, or the first command that writes, moves it through its export into a new database and keeps
+the old one beside it.
 
 Connections enable foreign keys and use a configurable lock timeout. Local SQLite uses WAL; web responses read a
 consistent snapshot. State and history share a transaction. Long-running commands retain their existing checkpoints.
@@ -773,9 +775,11 @@ Unsupported database schema versions are refused rather than silently replaced.
 ```sh
 depot2 init                             # create an empty SQLite depot
 depot2 db status                        # backend, record counts and embedding readiness/errors
-depot2 db check                         # integrity and foreign-key checks; each JSON snapshot against its rows
+depot2 db check                         # integrity, foreign keys; each JSON snapshot against its rows, each text's
+                                        # versions against their sha256 and its chunks against its current version
 depot2 db backup /safe/new-backup.sqlite3 # consistent, portable database snapshot
-depot2 db export /safe/new-folder        # every document and history as JSON/JSONL files (the way back from SQLite)
+depot2 db export /safe/new-folder        # every document and history as JSON/JSONL files, every text's versions as
+                                        # their bytes (the way back from SQLite)
 ```
 
 Use the same `--state DIR` or `DEPOT2_STATE` for these commands. Database-only backups contain structured state,
@@ -863,9 +867,14 @@ depot2 search --rebuild                 # rebuild derived indexes from authorita
 ```
 
 FTS5 searches titles, descriptions and notes across tracks, cars, trains, stack objects, planning queues, principles,
-agents, decisions and orders. Words are combined with AND; quotes preserve phrases. Results include stable references,
-type, stage/status, title, excerpt and score. Type/stage filters and pagination are applied before returning results.
-The read-only HTTP equivalent is `/api/search?q=index&type=car&limit=10&offset=0`.
+agents, decisions and orders, and the [texts](#texts), in one index and one query. Words are combined with AND. A word
+typed without quotes and at least `search.prefix_min` letters long (default 4) is found by its beginning (`brief`
+finds `briefs`); in quotes a word or a phrase is found as it is (`"brief"`; `search.prefix_min: 0` finds every word as
+it is). Results include stable references, type, stage/status, title, excerpt and score; a text gives one hit, its
+best chunk (`type` is the text's kind, `ref` its owner or its key, plus `key` and `version`). Excerpts are made only
+for the results returned. Type/stage filters and pagination are applied before returning results (a stage filter
+leaves the texts out: they have none). The read-only HTTP equivalent is
+`/api/search?q=index&type=car&limit=10&offset=0`.
 
 **Embeddings are disabled by default.** FTS5 never imports an embedding provider or sqlite-vec. To enable vectors,
 install `pip install '.[vector]'` and configure `search.embeddings`, for example:
@@ -902,17 +911,59 @@ cover only records with current embeddings. The initial implementation filters c
 cosine distances locally with sqlite-vec for both SQLite and libSQL, requiring no server-side extension.
 MCP integration is deferred to a separate task.
 
+## Texts
+
+The depot keeps its texts in its database too, beside the records: each text with its versions, found by the same
+search. One rule says what a text is: bytes that decode as strict UTF-8, hold no NUL and are at most
+`texts.max_bytes` long (default 2 MiB). Anything else (a picture, an archive, a binary, a bigger file) stays a file,
+kept by its path as before. The content decides; the extension (`texts.extensions`, default `.md`, `.markdown`,
+`.txt`) only says which files a walk over a folder the depot does not own takes (never inside `node_modules` or a
+folder whose name starts with a dot).
+
+A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/report.md`); a text of the project,
+its path as a record holds it (from `/`, as a car's brief). No key is a folder of another's. Its head says its kind
+(`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
+`resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
+from), its current version, size, lines and title (its first heading, else its name), when and by what that version
+was written, and since when its source is gone. Each version keeps its body once, its bytes as they were (a BOM, CRLF
+kept), and a new version is written only when the bytes differ from the current one's (sha256); versions are
+append-only. The records never hold a body: they keep a key or a path, and a body is read by its key, once per command
+or web request.
+
+```sh
+depot2 texts                              # key, kind, owner, version, size, when; a source changed or gone marked
+depot2 texts put notes/plan.md --kind doc # a project's file into a text (after an edit, again: a new version)
+depot2 texts show notes/plan.md           # its body, its bytes as kept; --version N: an earlier one; --json
+depot2 texts log notes/plan.md            # its versions: when, by what, size, sha256, why
+depot2 texts sync --dry-run               # every text's source read again (size and mtime first): what would change
+```
+
+A file of the project stays its author's draft: depot2 reads it and never writes it. It comes in when a command meets
+it (`texts put`, `texts sync`), and again, as a new version, when one meets it changed; a source that went missing
+leaves its text as it is, marked gone. `/api/text?key=K` (and `&version=N`) serves a text, read only: its head, its
+versions' data and the body.
+
+The current version is cut into chunks at its markdown headings (a section longer than 2000 characters again at a
+blank line), and the one FTS5 index reads the records' entries and the texts' chunks together, through a view (no body
+is stored twice: a chunk is a byte range of its current version; the chunks' rows lie at 2^40 and above). A chunk is
+indexed with its text's name and owner and the title «the text's title › its section». `search --rebuild` makes the
+chunks anew, and `db check` compares them with the current versions. The export (`db export`, `backup.git.export`) writes `texts.json` (the heads and each version's
+data, no body), `texts/<key>` (each current body) and `texts-versions/<key>/<NNNN>` (each earlier one), as their
+bytes; a key from `/` lies below the folder `%2F`. Restoring from the export (its files in the depot's top, then
+`depot2 migrate`) brings every version back byte for byte, written out again and compared before the files leave.
+
 ## The state's backup
 
 Git backup covers configuration and file artifacts; by default it does not include SQLite data or SQL command history.
 Use `depot2 db backup TARGET` for a database snapshot, or the encrypted archive below for the whole depot. With
 `backup.git.export` (a folder of the depot, e.g. `"db-export"`) the push carries the state as well: before each push
 the database is exported into that folder as text — the files of before, as `depot2 db export` writes them (keys
-sorted, a stable layout: the same data, the same bytes; the backup's own stamps in `.backup/` left out) — and
-committed on its own, so the remote keeps the state and a readable history of its changes. Only the files that
-changed are rewritten, so each export commit is the diff of the writes since the last one; the database is read in
-one snapshot outside the state's lock, which only the commit takes. The writes to the database since the last
-export count toward `backup.git.every_commits` beside the commits. The folder holds a `README` that marks it as the
+sorted, a stable layout: the same data, the same bytes; the backup's own stamps in `.backup/` left out), with the
+texts' `texts.json`, `texts/` and `texts-versions/` (each version written once, as its bytes) — and committed on its
+own, so the remote keeps the state and a readable history of its changes. Only the files that changed are rewritten,
+so each export commit is the diff of the writes since the last one; the database is read in one snapshot outside the
+state's lock, which only the commit takes. The writes to the database since the last export (a resource's revision, a
+text's version) count toward `backup.git.every_commits` beside the commits. The folder holds a `README` that marks it as the
 export's; a folder without one is never written into. To restore from the remote alone: clone it, copy the export's
 files (all but its `README`) to the depot's top, and run `depot2 migrate`, which imports them into a new database.
 
@@ -932,7 +983,7 @@ Every `--json` output is a stable format; the web view reads nothing else:
 `board --json` (the columns, their cars and limits), `tracks --json`, `track ID --json`, `trains --json [next]`,
 `stack --json`, `merge --json`, `agents --json`, `car show --json`, `principles --json`,
 `decisions --json`, `queues --json`, `artifacts --json`, `artifacts --car REF --json` (the web view asks it for a
-folder's name alone) and `rules --json`. Each is one JSON object; new fields may be added, existing ones keep their meaning.
+folder's name alone), `rules --json`, `texts list --json`, `texts show --json` and `texts log --json`. Each is one JSON object; new fields may be added, existing ones keep their meaning.
 `merge report --json [--last N]` (the merge queue's tab reads it too) is a list: the last merges' entries, the same
 ones `merge report` shows (a PR dropped from the queue after its merge is not among them).
 
@@ -992,6 +1043,12 @@ depot2 db backup TARGET            # write a consistent SQLite snapshot to a new
 depot2 db check                    # check database integrity and foreign keys
 depot2 db export DIR               # every document and history into a new folder as JSON and JSONL files
 depot2 search QUERY                # FTS5 search; --vector opts into configured embeddings; --rebuild rebuilds indexes
+depot2 texts                       # the texts in the database (list): key, kind, owner, version, size, when
+depot2 texts list                  # the same; --kind, --owner, --json
+depot2 texts show KEY|REF          # a text's body as its bytes; --version N, --json
+depot2 texts log KEY|REF           # a text's versions: when, by what, size, sha256, why
+depot2 texts put PATH …            # the project's files into texts (--kind, --owner, --why); not a text: refused
+depot2 texts sync                  # every text's source read again: new versions, gone sources; --dry-run
 depot2 round                       # run a team round
 depot2 report                      # rebuild a round's report.md from its saved data (no model call)
 depot2 payout                      # record the owner's payout
@@ -1173,7 +1230,7 @@ When changing dependencies in `pyproject.toml`, run `uv lock` and commit the upd
 ```
 depot2/              the package: cli.py (the command line), one module per command or store
 depot2/modules/      subject-area modules; railway is the first
-depot2/storage/      repository contract, relational SQLite/libSQL, backup and search
+depot2/storage/      repository contract, relational SQLite/libSQL, texts, backup and search
 depot2/modules/railway/cars/
                     Car model, lifecycle, record mapping, service, queries, migrations and views
 depot2/executors/    the executor interface; cli_agent.py, the bundled adapter

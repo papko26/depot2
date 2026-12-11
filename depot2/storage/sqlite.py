@@ -11,9 +11,10 @@ from urllib.parse import quote_from_bytes
 from ..i18n import t
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
 
-SCHEMA_VERSION = 3
-# 2: before the JSON snapshots beside the rows; read only, for `depot2 migrate`, which moves it to today's.
-READABLE = (2, SCHEMA_VERSION)
+SCHEMA_VERSION = 4
+# Read only, for `depot2 migrate`, which moves them to today's: 2, before the JSON snapshots beside the rows; 3, before
+# the texts (storage/texts.py) and the one search index over the records and the texts' chunks.
+READABLE = (2, 3, SCHEMA_VERSION)
 APPLICATION_ID = 0x44505432  # DPT2
 
 
@@ -22,6 +23,12 @@ def _uri(path, mode):
     return "file://" + quote_from_bytes(os.fsencode(os.path.join(os.getcwd(), path))) + "?mode=" + mode
 
 
+# The texts (storage/texts.py): a head per text (`texts`: what it is, its current version, no body), its versions'
+# bodies (`text_versions`, append-only: each body is kept once), and its current version cut into chunks for the search
+# (`text_chunks`, derived: UTF-8 byte offsets into that body, sliced as a blob — a character offset would scan the
+# body from its start for each chunk — rebuilt by `search --rebuild`). Their ids lie at and above 2^40, as
+# they are (never an expression over another id), so the one search index (`search_fts`) reads its rows through the
+# view `search_rows` by a key lookup: the records' entities below, the texts' chunks above.
 SCHEMA = (
     DATA_SCHEMA
     + """
@@ -38,7 +45,36 @@ CREATE TABLE links (
     relation TEXT NOT NULL, target_ref TEXT NOT NULL,
     PRIMARY KEY(owner, relation, target_ref)
 );
-CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='entities', content_rowid='id', tokenize='unicode61');
+CREATE TABLE texts (
+    id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, owner TEXT, source TEXT,
+    version INTEGER NOT NULL CHECK(version >= 1), sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, lines INTEGER NOT NULL,
+    title TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, gone TEXT, mtime INTEGER
+);
+CREATE INDEX texts_owner ON texts(owner, kind);
+CREATE INDEX texts_kind ON texts(kind);
+CREATE TABLE text_versions (
+    text_id INTEGER NOT NULL REFERENCES texts(id), version INTEGER NOT NULL,
+    sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, why TEXT, body TEXT NOT NULL,
+    PRIMARY KEY(text_id, version)
+);
+CREATE TRIGGER text_versions_no_update BEFORE UPDATE ON text_versions
+    BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
+CREATE TRIGGER text_versions_no_delete BEFORE DELETE ON text_versions
+    BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
+CREATE TABLE text_chunks (
+    id INTEGER PRIMARY KEY CHECK(id >= 1099511627776),
+    text_id INTEGER NOT NULL REFERENCES texts(id), n INTEGER NOT NULL,
+    start INTEGER NOT NULL, length INTEGER NOT NULL, title TEXT NOT NULL,
+    UNIQUE(text_id, n)
+);
+CREATE VIEW search_rows AS
+    SELECT id AS rid, ref, title, body FROM entities
+    UNION ALL
+    SELECT c.id, coalesce(t.owner || ' ', '') || substr(t.key, length(rtrim(t.key, replace(t.key, '/', ''))) + 1),
+        c.title, CAST(substr(CAST(v.body AS BLOB), c.start + 1, c.length) AS TEXT)
+    FROM text_chunks c JOIN texts t ON t.id = c.text_id
+    JOIN text_versions v ON v.text_id = c.text_id AND v.version = t.version;
+CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='search_rows', content_rowid='rid', tokenize='unicode61');
 CREATE TRIGGER entities_insert AFTER INSERT ON entities BEGIN
     INSERT INTO search_fts(rowid,ref,title,body) VALUES(new.id,new.ref,new.title,new.body);
 END;
@@ -102,6 +138,16 @@ class SQLiteRepository:
     def _snapshots(self):
         """The open database keeps JSON snapshots and event bodies (storage schema 3 on)."""
         return getattr(self._local, "schema", SCHEMA_VERSION) >= 3
+
+    def keeps_texts(self):
+        """The open database keeps texts (storage schema 4 on); asked inside a connection."""
+        return getattr(self._local, "schema", SCHEMA_VERSION) >= 4
+
+    def unit_cache(self):
+        """The unit of work's cache (a dict while a command or a web request runs, else None): the texts keep their
+        bodies there (storage/texts.py), the documents their copies (_cached).
+        """
+        return getattr(self._local, "cache", None)
 
     @classmethod
     def create(cls, path):
@@ -433,6 +479,10 @@ class SQLiteRepository:
                         same = body is None or equivalent(json.loads(body), RowTree(db, name).record(root))
                     if not same:
                         raise ValueError(t("storage.integrity_snapshot", name=name))
+            if self.keeps_texts():
+                from .texts import check_texts
+
+                check_texts(db)
         return "ok"
 
     def backup(self, target):

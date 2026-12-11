@@ -1,11 +1,15 @@
-"""FTS5 by default; explicitly requested, recoverable embeddings and exact sqlite-vec search."""
+"""FTS5 by default; explicitly requested, recoverable embeddings and exact sqlite-vec search.
+
+The FTS5 search asks one index (search_fts) for the records' entities and the texts' chunks (storage/texts.py) at
+once: a text gives one hit, its best chunk; the excerpts are made only for the hits returned.
+"""
 
 import contextlib
 import importlib
 import json
 import math
 import os
-import shlex
+import re
 import sqlite3
 import struct
 import urllib.error
@@ -73,13 +77,120 @@ def embed(texts, settings):
     return [vector_blob(v, settings["dimensions"]) for v in vectors]
 
 
-def filters(kind, stage):
-    sql, args = [], []
-    for column, value in (("kind", kind), ("stage", stage)):
-        if value is not None:
-            sql.append(f"e.{column}=?")
-            args.append(value)
-    return "".join(" AND " + part for part in sql), args
+# search.prefix_min by default: a word typed without quotes and at least this long is found by its beginning («brief»
+# finds «briefs», «briefing»); in quotes, a word or a phrase is found as it is. 0: every word as it is.
+PREFIX_MIN = 4
+RE_TERM = re.compile(r'"([^"]*)"|\'([^\']*)\'|([^\s"\']+)')
+CHUNK_BASE = 1 << 40  # storage/texts.py: the texts' chunks lie at and above it in the index, the entities below
+
+
+def terms(query):
+    """[(words, quoted)] of a query: a quoted phrase ("…" or '…') as one, every other word on its own."""
+    out = []
+    for m in RE_TERM.finditer(query):
+        quoted = m.group(3) is None
+        words = (m.group(1) if m.group(1) is not None else m.group(2) or "") if quoted else m.group(3)
+        if words.strip():
+            out.append((words, quoted))
+    return out
+
+
+def expression(query, prefix_min=PREFIX_MIN):
+    """The FTS5 expression of a query: its terms combined with AND; a word without quotes of prefix_min letters or
+    more matched by its beginning.
+    """
+    parts = []
+    for words, quoted in terms(query):
+        phrase = '"' + words.replace('"', '""') + '"'
+        parts.append(phrase + "*" if prefix_min and not quoted and len(words) >= prefix_min else phrase)
+    if not parts:
+        raise ValueError(t("storage.search_empty"))
+    return " AND ".join(parts)
+
+
+def prefix_of(cfg):
+    v = ((cfg or {}).get("search") or {}).get("prefix_min", PREFIX_MIN)
+    return PREFIX_MIN if v is None else v
+
+
+LOOKUP_BATCH = 64  # the ranked hits are looked up (a record's or a chunk's head, the filters) this many at a time
+
+
+def _heads(db, ids, kind, stage):
+    """{rowid: head} of the hits that pass the filters: a record's (ref, type, stage, title), a chunk's text's (key,
+    type, owner, version, the chunk's title).
+    """
+    out = {}
+    marks = ",".join("?" * len(ids))
+    for rid, ref, k, st, title in db.execute(
+        f"SELECT id,ref,kind,stage,title FROM entities WHERE id IN ({marks})", ids
+    ).fetchall():
+        if (kind is None or k == kind) and (stage is None or st == stage):
+            out[rid] = ("entity", ref, k, st, title)
+    if stage is None:
+        for rid, key, k, owner, version, title in db.execute(
+            "SELECT c.id,t.key,t.kind,t.owner,t.version,c.title FROM text_chunks c JOIN texts t ON t.id=c.text_id "
+            f"WHERE c.id IN ({marks})",
+            ids,
+        ).fetchall():
+            if kind is None or k == kind:
+                out[rid] = ("text", key, k, owner, version, title)
+    return out
+
+
+def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=PREFIX_MIN):
+    """The FTS5 hits, best first (a record whose reference is the query itself before all): one per record, one per
+    text (its best chunk). The index ranks every hit alone (bm25, no join); the heads are looked up a batch at a time
+    only until the page is full, and the excerpts made only for the page returned.
+    """
+    match = expression(query, prefix_min)
+    hits = db.execute(
+        "SELECT rowid,bm25(search_fts,8.0,4.0,1.0) AS score FROM search_fts WHERE search_fts MATCH ? "
+        "ORDER BY score,rowid",
+        (match,),
+    ).fetchall()  # (id, score) only; a libSQL cursor is not iterable either
+    exact = {r[0] for r in db.execute("SELECT id FROM entities WHERE ref=?", (query,)).fetchall()}
+    if exact:
+        hits.sort(key=lambda h: h[0] not in exact)  # stable: the score's order kept on both sides
+    picked, seen = [], set()
+    for i in range(0, len(hits), LOOKUP_BATCH):
+        batch = hits[i : i + LOOKUP_BATCH]
+        heads = _heads(db, [h[0] for h in batch], kind, stage)
+        for rid, score in batch:
+            head = heads.get(rid)
+            if head is None:
+                continue
+            one = ("text", head[1]) if head[0] == "text" else ("entity", rid)
+            if one in seen:
+                continue
+            seen.add(one)
+            picked.append((rid, score, head))
+            if len(picked) == offset + limit:
+                break
+        if len(picked) == offset + limit:
+            break
+    picked = picked[offset:]
+    excerpts = {}
+    if picked:
+        ids = [r[0] for r in picked]
+        excerpts = dict(
+            db.execute(
+                "SELECT rowid,snippet(search_fts,2,'[',']',' \u2026 ',24) FROM search_fts WHERE search_fts MATCH ? "
+                # +rowid: one pass over the match, the page's rows kept by SQLite (a rowid constraint would have
+                # FTS5 evaluate the whole match again for each of them)
+                f"AND +rowid IN ({','.join('?' * len(ids))})",
+                [match, *ids],
+            ).fetchall()
+        )
+    out = []
+    for rid, score, head in picked:
+        if head[0] == "entity":
+            out.append({"ref": head[1], "type": head[2], "stage": head[3], "title": head[4],
+                        "excerpt": excerpts.get(rid, ""), "score": -score})  # fmt: skip
+        else:
+            out.append({"ref": head[3] or head[1], "type": head[2], "stage": None, "title": head[5],
+                        "excerpt": excerpts.get(rid, ""), "score": -score, "key": head[1], "version": head[4]})  # fmt: skip
+    return out
 
 
 def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=False, cfg=None):
@@ -87,8 +198,9 @@ def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=Fal
         raise ValueError(t("storage.search_empty"))
     if not 1 <= limit <= 100 or offset < 0:
         raise ValueError(t("storage.search_limit"))
-    where, args = filters(kind, stage)
     if vector:
+        named = [(c, v) for c, v in (("kind", kind), ("stage", stage)) if v is not None]
+        where, args = "".join(f" AND e.{c}=?" for c, _ in named), [v for _, v in named]
         settings = embedding_config(cfg or {})
         query_vector = embed([query], settings)[0]
         try:
@@ -118,20 +230,10 @@ def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=Fal
             for distance, r in rows[offset : offset + limit]
         ]
     else:
-        tokens = shlex.split(query)
-        if not tokens:
-            raise ValueError(t("storage.search_empty"))
-        expression = " AND ".join('"' + token.replace('"', '""') + '"' for token in tokens)
+        prefix_min = prefix_of(cfg)
+        expression(query, prefix_min)  # an empty query is refused before the database is opened
         with repo.snapshot(), repo.connection() as db:
-            rows = db.execute(
-                "SELECT e.ref,e.kind,e.stage,e.title,snippet(search_fts,2,'[',']',' … ',24),"
-                "bm25(search_fts,8.0,4.0,1.0) FROM search_fts JOIN entities e ON e.id=search_fts.rowid "
-                "WHERE search_fts MATCH ?" + where + " ORDER BY (e.ref=?) DESC,6,e.ref,e.kind LIMIT ? OFFSET ?",
-                [expression, *args, query, limit, offset],
-            ).fetchall()
-            results = [
-                {"ref": r[0], "type": r[1], "stage": r[2], "title": r[3], "excerpt": r[4], "score": -r[5]} for r in rows
-            ]
+            results = fts(db, query, kind, stage, limit, offset, prefix_min)
     result = {
         "query": query,
         "mode": "vector" if vector else "fts5",

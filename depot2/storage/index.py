@@ -157,9 +157,11 @@ def index_stream(db, key, bodies=False):
 
 
 def rebuild(repo):
-    """The search index, and each resource's JSON snapshot (a document's, a history's event bodies), made anew from
-    the rows.
+    """The search index, each resource's JSON snapshot (a document's, a history's event bodies) and each text's chunks,
+    made anew from the rows and the texts' current versions. → the rows indexed (entities and chunks).
     """
+    from .texts import rechunk
+
     with repo.transaction(), repo.connection(write=True) as db:
         for row in db.execute("SELECT name,root_id FROM resources WHERE mode='object'").fetchall():
             value = RowTree(db, row[0]).record(row[1])
@@ -178,5 +180,6 @@ def rebuild(repo):
             )
             db.execute("INSERT OR REPLACE INTO snapshots(resource,body) VALUES(?,NULL)", (row[0],))
             index_stream(db, row[0], bodies=True)
+        chunks = rechunk(db)
         db.execute("INSERT INTO search_fts(search_fts) VALUES('rebuild')")
-        return db.execute("SELECT count(*) FROM entities").fetchone()[0]
+        return db.execute("SELECT count(*) FROM entities").fetchone()[0] + chunks

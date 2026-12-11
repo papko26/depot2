@@ -17,6 +17,7 @@ from test_queues import at_schema, entry, old_queue
 
 from depot2 import migrate
 from depot2.stack import Stack
+from depot2.storage.sqlite import SCHEMA_VERSION as STORAGE
 from depot2.store import State
 from depot2.tracks import SCHEMA, Tracks
 
@@ -196,10 +197,10 @@ class OlderStorageTest(Base):
             st.repository.write("tracks", {"tracks": []})
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
-        self.assertIn("2 → 3", out)
+        self.assertIn(f"2 → {STORAGE}", out)
         self.assertTrue(os.path.exists(st.database_path + f"-schema-{SCHEMA}-storage-2"))
         st = State(self.t.dir)
         self.assertFalse(migrate.pending(st))
-        self.assertEqual(st.repository.stored_schema(), 3)
+        self.assertEqual(st.repository.stored_schema(), STORAGE)
         self.assertEqual(self.both(st), (before, before))
         self.assertEqual(st.repository.check(), "ok")

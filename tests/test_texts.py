@@ -1,0 +1,408 @@
+"""The texts in the database (storage schema 4): the one rule of what a text is, versions written only when the bytes
+differ and never changed, one search index over the records and the texts' chunks, the export and the way back byte
+for byte, the move of a storage-schema-3 database, the command line and the web's /api/text.
+"""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import helpers  # noqa: F401  (the test environment: no fsync, no backup, the Russian catalog)
+
+from depot2 import config, migrate, push
+from depot2.cli import main
+from depot2.storage import texts as texts_
+from depot2.storage.index import rebuild
+from depot2.storage.remote import RemoteRepository
+from depot2.storage.search import expression, search, terms
+from depot2.storage.sqlite import SCHEMA_VERSION, SQLiteRepository
+from depot2.storage.texts import CHUNK_BASE, CHUNK_CHARS, NotText, Texts
+from depot2.store import State
+from depot2.tracks import Tracks
+
+# A BOM, CRLF line ends and Cyrillic: the bytes a text keeps exactly.
+BRIEF_V1 = "﻿# Бриф вагона\r\n\r\nСверка с кодом: брифы на месте.\r\n\r\n## Миграция\r\nmigration steps\r\n"
+BRIEF_V2 = BRIEF_V1.replace("migration steps", "upgrade steps")
+BRIEF_V3 = BRIEF_V2 + "\r\n## Третий раздел\r\nещё строка без конца"
+
+
+def fts_ok(repo):
+    """FTS5's own check of the index against its content (the view): a removal that named other tokens than the
+    insertion put in would show here.
+    """
+    with repo.connection() as db:
+        db.execute("INSERT INTO search_fts(search_fts) VALUES('integrity-check')")
+
+
+class _Depot(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="depot-texts-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.files = tempfile.mkdtemp(prefix="depot-texts-files-")
+        self.addCleanup(shutil.rmtree, self.files, True)
+        self.state = State(self.dir)
+        self.cfg = config.load(self.dir)
+        self.state.repository.initialize()
+        self.texts = Texts(self.state.repository, self.cfg)
+
+    def file(self, name, data):
+        path = os.path.join(self.files, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        return path
+
+    def cli(self, *argv, root=None, rc=0):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            got = main(["--state", root or self.dir, *argv])
+        self.assertEqual(got, rc, err.getvalue())
+        return out.getvalue(), err.getvalue()
+
+
+class TextRuleTest(_Depot):
+    def test_a_text_is_strict_utf8_without_nul_within_the_limit_and_anything_else_stays_a_file(self):
+        small = Texts(self.state.repository, {"texts": {"max_bytes": 64, "extensions": [".md"]}})
+        for name, data in (
+            ("latin1.md", "caf\xe9".encode("latin-1")),
+            ("nul.md", b"a\0b"),
+            ("big.md", b"x" * 65),
+            ("picture.png", b"\x89PNG\r\n\x1a\n\0\0"),
+        ):
+            with self.assertRaises(NotText, msg=name):
+                small.import_file(self.file(name, data), "doc")
+        with self.assertRaises(NotText):
+            small.import_file(self.files, "doc")  # a folder
+        with self.assertRaises(NotText):
+            small.write("/x/big.md", "я" * 40, "doc")  # 80 bytes: the limit counts bytes
+        self.assertEqual(small.listing(), [])
+        self.assertEqual(small.import_file(self.file("ok.md", "я" * 32), "doc")["version"], 1)  # 64 bytes: a text
+
+    def test_keys_are_normalized_paths_and_no_key_is_a_folder_of_another(self):
+        for key in ("", "a//b", "a/./b", "../a", "/a/../b", "a/", "a\nb"):
+            with self.assertRaises(ValueError, msg=repr(key)):
+                self.texts.write(key, "x", "doc")
+        with self.assertRaises(ValueError):
+            self.texts.write("/a/b.md", "x", "nonsense-kind")
+        self.texts.write("/a/b", "x", "doc")
+        for key in ("/a/b/c.md", "/a"):
+            with self.assertRaises(ValueError, msg=key):
+                self.texts.write(key, "y", "doc")
+        self.texts.write("/a/bc", "x", "doc")  # a neighbour, not a folder
+        self.assertEqual([h["key"] for h in self.texts.listing()], ["/a/b", "/a/bc"])
+
+    def test_the_walk_takes_by_extension_never_node_modules_or_dot_folders(self):
+        for name in ("a.md", "b.TXT", "c.png", "node_modules/d.md", ".git/e.md", "sub/f.markdown", "sub/.hidden.md"):
+            self.file(name, "x")
+        got = sorted(os.path.relpath(p, self.files) for p in texts_.walk(self.files))
+        self.assertEqual(got, ["a.md", "b.TXT", "sub/f.markdown"])
+
+
+class VersionsTest(_Depot):
+    def test_a_version_only_when_the_bytes_differ_and_versions_are_append_only(self):
+        w = self.texts.write
+        self.assertEqual(w("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1"), {"key": "/p/brief.md", "version": 1,
+                         "changed": True})  # fmt: skip
+        self.assertFalse(w("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1")["changed"])
+        self.assertEqual(w("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1", why="edit")["version"], 2)
+        head = self.texts.head("/p/brief.md")
+        self.assertEqual((head["version"], head["title"], head["lines"]), (2, "Бриф вагона", 6))
+        self.assertEqual(head["bytes"], len(BRIEF_V2.encode("utf-8")))
+        self.assertEqual(self.texts.read("/p/brief.md", 1), BRIEF_V1)
+        self.assertEqual(self.texts.read("/p/brief.md"), BRIEF_V2)
+        self.assertIsNone(self.texts.read("/p/brief.md", 3))
+        self.assertEqual(
+            [(v["version"], v["why"]) for v in self.texts.versions("/p/brief.md")], [(1, None), (2, "edit")]
+        )
+        with self.state.repository.connection() as db:
+            for sql in ("UPDATE text_versions SET body='x'", "DELETE FROM text_versions"):
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    db.execute(sql)
+
+    def test_a_unit_reads_a_body_once_and_read_many_asks_in_one_go(self):
+        self.texts.write("/p/a.md", "# A\n", "doc")
+        self.texts.write("/p/b.md", "# B\n", "doc")
+        with self.state.snapshot():
+            self.assertEqual(self.texts.read_many(["/p/a.md", "/p/b.md", "/p/none.md"]), {"/p/a.md": "# A\n",
+                             "/p/b.md": "# B\n"})  # fmt: skip
+            with self.state.repository.connection() as db:
+                db.execute("PRAGMA query_only=1")  # the cache answers: no query would see a change anyway
+            self.assertEqual(self.texts.read("/p/a.md"), "# A\n")
+
+    def test_chunks_at_headings_a_long_section_at_a_blank_line_and_titles(self):
+        para = ("слово " * 60).strip() + "\n\n"
+        body = "# Заголовок\n\nвступление\n\n## Длинный раздел\n" + para * 20
+        plan = texts_.plan("/p/x.md", body)
+        self.assertEqual(plan[0][3], "Заголовок")
+        self.assertTrue(all(p[3] == "Заголовок \u203a Длинный раздел" for p in plan[1:]))
+        data = body.encode("utf-8")  # offsets in bytes, each chunk whole characters
+        pieces = [data[p[1] : p[1] + p[2]].decode("utf-8") for p in plan]
+        self.assertTrue(all(len(x) <= CHUNK_CHARS for x in pieces))
+        self.assertTrue(all(x.endswith("\n\n") for x in pieces[1:-1]))  # cut at blank lines
+        self.assertEqual("".join(pieces), body)  # the chunks cover the text, nothing twice
+        self.assertEqual(sum(p[2] for p in plan), len(data))
+        self.assertEqual(texts_.title_of("/p/no-heading.txt", "просто текст\n"), "no-heading.txt")
+        self.assertEqual(texts_.plan("/p/empty.md", ""), [])
+
+
+class SearchTest(_Depot):
+    def setUp(self):
+        super().setUp()
+        with self.state.lock():
+            Tracks(self.state, self.cfg).add("Поиск брифов")
+        self.texts.write("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1")
+        long = "# Отчёт\n\n" + "".join(f"## Раздел {i}\nпунктоза в разделе {i}\n\n" for i in range(30))
+        self.texts.write("rounds/r1/report.md", long, "round", owner="r1")
+
+    def test_one_index_one_hit_per_text_and_its_key_and_version(self):
+        r = search(self.state.repository, "пунктоза")["results"]
+        self.assertEqual([(x["ref"], x["type"], x["key"], x["version"]) for x in r], [("r1", "round",
+                         "rounds/r1/report.md", 1)])  # fmt: skip
+        self.assertIn("[пунктоза]", r[0]["excerpt"])
+        both = search(self.state.repository, "бриф")["results"]
+        self.assertEqual({x["type"] for x in both}, {"track", "brief"})
+        self.assertEqual([x["ref"] for x in search(self.state.repository, "бриф", kind="brief")["results"]],
+                         ["tr-0001:1"])  # fmt: skip
+        self.assertFalse([x for x in search(self.state.repository, "бриф", stage="sketch")["results"] if "key" in x])
+        with self.state.repository.connection() as db:
+            self.assertTrue(db.execute("SELECT min(id) >= ? FROM text_chunks", (CHUNK_BASE,)).fetchone()[0])
+            self.assertGreater(db.execute("SELECT count(*) FROM text_chunks").fetchone()[0], 30)
+
+    def test_pages_count_texts_not_chunks(self):
+        for i in range(5):
+            self.texts.write(f"/p/many-{i}.md", "# M\n\n" + "общее слово\n\n## Ещё\nобщее\n" * 3, "doc")
+        first = search(self.state.repository, "общее", limit=3)["results"]
+        rest = search(self.state.repository, "общее", limit=3, offset=3)["results"]
+        keys = [x["key"] for x in first + rest]
+        self.assertEqual(sorted(keys), [f"/p/many-{i}.md" for i in range(5)])
+
+    def test_the_index_follows_the_versions_and_the_owner(self):
+        self.assertTrue(search(self.state.repository, '"migration"')["results"])
+        self.texts.write("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1")
+        self.assertFalse(search(self.state.repository, '"migration"')["results"])
+        self.assertEqual(search(self.state.repository, '"upgrade"')["results"][0]["version"], 2)
+        fts_ok(self.state.repository)
+        self.texts.write("/p/brief.md", BRIEF_V2, "brief", owner="st-0042")  # the same bytes, another owner
+        self.assertEqual(self.texts.head("/p/brief.md")["version"], 2)
+        self.assertEqual(search(self.state.repository, '"st-0042"')["results"][0]["key"], "/p/brief.md")
+        self.assertFalse(search(self.state.repository, '"tr-0001:1"', kind="brief")["results"])
+        fts_ok(self.state.repository)
+
+    def test_words_by_their_beginning_unless_quoted_or_short(self):
+        self.assertEqual(terms('бриф "Сверка с кодом" \'x y\''), [("бриф", False), ("Сверка с кодом", True),
+                         ("x y", True)])  # fmt: skip
+        self.assertEqual(expression('бриф "бриф" код'), '"бриф"* AND "бриф" AND "код"')
+        self.assertEqual(expression("бриф", 0), '"бриф"')
+        self.assertTrue(search(self.state.repository, "бриф", kind="brief")["results"])  # «брифы», «Бриф»
+        self.assertTrue(search(self.state.repository, '"Сверка с кодом"')["results"])
+        self.assertFalse(search(self.state.repository, '"брифы" "бриф"', kind="track")["results"])
+        exact = {"search": {"prefix_min": 0}}
+        self.assertFalse(search(self.state.repository, "брифо", cfg=exact)["results"])
+        self.assertTrue(search(self.state.repository, "брифов", cfg=exact)["results"])
+        with self.assertRaises(ValueError):
+            search(self.state.repository, '""')
+
+    def test_check_compares_the_chunks_and_rebuild_makes_them_anew(self):
+        self.assertEqual(self.state.repository.check(), "ok")
+        with self.state.repository.connection(write=True) as db:
+            db.execute("UPDATE text_chunks SET length=length+1 WHERE n=1")
+        with self.assertRaisesRegex(ValueError, "rebuild"):
+            self.state.repository.check()
+        rebuild(self.state.repository)
+        self.assertEqual(self.state.repository.check(), "ok")
+        fts_ok(self.state.repository)
+        self.assertTrue(search(self.state.repository, "пунктоза")["results"])
+
+    def test_a_database_backup_keeps_the_texts_and_their_index(self):
+        target = Path(self.dir) / "copy.sqlite3"
+        self.state.repository.backup(target)
+        copy = SQLiteRepository(target)
+        self.assertEqual(search(copy, "пунктоза"), search(self.state.repository, "пунктоза"))
+        self.assertEqual(Texts(copy).read("/p/brief.md"), BRIEF_V1)
+
+    def test_libsql_keeps_the_texts_and_its_portable_backup_too(self):
+        try:
+            __import__("libsql")
+        except ImportError:
+            self.skipTest("optional libsql driver not installed")
+        repo = RemoteRepository(str(Path(self.dir) / "libsql.db"))
+        repo.initialize()
+        remote = Texts(repo)
+        remote.write("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1")
+        remote.write("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1")
+        self.assertEqual(search(repo, '"upgrade"')["results"][0]["key"], "/p/brief.md")
+        self.assertFalse(search(repo, '"migration"')["results"])
+        target = Path(self.dir) / "libsql-backup.sqlite3"
+        repo.backup(target)
+        local = SQLiteRepository(target)
+        self.assertEqual(Texts(local).read("/p/brief.md", 1), BRIEF_V1)
+        self.assertEqual(search(local, '"upgrade"')["results"][0]["key"], "/p/brief.md")
+        self.assertEqual(local.check(), "ok")
+
+
+class ExportTest(_Depot):
+    def fill(self):
+        w = self.texts.write
+        w("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1", by="tester")
+        w("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1", why="правка")
+        w("/p/brief.md", BRIEF_V3, "brief", owner="tr-0001:1")
+        w("rounds/r1/report.md", "# Отчёт\n\nпунктоза\n", "round", owner="r1")
+        w("/p/100%/note.txt", "no heading, no newline", "doc")
+        with self.state.lock():
+            Tracks(self.state, self.cfg).add("одна тема")
+
+    def all_versions(self, repo):
+        t = Texts(repo)
+        return {h["key"]: (h, [(v, t.read(h["key"], v["version"])) for v in t.versions(h["key"])]) for h in t.listing()}
+
+    def test_the_export_and_migrate_bring_every_version_back_byte_for_byte(self):
+        self.fill()
+        before = self.all_versions(self.state.repository)
+        out = os.path.join(self.files, "export")
+        said, _ = self.cli("db", "export", out)
+        self.assertIn("3", said)
+        with open(os.path.join(out, "texts", "%2F", "p", "brief.md"), "rb") as f:
+            self.assertEqual(f.read(), BRIEF_V3.encode("utf-8"))  # the BOM, the CRLF, no newline at the end
+        with open(os.path.join(out, "texts-versions", "%2F", "p", "brief.md", "0001"), "rb") as f:
+            self.assertEqual(f.read(), BRIEF_V1.encode("utf-8"))
+        self.assertTrue(os.path.isfile(os.path.join(out, "texts", "%2F", "p", "100%25", "note.txt")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "texts", "rounds", "r1", "report.md")))
+        # The way back: the export's files in a new depot's top, then migrate.
+        other = tempfile.mkdtemp(prefix="depot-texts-restore-")
+        self.addCleanup(shutil.rmtree, other, True)
+        shutil.copytree(out, other, dirs_exist_ok=True)
+        st = State(other)
+        self.assertTrue(migrate.pending(st))
+        self.cli("tracks", root=other, rc=1)  # a reading waits
+        said, _ = self.cli("migrate", root=other)
+        self.assertIn("3", said)
+        st = State(other)
+        self.assertFalse(migrate.pending(st))
+        self.assertFalse(os.path.exists(os.path.join(other, "texts.json")))
+        self.assertFalse(os.path.exists(os.path.join(other, "texts")))
+        self.assertEqual(self.all_versions(st.repository), before)
+        self.assertEqual(st.repository.check(), "ok")
+        fts_ok(st.repository)
+        self.assertEqual(search(st.repository, "пунктоза")["results"][0]["key"], "rounds/r1/report.md")
+        with st.repository.snapshot(), self.state.repository.snapshot():
+            self.assertEqual(list(texts_.export_items(st.repository)), list(texts_.export_items(self.state.repository)))
+
+    def test_a_restore_that_differs_from_the_database_is_refused(self):
+        self.fill()
+        out = os.path.join(self.files, "export")
+        self.cli("db", "export", out)
+        self.texts.write("rounds/r1/report.md", "# Отчёт\n\nдругое\n", "round", owner="r1")
+        for name in ("texts.json", "texts", "texts-versions"):
+            src = os.path.join(out, name)
+            (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(self.dir, name))
+        with self.state.lock(database=False), self.assertRaisesRegex(migrate.MigrateError, "texts"):
+            migrate.run(self.state, self.cfg)
+        self.assertEqual(self.texts.read("rounds/r1/report.md"), "# Отчёт\n\nдругое\n")
+
+    def test_the_push_export_writes_the_bodies_as_bytes_and_counts_the_versions(self):
+        self.fill()
+        before = push.db_writes(self.state)
+        self.texts.write("rounds/r1/report.md", "# Отчёт\r\n\r\nновое\r\n", "round", owner="r1")
+        self.assertEqual(push.db_writes(self.state), before + 1)
+        folder = os.path.join(self.dir, "db-export")
+        push.write_export(self.state, folder)
+        with open(os.path.join(folder, "texts", "rounds", "r1", "report.md"), "rb") as f:
+            self.assertEqual(f.read(), "# Отчёт\r\n\r\nновое\r\n".encode())
+        self.assertEqual(push.write_export(self.state, folder)["changed"], 0)  # the same data, the same bytes
+
+
+class OlderStorageTest(_Depot):
+    def test_a_database_of_storage_schema_3_moves_to_4_through_its_export(self):
+        """Storage schema 3 (before the texts): read, never written; migrate takes it through its export into a new
+        database with the texts' tables (none yet) and one index, and keeps it beside.
+        """
+        with self.state.lock():
+            Tracks(self.state, self.cfg).add("Поиск по старой базе")
+        with contextlib.closing(sqlite3.connect(self.state.database_path)) as db, db:
+            db.executescript(
+                "DROP TABLE search_fts; DROP VIEW search_rows; DROP TABLE text_chunks; DROP TABLE text_versions; "
+                "DROP TABLE texts; CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='entities', "
+                "content_rowid='id', tokenize='unicode61'); INSERT INTO search_fts(search_fts) VALUES('rebuild'); "
+                "PRAGMA user_version=3;"
+            )
+        st = State(self.dir)
+        self.assertTrue(migrate.pending(st))
+        self.cli("tracks", rc=1)  # a reading waits
+        with self.assertRaisesRegex(ValueError, "migrate"):
+            st.repository.write("tracks", {"tracks": []})
+        said, _ = self.cli("migrate")
+        self.assertIn(f"3 → {SCHEMA_VERSION}", said)
+        self.assertTrue(os.path.exists(st.database_path + f"-schema-{migrate.SCHEMA}-storage-3"))
+        st = State(self.dir)
+        self.assertEqual(st.repository.stored_schema(), SCHEMA_VERSION)
+        self.assertEqual(search(st.repository, "старой")["results"][0]["ref"], "tr-0001")
+        self.assertEqual(Texts(st.repository).listing(), [])
+        self.assertEqual(st.repository.check(), "ok")
+        Texts(st.repository).write("/p/new.md", "# Новый\n", "doc")
+        self.assertEqual(search(st.repository, "новый")["results"][0]["key"], "/p/new.md")
+
+
+class TextsCliTest(_Depot):
+    def test_put_show_log_list_and_sync(self):
+        path = self.file("notes/plan.md", BRIEF_V1)
+        bad = self.file("notes/pic.md", b"\xff\xfe\0")
+        said, err = self.cli("texts", "put", path, bad, "--kind", "brief", "--owner", "tr-0001:1", rc=1)
+        self.assertIn(path, said)
+        self.assertIn(bad, err)
+        out = io.BytesIO()
+        with contextlib.redirect_stdout(io.TextIOWrapper(out, encoding="utf-8")) as w:
+            main(["--state", self.dir, "texts", "show", path])
+            w.flush()
+        self.assertEqual(out.getvalue(), BRIEF_V1.encode("utf-8"))  # the bytes as kept
+        self.assertIn(path, self.cli("texts")[0])
+        listed = json.loads(self.cli("texts", "list", "--kind", "brief", "--json")[0])["texts"]
+        self.assertEqual([(x["key"], x["version"], x["source_state"]) for x in listed], [(path, 1, None)])
+        with open(path, "wb") as f:
+            f.write(BRIEF_V2.encode("utf-8"))
+        self.assertEqual(json.loads(self.cli("texts", "list", "--json")[0])["texts"][0]["source_state"], "changed")
+        self.cli("texts", "sync", "--dry-run")
+        self.assertEqual(self.texts.head(path)["version"], 1)  # a dry run writes nothing
+        said, _ = self.cli("texts", "sync")
+        self.assertIn(path, said)
+        self.assertEqual(self.texts.head(path)["version"], 2)
+        self.assertEqual(json.loads(self.cli("texts", "show", "tr-0001:1", "--version", "1", "--json")[0])["text"],
+                         BRIEF_V1)  # fmt: skip
+        self.assertEqual(len(json.loads(self.cli("texts", "log", path, "--json")[0])["versions"]), 2)
+        os.unlink(path)
+        self.cli("texts", "sync")
+        self.assertTrue(self.texts.head(path)["gone"])
+        self.assertEqual(self.texts.read(path), BRIEF_V2)  # the text stays
+        self.cli("texts", "show", "/nowhere.md", rc=1)
+        said = self.cli("search", "бриф", "--type", "brief")[0]
+        self.assertIn(f"{path} v2", said)
+
+    def test_the_settings_are_checked(self):
+        for setting in ("texts.max_bytes=0", 'texts.extensions=["md"]', "search.prefix_min=-1"):
+            self.cli("--set", setting, "texts", rc=1)
+
+    def test_api_text_serves_a_text_read_only(self):
+        from test_web import Served
+
+        self.texts.write("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1")
+        self.texts.write("/p/brief.md", BRIEF_V2, "brief", owner="tr-0001:1")
+        web = Served(self.state, [])
+        self.addCleanup(web.close)
+        code, j = web.json("/api/text?key=/p/brief.md")
+        self.assertEqual((code, j["version"], j["shown"], j["text"]), (200, 2, 2, BRIEF_V2))
+        self.assertEqual(len(j["versions"]), 2)
+        code, j = web.json("/api/text?key=/p/brief.md&version=1")
+        self.assertEqual((code, j["text"]), (200, BRIEF_V1))
+        self.assertEqual(web.json("/api/text?key=/p/none.md")[0], 404)
+        self.assertEqual(web.json("/api/text?key=/p/brief.md&version=9")[0], 404)
+        code, j = web.json("/api/search?q=%D0%B1%D1%80%D0%B8%D1%84&type=brief")
+        self.assertEqual((code, j["results"][0]["key"]), (200, "/p/brief.md"))
+
+
+if __name__ == "__main__":
+    unittest.main()

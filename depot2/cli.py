@@ -24,7 +24,7 @@ from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.service import CarService
 from .persona import Persona
-from .store import LockBusy, State, today
+from .store import LockBusy, State, now_iso, today
 
 
 def cmd_db(state, cfg, a):
@@ -39,9 +39,12 @@ def cmd_db(state, cfg, a):
         if os.path.exists(target):
             raise ValueError(t("cli.exists_new_folder", path=target))
         os.makedirs(target)
+        from .storage.texts import EXPORT_BODIES, is_export_key
+
         with repo.snapshot():
-            n = len(export_files(state, target))
-        print(t("cli.db_export", n=n, dir=target))
+            keys = export_files(state, target)
+        texts = sum(1 for k in keys if k.startswith(EXPORT_BODIES + "/"))
+        print(t("cli.db_export", n=sum(1 for k in keys if not is_export_key(k)), texts=texts, dir=target))
         return 0
     if a.action == "status" and not repo.available():
         result = {"backend": "sqlite", "initialized": False}
@@ -59,6 +62,9 @@ def cmd_db(state, cfg, a):
                 "records": db.execute("SELECT count(*) FROM records").fetchone()[0],
                 "events": db.execute("SELECT count(*) FROM history_events").fetchone()[0],
                 "entities": db.execute("SELECT count(*) FROM entities").fetchone()[0],
+                "texts": db.execute("SELECT count(*) FROM texts").fetchone()[0],
+                "text_versions": db.execute("SELECT count(*) FROM text_versions").fetchone()[0],
+                "text_chunks": db.execute("SELECT count(*) FROM text_chunks").fetchone()[0],
                 "embeddings": embedding_status(repo, cfg),
             }
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -91,9 +97,103 @@ def cmd_search(state, cfg, a):
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         for row in result["results"]:
-            print(f"{row['ref']} [{row['type']}] {row['title']}")
+            if "key" in row:  # a text: its key and version beside its owner
+                print(t("cli.search_text", ref=row["ref"], type=row["type"], title=row["title"], text=row["key"],
+                        version=row["version"]))  # fmt: skip
+            else:
+                print(f"{row['ref']} [{row['type']}] {row['title']}")
             if row["excerpt"]:
                 print("  " + row["excerpt"].replace("\n", " "))
+    return 0
+
+
+def _texts_out(body):
+    """A text's body on stdout as its bytes (its CRLF, its BOM kept), whatever the terminal's encoding."""
+    out = getattr(sys.stdout, "buffer", None)
+    if out is None:
+        sys.stdout.write(body)
+        return
+    sys.stdout.flush()
+    out.write(body.encode("utf-8"))
+    out.flush()
+
+
+def cmd_texts(state, cfg, a):
+    """The depot's texts (storage/texts.py): list, show, log, put (a project's files in), sync (their sources again)."""
+    from .storage.texts import NotText, Texts
+
+    if not state.is_sqlite:
+        raise ValueError(t("cli.db_uninitialized"))
+    texts = Texts(state.repository, cfg)
+    act = a.action or "list"
+    if act == "put":
+        refused = 0
+        for path in a.paths:
+            try:
+                r = texts.import_file(path, a.kind, a.owner, by="texts put", why=a.why)
+            except (NotText, OSError) as e:
+                why = t("texts.missing", where=path) if isinstance(e, FileNotFoundError) else e
+                print(t("cli.texts_refused", path=path, why=why), file=sys.stderr)
+                refused += 1
+                continue
+            print(t("cli.texts_put_new" if r["changed"] else "cli.texts_put_same", text=r["key"], version=r["version"]))
+            if r["changed"]:
+                state.repository.audit(now_iso(), "texts put %s v%d" % (r["key"], r["version"]))  # noqa: UP031
+        return 1 if refused else 0
+    if act == "sync":
+        r = texts.sync(dry_run=a.dry_run, by="texts sync")
+        head = [t("cli.texts_sync_dry")] if a.dry_run else []
+        for key in r["changed"]:
+            head.append(t("cli.texts_sync_changed", text=key))
+        for key in r["back"]:
+            head.append(t("cli.texts_sync_back", text=key))
+        for key in r["gone"]:
+            head.append(t("cli.texts_sync_gone", text=key))
+        for line in head:
+            print(line)
+        for key, why in r["refused"]:
+            print(t("cli.texts_refused", path=key, why=why), file=sys.stderr)
+        print(t("cli.texts_sync_done", checked=r["checked"], changed=len(r["changed"]), back=len(r["back"]),
+                gone=len(r["gone"]), same=r["same"], refused=len(r["refused"])))  # fmt: skip
+        if not a.dry_run and (r["changed"] or r["back"] or r["gone"]):
+            state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
+        return 0
+    if act in ("show", "log"):
+        keys = texts.find(a.key)
+        if not keys:
+            raise ValueError(t("cli.texts_none", text=a.key))
+        if len(keys) > 1:
+            raise ValueError(t("cli.texts_many", text=a.key, keys=", ".join(keys)))
+        key = keys[0]
+        if act == "log":
+            versions = texts.versions(key)
+            if a.json:
+                print(json.dumps({"key": key, "versions": versions}, ensure_ascii=False, indent=1))
+            for v in [] if a.json else versions:
+                print(t("cli.texts_log_line", version=v["version"], at=v["at"], by=v["by"], bytes=v["bytes"],
+                        sha=v["sha256"][:12], why=v["why"] or ""))  # fmt: skip
+            return 0
+        body = texts.read(key, a.version)
+        if body is None:
+            raise ValueError(t("cli.texts_no_version", text=key, version=a.version))
+        if a.json:
+            h = texts.head(key)
+            print(json.dumps(dict(h, shown=a.version or h["version"], text=body), ensure_ascii=False, indent=1))
+        else:
+            _texts_out(body)
+        return 0
+    heads = texts.listing(getattr(a, "kind", None), getattr(a, "owner", None))
+    states = texts.source_states(heads)
+    if getattr(a, "json", False):
+        rows = [dict(h, source_state=states.get(h["key"])) for h in heads]
+        print(json.dumps({"texts": rows}, ensure_ascii=False, indent=1))
+        return 0
+    if not heads:
+        print(t("cli.texts_empty"))
+    for h in heads:
+        mark = {"changed": t("cli.texts_changed"), "gone": t("cli.texts_gone")}.get(states.get(h["key"]), "")
+        print(t("cli.texts_line", text=h["key"], kind=h["kind"], owner=h["owner"] or "—", version=h["version"],
+                bytes=h["bytes"], at=h["at"], mark=mark))  # fmt: skip
     return 0
 
 
@@ -2287,6 +2387,31 @@ def build_parser():
     p.add_argument("--embeddings", action="store_true", help=t("cli.arg.search.embeddings"))
     p.set_defaults(fn=cmd_search, mutates=False)
 
+    from .storage.texts import KINDS as TEXT_KINDS
+
+    p = sub.add_parser("texts", help=t("cli.cmd.texts"))
+    xsub = p.add_subparsers(dest="action")
+    q = xsub.add_parser("list", help=t("cli.cmd.texts.list"))
+    q.add_argument("--kind", choices=TEXT_KINDS, help=t("cli.arg.texts.kind"))
+    q.add_argument("--owner", help=t("cli.arg.texts.owner"))
+    q.add_argument("--json", action="store_true", help=t("cli.arg.texts.json"))
+    for name in ("show", "log"):
+        q = xsub.add_parser(name, help=t(f"cli.cmd.texts.{name}"))
+        q.add_argument("key", metavar="KEY|REF", help=t("cli.arg.texts.key"))
+        if name == "show":
+            q.add_argument("--version", type=int, metavar="N", help=t("cli.arg.texts.version"))
+        q.add_argument("--json", action="store_true", help=t("cli.arg.texts.json"))
+    q = xsub.add_parser("put", help=t("cli.cmd.texts.put"))
+    q.add_argument("paths", nargs="+", metavar="PATH", help=t("cli.arg.texts.paths"))
+    q.add_argument("--kind", choices=TEXT_KINDS, default="doc", help=t("cli.arg.texts.put_kind"))
+    q.add_argument("--owner", help=t("cli.arg.texts.put_owner"))
+    q.add_argument("--why", help=t("cli.arg.texts.why"))
+    q.set_defaults(mutates=True)
+    q = xsub.add_parser("sync", help=t("cli.cmd.texts.sync"))
+    q.add_argument("--dry-run", action="store_true", help=t("cli.arg.texts.dry_run"))
+    q.set_defaults(mutates=True)
+    p.set_defaults(fn=cmd_texts, mutates=False)
+
     p = sub.add_parser("round", help=t("cli.cmd.round"))
     p.add_argument("--kind", choices=("ballot", "review", "discuss", "brainstorm"), help=t("cli.arg.round.kind"))
     p.add_argument("--brainstorm", metavar="BS_ID", help=t("cli.arg.round.brainstorm"))
@@ -3292,6 +3417,7 @@ def main(argv=None):
             "decisions",
             "ledger",
             "show",
+            "texts",
         ):
             with state.snapshot():
                 return a.fn(state, cfg, a)

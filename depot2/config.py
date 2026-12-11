@@ -19,6 +19,9 @@ DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 DEFAULTS = {
     "storage": {"backend": "sqlite", "path": None, "url": None, "token_env": "DEPOT2_DB_AUTH_TOKEN", "timeout_s": 10.0},
     "search": {
+        # A word typed without quotes and at least this long is found by its beginning («brief» finds «briefs»); in
+        # quotes, as it is. 0: every word as it is. No extra index: FTS5 reads the prefix from its terms.
+        "prefix_min": 4,
         "embeddings": {
             "enabled": False,
             "provider": None,
@@ -27,8 +30,12 @@ DEFAULTS = {
             "endpoint": None,
             "api_key_env": "DEPOT2_EMBEDDING_API_KEY",
             "timeout_s": 30.0,
-        }
+        },
     },
+    # The texts in the database (storage/texts.py): a file is a text when it is strict UTF-8 without a NUL and at most
+    # max_bytes long (else it stays a file); extensions say only which files a walk over a folder the depot does not
+    # own takes (never node_modules, never a folder whose name starts with a dot).
+    "texts": {"max_bytes": 2 * 1024 * 1024, "extensions": [".md", ".markdown", ".txt"]},
     # The project this depot plans and merges, in one line for the team rounds' prompts.
     "project": {"name": "example", "description": "A software project; set project.description in config.json."},
     # The language of every message (i18n.py): en or ru; $DEPOT2_LANG, when set, beats it.
@@ -612,6 +619,18 @@ def check(cfg):
         d not in (None, "") and not (isinstance(d, str) and "\0" not in d and os.path.isabs(os.path.expanduser(d)))
     ):
         raise ValueError(t("config.artifacts_dir"))
+    tx = cfg.get("texts")
+    mb = tx.get("max_bytes") if isinstance(tx, dict) else None
+    if isinstance(mb, bool) or not isinstance(mb, int) or mb < 1:
+        raise ValueError(t("config.texts_max_bytes"))
+    ex = tx.get("extensions")
+    if not isinstance(ex, list) or not all(
+        isinstance(e, str) and len(e) > 1 and e.startswith(".") and "/" not in e and "\0" not in e for e in ex
+    ):
+        raise ValueError(t("config.texts_extensions"))
+    pm = (cfg.get("search") or {}).get("prefix_min")
+    if isinstance(pm, bool) or not isinstance(pm, int) or pm < 0:
+        raise ValueError(t("config.search_prefix_min"))
     r = cfg.get("rules")
     fs = r.get("files") if isinstance(r, dict) else None
     if not isinstance(fs, list) or not all(
