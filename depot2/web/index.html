@@ -16,7 +16,7 @@
   --link: #1e5fbf; --warn: #a3520b; --bad: #b3261e; --ok: #2e7d32; --focus: #1e5fbf; --rail: #b9b09c;
   --shadow: 0 14px 34px rgb(0 0 0 / 0.18);
   --st-bogie: #8a6a4f; --st-sketch: #b98a00; --st-project: #7a4fc4; --st-build: #1e6fd9; --st-docs: #a53f8c;
-  --st-acceptance: #00897b; --st-queued: #d9620b; --st-rolling: #3b9a3f; --st-arrived: #2b6630; --st-scrapped: #7d7a74;
+  --st-check: #3f51b5; --st-acceptance: #00897b; --st-queued: #d9620b; --st-rolling: #3b9a3f; --st-arrived: #2b6630; --st-scrapped: #7d7a74;
   --panel-w: min(940px, calc(100vw - 48px));  /* the passport's width, centred */
   --tab-strip: #ebe7dc; --tab-hover: rgb(31 29 26 / 0.06); --tab-on: #fffdf8; --tab-on-ink: #1f1d1a; --tab-ink: #45413a;
   --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -32,7 +32,7 @@
     --link: #8ab4ff; --warn: #f0a868; --bad: #ff8a80; --ok: #8fd694; --focus: #8ab4ff; --rail: #4d473e;
     --shadow: 0 14px 34px rgb(0 0 0 / 0.5);
     --st-bogie: #c49a76; --st-sketch: #e3b53a; --st-project: #b28cf0; --st-build: #66a6ff; --st-docs: #e48ccf;
-    --st-acceptance: #3fc2b0; --st-queued: #ff9a4d; --st-rolling: #79cf7d; --st-arrived: #a6dba9; --st-scrapped: #a8a49c;
+    --st-check: #9fa8ff; --st-acceptance: #3fc2b0; --st-queued: #ff9a4d; --st-rolling: #79cf7d; --st-arrived: #a6dba9; --st-scrapped: #a8a49c;
     --tab-strip: #2a2723; --tab-hover: rgb(239 235 227 / 0.06); --tab-on: #3a3630; --tab-on-ink: #efebe3; --tab-ink: #cfc9bd;
     --mark: #6b5714;
     --loco: #e6dcc6; --loco-ink: #1b1915; --loco-bg: #2a2620;
@@ -52,13 +52,14 @@ code, pre { font-family: var(--mono); font-size: 0.9em; }
 .num { font-variant-numeric: tabular-nums; }
 /* a stage: its colour (--c) and its shape (--shape, a clip-path; --dot, a fill other than the colour), one pair per stage
    for every chip, station and count: a ring the bogie, a diamond the sketch, a square the project, a circle the build,
-   a triangle the docs, a check the acceptance, an hourglass the queue, an arrow the rolling, a star the arrived, a cross
+   a triangle the docs, a hexagon the check (of the principles), a check the acceptance, an hourglass the queue, an arrow the rolling, a star the arrived, a cross
    the scrapped */
 .s-bogie { --c: var(--st-bogie); --shape: circle(50%); --dot: radial-gradient(circle closest-side, transparent 48%, var(--c) 54%); }
 .s-sketch { --c: var(--st-sketch); --shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); --dot: var(--c); }
 .s-project { --c: var(--st-project); --shape: inset(6% round 1px); --dot: var(--c); }
 .s-build { --c: var(--st-build); --shape: circle(50%); --dot: var(--c); }
 .s-docs { --c: var(--st-docs); --shape: polygon(50% 4%, 100% 96%, 0 96%); --dot: var(--c); }
+.s-check { --c: var(--st-check); --shape: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%); --dot: var(--c); }
 .s-acceptance { --c: var(--st-acceptance); --shape: polygon(4% 52%, 22% 34%, 40% 52%, 78% 12%, 96% 30%, 40% 88%); --dot: var(--c); }
 .s-queued { --c: var(--st-queued); --shape: polygon(4% 0, 96% 0, 58% 50%, 96% 100%, 4% 100%, 42% 50%); --dot: var(--c); }
 .s-rolling { --c: var(--st-rolling); --shape: polygon(8% 0, 100% 50%, 8% 100%); --dot: var(--c); }
@@ -1183,7 +1184,7 @@ function mergePlace(p) {  // a car's or a card's place in the merge queue: a lin
   return '<a href="#merge" class="go" data-go="merge" data-mq="' + esc(p.e.id) + '">' +
     T("merge.place", { pos: p.pos, total: p.total, id: esc(p.e.id), status: esc(p.e.status_ru || p.e.status) }) + "</a>";
 }
-const OPTIONAL = new Set(["project", "docs"]);
+const OPTIONAL = new Set(["project", "docs", "check"]);
 function route(stage, hist, full) {
   const r = meta.route;
   const cur = r.indexOf(stage);
@@ -1202,11 +1203,12 @@ function route(stage, hist, full) {
   else if (full) out.push('<li class="arr" aria-hidden="true">' + T("route.or") + '</li><li class="s-scrapped fut">' + esc(ru("scrapped")) + "</li>");
   return '<ol class="route' + (full ? " full" : "") + '" aria-label="' + esc(T("route.aria", { stage: ru(stage) })) + '">' + out.join("") + "</ol>";
 }
-function nextStage(stage, docs) {
+function nextStage(stage, docs, check) {  // docs: the car needs its docs; check: its principles go by the checker's marks
   const moves = (meta.moves || {})[stage] || [];
   const r = meta.route;
-  const fwd = moves.filter((m) => r.indexOf(m) > r.indexOf(stage) && (m !== "docs" || docs));
+  const fwd = moves.filter((m) => r.indexOf(m) > r.indexOf(stage) && (m !== "docs" || docs) && (m !== "check" || check));
   if (docs && fwd.includes("docs")) return "docs";
+  if (check && fwd.includes("check")) return "check";
   return fwd.length ? fwd[0] : null;
 }
 function gateLines(g) {
@@ -1226,7 +1228,7 @@ function station(stage, name, n, lim) {
   const sub = lim ? '<small class="' + (lim.over ? "over" : lim.used >= lim.max ? "full" : "") + '">' + esc(limitWhat(lim)) + " " +
       esc(lim.used) + "/" + esc(lim.max) + "</small>" : "<small>" + (n === null ? esc(T("line.folded")) : "") + "</small>";
   const shown = n === null ? "✓" : String(n);
-  return '<a href="#board" class="stn s-' + esc(stage) + (n === 0 ? " z" : "") + (n > 0 && (stage === "build" || stage === "docs") ? " work" : "") +
+  return '<a href="#board" class="stn s-' + esc(stage) + (n === 0 ? " z" : "") + (n > 0 && ["build", "docs", "check"].includes(stage) ? " work" : "") +
     '" data-go="board" data-stage="' + esc(stage) + '" title="' + esc(T("line.title", { stage: name, n: shown })) + '"><b>' + esc(shown) +
     "</b><i></i><span>" + esc(name) + "</span>" + sub + "</a>";
 }
@@ -1315,7 +1317,7 @@ function waits(c, it, noGate) {  // noGate: the passport draws the gate itself, 
   if (mp) out.push({ h: mergePlace(mp) });  // x.h: HTML made here (its texts escaped), x.t: a text
   if (it && !noGate) out.push(...gateLines(it.gate));
   if (it && it.forced) out.push({ w: true, t: T("wait.forced") });
-  const pm = marksLine(c.principles, c.status === "pr" || ["build", "docs", "acceptance"].includes(c.stage));
+  const pm = marksLine(c.principles, c.status === "pr" || ["build", "docs", "check", "acceptance"].includes(c.stage));
   if (pm) out.push(pm);
   return out;
 }
@@ -1407,7 +1409,7 @@ function carRow(c, other, h, k) {  // k: {skip} a locomotive's row (the cars han
     c.rides && !k.lead ? ridesText(ref) : null].filter(Boolean);
   const link = other === "track" ? named(c.track, "track") + ' <span class="muted">' + hl(clipText(c.track_title, 40)) + "</span>"
     : (c.train ? named(c.train, "train") : '<span class="lnk muted">' + T("car.no_train") + "</span>");
-  const nx = nextStage(c.stage, !!c.docs_need);
+  const nx = nextStage(c.stage, !!c.docs_need, !!(c.principles && c.principles.by === "check"));
   const fin = k.lead ? k.fin : finStage(c.stage);
   return '<div class="car' + (fin ? " fin" : "") + (lo ? " loco" : "") + (k.lead ? " pulled" : "") + (ui.car === ref ? " sel" : "") + '" data-ref="' + esc(ref) +
     '" tabindex="0" role="button" aria-label="' + esc(T(lo ? "loco.aria" : "car.aria", { ref })) + '">' +
@@ -1507,7 +1509,7 @@ function renderTracks() {
 // waits. Every word and number on them is the depot's: the model and the effort, «pulls k/N», the run's context against
 // the ceiling (ctx_text, ctx_ceiling_text) and its spend (spent_text), the time on its line; the ring draws the share.
 // opt: {bare: the card without its run's line (a line's row names its agent), miss: the refs a search does not find}
-const WORK = ["build", "docs", "acceptance", "queued", "rolling"];  // a car past these is at work: on the rail, never a token
+const WORK = ["build", "docs", "check", "acceptance", "queued", "rolling"];  // a car past these is at work: on the rail, never a token
 function ctxRing(a) {  // a run's context against the ceiling (agents.ctx_max) as a ring, coloured as the bar (CTX_LOW, CTX_HIGH)
   if (!a || a.ctx === null || a.ctx === undefined || !a.ctx_ceiling) return "";
   const part = Number(a.ctx) / Number(a.ctx_ceiling), lvl = part >= CTX_HIGH ? "bad" : part >= CTX_LOW ? "warn" : "ok";
@@ -2577,7 +2579,7 @@ const KNOWN = new Set(["id", "n", "title", "status", "stage", "stages", "brief",
   "note", "added", "started", "finished", "est_mtok", "spent_mtok", "where", "ci", "dod", "depends_on", "words", "text",
   "asks", "needs_project", "status_ru", "effort", "question", "questions", "topic",
   "returns", "claims", "claim_links", "kind", "repairs", "bug", "marks", "principles", "docs", "docs_need", "from",
-  "in", "carries", "model", "model_why", "ctx", "moved_from", "priority"]);
+  "check", "in", "carries", "model", "model_why", "ctx", "moved_from", "priority"]);
 const SHOW_KNOWN = new Set(["v", "ref", "kind", "car", "object", "track", "train", "title", "stage", "stage_ru", "moves", "stages",
   "object_stages", "brief", "size", "branch", "pr", "where", "status", "asks", "project", "project_passed", "gate", "ci",
   "dod", "left", "from", "records", "returns", "returns_log", "claims", "claim_links", "repair", "fixes", "principles",
@@ -2619,16 +2621,24 @@ function histTable(rows) {
     }).join("") + "</tbody></table>";
 }
 const MARK_CLS = { ok: "g", bad: "w" };
-function marksTable(p) {
+function markCell(mark, ru, text, by, p1) {  // one side's mark: its word coloured, its line and where it came from
+  return '<td class="' + (MARK_CLS[mark] || (mark ? "" : p1 ? "w" : "muted")) + '">' + esc(ru) + (text ? " — " + esc(text) : "") +
+    (by ? ' <span class="muted">(' + esc(by) + ")</span>" : "") + "</td>";
+}
+function marksTable(p) {  // with a check (or under its rule): the author's and the checker's side by side, ≠ where they part
   const g = p.gate || {};
   const c = p.counts || {};
-  const head = '<p class="' + (p.read && g.passed ? "g" : "w") + '">' + esc(p.text) + "</p>" +
+  const two = p.by === "check" || !!p.check;
+  const head = '<p class="' + (p.read && g.passed ? "g" : "w") + '">' + esc(p.text) + "</p>" + (two && p.check_text ? "<p>" + esc(p.check_text) + "</p>" : "") +
     '<p class="muted">' + T("marks.legend") + (p.max ? " · " + T("marks.counts", { ok: c.ok, na: c.na, bad: c.bad, none: c.none }) : "") + "</p>";
-  return head + '<table class="hist"><thead><tr><th>' + [T("marks.h_principle"), T("marks.h_priority"), T("marks.h_mark"), T("marks.h_line"),
-    T("marks.h_by")].join("</th><th>") + "</th></tr></thead><tbody>" +
-    (p.items || []).map((i) => "<tr><td>" + esc(i.label + ". " + (i.title || "")) + "</td><td>" + (i.priority === 1 ? T("marks.p1") : T("marks.p2")) +
-      '</td><td class="' + (MARK_CLS[i.mark] || (i.mark ? "" : i.priority === 1 ? "w" : "muted")) + '">' + esc(i.mark_ru) + "</td><td>" + esc(i.text || "") +
-      "</td><td>" + esc(i.by || "") + "</td></tr>").join("") + "</tbody></table>";
+  const cols = two ? [T("marks.h_principle"), T("marks.h_priority"), T("marks.h_author"), T("marks.h_checker"), T("marks.h_counted"), "≠"]
+    : [T("marks.h_principle"), T("marks.h_priority"), T("marks.h_mark"), T("marks.h_line"), T("marks.h_by")];
+  return head + '<table class="hist"><thead><tr><th>' + cols.join("</th><th>") + "</th></tr></thead><tbody>" +
+    (p.items || []).map((i) => "<tr><td>" + esc(i.label + ". " + (i.title || "")) + "</td><td>" + (i.priority === 1 ? T("marks.p1") : T("marks.p2")) + "</td>" +
+      (two ? markCell(i.author, i.author_ru, i.author_text, i.author_by, i.priority === 1) + markCell(i.checker, i.checker_ru, i.checker_text, null, i.priority === 1) +
+        markCell(i.mark, i.mark_ru, null, i.by, i.priority === 1) + '<td class="' + (i.differ ? "w" : "") + '">' + (i.differ ? "≠" : "") + "</td>"
+        : '<td class="' + (MARK_CLS[i.mark] || (i.mark ? "" : i.priority === 1 ? "w" : "muted")) + '">' + esc(i.mark_ru) + "</td><td>" + esc(i.text || "") +
+          "</td><td>" + esc(i.by || "") + "</td>") + "</tr>").join("") + "</tbody></table>";
 }
 function trackCar(ref) {
   const m = /^(tr-\d{4}):(.+)$/.exec(ref || "");

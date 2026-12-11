@@ -178,18 +178,20 @@ it, the bogies folded.
 **Tracks and cars.** A track (`tr-NNNN`) is a theme of the project; a car (`tr-NNNN:N`) is one piece of work on it — a
 design document, a pull request, a measurement. A car moves along a route of stages:
 
-    bogie → sketch → project → build → (docs) → acceptance → queued → rolling → arrived
-                                                                        (scrapped, with a reason, from anywhere)
+    bogie → sketch → project → build → (docs) → (check) → acceptance → queued → rolling → arrived
+                                                                                  (scrapped, with a reason, from anywhere)
 
 A *bogie* is a wish in the owner's words; a *sketch* has a brief; *project* checks it against the code and the other
-cars; *build* is an executor's run with a branch and a PR; *acceptance* is the PR waiting for the owner; *queued* is the
+cars; *build* is an executor's run with a branch and a PR; *docs* and *check* (optional) keep its line: the docs of the
+change, and a fresh run's marks of the PR by the principles; *acceptance* is the PR waiting for the owner; *queued* is the
 merge queue; *rolling* is merged and on its way out; *arrived* is in production. `depot2 car show` prints a car's
 history of moves; `depot2 board` (and the web view) shows every live car in the column of its stage.
 
 **Gates.** Moving into the build passes the DoR (definition of ready: the brief exists, no open question, its `after`
 is met, the *project* stage passed where required, the brief has the sections of the checks); moving into the
 acceptance passes the DoD (definition of done: CI, the heavy test run, the scan, screenshots, the principles' marks,
-the docs — each item on or off in `gates.dod`). The gates are soft: `--force --why "…"` passes one and records it.
+the docs — each item on or off in `gates.dod`); with `gates.principles_by: check` a car enters the acceptance from the
+stage *check* only (below). The gates are soft: `--force --why "…"` passes one and records it.
 
 **The stack** holds the executors' lines (`stack.slots`), a queue of tasks waiting for one (`stack.queue_max`), and the
 post-stack: PRs that wait only for the owner's merge and hold no line (`stack.post_max`). A task in the queue starts on
@@ -206,6 +208,21 @@ checks* every brief and PR passes are: the owner's words, a check against the co
 in the PR body (`- 4: ok — how`, `- 7: n/a`, `- 2: violated — what instead`; the Russian words of the glossary are read
 too). The depot reads those lines into the car's marks: priority 1 principles are gates, the others give the car a
 score.
+
+**The principles' check** (`gates.principles_by: check`; the default, `author`, counts the PR body's lines). The
+author's lines are the author's word on its own work; with the check on, the gates count priority 1 by the marks of a
+fresh run. The car moves from its build (or docs) to the stage *check* (`depot2 car stage REF check`: it keeps its line
+and needs its PR). `depot2 agents start REF --role check` starts a run that never worked on the car — not its build,
+docs or mergefix run, nor one of their runs resumed — and gives it the PR, its head, `gh pr diff`, the brief, the
+author's lines and the principles, not the builder's report. The run files its marks in the depot: `depot2 tracks car
+check REF --agent ag-N --file FILE`, a «Principles check» section as a PR body has one (a locomotive's file has a part
+per car it pulls, as its PR body does). The check is bound to the PR's own changes (the rule of `git patch-id --stable`
+over `gh pr diff`): a commit with code makes it stale and the gates refuse until a new check; the base merged in does
+not. A priority 1 «violated» sends the car back to its build with the checker's line; the next check is a new run's.
+`stack post` and `merge add` take priority 1 from the check and the score from the author's lines; `tracks car check`,
+`car show` and the web view show both sides, a «≠» where they part. A mark by hand (`tracks car check REF N MARK --why
+"…"`) is the owner's word and beats both. The cars handed in before the day `gates.principles_since` keep the author's
+lines (null: every car); no record changes form, so nothing is migrated.
 
 **Decisions** (`dec-`) are the owner's decisions, append-only; `depot2 decisions` reads them with their links.
 
@@ -512,12 +529,13 @@ The config is read in layers, each deep-merged over the one before:
 | `agents.worktree` | null (off) | `agents start` of a build or a mergefix makes the car's worktree, linked to the main clone's dependency folders ([The car's worktree](#the-cars-files)) |
 | `agents.usage_cmd` | null (`--usage` only) | a command that prints the usage window's share as its first number (`0.62`, `62`, `62 %`): `agents start`, `next`, `role`, `resume` and `hand` without `--usage` read the window by it; `--usage` beats it; a team round reads it before its first call |
 | `agents.ctx_max` | null (off) | the context ceiling, in tokens, of a run that gets its next car: over it `agents next`, `agents role` and `agents resume` refuse (soft) with the `agents hand` that gives the rest to a fresh run |
-| `models.sketch`, `models.plan`, `models.build`, `models.docs`, `models.mergefix` | null (each: `model`) | the model a run of that role is started with (`agents start` prints it); a car's own model beats it, a locomotive's run takes `locomotive.model` |
+| `models.sketch`, `models.plan`, `models.build`, `models.docs`, `models.mergefix`, `models.check` | null (each: `model`) | the model a run of that role is started with (`agents start` prints it); a car's own model beats it (not a check's: that run is not the car's), a locomotive's run takes `locomotive.model` |
 | `locomotive.model`, `locomotive.effort` | null (none named) | what a locomotive is best run with by default; another one on a car only with a reason |
 | `locomotive.capacity` | `{"*": 4}` | how many cars a locomotive pulls, by its model (`"*"`: any other); null: no limit |
 | `locomotive.sizes`, `locomotive.solo` | `["S", "doc"]`, `[]` | the sizes a pulled car may have; what rides alone (tracks, cars, trains) |
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes: its lines, its queue, its post-stack |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
+| `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)); the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
 | `language` | `en` | the language of every message: `en` or `ru` (`$DEPOT2_LANG` beats it) |
 | `command` | `depot2` | how the command is typed in every hint, in `--help` and in the web view: a project that runs depot2 through its own entry point names that one (`python3 tools/run.py`) |
@@ -616,7 +634,7 @@ window, the context ceiling `agents.ctx_max` (the run's context now, its last tu
 `agents hand` that gives the rest to a fresh run), and for a car of the queue its role and stage, its DoR, one live run per car and one branch; `--force
 --why` passes them, recorded on the window. `depot2 agents role ag-N ROLE` keeps the run and the car in its hands
 and changes the role (a sketch, then its build) through that role's gates — on the locomotive a start's, a build
-going onto a line first. Both print the message the orchestrator sends the run (its executor's message to a run
+going onto a line first; never to `check`, nor `agents carry` in it: a check is a new run of its own. Both print the message the orchestrator sends the run (its executor's message to a run
 that rests, e.g. SendMessage): the car, its title, its brief, what to do at its end. The depot still starts and stops
 nothing. A run started on a locomotive that pulls cars ([Tracks and trains](#tracks-and-trains)) gets them as its
 queue, in order, in its role (one another live run works on stays there, said; one an earlier run of the locomotive
@@ -961,6 +979,7 @@ The command line's words in both languages, with the keys the data use:
 | `project` | project | проект | checked against the code, the other cars and the principles |
 | `build` | build | сборка | an executor's run, a branch, a PR |
 | `docs` | docs | документация | the docs of the change (optional) |
+| `check` | check | проверка | a fresh run's marks of the PR by the principles (optional, `gates.principles_by: check`) |
 | `acceptance` | acceptance | приёмка | the PR waits for the owner (the post-stack) |
 | `queued` | queued | в очереди | in the merge queue (typed «на путях», its former name, it is still read) |
 | `rolling` | rolling | в пути | merged, rolling out |
@@ -1178,6 +1197,7 @@ depot2/modules/railway/cars/
                     Car model, lifecycle, record mapping, service, queries, migrations and views
 depot2/executors/    the executor interface; cli_agent.py, the bundled adapter
 depot2/hooks.py      the plugin interface
+depot2/checks.py     the principles' check by a fresh run: its rule, its staleness, its filing
 depot2/web/          the web view's one page (HTML, CSS and JS, nothing from outside)
 examples/demo/       make-demo.sh: an invented project's depot; builder-rules.md, its rules for builders
 examples/plugins/    example_checks.py: a neutral plugin

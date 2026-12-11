@@ -49,7 +49,7 @@ DEFAULTS = {
     "effort": None,
     # The model a run of each role is started with (`agents start` prints it, its history keeps it): a role not named
     # (null) takes `model`. A car's own model beats its role's; a locomotive's run takes locomotive.model, as before.
-    "models": {"sketch": None, "plan": None, "build": None, "docs": None, "mergefix": None},
+    "models": {"sketch": None, "plan": None, "build": None, "docs": None, "mergefix": None, "check": None},
     # Read-only tools on every round pass; the deny rules below come on top.
     "tools": ["Read", "Grep", "Glob"],
     "free": {
@@ -117,6 +117,11 @@ DEFAULTS = {
         "dor": ["brief", "questions", "after", "project", "checks"],
         "dod": ["ci", "heavy", "scan", "shots", "principles", "docs"],
         "checks_since": None,
+        # Who sets the priority 1 marks the DoD's `principles` counts (checks.py): "author" — the PR body's lines, as
+        # before; "check" — a fresh agent of the role `check` at the stage «check» (the author's lines still give the
+        # score). principles_since (YYYY-MM-DD): a car handed in before that day keeps the author's; null: every car.
+        "principles_by": "author",
+        "principles_since": None,
     },
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
     "team_stack": {"slots": 2, "queue_max": 4},
@@ -554,9 +559,12 @@ def check(cfg):
         bad = [i for i in cfg["gates"].get(key) or [] if i not in known]
         if bad:
             raise ValueError(t("config.gates", name=key, bad=", ".join(map(str, bad)), known=", ".join(known)))
-    since = cfg["gates"].get("checks_since")
-    if since is not None and not (isinstance(since, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", since)):
-        raise ValueError(t("config.checks_since", got=repr(since)))
+    for key in ("checks_since", "principles_since"):
+        since = cfg["gates"].get(key)
+        if since is not None and not (isinstance(since, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", since)):
+            raise ValueError(t("config." + key, got=repr(since)))
+    if cfg["gates"].get("principles_by", "author") not in ("author", "check"):
+        raise ValueError(t("config.principles_by", got=repr(cfg["gates"].get("principles_by"))))
     if not isinstance(cfg["usage"]["mtok_per_pct"], (int, float)) or cfg["usage"]["mtok_per_pct"] <= 0:
         raise ValueError(t("config.mtok_per_pct"))
     if not isinstance(cfg["usage"]["usd_per_mtok"], (int, float)) or cfg["usage"]["usd_per_mtok"] <= 0:

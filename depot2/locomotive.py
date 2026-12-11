@@ -60,6 +60,9 @@ def run_model(c, role, cfg):
     locomotive's default, else the config's `effort`. Each may be None (none named; the source too).
     """
     lm, le = defaults(cfg)
+    if role == "check":  # a fresh agent checks the car: its role's model, never the one the car was built with
+        m = (cfg.get("models") or {}).get("check")
+        return m or cfg.get("model"), cfg.get("effort"), "role" if m else "config" if cfg.get("model") else None
     effort = c.get("effort") or (le if c.get("carries") else None) or cfg.get("effort")
     if c.get("carries") and (c.get("model") or lm):
         own = c.get("model") and c["model"] != lm

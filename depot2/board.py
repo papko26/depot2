@@ -18,7 +18,7 @@ from .tracks import Tracks
 
 V = 1
 VIEWS = ("all", "stack")
-STACK_VIEW = ("build", "docs", "acceptance", "queued")
+STACK_VIEW = ("build", "docs", "check", "acceptance", "queued")
 KIND_LABELS = i18n.Labels("board.kind", ("car", "stack", "left", "merge"))
 WHERE_LABELS = i18n.Labels("board.where", ("slot", "post", "queue", "parked", "track", "merge"))
 
@@ -102,7 +102,8 @@ class Board:
         own = recs[0]
         from .marks import compact
 
-        it["principles"] = compact(self.verdict(car, obj)) if kind in ("car", "stack") else None
+        v = self.verdict(car, obj, stage, recs) if kind in ("car", "stack") else None
+        it["principles"] = compact(v)
         it.update(
             returns=int(own.get("returns") or 0),
             claims=len([x for x in own.get("claim_links") or [] if not x.get("moved")]),
@@ -119,21 +120,23 @@ class Board:
                     "unmet": gates.dor_unmet(self.stk, self.tr, obj=obj, car=car, track=track),
                     "notes": gates.dor_notes(self.stk, obj=obj, car=car),
                 }
-            elif stage in stage_lifecycle.WORK and obj is not None:
+            elif stage in stage_lifecycle.ON_SLOT and obj is not None:
                 it["gate"] = {
                     "name": "DoD",
                     "to": "acceptance",
-                    "unmet": gates.dod_unmet(self.cfg, obj, principles=self.verdict(car, obj), docs=it["docs"]),
+                    "unmet": gates.dod_unmet(self.cfg, obj, principles=v, docs=it["docs"]),
                 }
         return it
 
-    def verdict(self, car, obj):
-        """The verdict on a car's marks by the principles (marks.py): the track's car's, else the object's."""
+    def verdict(self, car, obj, stage=None, recs=None):
+        """The verdict on a car's marks by the principles (marks.py): the track's car's, else the object's, with its
+        checker's side by its stage (checks.py).
+        """
         from . import marks
 
         if self._plist is None:
             self._plist = marks.plist(self.state, self.cfg)
-        return marks.of(car if car is not None else obj, self._plist)
+        return marks.of_car(self.cfg, car if car is not None else obj, self._plist, recs, stage)
 
     def items(self, all_=False, with_gates=True):
         """Every car on the board, in order: the stack (slots, post-stack, queue), the tracks' cars in the tracks'

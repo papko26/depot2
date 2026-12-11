@@ -870,11 +870,9 @@ class Stack:
         L = [t("stack.marks_head")]
         for num, o in busy:
             ref = (places.get(o["id"]) or {}).get("car")
-            L.append(
-                "- {} {}{}: {}".format(
-                    num, o["id"], f" ({ref})" if ref else "", marks.of(cars.get(o["id"]) or o, pl)["cell"]
-                )
-            )
+            c = cars.get(o["id"])
+            v = marks.of_car(self.cfg, c or o, pl, [r for r in (c, o) if r is not None], self.stage_of(o))
+            L.append("- {} {}{}: {}".format(num, o["id"], f" ({ref})" if ref else "", v["cell"]))
         L.append("")
         return L
 

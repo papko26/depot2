@@ -2888,7 +2888,13 @@ def check(state, cfg, pr_n, word, sh=None, force=False, why=None):
     if marks.wanted(cfg):
         body = r.gh_json("pr", "view", str(n), "-R", r.repo, "--json", "body") or {}
         reading = marks.Reading(
-            state, cfg, car or (o["id"] if o is not None else None), pr=n, body=str(body.get("body") or "")
+            state,
+            cfg,
+            car or (o["id"] if o is not None else None),
+            pr=n,
+            body=str(body.get("body") or ""),
+            head=pr.get("headRefOid"),  # a check filed on the car is stale against it or not (checks.py)
+            repo=r.repo,
         )
         lines += reading.lines()
         unmet = {

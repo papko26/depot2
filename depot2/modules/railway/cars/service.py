@@ -9,7 +9,7 @@ from ....store import now_iso
 from . import labels as stage_labels
 from . import views
 from .errors import StageError
-from .lifecycle import PLANNING, WORK
+from .lifecycle import ON_SLOT, PLANNING
 from .records import from_record
 from .transitions import validate_transition
 
@@ -128,10 +128,10 @@ class CarService:
         if not force:
             if self.car is not None and self.car.get("in"):  # it follows its locomotive (tracks.py `follow`)
                 raise StageError(i18n.t("stages.rides", ref=self.car_ref, lead=self.car["in"]))
-            if stage == "docs" and not self.in_slot():
+            if stage in ("docs", "check") and not self.in_slot():
                 raise StageError(
                     i18n.t(
-                        "stages.docs_needs_slot",
+                        "stages.docs_needs_slot" if stage == "docs" else "stages.check_needs_slot",
                         ref=self.ref,
                         obj=self.ref if self.obj is None else self.obj["id"],
                         cmd=i18n.command(f"tracks car stack {self.car_ref} --start")
@@ -139,7 +139,14 @@ class CarService:
                         else i18n.command(f"stack start {self.ref}"),
                     )
                 )
-            cmd = None if (cur, stage) == ("docs", "build") and self.in_slot() else self.owned(stage)
+            if stage == "check" and not any(r.get("pr") for r in self.recs()):
+                raise StageError(
+                    i18n.t(
+                        "stages.check_needs_pr", ref=self.ref, cmd=i18n.command(f"stack set {self.obj['id']} --pr N")
+                    )
+                )
+            on_slot = cur in ("docs", "check") and stage in ("build", "docs") and self.in_slot()
+            cmd = None if on_slot else self.owned(stage)
             if cmd:
                 raise StageError(
                     i18n.t(
@@ -257,7 +264,7 @@ class CarService:
                 "unmet": gates.dor_unmet(self.stack, self.tracks, obj=self.obj, car=self.car, track=self.track),
                 "notes": gates.dor_notes(self.stack, obj=self.obj, car=self.car),
             }
-        if s in WORK and self.obj is not None:
+        if s in ON_SLOT and self.obj is not None:
             v, d = self.verdict(), self.docs()
             return {
                 "name": "DoD",
@@ -286,7 +293,7 @@ class CarService:
             return None
         if not hasattr(self, "_plist"):
             self._plist = marks.plist(self.state, self.cfg)
-        return marks.of(rec, self._plist)
+        return marks.of_car(self.cfg, rec, self._plist, self.recs(), self.stage())
 
     def gate_lines(self):
         return views.gate_lines(self)

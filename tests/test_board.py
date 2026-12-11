@@ -358,10 +358,20 @@ class BoardTest(GateBase):
         self.assertNotIn("### Прибыл", md)
         data = json.loads(self.team("board", "--json")[1])
         self.assertEqual((data["v"], data["view"]), (1, "all"))
-        self.assertEqual([c["stage"] for c in data["columns"]], list(stage_lifecycle.STAGES[:8]))
+        self.assertEqual([c["stage"] for c in data["columns"]], list(stage_lifecycle.STAGES[:9]))
         self.assertEqual(
             data["summary"],
-            {"bogie": 3, "sketch": 1, "project": 0, "build": 1, "docs": 0, "acceptance": 0, "queued": 0, "rolling": 0},
+            {
+                "bogie": 3,
+                "sketch": 1,
+                "project": 0,
+                "build": 1,
+                "docs": 0,
+                "check": 0,
+                "acceptance": 0,
+                "queued": 0,
+                "rolling": 0,
+            },
         )
         it = data["columns"][3]["items"][0]
         self.assertEqual(
@@ -402,7 +412,12 @@ class BoardTest(GateBase):
         self.assertIsNone(it["principles"])
         self.assertEqual(
             (it["ref"], it["kind"], it["where"], it["moves"]),
-            ("st-0001", "stack", "slot", ["acceptance", "docs", "queued", "arrived", "project", "sketch", "scrapped"]),
+            (
+                "st-0001",
+                "stack",
+                "slot",
+                ["acceptance", "docs", "check", "queued", "arrived", "project", "sketch", "scrapped"],
+            ),
         )
         # a car that arrived shows with --all only
         self.team("stack", "done", "st-0001", "--reason", "сдан, без PR")
@@ -417,7 +432,7 @@ class BoardTest(GateBase):
     def test_the_stack_view_and_the_limit(self):
         self.assertEqual(self.team("board", "--view", "stack")[1], self.team("stack", "--md")[1])
         j = json.loads(self.team("board", "--view", "stack", "--json")[1])
-        self.assertEqual([c["stage"] for c in j["columns"]], ["build", "docs", "acceptance", "queued"])
+        self.assertEqual([c["stage"] for c in j["columns"]], ["build", "docs", "check", "acceptance", "queued"])
         self.assertEqual([i["ref"] for i in j["columns"][0]["items"]], ["st-0001"])
         self.assertEqual(
             (j["queue"]["count"], j["queue"]["max"], [i["ref"] for i in j["queue"]["items"]]), (1, 10, ["st-0002"])
@@ -574,7 +589,9 @@ class DocsTest(GateBase):
         )
         rc, out, _ = self.team("car", "show", "tr-0001:0")
         self.assertIn("Документация нужна (эскиз: «Документация: нужна»): не сделана.", out)
-        self.assertIn("Отсюда по маршруту: приёмка, документация, в очереди, прибыл, проект, эскиз, списан.", out)
+        self.assertIn(
+            "Отсюда по маршруту: приёмка, документация, проверка, в очереди, прибыл, проект, эскиз, списан.", out
+        )
         rc, _, err = self.team("stack", "post", "st-0001", *self.HANDED)
         self.assertEqual(rc, 1)
         self.assertIn(
@@ -688,7 +705,7 @@ class DocsTest(GateBase):
         self.assertIn("### Документация — 1", md)
         self.assertIn("Документация — необязательный этап после сборки: держит путь сборки", md)
         data = json.loads(self.team("board", "--json")[1])
-        self.assertEqual([c["stage"] for c in data["columns"]][3:6], ["build", "docs", "acceptance"])
+        self.assertEqual([c["stage"] for c in data["columns"]][3:7], ["build", "docs", "check", "acceptance"])
         col = next(c for c in data["columns"] if c["stage"] == "docs")
         self.assertEqual(
             (col["ru"], col["means"], col["count"], col["limit"]),
@@ -697,7 +714,7 @@ class DocsTest(GateBase):
         it = col["items"][0]
         self.assertEqual(
             (it["ref"], it["where"], it["docs"]["done"], it["gate"]["name"], it["moves"]),
-            ("tr-0001:0", "slot", True, "DoD", ["acceptance", "queued", "build", "scrapped"]),
+            ("tr-0001:0", "slot", True, "DoD", ["acceptance", "check", "queued", "build", "scrapped"]),
         )
         self.assertNotIn("документация", "; ".join(it["gate"]["unmet"]))
         build = next(c for c in data["columns"] if c["stage"] == "build")
@@ -705,7 +722,7 @@ class DocsTest(GateBase):
         self.assertEqual(data["summary"]["docs"], 1)
         self.assertEqual(
             [c["stage"] for c in json.loads(self.team("board", "--view", "stack", "--json")[1])["columns"]],
-            ["build", "docs", "acceptance", "queued"],
+            ["build", "docs", "check", "acceptance", "queued"],
         )
         self.assertEqual(data["slots"]["cells"][0]["stage"], "docs")
         j = json.loads(self.team("car", "show", "tr-0001:0", "--json")[1])

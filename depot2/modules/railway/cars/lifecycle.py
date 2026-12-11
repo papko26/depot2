@@ -1,16 +1,33 @@
 """Car lifecycle rules, independent of storage, clocks and message catalogs."""
 
-STAGES = ("bogie", "sketch", "project", "build", "docs", "acceptance", "queued", "rolling", "arrived", "scrapped")
+STAGES = (
+    "bogie",
+    "sketch",
+    "project",
+    "build",
+    "docs",
+    "check",
+    "acceptance",
+    "queued",
+    "rolling",
+    "arrived",
+    "scrapped",
+)
 PLANNING = ("bogie", "sketch", "project")
 TERMINAL = ("arrived", "scrapped")
 WORK = ("build", "docs")
+# The stages on a build's slot: the work, then the check of its principles by a fresh agent (checks.py).
+ON_SLOT = (*WORK, "check")
+# Past the build: the car was handed in (checks.py: the day of the first such move dates it for the check's rule).
+HANDED = ("acceptance", "queued", "rolling", "arrived")
 ORDER = {stage: index for index, stage in enumerate(STAGES)}
 MOVES = {
     "bogie": ("sketch", "scrapped"),
     "sketch": ("project", "build", "bogie", "scrapped"),
     "project": ("build", "sketch", "scrapped"),
-    "build": ("acceptance", "docs", "queued", "arrived", "project", "sketch", "scrapped"),
-    "docs": ("acceptance", "queued", "build", "scrapped"),
+    "build": ("acceptance", "docs", "check", "queued", "arrived", "project", "sketch", "scrapped"),
+    "docs": ("acceptance", "check", "queued", "build", "scrapped"),
+    "check": ("acceptance", "build", "scrapped"),
     "acceptance": ("queued", "rolling", "build", "scrapped"),
     "queued": ("rolling", "acceptance", "build", "docs", "scrapped"),
     "rolling": ("arrived",),

@@ -1,0 +1,504 @@
+"""The principles' check by a fresh agent (checks.py): the stage «check», the role `check`, the checker's marks the gates
+count for priority 1, a stale check, a locomotive's, a mark by hand, the cars handed in before the rule. No network: gh
+is tests/fake_gh.py ($FAKE_GH_STATE); the runs' transcripts are copies of the small fixtures (tests/transcripts/).
+"""
+
+import datetime
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from helpers import BRIEF_TEXT
+from helpers import read_state as read_json
+from helpers import write_state as write_json
+from test_agents import DONE, FIXTURES, SUB
+from test_marks import BROKEN, GOOD, MISSING, DepotBase
+
+from depot2 import checks, config, migrate
+from depot2.agents import Agents
+from depot2.stack import Stack
+
+HEAD_A, HEAD_B, HEAD_C = "a" * 40, "b" * 40, "c" * 40
+DIFF_A = """diff --git a/lib/x.py b/lib/x.py
+index 1111111..2222222 100644
+--- a/lib/x.py
++++ b/lib/x.py
+@@ -1,3 +1,4 @@ def f():
+ a = 1
++b = 2
+ c = 3
+diff --git a/lib/y.py b/lib/y.py
+index 3333333..4444444 100644
+--- a/lib/y.py
++++ b/lib/y.py
+@@ -7,2 +7,2 @@
+-old = 1
++new = 1
+"""
+# main merged into the branch: the PR's own changes as they were — other line numbers, other blobs, the files in
+# another order, a space more
+DIFF_A_MERGED = """diff --git a/lib/y.py b/lib/y.py
+index 5555555..6666666 100644
+--- a/lib/y.py
++++ b/lib/y.py
+@@ -17,2 +17,2 @@ class K:
+-old = 1
++new  = 1
+diff --git a/lib/x.py b/lib/x.py
+index 7777777..8888888 100644
+--- a/lib/x.py
++++ b/lib/x.py
+@@ -40,3 +40,4 @@ def f():
+ a = 1
++b = 2
+ c = 3
+"""
+DIFF_B = DIFF_A.replace("+b = 2", "+b = 3")  # a new commit with code
+CHECK_RUN = "c0ffee00check"
+
+
+class ChangesTest(unittest.TestCase):
+    def test_the_prs_own_changes_by_the_patch_id_rule(self):
+        self.assertEqual(checks.changes_id(DIFF_A), checks.changes_id(DIFF_A_MERGED))
+        self.assertNotEqual(checks.changes_id(DIFF_A), checks.changes_id(DIFF_B))
+        self.assertNotEqual(checks.changes_id(DIFF_A), checks.changes_id(DIFF_A.replace(" c = 3", " c = 4")))
+        self.assertIsNone(checks.changes_id(""))
+        self.assertEqual(len(checks.changes_id(DIFF_A)), 40)
+
+    def test_the_rule_and_the_day_a_car_was_handed_in(self):
+        rows = [
+            {"stage": "build", "from": "sketch", "at": "2026-01-01T10:00:00+00:00"},
+            {"stage": "acceptance", "from": "build", "at": "2026-01-03T10:00:00+00:00"},
+            {"stage": "queued", "from": "acceptance", "at": "2026-01-04T10:00:00+00:00"},
+        ]
+        recs = [{"stages": rows}]
+        self.assertEqual(checks.handed_day(recs, "queued"), "2026-01-03")
+        self.assertIsNone(checks.handed_day(recs, "build"))
+        self.assertEqual(checks.handed_day([{}], "acceptance"), "")  # past the build before the rows
+        on = {"gates": {"principles_by": "check", "principles_since": "2026-01-03"}}
+        self.assertTrue(checks.under_rule(on, recs, "queued"))  # handed in on the day
+        self.assertFalse(
+            checks.under_rule(dict(on, gates=dict(on["gates"], principles_since="2026-01-04")), recs, "queued")
+        )
+        self.assertTrue(
+            checks.under_rule(dict(on, gates=dict(on["gates"], principles_since="2026-01-04")), recs, "build")
+        )
+        self.assertFalse(checks.under_rule(on, [{}], "acceptance"))  # a car from before the rows
+        self.assertFalse(checks.under_rule({"gates": {"principles_by": "author"}}, recs, "build"))
+        self.assertTrue(
+            checks.under_rule({"gates": {"principles_by": "check"}}, [{}], "acceptance")
+        )  # no day: every car
+        self.assertEqual(config.DEFAULTS["models"]["check"], None)
+
+
+class CheckBase(DepotBase):
+    """DepotBase's depot (principles 5, 26 of priority 1; 11, 4, 5a of priority 2), the runs' transcripts, and the rule
+    `gates.principles_by` as self.by says.
+    """
+
+    by = "check"
+
+    def setUp(self):
+        self.projects = tempfile.mkdtemp(prefix="team-check-")
+        shutil.copytree(os.path.join(FIXTURES, "-work-depot"), os.path.join(self.projects, "-work-depot"))
+        self.addCleanup(shutil.rmtree, self.projects, True)
+        super().setUp()
+        self.t.cfg["agents"]["projects"] = self.projects
+
+    def team(self, *argv):
+        return super().team(
+            "--set",
+            "agents.projects=" + self.projects,
+            "--set",
+            "executor_bin=/nonexistent",
+            "--set",
+            "gates.principles_by=" + self.by,
+            *argv,
+        )
+
+    def refused(self, *argv):
+        rc, out, err = self.team(*argv)
+        self.assertEqual(rc, 1, out)
+        return err
+
+    def pr(self, body=GOOD, head=HEAD_A, diff=DIFF_A, n=301, branch="feat", **more):
+        d = read_json(self.gh) or {}
+        d.setdefault("prs", {})[str(n)] = {
+            "number": n,
+            "title": "PR %d" % n,  # noqa: UP031
+            "state": "OPEN",
+            "headRefName": branch,
+            "baseRefName": "main",
+            "isDraft": False,
+            "body": body,
+            "headRefOid": head,
+            "diff": diff,
+        }
+        d.update(more)
+        write_json(self.gh, d)
+
+    def new_run(self, run):
+        """A new run's transcript (a finished one's copy, under its own id)."""
+        sub = os.path.join(self.projects, SUB)
+        for ext in ("jsonl", "meta.json"):
+            shutil.copy(os.path.join(sub, f"agent-{DONE}.{ext}"), os.path.join(sub, f"agent-{run}.{ext}"))
+        return run
+
+    def built(self, body=GOOD, size=None):
+        """tr-0001:0 built by ag-0001 (the run DONE), PR 301 on the branch feat, then at the stage «check»."""
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok(
+            "tracks",
+            "car",
+            "add",
+            "tr-0001",
+            "--title",
+            "поиск",
+            "--brief",
+            self.brief,
+            *(["--size", size] if size else []),
+        )
+        self.ok("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
+        self.ok("agents", "attach", "ag-0001", DONE)
+        self.ok("stack", "set", "st-0001", "--pr", "301", "--branch", "feat")
+        self.pr(body=body)
+        self.ok("car", "stage", "tr-0001:0", "check")
+
+    def checker(self, run=CHECK_RUN, ref="tr-0001:0"):
+        out = self.ok("agents", "start", ref, "--role", "check", "--usage", "0.5")
+        aid = out.splitlines()[0]
+        self.ok("agents", "attach", aid, self.new_run(run))
+        return aid
+
+    def file(self, aid, text, ref="tr-0001:0"):
+        path = os.path.join(self.files, f"check-{aid}.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return self.team("tracks", "car", "check", ref, "--agent", aid, "--file", path)
+
+    def post(self, *more):
+        return self.team("stack", "post", "st-0001", *self.handed("st-0001"), *more)
+
+    def stage(self, ref="tr-0001:0"):
+        return self.car(ref)["stage"]
+
+
+class StageRoleTest(CheckBase):
+    def test_the_stage_the_role_and_what_the_checker_is_given(self):
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "поиск", "--brief", self.brief)
+        self.ok("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
+        err = self.refused("car", "stage", "tr-0001:0", "check")
+        self.assertIn(
+            "tr-0001:0: проверка читает изменения PR, а у вагона нет PR: depot2 stack set st-0001 --pr N", err
+        )
+        err = self.refused("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertIn("роль «проверка»: вагон на этапе «сборка», а роль берёт этап «проверка»", err)
+        self.assertIn("роль «проверка»: у tr-0001:0 нет PR — проверять нечего", err)
+        self.ok("stack", "set", "st-0001", "--pr", "301", "--branch", "feat")
+        self.pr(body=MISSING)
+        self.ok("agents", "attach", "ag-0001", DONE)
+        self.ok("car", "stage", "tr-0001:0", "check")
+        self.assertEqual((self.stage(), Stack(self.t.state, self.t.cfg).get("st-0001")["where"]), ("check", "slot"))
+        out = self.ok(
+            "--set",
+            "models.check=model-of-the-check",
+            "agents",
+            "start",
+            "tr-0001:0",
+            "--role",
+            "check",
+            "--usage",
+            "0.5",
+        )
+        self.assertEqual(out.splitlines()[0], "ag-0002")
+        for part in (
+            "Проверить PR #301 (example-org/example-project), голова aaaaaaaaaaaa",
+            "Изменения: `gh pr diff 301 -R example-org/example-project`",
+            "Бриф вагона: " + self.brief,
+            "Строки автора (раздел «Проверка по принципам» в PR, 2)",
+            "- 5: ок\n- 11: ок\n",
+            "- 26 (ворота) Запись не теряется.",
+            "- 4 (балл) Ничего не удаляется молча.",
+            "Подать отметки: depot2 tracks car check tr-0001:0 --agent ag-0002 --file FILE",
+            "отчёт сборщика и файлы его прогона в неё не входят",
+            "model-of-the-check",
+        ):
+            self.assertIn(part, out)
+        ag = Agents(self.t.state, self.t.cfg).get("ag-0002")
+        self.assertEqual(
+            ag["check"],
+            {
+                "pr": 301,
+                "repo": "example-org/example-project",
+                "head": HEAD_A,
+                "changes": checks.changes_id(DIFF_A),
+                "round": 1,
+            },
+        )
+        self.assertNotIn("queue", ag)
+        self.assertNotIn("worktree", ag)
+        # back to the build with a reason, from the check; the check holds the build's line
+        err = self.refused("car", "stage", "tr-0001:0", "build")
+        self.assertIn("причин", err)
+
+    def test_config(self):
+        rc, _, err = self.team("--set", "gates.principles_by=agent", "board")
+        self.assertEqual(rc, 1)
+        self.assertIn("gates.principles_by — author или check", err)
+        rc, _, err = self.team("--set", "gates.principles_since=вчера", "board")
+        self.assertIn("gates.principles_since — день, YYYY-MM-DD", err)
+
+
+class FreshTest(CheckBase):
+    def test_the_checker_is_a_new_run_that_did_not_work_on_the_car(self):
+        self.built()
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        aid = out.splitlines()[0]
+        rc, _, err = self.file(aid, GOOD)
+        self.assertIn("ag-0002 не может проверять tr-0001:0: к ag-0002 не привязан запуск: сначала depot2 agents", err)
+        err = self.refused("agents", "attach", aid, DONE)  # the builder's run, resumed
+        self.assertIn(f"запуск {DONE} держит ag-0001 (tr-0001:0): проверка tr-0001:0 — новый запуск", err)
+        err = self.refused("agents", "role", "ag-0001", "check", "--usage", "0.5")
+        self.assertIn("проверка — свой новый запуск", err)
+        rc, _, err = self.file("ag-0001", GOOD)
+        self.assertIn("ag-0001 — запуск роли «build» на tr-0001:0, а не проверка tr-0001:0", err)
+        self.assertIn("ag-0001 сам работал над tr-0001:0 в роли «build»", err)
+        self.assertNotIn("check", self.car())  # nothing filed by a refusal
+        self.ok("agents", "attach", aid, self.new_run(CHECK_RUN))
+        rc, out, err = self.file(aid, GOOD)
+        self.assertEqual(rc, 0, err)
+        c = self.car()["check"]
+        self.assertEqual(
+            (c["agent"], c["run"], c["pr"], c["head"], c["changes"]),
+            (aid, CHECK_RUN, 301, HEAD_A, checks.changes_id(DIFF_A)),
+        )
+        row = [h for h in self.ok_history() if h["event"] == "check"][-1]
+        self.assertEqual(
+            (row["agent"], row["marks"], row["passed"]), (aid, {"5": "ok", "26": "na", "11": "ok", "4": "bad"}, True)
+        )
+
+    def ok_history(self):
+        from depot2.tracks import Tracks
+
+        return Tracks(self.t.state, self.t.cfg).history()
+
+
+class GateTest(CheckBase):
+    def test_the_gates_count_the_checkers_marks_not_the_authors(self):
+        self.built(body=MISSING)  # the author's lines miss 26
+        err = self.post()[2]  # at the check with no check filed
+        self.assertIn("принципы, ворота: проверки ещё нет (свежий агент: depot2 agents start REF --role check)", err)
+        aid = self.checker()
+        rc, out, err = self.file(aid, GOOD)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("проверка ag-0002: раздел — строк 4 (ок 2 · не касается 1 · нарушен 1)", out)
+        self.assertIn("tr-0001:0: ворота пройдены (проверка ag-0002)", out)
+        self.assertIn("ворота засчитывают проверку: дальше приёмка — depot2 stack post st-0001", out)
+        self.assertNotIn("marks", self.car())  # the PR's body is not touched, its lines not read yet
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("st-0001: ворота пройдены (проверка ag-0002) · балл +1 из 3", out)  # the score: the author's 11
+        self.assertEqual(self.stage(), "acceptance")
+        self.assertEqual({k: v["by"] for k, v in self.car()["marks"].items()}, {"5": "PR #301", "11": "PR #301"})
+
+    def test_violated_sends_the_car_back_and_the_next_check_is_a_new_agents(self):
+        self.built()
+        err = self.refused("car", "stage", "tr-0001:0", "acceptance")
+        self.assertIn("stack post", err)
+        aid = self.checker()
+        rc, out, err = self.file(aid, BROKEN)
+        self.assertEqual(rc, 0, err)
+        why = "проверка ag-0002: нарушен — 5: экземпляр без издания; взамен связь"
+        self.assertIn("tr-0001:0 → «сборка»: " + why, out)
+        row = self.car()["stages"][-1]
+        self.assertEqual((row["from"], row["stage"], row["why"]), ("check", "build", why))
+        self.assertEqual(Stack(self.t.state, self.t.cfg).get("st-0001")["where"], "slot")  # its line stays
+        err = self.post()[2]  # a direct way from the build is closed, and the check said violated
+        self.assertIn("принципы, ворота: сначала этап «проверка»; нарушен — 5", err)
+        self.ok("car", "stage", "tr-0001:0", "check")
+        rc, _, err = self.file(aid, GOOD)
+        self.assertIn("ag-0002 запущен раньше, чем вагон пришёл на проверку", err)
+        aid2 = self.checker(run="c0ffee02check")
+        self.assertEqual(self.file(aid2, GOOD)[0], 0)
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("(проверка ag-0003)", out)
+
+    def test_a_stale_check_is_not_counted_and_the_base_merged_in_keeps_it(self):
+        self.built()
+        aid = self.checker()
+        self.assertEqual(self.file(aid, GOOD)[0], 0)
+        self.pr(head=HEAD_B, diff=DIFF_B)  # a new commit with code
+        err = self.post()[2]
+        self.assertIn("проверка ag-0002 устарела: собственные изменения PR поменялись (aaaaaaa → bbbbbbb)", err)
+        too_big = "HTTP 406: Sorry, the diff exceeded the maximum number of files (300)"
+        self.pr(head=HEAD_C, diff=DIFF_A, gh_error={"pr diff": [too_big]})
+        err = self.post()[2]
+        self.assertIn("проверку ag-0002 не сравнить с PR сейчас: gh pr diff 301: " + too_big, err)
+        self.pr(head=HEAD_C, diff=DIFF_A_MERGED)  # main merged in: the head moved, the PR's own changes did not
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("ворота пройдены (проверка ag-0002)", out)
+
+    def test_merge_add_takes_the_checkers_marks(self):
+        self.built(body=GOOD)
+        aid = self.checker()
+        self.file(aid, "## Проверка по принципам\n- 5: ок\n- 26: ок\n")
+        self.assertEqual(self.post()[0], 0)
+        self.pr(body=BROKEN, head=HEAD_B, diff=DIFF_B)  # a commit with code after the post
+        err = self.refused("merge", "add", "301", "--word", "301 — мердж")
+        self.assertIn("проверка ag-0002 устарела", err)
+        self.pr(body=BROKEN)  # the author's section says 5 violated after the post: the checker's counts
+        rc, out, err = self.team("merge", "add", "301", "--word", "301 — мердж")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("tr-0001:0: ворота пройдены (проверка ag-0002)", out)
+        e = read_json(self.t.state.path("merge-queue.json"))["entries"][-1]
+        self.assertEqual((e["principles"]["by"], e["principles"]["check"]["agent"]), ("check", aid))
+
+    def test_a_mark_by_hand_is_the_owners_word(self):
+        self.built()
+        aid = self.checker()
+        self.file(aid, BROKEN)  # 5 violated: back to the build
+        self.ok("car", "stage", "tr-0001:0", "check")
+        aid2 = self.checker(run="c0ffee02check")
+        self.file(aid2, BROKEN)  # again
+        self.ok("car", "stage", "tr-0001:0", "check")
+        err = self.refused("tracks", "car", "check", "tr-0001:0", "5", "ок")
+        self.assertIn("отметка вручную — слово владельца", err)
+        out = self.ok("tracks", "car", "check", "tr-0001:0", "5", "ок", "--why", "владелец: издание есть")
+        self.assertIn("Откуда: ag-0003; вручную: 5.", out)
+        aid3 = self.checker(run="c0ffee03check")
+        rc, out, err = self.file(aid3, BROKEN)  # the checker says 5 violated, the owner's word holds
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("→ «сборка»", out)
+        self.assertEqual(self.stage(), "check")
+        m = self.car()["marks"]["5"]
+        self.assertEqual((m["mark"], m["by"], m["why"]), ("ok", "вручную", "владелец: издание есть"))
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+        self.assertIn(", вручную: 5", Stack(self.t.state, self.t.cfg).md())
+
+
+class LocomotiveTest(CheckBase):
+    def test_one_check_marks_every_car_the_locomotive_pulls(self):
+        loco = os.path.join(self.files, "loco.md")
+        with open(loco, "w", encoding="utf-8") as f:
+            f.write(BRIEF_TEXT + "\n## tr-0001:1 вагон\n")
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "паровоз", "--brief", loco, "--size", "S")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief, "--size", "S")
+        self.ok("tracks", "car", "carry", "tr-0001:0", "tr-0001:1")
+        self.ok("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
+        self.ok("agents", "attach", "ag-0001", DONE)
+        self.ok("stack", "set", "st-0001", "--pr", "301", "--branch", "feat")
+        self.pr()
+        self.ok("car", "stage", "tr-0001:0", "check")
+        self.assertEqual(self.stage("tr-0001:1"), "check")  # it follows its locomotive
+        self.ok("agents", "stop", "ag-0001", "--why", "the PR of both cars is done")
+        err = self.refused("agents", "start", "tr-0001:1", "--role", "check", "--usage", "0.5")
+        self.assertIn("tr-0001:1 едет с tr-0001:0, а прицепленный вагон проверяют в проверке паровоза", err)
+        aid = self.checker()
+        rc, _, err = self.file(aid, GOOD, ref="tr-0001:1")
+        self.assertIn("tr-0001:1 едет с tr-0001:0: его отметки приходят с проверкой паровоза", err)
+        text = (
+            "## Проверка по принципам\n- 5: ок\n- 26: не касается\n\n"
+            "## tr-0001:1 — вагон\n### Проверка по принципам\n- 5: нарушен — своя модель у вагона\n- 26: ок\n"
+        )
+        rc, out, err = self.file(aid, text)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("tr-0001:1 (прицеплен): свой раздел — ворота не пройдены: нарушен — 5", out)
+        self.assertIn("tr-0001:0 → «сборка»: проверка ag-0002: нарушен — tr-0001:1 5: своя модель у вагона", out)
+        lead, pulled = self.car("tr-0001:0")["check"], self.car("tr-0001:1")["check"]
+        self.assertEqual((lead["marks"]["5"]["mark"], pulled["marks"]["5"]["mark"]), ("ok", "bad"))
+        self.assertEqual((pulled["own"], pulled["agent"], pulled["head"]), (True, aid, HEAD_A))
+        self.assertEqual((self.stage("tr-0001:0"), self.stage("tr-0001:1")), ("build", "build"))
+
+
+class OldCarsTest(CheckBase):
+    by = "author"
+
+    def test_the_cars_handed_in_before_the_day_keep_the_authors_lines(self):
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "старый", "--brief", self.brief)
+        self.ok("tracks", "car", "stack", "tr-0001:0", "--start")
+        self.ok("stack", "set", "st-0001", "--pr", "301", "--branch", "feat")
+        self.pr()
+        self.assertEqual(self.post()[0], 0)  # handed in under the author's rule
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "в сборке", "--brief", self.brief)
+        self.ok("tracks", "car", "stack", "tr-0001:1", "--start")
+        self.ok("stack", "set", "st-0002", "--pr", "302", "--branch", "feat-2")
+        self.pr(n=302, branch="feat-2")
+        before = json.dumps(self.car(), sort_keys=True)
+        self.by = "check"
+        today = datetime.date.today().isoformat()
+        tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+        err = self.refused("--set", "gates.principles_since=" + today, "merge", "add", "301", "--word", "мердж")
+        self.assertIn("проверки ещё нет", err)  # handed in on the day: under the rule
+        err = self.refused("--set", "gates.principles_since=" + tomorrow, "stack", "post", "st-0002", *self.handed(""))
+        self.assertIn("сначала этап «проверка»", err)  # a car in its build is under the rule from any day
+        self.assertEqual(json.dumps(self.car(), sort_keys=True), before)  # the old car is not touched
+        rc, out, err = self.team(
+            "--set", "gates.principles_since=" + tomorrow, "merge", "add", "301", "--word", "мердж"
+        )
+        self.assertEqual(rc, 0, err)
+        self.assertIn("tr-0001:0: ворота пройдены · балл 0 из 3", out)  # the author's lines, no check
+        self.assertNotIn("check", self.car())
+        self.assertFalse(migrate.pending(self.t.state))  # no schema step: nothing of before changes form
+
+
+class AuthorRuleTest(CheckBase):
+    by = "author"
+
+    def test_a_check_under_the_authors_rule_is_shown_beside_and_does_not_count(self):
+        self.built()
+        aid = self.checker()
+        rc, out, err = self.file(aid, BROKEN)
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("→ «сборка»", out)  # the gates count the author's lines: no way back by the check
+        self.assertEqual(self.stage(), "check")
+        out = self.ok("tracks", "car", "check", "tr-0001:0", "--from-pr")
+        self.assertIn("Приоритет 1 считается по строкам автора (gates.principles_by: author)", out)
+        self.assertIn("— рядом с авторскими (gates.principles_by: author).", out)
+        self.assertIn("Расходятся (≠): 5, 26.", out)
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+
+
+class ViewsTest(CheckBase):
+    def test_both_sides_in_every_view(self):
+        self.built(body=MISSING)
+        aid = self.checker()
+        self.file(aid, GOOD)
+        out = self.ok("tracks", "car", "check", "tr-0001:0", "--from-pr")  # the author's lines read, not stale
+        self.assertIn("| Принцип | Приоритет | Автор | Проверяющий | Засчитано | ≠ |", out)
+        self.assertIn("Приоритет 1 считается по отметкам проверяющего (gates.principles_by: check)", out)
+        self.assertIn("PR #301 на aaaaaaa — засчитана в приоритете 1.", out)
+        self.assertIn(
+            "| 26. Запись не теряется. | 1 — ворота | не проверен | не касается | не касается (ag-0002) | ≠ |", out
+        )
+        self.assertIn(
+            "| 5. Модель как в библиотеке. | 1 — ворота | ок (PR #301) | ок — как в библиотеке | ок (ag-0002) |  |", out
+        )
+        self.assertIn("Расходятся (≠): 26, 4.", out)
+        out = self.ok("car", "show", "tr-0001:0")
+        self.assertIn("Проверка: ag-0002, ", out)
+        self.assertIn(
+            "- 26 (ворота) Запись не теряется. — не касается (ag-0002) · автор не проверен · проверяющий не касается ≠",
+            out,
+        )
+        j = json.loads(self.ok("car", "show", "tr-0001:0", "--json"))["principles"]
+        self.assertEqual((j["by"], j["check"]["agent"], j["differ"]), ("check", aid, ["26", "4"]))
+        item = next(i for i in j["items"] if i["label"] == "26")
+        self.assertEqual((item["author"], item["checker"], item["mark"], item["differ"]), (None, "na", "na", True))
+        board = json.loads(self.ok("board", "--json"))
+        it = next(i for c in board["columns"] for i in c["items"] if i["ref"] == "tr-0001:0")
+        self.assertEqual((it["stage"], it["principles"]["by"], it["principles"]["passed"]), ("check", "check", True))
+        self.assertIn("Проверка: ag-0002", it["principles"]["check_text"])
+        self.assertIn("| проверка |", self.ok("stack"))  # the stack's line shows the stage
+
+
+if __name__ == "__main__":
+    unittest.main()
