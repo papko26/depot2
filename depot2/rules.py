@@ -134,7 +134,7 @@ def give(state, cfg, shown, by="agents start"):
     tx, given, refused = Texts(state.repository, cfg), [], []
     for p in shown:
         try:
-            given.append((p, tx.import_file(os.path.expanduser(p), KIND, by=by)["version"]))
+            given.append((p, tx.import_file(p, KIND, by=by)["version"]))
         except REFUSED as e:
             refused.append((p, str(e)))
     return given, refused

@@ -138,7 +138,11 @@ class QueueTest(QueueBase):
         self.clock.m = 10
         out = self.ok("agents", "next", aid, "--usage", "0.5")
         self.assertIn("ag-0001: tr-0001:2 сдан; в руках tr-0001:1 (сборка); в очереди 0", out)
-        self.assertIn("Очередь пройдена: снова локомотив tr-0001:1 «эскиз» (сборка). Доведи его и сдай отчёт.", out)
+        self.assertIn(
+            "Очередь пройдена: снова локомотив tr-0001:1 «эскиз» (сборка). Бриф: прочитай командой "
+            "`depot2 texts show tr-0001:1 --version 1` (версия 1). Доведи его и сдай отчёт.",
+            out,
+        )
         self.assertIn("ждёт сообщения: tr-0001:1 отдан в ", self.ok("agents"))
         # the tail, then its hand-back: finished
         self.turns([(11, 0)], finished=False)

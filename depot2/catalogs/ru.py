@@ -661,12 +661,13 @@ MESSAGES = {
     "agents.moved_why": "переставлен к {id}",
     "agents.say_brief": " Бриф: прочитай командой `{cmd}` (версия {version}).",
     "agents.brief_refused": "Его файл теперь не текст ({why}): это последняя версия, что была.",
-    "agents.brief_none": "Брифа {path} ещё нет в базе; сначала импортируй его: {cmd}",
+    "agents.brief_none": "Брифа ({path}) ещё нет в базе: не продолжай без него, скажи оркестратору.",
+    "agents.say_rules": "Правила: прочитай каждое командой {cmds}.",
     "agents.say_next": (
         "Следующий вагон: {ref} «{title}» ({role}).{brief} Когда готов — сдай короткий отчёт по нему; "
         "потом получишь следующий (в очереди ещё {left})."
     ),
-    "agents.say_tail": "Очередь пройдена: снова локомотив {ref} «{title}» ({role}). Доведи его и сдай отчёт.",
+    "agents.say_tail": "Очередь пройдена: снова локомотив {ref} «{title}» ({role}).{brief} Доведи его и сдай отчёт.",
     "agents.say_role": "{ref} «{title}»: теперь {role}.{brief} Продолжай в том же запуске; в конце сдай отчёт.",
     "agents.show_ctx_cap": "- контекст: сейчас {now}, пик {max}, потолок {cap} (agents.ctx_max)",
     "agents.show_queue": "- вагоны (локомотив {lead}): {items}",

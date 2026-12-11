@@ -58,6 +58,7 @@ RE_REF = re.compile(r"^(?:st-\d{4}|tr-\d{4}:[^\s/\\:]{1,24})$")
 RE_TRACK = re.compile(r"^tr-\d{4}$")
 RE_TRAIN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_DOC = 2 * 1024 * 1024
+MAX_PATH = 1024  # a path longer than this (characters) is never served: the limit of what a request may name
 # the queues of the Queues tab: (name, the catalog key of its title, the command that edits it)
 QUEUES = (
     ("ballots", "webui.queue.ballots", "ballots"),
@@ -396,9 +397,6 @@ def inside(real, dirs):
     return False
 
 
-MAX_PATH = 1024  # a path longer than this (characters) is never served: the limit of what a request may name
-
-
 def served_md(path, dirs, base=DOCS_BASE):
     """The real path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
     it): inside the read dirs, else None. safe_md adds that the file is there; a brief's bytes are in the database, so
@@ -442,10 +440,14 @@ def url_doc(rel, dirs, base=DOC_BASE):
     return safe_md(joined, dirs, base)
 
 
+def cut_md(data):
+    """(the text of the first MAX_DOC bytes, whether it was cut): the one cut of everything the view serves."""
+    return data[:MAX_DOC].decode("utf-8", errors="replace"), len(data) > MAX_DOC
+
+
 def read_md(real):
     with open(real, "rb") as f:
-        data = f.read(MAX_DOC + 1)
-    return data[:MAX_DOC].decode("utf-8", errors="replace"), len(data) > MAX_DOC
+        return cut_md(f.read(MAX_DOC + 1))
 
 
 def csp_for(html):
@@ -839,12 +841,12 @@ class Server(http.server.ThreadingHTTPServer):
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
         if text is None:
             raise NotFound(i18n.t("webui.brief_not_imported", ref=ref, cmd=briefs.import_command(path)))
-        data = text.encode("utf-8")  # MAX_DOC is in bytes: cut there, at a whole character
+        shown, cut = cut_md(text.encode("utf-8"))
         return {
             "ref": ref,
             "path": path,
-            "text": data[:MAX_DOC].decode("utf-8", errors="ignore"),
-            "cut": len(data) > MAX_DOC,
+            "text": shown,
+            "cut": cut,
             "version": h["version"],
             "at": h["at"],
             "by": h["by"],

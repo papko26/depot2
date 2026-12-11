@@ -17,6 +17,7 @@ import urllib.request
 
 from ..config import DEFAULTS
 from ..i18n import t
+from .texts import BRIEF_KIND, BRIEF_OWNERS
 
 
 def embedding_config(cfg):
@@ -147,10 +148,7 @@ def _briefs_named(db, keys):
         part = keys[i : i + LOOKUP_BATCH]
         marks = ",".join("?" * len(part))
         for key, ref in db.execute(
-            f"SELECT c.brief, t.id || ':' || c.n FROM cars c JOIN tracks t ON t.record_id=c.track_record_id "
-            f"WHERE c.brief IN ({marks}) UNION SELECT brief, id FROM stack_objects WHERE brief IN ({marks}) "
-            "ORDER BY 1, 2",
-            [*part, *part],
+            f"SELECT brief, ref FROM ({BRIEF_OWNERS}) WHERE brief IN ({marks}) ORDER BY 1, 2", part
         ).fetchall():
             out.setdefault(key, []).append(ref)
     return out
@@ -201,7 +199,7 @@ def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
                 [match, *ids],
             ).fetchall()
         )
-    named = _briefs_named(db, [r[2][1] for r in picked if r[2][0] == "text" and r[2][2] == "brief"])
+    named = _briefs_named(db, [r[2][1] for r in picked if r[2][0] == "text" and r[2][2] == BRIEF_KIND])
     out = []
     for rid, score, head in picked:
         if head[0] == "entity":

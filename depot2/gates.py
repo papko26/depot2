@@ -143,7 +143,7 @@ def docs_need(state, recs):
     for r in recs:
         if r.get("docs") is not None:
             return t("gates.docs_flag") if r["docs"] else None
-    brief = next((r.get("brief") for r in recs if r.get("brief")), None)
+    brief = briefs.brief_in(recs)
     return t("gates.docs_sketch") if brief and brief_docs(state, brief) else None
 
 
@@ -240,7 +240,7 @@ def dor_notes(stack, obj=None, car=None, items=None):
     items = dor_items(stack.cfg) if items is None else tuple(items)
     if "checks" not in items or not checks_old(stack.cfg, car=car, obj=obj):
         return []
-    brief = next((r.get("brief") for r in (car, obj) if r is not None and r.get("brief")), None)
+    brief = briefs.brief_in([car, obj])
     return [checks_old_note()] if _checks_unmet(stack.state, items, brief) else []
 
 
@@ -254,7 +254,7 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
     after = "after" in items
     recs = [r for r in (car, obj) if r is not None]
     out = []
-    brief = next((r.get("brief") for r in recs if r.get("brief")), None)
+    brief = briefs.brief_in(recs)
     if "brief" not in items:
         pass
     elif not brief:

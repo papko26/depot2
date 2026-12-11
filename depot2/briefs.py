@@ -11,9 +11,9 @@ import os
 
 from . import i18n
 from .i18n import t
-from .storage.texts import REFUSED, STEP_TEXTS, Texts, key_of
+from .storage.texts import BRIEF_KIND, BRIEF_OWNERS, CAR_REF, CAR_REFS, REFUSED, STEP_TEXTS, Texts, key_of
 
-KIND = "brief"
+KIND = BRIEF_KIND
 
 
 def texts(state, cfg=None):
@@ -99,25 +99,28 @@ def version_of(state, cfg, path, by, why=None):
     return (h["version"] if h else None), refused
 
 
+def brief_in(recs):
+    """The brief of a car: the one rule. The first of its records (the car's own, then its stack object's) that names one,
+    or None; every reader (the gates, the board, the car's view, `of_ref`) asks this.
+    """
+    return next((r["brief"] for r in recs if r is not None and r.get("brief")), None)
+
+
 def of_ref(state, ref):
-    """(whether `ref` names a car (`tr-0001:3`) or a stack object (`st-0004`), the key of its brief or None): the one
-    rule of «a car's brief» — the car's own, else its live stack object's. `texts show <ref>` and the check's start use it.
+    """(whether `ref` names a car (`tr-0001:3`) or a stack object (`st-0004`), the key of its brief or None), by the
+    rule of `brief_in`. `texts show <ref>` and the runs' hand-over use it.
     """
     if not state.is_sqlite or not state.repository.available():
         return False, None
     with state.repository.connection() as db:
         row = db.execute(
-            "SELECT c.brief, c.st FROM cars c JOIN tracks t ON t.record_id=c.track_record_id WHERE t.id || ':' || c.n=?",
-            (ref,),
+            f"SELECT c.brief, o.brief FROM {CAR_REFS} LEFT JOIN stack_objects o ON o.id=c.st WHERE {CAR_REF}=?", (ref,)
         ).fetchone()
         if row is None:
             row = db.execute("SELECT brief, NULL FROM stack_objects WHERE id=?", (ref,)).fetchone()
-            return row is not None, (row[0] or None) if row else None
-        brief, st = row
-        if not brief and st:
-            obj = db.execute("SELECT brief FROM stack_objects WHERE id=?", (st,)).fetchone()
-            brief = obj[0] if obj else None
-    return True, brief or None
+            if row is None:
+                return False, None
+        return True, brief_in([{"brief": row[0]}, {"brief": row[1]}])
 
 
 def step_done(db):
@@ -135,9 +138,8 @@ def unimported(state):
         return [
             r[0]
             for r in db.execute(
-                "SELECT b.brief FROM (SELECT brief FROM cars UNION SELECT brief FROM stack_objects) b "
-                "WHERE b.brief IS NOT NULL AND b.brief<>'' "
-                "AND NOT EXISTS (SELECT 1 FROM texts x WHERE x.key=b.brief) ORDER BY 1"
+                f"SELECT DISTINCT b.brief FROM ({BRIEF_OWNERS}) b "
+                "WHERE NOT EXISTS (SELECT 1 FROM texts x WHERE x.key=b.brief) ORDER BY 1"
             ).fetchall()
         ]
 
@@ -159,10 +161,4 @@ def named(state):
     if not state.is_sqlite or not state.repository.available():
         return []
     with state.repository.connection() as db:
-        return [
-            r[0]
-            for r in db.execute(
-                "SELECT brief FROM (SELECT brief FROM cars UNION SELECT brief FROM stack_objects) "
-                "WHERE brief IS NOT NULL AND brief<>'' ORDER BY 1"
-            ).fetchall()
-        ]
+        return [r[0] for r in db.execute(f"SELECT DISTINCT brief FROM ({BRIEF_OWNERS}) ORDER BY 1").fetchall()]

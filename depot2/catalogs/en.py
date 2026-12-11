@@ -673,13 +673,14 @@ MESSAGES = {
     "agents.moved_why": "carried to {id}",
     "agents.say_brief": " Its brief: read it with `{cmd}` (version {version}).",
     "agents.brief_refused": "Its file is no text now ({why}): that is the last version that was.",
-    "agents.brief_none": "Its brief {path} is not in the database yet; import it first: {cmd}",
+    "agents.brief_none": "Its brief ({path}) is not in the database yet: do not go on without it, tell the orchestrator.",
+    "agents.say_rules": "Rules: read each with {cmds}.",
     "agents.say_next": (
         "Next car: {ref} «{title}» ({role}).{brief} When it is done, hand back a short report on it; "
         "then you get the next one ({left} more in the queue)."
     ),
     "agents.say_tail": (
-        "The queue is done: back to the locomotive {ref} «{title}» ({role}). Finish it and hand back your report."
+        "The queue is done: back to the locomotive {ref} «{title}» ({role}).{brief} Finish it and hand back your report."
     ),
     "agents.say_role": "{ref} «{title}»: now {role}.{brief} Go on in the same run; hand back a report at its end.",
     "agents.show_ctx_cap": "- context: now {now}, peak {max}, ceiling {cap} (agents.ctx_max)",

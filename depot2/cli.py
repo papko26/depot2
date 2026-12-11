@@ -995,6 +995,8 @@ def _agents_given(ags, ag, say, forced):
         print(line)
     if forced:
         print(t("cli.forced", id=ag["id"], why=forced["why"], gates=gates_text(forced["gates"])))
+    for line in _texts_given(ags):  # the brief and the rules met again: the same lines as a start's
+        print(line)
     print(t("cli.agent_say", to=ag.get("agent_id") or t("cli.agent_say_no_run", id=ag["id"])))
     print(say)
 

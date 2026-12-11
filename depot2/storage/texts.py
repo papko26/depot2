@@ -40,8 +40,9 @@ FETCH_ROWS = 256  # a query whose rows carry bodies (db check) is read this many
 # What a text is: the briefs, rules, documents, decisions, a round's input, a brainstorm's topic, an order's result,
 # the table of defects, a car's file; born in the depot: a round's or a reflection's texts, a character's, a merge
 # resolution, an archive of before.
+BRIEF_KIND = "brief"  # a car's or an object's brief (briefs.py)
 KINDS = (
-    "brief",
+    BRIEF_KIND,
     "rule",
     "doc",
     "decisions",
@@ -79,6 +80,16 @@ REFUSED = (NotText, OSError)
 # has run: a depot born at this storage schema has it from its start (sqlite.py, remote.py), one moved from schema 3
 # gets it from the step.
 STEP_TEXTS = "data_step.texts"
+
+
+# The records that name a brief by path (storage/rows.py), written once for every query that asks who names one: a car
+# (`CAR_REFS`: the car, its track; its ref is `CAR_REF`) and a stack object. BRIEF_OWNERS: (brief, ref) of each.
+CAR_REFS = "cars c JOIN tracks t ON t.record_id=c.track_record_id"
+CAR_REF = "t.id || ':' || c.n"
+BRIEF_OWNERS = (
+    f"SELECT c.brief AS brief, {CAR_REF} AS ref FROM {CAR_REFS} WHERE c.brief IS NOT NULL AND c.brief<>'' "
+    "UNION SELECT brief, id FROM stack_objects WHERE brief IS NOT NULL AND brief<>''"
+)
 
 
 def mark_step(db):

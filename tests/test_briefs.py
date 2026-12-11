@@ -5,6 +5,7 @@ the search finds a car by the words of its brief.
 """
 
 import contextlib
+import json
 import os
 from unittest import mock
 
@@ -238,6 +239,76 @@ class RefTest(GateBase):
         self.assertEqual(self.team("texts", "show", "tr-0001:0")[1], BRIEF_TEXT)
 
 
+class OneHandOverTest(QueueBase):
+    """Every way a run is given a car names the brief and the rules, each met again and pinned to its version."""
+
+    def setUp(self):
+        super().setUp()
+        self.docs = os.path.join(self.t.dir, "docs")
+        os.makedirs(self.docs)
+        self.rule = os.path.join(self.docs, "builders.md")
+        rewrite(self.rule, "# правила\n")
+
+    def team(self, *argv):
+        sets = ["--set", "rules.files=" + json.dumps([self.rule]), "--set", "web.docs.dirs=" + json.dumps([self.docs])]
+        return super().team(*sets, *argv)
+
+    def both(self, out, ref, bv, rv):
+        self.assertIn(f"depot2 texts show {ref} --version {bv}", out)
+        self.assertIn(f"depot2 texts show {self.rule} --version {rv}", out)
+
+    def message(self, out):
+        return (
+            out.split("(SendMessage):\n", 1)[1]
+            if "(SendMessage)" in out
+            else out.split("затем depot2 agents attach", 1)[-1]
+        )
+
+    def test_start_next_tail_resume_role_and_hand(self):
+        out = self.ok("agents", "start", "tr-0001:1", "--role", "build", "--usage", "0.5")
+        self.both(out, "tr-0001:1", 1, 1)
+        aid = "ag-0001"
+        self.ok("agents", "carry", aid, "tr-0001:2")
+        self.turns([(0, 30), (1, 0)], finished=False)
+        self.ok("agents", "attach", aid, RUN)
+        rewrite(self.rule, "# правила\n\nновое\n")  # a rule changed: the next hand-over names version 2
+        self.clock.m = 5
+        out = self.ok("agents", "next", aid, "--usage", "0.5")  # the next car
+        self.both(self.message(out), "tr-0001:2", 1, 2)
+        self.both(out, "tr-0001:2", 1, 2)  # and the lines before the message say the same
+        rewrite(self.brief, BRIEF_TEXT + "\n## Новое\n")
+        self.turns([(6, 0), (7, 0)], finished=False)
+        self.clock.m = 8
+        out = self.ok("agents", "next", aid, "--usage", "0.5")  # the locomotive's tail
+        self.assertIn("в руках tr-0001:1 (сборка)", out)
+        self.both(self.message(out), "tr-0001:1", 2, 2)
+        self.turns([(9, 0)], finished=False)
+        self.clock.m = 10
+        self.ok("agents", "pause", aid, "--why", "окно")
+        self.turns([(11, 0)], finished=True)
+        self.ok("agents", "settle")
+        self.clock.m = 12
+        out = self.ok("agents", "resume", aid, "--usage", "0.5")
+        self.both(self.message(out), "tr-0001:1", 2, 2)
+        out = self.ok("agents", "hand", aid, "--usage", "0.5", "--why", "потолок")
+        self.both(out, "tr-0001:1", 2, 2)
+        self.assertIn("Правила: прочитай каждое командой", out)
+
+    def test_role(self):
+        aid = "ag-0001"
+        self.ok("agents", "start", "tr-0001:1", "--role", "sketch", "--usage", "0.5")
+        self.turns([(0, 30), (1, 0)], finished=True)
+        self.ok("agents", "attach", aid, RUN)
+        self.clock.m = 5
+        out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
+        self.both(self.message(out), "tr-0001:1", 1, 1)
+
+    def ok(self, *argv):
+        rc, out, err = self.team(*argv)
+        self.assertEqual(rc, 0, err)
+        return out + err
+
+
 class RefusedTest(QueueBase):
     def test_an_unreadable_or_no_longer_text_file_does_not_stop_the_start(self):
         self.ok("agents", "start", "tr-0001:1", "--role", "sketch", "--usage", "0.5")
@@ -281,6 +352,15 @@ class AtomicTest(GateBase):
         self.assertIsNone(Texts(self.t.state.repository).head(self.brief))
         self.assertEqual(self.team("tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief)[0], 0)
         self.assertEqual(Texts(self.t.state.repository).head(self.brief)["version"], 1)
+
+    def test_a_car_add_whose_save_fails_after_the_import_leaves_no_text(self):
+        Tracks(self.t.state, self.t.cfg).add("Работа")
+        with (
+            mock.patch.object(Tracks, "_save", side_effect=RuntimeError("the save fails")),
+            self.assertRaises(RuntimeError),
+        ):
+            self.team("tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief)
+        self.assertIsNone(Texts(self.t.state.repository).head(self.brief))  # the import rolled back with the command
 
     def test_a_car_set_that_fails_after_the_brief_leaves_no_text(self):
         Tracks(self.t.state, self.t.cfg).add("Работа")

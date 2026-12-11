@@ -6,6 +6,7 @@ from . import briefs, gates, i18n
 from .agentsbase import ROLE_LABELS, STATE_LABELS, AgentError, hands, lead_role, windows_of
 from .agentstables import _hm
 from .i18n import t
+from .storage.texts import key_of
 from .store import now_iso
 
 
@@ -268,33 +269,50 @@ class HandMixin:
     def _item(self, ref, role):
         return t("agents.hand_item", ref=ref, title=self._title(ref), role=ROLE_LABELS.get(role, role))
 
-    def brief_words(self, ref, by="agents"):
-        """The words that hand a car's brief on (the one rule of a car's brief: briefs.of_ref): the command that reads it
-        from the database, pinned to the version, and that version. The file is met first (briefs.py): changed since the
-        database took it, it enters as a new version; one that stopped being a text leaves the last version, and the
-        words say so. "" when the car has no brief.
+    def meet_brief(self, ref, by):
+        """The car's brief met again (the one rule of a car's brief: briefs.of_ref): changed since the database took it,
+        it enters as a new version; one that stopped being a text leaves the last version → (ref, path, version or
+        None, the refusal's words or None), None when the car has no brief.
         """
         path = briefs.of_ref(self.state, ref)[1]
-        if not path:
-            return ""
-        version, refused = briefs.version_of(self.state, self.cfg, path, by)
-        if version is None:
-            return " " + t("agents.brief_none", path=path, cmd=briefs.import_command(path))
-        out = t("agents.say_brief", cmd=briefs.show_command(ref, version), version=version)
-        return out + (" " + t("agents.brief_refused", why=refused) if refused else "")
+        return (ref, path, *briefs.version_of(self.state, self.cfg, path, by)) if path else None
 
-    def give_texts(self, ref, by="agents start"):
-        """What a run is handed from the database: the car's brief (met first) and the rules (rules.files, each met
-        first), as `self.brief_given` ((ref, path, version, the refusal's words) or None) and `self.rules_given`
-        ([(path, version)]); the rules the database refuses join `self.rules_named`'s «not shown».
+    def give_rules(self, by):
+        """The rules (rules.files) met again: each shown file enters, or enters again when it changed, as `self.rules_given`
+        ([(path, version)]); the ones the database refuses join `self.rules_named`'s «not shown».
         """
         from . import rules
 
-        path = briefs.of_ref(self.state, ref)[1]
-        self.brief_given = (ref, path, *briefs.version_of(self.state, self.cfg, path, by)) if path else None
-        self.rules_named = rules.named(self.cfg)
-        self.rules_given, refused = rules.give(self.state, self.cfg, self.rules_named[0], by)
-        self.rules_named = (self.rules_named[0], [*self.rules_named[1], *refused])
+        shown, not_shown = rules.named(self.cfg)
+        self.rules_given, refused = rules.give(self.state, self.cfg, shown, by)
+        self.rules_named = (shown, [*not_shown, *refused])
+
+    def give_texts(self, ref, by="agents start"):
+        """The one hand-over of texts, for every way a run is given a car (start, next, role, resume, the locomotive's tail,
+        hand): the car's brief and the rules met again, their versions named: `self.brief_given` and `self.rules_given`.
+        """
+        self.brief_given = self.meet_brief(ref, by)
+        self.give_rules(by)
+
+    @staticmethod
+    def brief_words(given):
+        """The words that hand a brief on, from `meet_brief`'s answer: the command that reads it from the database, pinned
+        to the version, and that version; what the meeting said against it; "" when the car has no brief.
+        """
+        if not given:
+            return ""
+        ref, path, version, refused = given
+        if version is None:
+            return " " + t("agents.brief_none", path=path)
+        out = t("agents.say_brief", cmd=briefs.show_command(ref, version), version=version)
+        return out + (" " + t("agents.brief_refused", why=refused) if refused else "")
+
+    def rules_words(self):
+        """The words that hand the rules on: the commands that read them, pinned to their versions; "" when none."""
+        if not self.rules_given:
+            return ""
+        cmds = ", ".join(f"`{briefs.show_command(key_of(p), v)}`" for p, v in self.rules_given)
+        return " " + t("agents.say_rules", cmds=cmds)
 
     def hand_text(self, old, nag, c, ref, handed):
         """«The hand-over»: what the run that takes a locomotive's rest is told — the locomotive, its brief, its branch
@@ -309,8 +327,8 @@ class HandMixin:
         b, pr = self.branch_of(lc) if lc else (None, None)
         w = nag["windows"][-1]
         L = [t("agents.hand_head", lead=lead, title=lc.get("title") or "", id=old["id"], why=nag["hand_from"]["why"])]
-        if lc.get("brief"):
-            L.append(self.brief_words(lead, "agents hand").strip())
+        if self.brief_given:
+            L.append(self.brief_words(self.brief_given).strip())
         L.append(t("agents.hand_branch", branch=b or "—", pr=" · PR #%s" % pr if pr else ""))  # noqa: UP031
         if nag.get("files"):
             L.append(t("agents.hand_files", folder=self.files_made[0] or nag["files"]))
@@ -326,12 +344,15 @@ class HandMixin:
             if done
             else t("agents.hand_done_none")
         )
-        brief = self.brief_words(ref, "agents hand") if c.get("brief") and c["brief"] != lc.get("brief") else ""
+        mine = self.meet_brief(ref, "agents hand")  # the car in its hands: its brief, when it is not the locomotive's
+        brief = self.brief_words(mine) if mine and mine[1] != (self.brief_given or (None, None))[1] else ""
         key = "agents.hand_on" if not handed else "agents.hand_next" if w["car"] != lead else "agents.hand_tail"
         L.append(t(key, car=self._item(ref, w["role"]), brief=brief, id=old["id"]))
         rest = [self._item(x["car"], x["role"]) for x in nag["queue"]]
         if rest or w["car"] != lead:
             L.append(t("agents.hand_rest", cars=", ".join([*rest, t("agents.hand_lead_tail", lead=lead)])))
+        if self.rules_given:
+            L.append(self.rules_words().strip())
         L.append(t("agents.hand_how"))
         return "\n".join(L)
 
@@ -352,7 +373,8 @@ class HandMixin:
         """What the orchestrator sends the run (its message, SendMessage): the car given, its brief, what to do at its
         end. kind: next (a car of its queue), tail (its locomotive again), role (the same car, a new role).
         """
-        brief = self.brief_words(ref, "agents " + kind)
+        self.give_texts(ref, "agents " + kind)
+        brief = self.brief_words(self.brief_given) + self.rules_words()
         left = len(ag.get("queue") or [])
         return t(
             "agents.say_" + kind,

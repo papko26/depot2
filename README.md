@@ -493,7 +493,7 @@ is the config's alone.
 
 `agents start` (and `agents hand`) hands them on from the database: each file shown (the same check) comes in as a
 text of kind `rule`, or as a new version when it changed, and a line
-`rules, read from the database: `depot2 texts show <path>` (version N), …` under the run's folder names the command
+`rules, read from the database: `depot2 texts show <path> --version N` (version N), …` under the run's folder names the command
 that reads each and its version (the paths as the config names them, in their order); the paths are also recorded in the
 agent (`rules`, in `agents show` and `agents --json`) and in its start's history row. A file not shown, or one the
 database refuses (a binary, over `texts.max_bytes`), gets its own line, `⚠ rule <path> not handed to the run: <why>`;
@@ -985,15 +985,20 @@ it enters (version 1); it meets it changed, a new version enters. It meets it
 - in the command that names it: `--brief PATH` of `tracks car add|set` and `stack add|set` (the line printed names the
   version: `brief <path>: version 2`; the same command with the same path after an edit makes the new version), and
   `texts put`;
-- in the command that hands it on: `agents start`, `next`, `role` and `hand` import a changed file first and print the
-  command that reads it, `depot2 texts show <path>`, with the version; the rules (`rules.files`) go the same way;
+- in the command that hands it on: `agents start`, `next`, `role`, `resume` (the locomotive's tail is a `next`) and `hand`
+  all go the same way: the car's brief and the rules (`rules.files`) are met again, a changed file entering as a new
+  version, and the message to the run names the command that reads each, pinned to its version: `depot2 texts show
+  <car or object ref> --version N` for the brief (`texts show` leads a car's ref to its brief and to nothing else),
+  `depot2 texts show <path> --version N` for a rule. A file that stopped being a text leaves the last version, and the
+  message says so;
 - in `depot2 texts sync`, which takes the briefs the records name beside every text with a source;
 - once in `depot2 migrate` (the data step `texts`): every brief path the records name whose file exists and has no text
   yet. Until then `migrate` counts as pending, as for any other step.
 
 The gates (the DoR's brief and checks, the sketch's `Docs:` line), the locomotive's sections of its pulled cars, `GET
 /api/brief/<ref>` (with the version, when and by whom) and the agents' hand-over read only the database: no command of
-reading opens a brief's file. A record whose brief has no text yet fails its DoR with `brief not imported: <command>`
+reading opens a brief's file (the one place that looks at the disk is the gate's refusal, to tell `brief not found` from
+`brief not imported`). A car's brief is its own, else its stack object's, by one rule. A record whose brief has no text yet fails its DoR with `brief not imported: <command>`
 instead of passing silently; a file edited since the depot last met it shows its text as it was until a command above
 meets it. The search finds a brief by its words and answers with the cars and objects that name it (`refs`; `ref` is
 the first) instead of the path.
