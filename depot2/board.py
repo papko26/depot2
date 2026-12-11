@@ -6,7 +6,7 @@ train, its size, where it is, how long it has stood on its stage, and the next g
 and the acceptance have soft limits (`stack.slots`, `stack.post_max`).
 """
 
-from . import gates, i18n
+from . import gates, headscan, i18n
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -104,6 +104,12 @@ class Board:
 
         v = self.verdict(car, obj, stage, recs) if kind in ("car", "stack") else None
         it["principles"] = compact(v)
+        sd = (
+            headscan.of_car(self.cfg, car if car is not None else obj, recs, stage)
+            if kind in ("car", "stack")
+            else None
+        )
+        it["scan"] = headscan.view(sd, ref, self.cfg) if sd is not None else None
         it.update(
             returns=int(own.get("returns") or 0),
             claims=len([x for x in own.get("claim_links") or [] if not x.get("moved")]),
@@ -124,7 +130,13 @@ class Board:
                 it["gate"] = {
                     "name": "DoD",
                     "to": "acceptance",
-                    "unmet": gates.dod_unmet(self.cfg, obj, principles=v, docs=it["docs"]),
+                    "unmet": gates.dod_unmet(
+                        self.cfg,
+                        obj,
+                        principles=v,
+                        docs=it["docs"],
+                        scan=headscan.verdict(sd, ref) if sd is not None and sd["rule"] else None,
+                    ),
                 }
         return it
 

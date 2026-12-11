@@ -21,6 +21,7 @@ from depot2.agents import Agents
 from depot2.stack import Stack
 
 HEAD_A, HEAD_B, HEAD_C = "a" * 40, "b" * 40, "c" * 40
+FAKE_SCAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_scan.py")
 DIFF_A = """diff --git a/lib/x.py b/lib/x.py
 index 1111111..2222222 100644
 --- a/lib/x.py
@@ -106,6 +107,9 @@ class CheckBase(DepotBase):
         self.addCleanup(shutil.rmtree, self.projects, True)
         super().setUp()
         self.t.cfg["agents"]["projects"] = self.projects
+        d = read_json(self.gh) or {}
+        d["trees"] = {"*": {"README.md": "a clean tree\n", "lib/x.py": "a = 1\n"}}  # every head's, by default
+        write_json(self.gh, d)
 
     def team(self, *argv):
         return super().team(
@@ -115,6 +119,10 @@ class CheckBase(DepotBase):
             "executor_bin=/nonexistent",
             "--set",
             "gates.principles_by=" + self.by,
+            "--set",
+            "merge.scan=" + FAKE_SCAN,  # the depot's scan of the PR's head at the stage «check» (headscan.py)
+            "--set",
+            'gates.scan_args=["--root", "{dir}"]',
             *argv,
         )
 
@@ -431,12 +439,13 @@ class OldCarsTest(CheckBase):
         self.ok("tracks", "car", "stack", "tr-0001:1", "--start")
         self.ok("stack", "set", "st-0002", "--pr", "302", "--branch", "feat-2")
         self.pr(n=302, branch="feat-2")
-        before = json.dumps(self.car(), sort_keys=True)
         self.by = "check"
         today = datetime.date.today().isoformat()
         tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
         err = self.refused("--set", "gates.principles_since=" + today, "merge", "add", "301", "--word", "мердж")
         self.assertIn("проверки ещё нет", err)  # handed in on the day: under the rule
+        self.assertEqual(self.car()["scan"]["verdict"], "clean")  # and the depot scanned its head (headscan.py)
+        before = json.dumps(self.car(), sort_keys=True)
         err = self.refused("--set", "gates.principles_since=" + tomorrow, "stack", "post", "st-0002", *self.handed(""))
         self.assertIn("сначала этап «проверка»", err)  # a car in its build is under the rule from any day
         self.assertEqual(json.dumps(self.car(), sort_keys=True), before)  # the old car is not touched

@@ -626,7 +626,17 @@ class Stack:
         return o
 
     def post(
-        self, oid, reason=None, ci=None, pr=None, by="stack post", force=False, why=None, dod=None, principles=None
+        self,
+        oid,
+        reason=None,
+        ci=None,
+        pr=None,
+        by="stack post",
+        force=False,
+        why=None,
+        dod=None,
+        principles=None,
+        scan=None,
     ):
         o = self.get(oid)
         if not self.POST:
@@ -660,7 +670,7 @@ class Stack:
         probe = dict(o, ci=recorded, dod=dict(o.get("dod") or {}, **handed))
         to_accept = oid not in self.mq_index()["st"]
         unmet = {
-            "DoD": gates.dod_unmet(self.cfg, probe, principles=principles, docs=self.docs_of(o))
+            "DoD": gates.dod_unmet(self.cfg, probe, principles=principles, docs=self.docs_of(o), scan=scan)
             if to_accept and self.STAGES
             else [],
             "limit": gates.post_unmet(self, oid, o["where"]),

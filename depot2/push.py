@@ -397,14 +397,16 @@ def check(state, a, b, now=None):
 # --- one push ---------------------------------------------------------------------------------
 
 
-def run_group(argv, env, timeout, cwd=None):
-    """argv in its own process group, so a timeout kills ssh too. → (exit code or None, out, err)."""
+def run_group(argv, env, timeout, cwd=None, stdout=None):
+    """argv in its own process group, so a timeout kills ssh too. → (exit code or None, out, err). stdout: a binary
+    file its output goes to (out is then "").
+    """
     p = subprocess.Popen(
         argv,
         env=env,
         cwd=cwd,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
+        stdout=subprocess.PIPE if stdout is None else stdout,
         stderr=subprocess.PIPE,
         encoding="utf-8",
         errors="replace",
@@ -412,7 +414,7 @@ def run_group(argv, env, timeout, cwd=None):
     )
     try:
         out, err = p.communicate(timeout=timeout)
-        return p.returncode, out, err
+        return p.returncode, out or "", err
     except subprocess.TimeoutExpired:
         with contextlib.suppress(OSError):
             os.killpg(p.pid, signal.SIGKILL)

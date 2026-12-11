@@ -1319,7 +1319,13 @@ function waits(c, it, noGate) {  // noGate: the passport draws the gate itself, 
   if (it && it.forced) out.push({ w: true, t: T("wait.forced") });
   const pm = marksLine(c.principles, c.status === "pr" || ["build", "docs", "check", "acceptance"].includes(c.stage));
   if (pm) out.push(pm);
+  const sl = noGate ? null : scanLine(it && it.scan);  // the passport shows the scan's full line itself
+  if (sl) out.push(sl);
   return out;
+}
+function scanLine(s, full) {  // the depot's own scan of the PR's head (headscan.py): its cell on a card, its line in the passport
+  if (!s || (!full && !s.verdict)) return null;  // none yet: a card's gate line says so already
+  return { w: s.rule && !s.passed, g: s.rule && s.passed, t: full ? s.line : T("wait.scan", { cell: s.cell }) };
 }
 function marksLine(p, always) {
   if (!p || (!p.read && !always)) return null;
@@ -2579,11 +2585,11 @@ const KNOWN = new Set(["id", "n", "title", "status", "stage", "stages", "brief",
   "note", "added", "started", "finished", "est_mtok", "spent_mtok", "where", "ci", "dod", "depends_on", "words", "text",
   "asks", "needs_project", "status_ru", "effort", "question", "questions", "topic",
   "returns", "claims", "claim_links", "kind", "repairs", "bug", "marks", "principles", "docs", "docs_need", "from",
-  "check", "in", "carries", "model", "model_why", "ctx", "moved_from", "priority"]);
+  "check", "scan", "in", "carries", "model", "model_why", "ctx", "moved_from", "priority"]);
 const SHOW_KNOWN = new Set(["v", "ref", "kind", "car", "object", "track", "train", "title", "stage", "stage_ru", "moves", "stages",
   "object_stages", "brief", "size", "branch", "pr", "where", "status", "asks", "project", "project_passed", "gate", "ci",
   "dod", "left", "from", "records", "returns", "returns_log", "claims", "claim_links", "repair", "fixes", "principles",
-  "docs", "priority", "locomotive", "rides", "spend"]);
+  "docs", "priority", "locomotive", "rides", "spend", "scan"]);
 function qaMarks(returns, claims, repair) {
   const m = [];
   if (repair) m.push('<span class="rep" title="' + esc(T("qa.repair_title")) + '">' + T("qa.repair") + (repair.of ? " " + esc(repair.of) : "") +
@@ -2710,6 +2716,7 @@ function panelCar(j) {
   if (j.docs && j.docs.need) w.push({ w: ["ahead", "skipped"].includes(j.docs.state), g: ["now", "passed"].includes(j.docs.state),
     t: T("panel.docs", { need: j.docs.need, word: j.docs.word }) + (j.docs.state === "ahead" ? " — " + j.docs.cmd : "") });
   if (j.principles && !tc) { const pm = marksLine(j.principles, true); if (pm) w.push(pm); }
+  if (j.scan) { const sl = scanLine(j.scan, true); if (sl) w.push(sl); }  // the full line: the verdict, the head, how to look
   const gateH = g ? '<h4 title="' + esc(((idx.stage.get(g.to) || {}).means) || "") + '">' + T("pass.gate_h", { gate: esc(g.name), stage: esc(ru(g.to)) }) + "</h4>"
     : "<h4>" + T("panel.waits_h") + "</h4>";
   h += '<div class="cols2"><section class="ticket">' + gateH + (w.length ? checkList(w) : '<p class="muted">' + T("panel.waits_none") + "</p>") + "</section>";

@@ -128,6 +128,7 @@ CATALOGUED = (  # the modules whose messages all go through the catalogs (cli.py
     "executors/*.py",
     "extras.py",
     "gates.py",
+    "headscan.py",
     "hooks.py",
     "ledger.py",
     "locomotive.py",

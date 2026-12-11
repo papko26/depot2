@@ -922,7 +922,8 @@ MESSAGES = {
         "live train: its train in «implementation», within its lines)"
     ),
     "cli.help.car_check": (
-        "its marks by the principles: print them; --from-pr reads its PR's «Principles check»; --agent AG "
+        "its marks by the principles and the depot's scan of its PR's head: print them; --from-pr reads its PR's "
+        "«Principles check» (and scans the head anew when the scan is missing, stale or an error); --agent AG "
         "--file FILE files a fresh checker's marks (stage «check»); N MARK --why sets one by hand (the "
         "owner's word: it wins over the PR's line and the checker's)"
     ),
@@ -1030,7 +1031,10 @@ MESSAGES = {
     # --- the command line's help, by command (cli.py: cli.cmd.<command>, cli.arg.<command>.<option>; argparse reads %% and %(default)s in them) ---
     "cli.arg.force.why": "why it goes past the gate (with --force)",
     "cli.arg.dod.heavy": "Heavy (the full test run elsewhere): green, red, local, n/a or words",
-    "cli.arg.dod.scan": "the private scan: clean (its last line CLEAN), dirty, or words",
+    "cli.arg.dod.scan": (
+        "the private scan: clean (its last line CLEAN), dirty, or words; with gates.principles_by: check the "
+        "depot's own scan of the PR's head counts instead"
+    ),
     "cli.arg.dod.shots": "the screenshots: yes (looked at), n/a (nothing to see), or words",
     "cli.arg.take.n": "the new car's name (default: the next free number; a taken one is refused)",
     "cli.arg.take.size": "the new car's size, a key of usage.sizes (doc S M L)",
@@ -1266,8 +1270,9 @@ MESSAGES = {
     "cli.cmd.car.stage": "move its stage, on the route; the moves a command makes are refused, each with its command",
     "cli.arg.car.stage.id": "st-NNNN or tr-NNNN:N",
     "cli.arg.car.stage.stage": (
-        "bogie sketch project build docs acceptance queued rolling arrived scrapped (or the Russian name); build ⇄ "
-        "docs is car stage's own, on a line"
+        "bogie sketch project build docs check acceptance queued rolling arrived scrapped (or the Russian name); "
+        "build ⇄ docs and the way into check are car stage's own, on a line; on the way into check the depot scans "
+        "the PR's head (gates.principles_by: check)"
     ),
     "cli.arg.car.stage.why": "the reason; required for a step back and for scrapped",
     "cli.arg.car.stage.force": "a correction past the route and the commands' moves (with --why; recorded as forced)",
@@ -1866,6 +1871,7 @@ MESSAGES = {
     "config.trial_scan_args": (
         "merge.trial_scan_args must be a list of strings with {{dir}} (what the trial's push carries)"
     ),
+    "config.gates_scan_args": "gates.scan_args must be a list of strings with {{dir}} (the PR head's tree the depot scans)",
     "config.strings": "{name} must be a list of strings",
     "config.merge_auto": "merge.auto must be an object (or null: no rule)",
     "config.merge_auto_rule": '{name} must be null or {{"{field}": a path, "cmd": [a command]}}',
@@ -3128,6 +3134,35 @@ MESSAGES = {
     "checks.back": "{ref} → «{build}»: {why}",
     "checks.back_refused": "{ref} not moved back to the build: {error}",
     "checks.next_post": "the gates count the check: the acceptance next — {cmd}",
+    # --- the depot's own scan of a PR's head at the stage «check» (headscan.py) ---
+    "headscan.state.clean": "clean",
+    "headscan.state.dirty": "dirty",
+    "headscan.state.error": "error",
+    "headscan.state_error": "error ({what})",
+    "headscan.why.exit": "exit {code}",
+    "headscan.why.timeout": "it took over merge.scan_timeout_s",
+    "headscan.why.fetch_timeout": "the tree took over {s} s",
+    "headscan.why.missing": "merge.scan is no executable file",
+    "headscan.why.not_set": "merge.scan is not set: a scan command, or false to count the words",
+    "headscan.why.fetch": "the head's tree was not read: {error}",
+    "headscan.why.unknown": "unknown",
+    "headscan.line": "Depot's scan: {state} — PR #{pr} at {head}, {at} ({by}){tail}.",
+    "headscan.line_none": "Depot's scan: none yet (it runs as the car moves into the stage «{check}»).",
+    "headscan.tail_counts": "; it counts for the DoD's scan",
+    "headscan.tail_held": "; it holds the gates",
+    "headscan.tail_beside": "; not counted: this car's scan goes by the words of stack post --scan",
+    "headscan.look": "What it found is not recorded; look yourself: {cmd}",
+    "headscan.gate_none": "no depot's scan yet (the stage «{check}»)",
+    "headscan.gate_unread": "the depot's scan cannot be compared with the PR now: {error}",
+    "headscan.gate_stale": "the depot's scan is stale: the PR's own changes moved ({head} → {now})",
+    "headscan.gate_dirty": "the depot's scan of {head} is dirty (what it found is not recorded; how to look: {cmd})",
+    "headscan.gate_error": "the depot's scan of {head} failed: {what}",
+    "headscan.cell": "depot's {state} at {head}",
+    "headscan.cell_none": "depot's: none yet",
+    "headscan.words": (
+        "--scan «{words}» is not counted: the depot's own scan of the PR's head is (gates.principles_by: check)"
+    ),
+    "headscan.back_why": "the depot's scan of {head}: dirty",
     "in.marks.section": r"principles?\s+check",
     "in.marks.sublabel": r"priority|gates?|score",
     "in.marks.principle": r"principle",
@@ -3456,6 +3491,7 @@ MESSAGES = {
         "a merge only on the owner's word: --word «the words» (verbatim); without them no PR goes into the queue"
     ),
     "merge.dod_principles": "principles, gates: {unmet}",
+    "merge.dod_scan": "scan: {why}",
     "merge.forced": "{id}: gates passed with --force ({why}): {gates}",
     "merge.why_queued": "the owner's word: «{word}» ({id}){force}",
     "merge.st_status": "in the merge queue ({id})",
@@ -4642,6 +4678,7 @@ MESSAGES = {
     "web.wait.no_train": "in no train: onto a line by hand only",
     "web.wait.forced": "⚑ the last move was with --force",
     "web.wait.principles": "principles: {cell}",
+    "web.wait.scan": "scan: {cell}",
     "web.car.branch": "branch {branch}",
     "web.car.after": "after {refs}",
     "web.car.no_train": "in no train",
