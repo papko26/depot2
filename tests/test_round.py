@@ -282,6 +282,28 @@ class RoundTest(unittest.TestCase):
         self.assertIn(t("reflect.facts_stakes"), text)  # the open stakes' section stays
         self.assertNotIn(t("bundle.cut_mark"), text)
 
+    def test_rounds_are_ordered_by_creation_time_not_by_id(self):
+        """Two rounds of one day of different kinds, and rounds -2 / -10: the oldest by `created` is left out first."""
+        rd = self.t.state.rounds_dir()
+        made = {  # id → created; the ids sort differently from the times
+            "2030-01-01-discuss": "2030-01-01T08:00:00Z",
+            "2030-01-01-ballot": "2030-01-01T09:00:00Z",
+            "2030-01-02-10": "2030-01-02T08:00:00Z",
+            "2030-01-02-2": "2030-01-02T09:00:00Z",
+        }
+        for rid, created in made.items():
+            write_json(
+                os.path.join(rd, rid, "round.json"),
+                {"id": rid, "status": "done", "created": created, "points": [], "rebuttals": []},
+            )
+        got = [x.split("\n")[0] for x in rounds_since(self.t.state, "builder", None)]
+        self.assertEqual(got, ["### " + r for r in made])
+        whole = facts_text(self.t.state, "builder", [], [], 10**6)
+        text = facts_text(self.t.state, "builder", [], [], len(whole) - 1)
+        self.assertNotIn("### 2030-01-01-discuss\n", text)  # the oldest gave way, not the first by id
+        for rid in list(made)[2:]:  # the note about the left-out rounds costs room, so the next may go too
+            self.assertIn("### %s\n" % rid, text)  # noqa: UP031
+
     def test_round1_system_prompt_is_shared(self):
         r, runner = self.play({})
         r1 = [c for c in runner.calls if c[1] == "r1"]

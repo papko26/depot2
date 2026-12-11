@@ -169,12 +169,18 @@ def rounds_since(state, cid, since_iso):
     out = []
     since = to_utc(since_iso) if since_iso else None
     gs = genders(state)
+    found = []
     for d in round_ids(state):
         rj = state.load(os.path.join(rd, d, "round.json"))
         if not rj or rj.get("status") != "done":
             continue
-        if since and to_utc(rj["created"]) <= since:
+        made = to_utc(rj["created"])
+        if since and made <= since:
             continue
+        found.append((made, d, rj))
+    for _, d, rj in sorted(
+        found, key=lambda f: f[:2]
+    ):  # by creation time, not id: -2 before -10, discuss before ballot
         lines = own_round(rj, os.path.join(rd, d), state, cid, gs)
         out.append("### {}\n{}".format(rj["id"], "\n".join(lines)))
     return out

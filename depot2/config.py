@@ -350,25 +350,18 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 RE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")  # a repo on GitHub, owner/name
 QUORUMS = ("unanimous", "majority")
 
+# An old key of the config → (its new name, None) or (None, the catalog key of the reason it is gone).
 OBSOLETE = {
-    "deep_levels": None,  # the price list of the paid passes
-    "deep_dirs": "read_dirs",  # every pass read them already; the new name says so
+    "deep_levels": (None, "config.gone.paid_passes"),  # the price list of the paid passes
+    "deep_dirs": ("read_dirs", None),  # every pass read them already; the new name says so
     # the merge queue has no scan of its own: the one private scan of a PR is the depot's at the stage «check»
-    "merge.scan": "gates.scan",
-    "merge.scan_timeout_s": "gates.scan_timeout_s",
-    "merge.scan_args": None,  # the queue's scan of the worktree before its push
-    "merge.trial_scan_args": None,  # the queue's scan of a trial's push
+    "merge.scan": ("gates.scan", None),
+    "merge.scan_timeout_s": ("gates.scan_timeout_s", None),
+    "merge.scan_args": (None, "config.gone.queue_scan"),  # the queue's scan of the worktree before its push
+    "merge.trial_scan_args": (None, "config.gone.queue_scan"),  # the queue's scan of a trial's push
     # a character's answer no longer has "thoughts to itself": nothing asks for them, nothing shows them
-    "thoughts_in_prompt": None,  # how many latest thoughts the character prompt listed
-    "reflect.thoughts": None,  # how many thoughts a reflection read
-}
-# Why each removed key (None above) is gone: the catalog key of the reason its warning gives.
-WHY_GONE = {
-    "deep_levels": "config.gone.paid_passes",
-    "merge.scan_args": "config.gone.queue_scan",
-    "merge.trial_scan_args": "config.gone.queue_scan",
-    "thoughts_in_prompt": "config.gone.thoughts",
-    "reflect.thoughts": "config.gone.thoughts",
+    "thoughts_in_prompt": (None, "config.gone.thoughts"),  # how many latest thoughts the character prompt listed
+    "reflect.thoughts": (None, "config.gone.thoughts"),  # how many thoughts a reflection read
 }
 USD_KEYS = (
     ("free", "budget_usd_r1", "budget_mtok_r1"),
@@ -450,12 +443,12 @@ def drop_obsolete(over, where, warn=None):
     passes its value to the new one unless the new one is set too. Returns the warnings.
     """
     msgs = []
-    for key, new in OBSOLETE.items():
+    for key, (new, why) in OBSOLETE.items():
         if not _has(over, key):
             continue
         val = _pop(over, key)
         if new is None:
-            msgs.append(t("config.obsolete", where=where, name=key, why=t(WHY_GONE[key])))
+            msgs.append(t("config.obsolete", where=where, name=key, why=t(why)))
         elif _has(over, new):
             msgs.append(t("config.old_name_both", where=where, name=key, new=new))
         else:

@@ -293,11 +293,12 @@ class CliTest(unittest.TestCase):
             self.assertNotIn(t("config.gone.paid_passes"), m)
 
     def test_every_removed_key_has_its_own_reason(self):
-        from depot2.config import OBSOLETE, WHY_GONE
+        from depot2.config import OBSOLETE
 
-        self.assertEqual(sorted(k for k, new in OBSOLETE.items() if new is None), sorted(WHY_GONE))
-        for key in WHY_GONE.values():
-            t(key)  # in the catalog
+        for key, (new, why) in OBSOLETE.items():
+            self.assertEqual(new is None, why is not None, key)  # a gone key has a reason, a renamed one a new name
+            if why:
+                t(why)  # in the catalog
 
     def test_the_merge_queues_old_scan_keys_are_read_as_the_gates_or_dropped(self):
         """The merge queue has no scan of its own: merge.scan and merge.scan_timeout_s are the old names of gates.scan
