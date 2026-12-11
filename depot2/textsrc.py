@@ -2,17 +2,18 @@
 
 A text of the project is a file the depot meets (storage/texts.py): by its path it is the text's key, and by the rule
 of briefs.py it enters the database when met and again, as a new version, when met changed. Four settings name such
-files, besides the briefs the records name: `rules.files` (kind `rule`), `web.docs.dirs` (the Markdown below them, kind
-`doc`), the newest file `bundle.decisions_glob` names (kind `decisions`) and `repair.bugs` (kind `bugs`); the folders of
-the cars' files (artifacts.py, kind `file`) are the last. `sources` lists them all, once, for `texts sync`; a command
-that takes one file takes it with `read`. Nothing here decides what is a text: the one rule (`file_text`) does.
+files, besides the briefs the records name: `rules.files` (kind `rule`), `web.docs.dirs` (the files below them a walk
+takes by `texts.extensions`, kind `doc`), the newest file `bundle.decisions_glob` names (kind `decisions`) and
+`repair.bugs` (kind `bugs`); the folders of the cars' files (artifacts.py, kind `file`) are the last. `sources` lists
+them all, once, for `texts sync`; a command that takes one file takes it with `read`. Nothing here decides what is a
+text: the one rule (`file_text`) does.
 """
 
 import os
 
 from . import briefs, i18n
 from .i18n import t
-from .storage.texts import DOC_KIND, REFUSED, WALKED_KINDS, key_of, walk
+from .storage.texts import DOC_KIND, REFUSED, WALKED_KINDS, key_of, settings, walk
 
 DECISIONS_KIND = "decisions"
 BUGS_KIND = "bugs"
@@ -56,13 +57,15 @@ def doc_dirs(cfg):
 
 
 def docs(cfg):
-    """[(path, kind, owner)]: the Markdown files below web.docs.dirs that the web view may serve (webui.served_md)."""
-    from .webui import SERVED_EXTENSION, inside
+    """[(path, kind, owner)]: the files below web.docs.dirs a walk takes (texts.extensions, as every walk over a folder
+    the depot does not own); the web view serves the Markdown among them (webui.served_md).
+    """
+    from .webui import inside
 
-    dirs, out = doc_dirs(cfg), []
+    dirs, extensions, out = doc_dirs(cfg), settings(cfg)[1], []
     for d in dirs:
         top = os.path.abspath(os.path.expanduser(d))  # the key is the path as the settings give it, as a rule's is
-        for p in walk(top, (SERVED_EXTENSION,)):
+        for p in walk(top, extensions):
             if os.path.islink(p) and not inside(os.path.realpath(p), dirs):  # a link out of the dirs is never served
                 continue
             out.append((p, DOC_KIND, None))
@@ -110,6 +113,14 @@ def sources(state, cfg):
     return list(listed.values())
 
 
-def not_imported(path):
-    """The words for a file the settings name that the database does not hold yet, with the command that brings it."""
+def not_imported(path, max_bytes):
+    """The words for a file the settings name that the database does not hold: one over max_bytes (texts.max_bytes,
+    told by its size, the file not opened) stays a file; else the command that brings it when it is a text.
+    """
+    try:
+        size = os.stat(os.path.expanduser(path)).st_size
+    except OSError:
+        size = None
+    if size is not None and size > max_bytes:
+        return t("texts.stays_file", path=path, size=size, max=max_bytes)
     return t("texts.not_imported", path=path, cmd=i18n.command("texts sync"))

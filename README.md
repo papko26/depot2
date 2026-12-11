@@ -808,8 +808,8 @@ written in the same transaction as the rows, so a read is one query: a derived c
 to a resource's rows, through depot2 or plain SQL, drops its snapshot (triggers), and the resource is read from its rows
 until it is written again or `depot2 search --rebuild` makes the snapshots anew; `depot2 db check` compares each
 snapshot with its rows. A command or a web request reads each resource once and hands every reader its own copy.
-A database of an earlier storage schema (3, before the [texts](#texts); 2, before the snapshots) is read but never
-written: `depot2 migrate`, or the first command that writes, moves it through its export into a new database and keeps
+A database of an earlier storage schema (4, before each text's body was kept once; 3, before the [texts](#texts); 2,
+before the snapshots) is read but never written: `depot2 migrate`, or the first command that writes, moves it through its export into a new database and keeps
 the old one beside it.
 
 Connections enable foreign keys and use a configurable lock timeout. Local SQLite uses WAL; web responses read a
@@ -822,7 +822,8 @@ Unsupported database schema versions are refused rather than silently replaced.
 depot2 init                             # create an empty SQLite depot
 depot2 db status                        # backend, record counts and embedding readiness/errors
 depot2 db check                         # integrity, foreign keys; each JSON snapshot against its rows, each text's
-                                        # versions against their sha256 and its chunks against its current version
+                                        # head against its version, each body against its sha256, the chunks against
+                                        # the bodies shown
 depot2 db backup /safe/new-backup.sqlite3 # consistent, portable database snapshot
 depot2 db export /safe/new-folder        # every document and history as JSON/JSONL files, every text's versions as
                                         # their bytes (the way back from SQLite)
@@ -971,9 +972,11 @@ its path as a record holds it (from `/`, as a car's brief). No key is a folder o
 (`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
 `resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
 from), its current version, size, lines and title (its first heading, else its name), when and by what that version
-was written, and since when its source is gone. Each version keeps its body once, its bytes as they were (a BOM, CRLF
-kept), and a new version is written only when the bytes differ from the current one's (sha256); versions are
-append-only. The records never hold a body: they keep a key or a path, and a body is read by its key, once per command
+was written, and since when its source is gone. A version names its body by sha256; a new version is written only when
+the bytes differ from the current one's; versions are append-only. One rule keeps the bodies: the same bytes are kept
+once, its bytes as they were (a BOM, CRLF kept), whichever paths hold them. A copy of a text at another path (a folder
+copied into a car's) is a text of its own over the same body: `texts show` finds it by its path, the search names it,
+an edit of either leaves the other as it was, and it costs the database a head and a version row, not a body. The records never hold a body: they keep a key or a path, and a body is read by its key, once per command
 or web request.
 
 The texts born in the depot live only in its database, written and read by their keys, never as files: a round's
@@ -1004,21 +1007,26 @@ A file of the project stays its author's draft: depot2 reads it and never writes
 it (`texts put`, `texts sync`), and again, as a new version, when one meets it changed; a source that went missing
 leaves its text as it is, marked gone. Its size and mtime as last read are kept with the head (and in the export):
 `texts` marks a source whose size or mtime differs, without reading it; a head without an mtime is not marked, and
-`texts sync` reads its source and keeps its mtime. `texts sync` meets, besides the briefs the records name: `rules.files` (kind `rule`), the Markdown below `web.docs.dirs`
-(kind `doc`, what `/api/doc` serves), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
+`texts sync` reads its source and keeps its mtime. `texts sync` meets, besides the briefs the records name:
+`rules.files` (kind `rule`), the files below `web.docs.dirs` a walk takes (`texts.extensions`; kind `doc`; `/api/doc`
+serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
 (`bugs`) and the text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a
 run ends; never node_modules or a dot-folder; the `artifacts --car` listing marks them). A round's `--input` and
 `--context` come in when the round takes them (`input`); an order's text results are texts at the place their file
 would have (`result`: a picture or a file over the limit is copied as before); a brainstorm's topic is a text born in
-the depot (`topics/…`, `topic`); the backup's git export leaves the cars' files out
+the depot (`topics/…`, `topic`). Both are born in the database wherever their folder is set: outside the depot their
+key is the path itself, with no file there and no source, so `texts sync` has nothing to miss. A file the settings name
+that is over `texts.max_bytes` stays a file: the rules' list and `/api/doc` say so instead of naming `texts sync`; the backup's git export leaves the cars' files out
 (the database's snapshot keeps them). A file `texts put` or `texts sync` could not take (not a text, not
 there) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
 text, read only: its head, its versions' data and the body.
 
 The current version is cut into chunks at its markdown headings (a section longer than 2000 characters again at a
 blank line), and the one FTS5 index reads the records' entries and the texts' chunks together, through a view (no body
-is stored twice: a chunk is a byte range of its current version; the chunks' rows lie at 2^40 and above). A chunk is
-indexed with its text's name and owner and the title «the text's title › its section». `search --rebuild` makes the
+is stored twice: a chunk is a byte range of a body some text shows, cut once however many paths hold it; the chunks'
+rows lie at 2^40 and above). A chunk is indexed with the name and owner of the first (oldest) text that shows its body
+and the title «the body's title › its section», so a copy adds nothing to the index; a hit is a body, and names every
+path that holds it (`keys`). `search --rebuild` makes the
 chunks anew, and `db check` compares them with the current versions. The export (`db export`, `backup.git.export`) writes `texts.json` (the heads and each version's
 data, no body), `texts/<key>` (each current body) and `texts-versions/<key>/<NNNN>` (each earlier one), as their
 bytes; a key from `/` lies below the folder `%2F`. Restoring from the export (its files in the depot's top, then

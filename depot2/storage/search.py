@@ -17,7 +17,7 @@ import urllib.request
 
 from ..config import DEFAULTS
 from ..i18n import t
-from .texts import BRIEF_KIND, BRIEF_OWNERS
+from .texts import BRIEF_KIND, BRIEF_OWNERS, FILE_KIND
 
 
 def embedding_config(cfg):
@@ -120,10 +120,11 @@ LOOKUP_BATCH = 64  # the ranked hits are looked up (a record's or a chunk's head
 
 
 def _heads(db, ids, kind, stage):
-    """{rowid: head} of the hits that pass the filters: a record's (ref, type, stage, title), a chunk's text's (key,
-    type, owner, version, the chunk's title).
+    """{rowid: head} of the hits that pass the filters: a record's (ref, type, stage, title), a chunk's ("text", its
+    body, the chunk's title, [(key, type, owner, version, title)] of the texts that show the body, of the kind when
+    one is asked: a copy's cars' files after the others, each by key).
     """
-    out = {}
+    out: dict = {}
     marks = ",".join("?" * len(ids))
     for rid, ref, k, st, title in db.execute(
         f"SELECT id,ref,kind,stage,title FROM entities WHERE id IN ({marks})", ids
@@ -131,13 +132,14 @@ def _heads(db, ids, kind, stage):
         if (kind is None or k == kind) and (stage is None or st == stage):
             out[rid] = ("entity", ref, k, st, title)
     if stage is None:
-        for rid, key, k, owner, version, title in db.execute(
-            "SELECT c.id,t.key,t.kind,t.owner,t.version,c.title FROM text_chunks c JOIN texts t ON t.id=c.text_id "
-            f"WHERE c.id IN ({marks})",
+        for rid, body_id, chunk_title, key, k, owner, version, title in db.execute(
+            "SELECT c.id,c.body_id,c.title,t.key,t.kind,t.owner,t.version,t.title FROM text_chunks c "
+            "JOIN text_bodies b ON b.id=c.body_id JOIN texts t ON t.sha256=b.sha256 "
+            f"WHERE c.id IN ({marks}) ORDER BY c.id,t.kind='{FILE_KIND}',t.key",
             ids,
         ).fetchall():
             if kind is None or k == kind:
-                out[rid] = ("text", key, k, owner, version, title)
+                out.setdefault(rid, ("text", body_id, chunk_title, []))[3].append((key, k, owner, version, title))
     return out
 
 
@@ -156,8 +158,9 @@ def _briefs_named(db, keys):
 
 def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
     """The FTS5 hits, best first (a record whose reference is the query itself before all): one per record, one per
-    text (its best chunk). The index ranks every hit alone (bm25, no join); the heads are looked up a batch at a time
-    only until the page is full, and the excerpts made only for the page returned.
+    text's body (its best chunk), which names every path that holds it (`keys`, when more than one). The index ranks
+    every hit alone (bm25, no join); the heads are looked up a batch at a time only until the page is full, and the
+    excerpts made only for the page returned.
     """
     match = expression(query, prefix_min)
     hits = db.execute(
@@ -176,7 +179,7 @@ def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
             head = heads.get(rid)
             if head is None:
                 continue
-            one = ("text", head[1]) if head[0] == "text" else ("entity", rid)
+            one = ("text", head[1]) if head[0] == "text" else ("entity", rid)  # a text: its body
             if one in seen:
                 continue
             seen.add(one)
@@ -199,17 +202,19 @@ def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
                 [match, *ids],
             ).fetchall()
         )
-    named = _briefs_named(db, [r[2][1] for r in picked if r[2][0] == "text" and r[2][2] == BRIEF_KIND])
+    named = _briefs_named(db, [r[2][3][0][0] for r in picked if r[2][0] == "text" and r[2][3][0][1] == BRIEF_KIND])
     out = []
     for rid, score, head in picked:
         if head[0] == "entity":
             out.append({"ref": head[1], "type": head[2], "stage": head[3], "title": head[4],
                         "excerpt": excerpts.get(rid, ""), "score": -score})  # fmt: skip
         else:
-            refs = named.get(head[1], [])  # a brief: the cars and objects that name it
-            out.append({"ref": head[3] or (refs[0] if refs else head[1]), "type": head[2], "stage": None,
-                        "title": head[5], "excerpt": excerpts.get(rid, ""), "score": -score, "key": head[1],
-                        "version": head[4], **({"refs": refs} if refs else {})})  # fmt: skip
+            (key, kind_, owner, version, title), *more = head[3]  # the first text that shows the body says the hit
+            refs = named.get(key, [])  # a brief: the cars and objects that name it
+            out.append({"ref": owner or (refs[0] if refs else key), "type": kind_, "stage": None,
+                        "title": head[2] or title, "excerpt": excerpts.get(rid, ""), "score": -score, "key": key,
+                        "version": version, **({"refs": refs} if refs else {}),
+                        **({"keys": [key, *(m[0] for m in more)]} if more else {})})  # fmt: skip
     return out
 
 

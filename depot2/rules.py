@@ -93,10 +93,15 @@ def entry(tx, path, dirs, base=None):
     head = tx.head(key_of(path)) if tx is not None else None
     text = tx.read(key_of(path)) if head is not None else None
     if text is None:
+        from .storage.texts import settings
         from .textsrc import not_imported
 
         # the file is only looked for (not opened), to tell a rule not brought yet from a path with nothing at it
-        out["why"] = not_imported(path) if os.path.isfile(os.path.expanduser(path)) else t("rules.no_file")
+        out["why"] = (
+            not_imported(path, tx.max_bytes if tx is not None else settings(None)[0])
+            if os.path.isfile(os.path.expanduser(path))
+            else t("rules.no_file")
+        )
         return out
     shown, cut = cut_md(text.encode("utf-8"))
     out.update(

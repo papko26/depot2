@@ -73,13 +73,47 @@ class SourcesTest(_Depot):
         self.assertEqual((r["refused"], r["kept"]), ([], 1))  # counted, not refused
         self.assertEqual(list(self.keys()), ["cars/tr-0002-1/other.md"])
 
-    def test_a_copy_of_a_text_in_another_folder_stays_a_file_and_is_counted(self):
-        self.file("cars/tr-0002-1/copy.md", "# notes\n")  # the bytes of tr-0001-1/notes.md
+    def test_a_copy_in_another_folder_is_a_text_of_its_own_over_the_one_body(self):
+        copy = self.file("cars/tr-0002-1/copy.md", "# notes\n")  # the bytes of tr-0001-1/notes.md
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg), dry_run=True)
+        self.assertIn(copy, r["changed"])  # a dry run says it as it would be: a new text
         r = self.texts.sync(textsrc.sources(self.state, self.cfg))
-        self.assertEqual(r["dup"], 1)
-        self.assertNotIn("cars/tr-0002-1/copy.md", self.keys())
-        self.assertIn("cars/tr-0001-1/notes.md", self.keys())  # the first by the key keeps it
-        self.assertEqual(self.texts.sync(textsrc.sources(self.state, self.cfg))["dup"], 1)
+        self.assertIn(copy, r["changed"])
+        self.assertEqual(self.texts.head(copy)["owner"], "tr-0002-1")
+        with self.state.repository.connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM text_bodies WHERE body='# notes\n'").fetchone()[0], 1)
+        again = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((again["changed"], again["same"]), ([], 8))  # the copy is not read again either
+        self.write_config()
+        said, _ = self.cli("texts", "show", copy)
+        self.assertEqual(said, "# notes\n")
+        j = artifacts.files(self.state, self.cfg, "tr-0002-1", folder_only=True)["folders"][0]
+        self.assertEqual({e["name"]: e["text"] for e in j["entries"]}, {"copy.md": True, "other.md": True})
+
+    def test_the_documents_walk_takes_the_texts_extensions_and_the_web_serves_the_markdown(self):
+        from depot2 import webui
+
+        self.file("docs/notes.txt", "plain notes\n")
+        self.file("docs/guide/long.markdown", "# Long\n")
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual(self.keys("doc"), {"docs/guide/intro.md": "doc", "docs/notes.txt": "doc",
+                         "docs/guide/long.markdown": "doc"})  # fmt: skip
+        self.assertIsNone(webui.url_doc("notes.txt", (self.docs,), self.docs))  # in the database, not served
+
+    def test_a_markdown_over_the_limit_is_said_to_stay_a_file(self):
+        from depot2 import rules, webui
+
+        self.file("docs/rules.md", "# Rules\n" + "x" * 100)
+        self.file("docs/big.md", "# Big\n" + "x" * 100)
+        self.cfg["texts"] = {"max_bytes": 64, "extensions": [".md"]}
+        Texts(self.state.repository, self.cfg).sync(textsrc.sources(self.state, self.cfg))
+        why = rules.listing(self.state, self.cfg, (self.docs,), self.docs)["files"][0]["why"]
+        self.assertIn("texts.max_bytes", why)
+        self.assertNotIn("texts sync", why)
+        key = webui.url_doc("big.md", (self.docs,), self.docs)
+        self.assertIsNone(textsrc.stored(self.state, self.cfg, key))
+        self.assertIn("texts.max_bytes", textsrc.not_imported(key, 64))  # what /api/doc says for it
+        self.assertIn("texts sync", textsrc.not_imported(os.path.join(self.docs, "guide", "intro.md"), 64))
 
     def test_a_big_and_a_not_utf8_file_of_a_car_are_counted_and_sync_exits_0(self):
         self.file("cars/tr-0002-1/big.md", "x" * 100)
@@ -180,6 +214,20 @@ class SourcesTest(_Depot):
 
 
 class TopicAndInputTest(_Depot):
+    def test_a_topic_outside_the_depot_is_a_text_too_with_no_file_and_no_source(self):
+        from depot2 import bundle, characters, extras
+
+        cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=os.path.join(self.files, "topics")))
+        entry = {"id": "bs-0002", "round": "r1", "initiator": characters.IDS[0], "topic": "Outside", "why": "w",
+                 "questions": ["a?", "b?", "c?"]}  # fmt: skip
+        path = extras.write_topic(self.state, cfg, entry, "f")
+        self.assertFalse(os.path.exists(path))
+        head = self.texts.head(path)
+        self.assertEqual((head["kind"], head["source"]), ("topic", None))
+        self.assertEqual(extras.write_topic(self.state, cfg, entry, "f"), path.replace(".md", "-2.md"))
+        self.assertIn("Outside", bundle.build("discuss", cfg, path, state=self.state).text(10000))
+        self.assertEqual(self.texts.sync()["gone"], [])  # nothing on the disk to miss
+
     def test_a_topic_in_the_depot_is_a_text_with_no_file_and_a_round_reads_it_by_its_path(self):
         from depot2 import bundle, characters, extras
 

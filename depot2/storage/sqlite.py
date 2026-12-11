@@ -12,10 +12,11 @@ from ..i18n import t
 from .rows import DATA_SCHEMA, STREAM_TABLES, RowTree, canonical, equivalent, read_stream, save_record, snapshot_text
 from .texts import CHUNK_BASE, mark_step
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 # Read only, for `depot2 migrate`, which moves them to today's: 2, before the JSON snapshots beside the rows; 3, before
-# the texts (storage/texts.py) and the one search index over the records and the texts' chunks.
-READABLE = (2, 3, SCHEMA_VERSION)
+# the texts (storage/texts.py) and the one search index over the records and the texts' chunks; 4, before each body
+# was kept once by its bytes (a version kept its own body).
+READABLE = (2, 3, 4, SCHEMA_VERSION)
 APPLICATION_ID = 0x44505432  # DPT2
 
 
@@ -24,12 +25,15 @@ def _uri(path, mode):
     return "file://" + quote_from_bytes(os.fsencode(os.path.join(os.getcwd(), path))) + "?mode=" + mode
 
 
-# The texts (storage/texts.py): a head per text (`texts`: what it is, its current version, no body), its versions'
-# bodies (`text_versions`, append-only: each body is kept once), and its current version cut into chunks for the search
-# (`text_chunks`, derived: UTF-8 byte offsets into that body, sliced as a blob — a character offset would scan the
-# body from its start for each chunk — rebuilt by `search --rebuild`). Their ids lie at and above 2^40, as
-# they are (never an expression over another id), so the one search index (`search_fts`) reads its rows through the
-# view `search_rows` by a key lookup: the records' entities below, the texts' chunks above.
+# The texts (storage/texts.py): a head per text (`texts`: what it is, its current version, no body), its versions
+# (`text_versions`, append-only), each body once by its bytes' sha256 (`text_bodies`, append-only: a copy of a text at
+# another path is a head of its own over the same body), and each body some head shows now cut into chunks for the
+# search (`text_chunks`, derived: UTF-8 byte offsets into that body, sliced as a blob — a character offset would scan
+# the body from its start for each chunk — rebuilt by `search --rebuild`). Their ids lie at and above 2^40, as they are
+# (never an expression over another id), so the one search index (`search_fts`) reads its rows through the view
+# `search_rows` by a key lookup: the records' entities below, the chunks above. A chunk's ref is the owner and the name
+# of the first head (the oldest) that shows its body (texts_sha256 finds it): a copy changes nothing in the index, and a
+# write that changes a body's first head takes its chunks out before and puts them back after (storage/texts.py write).
 SCHEMA = (
     DATA_SCHEMA
     + f"""
@@ -53,9 +57,18 @@ CREATE TABLE texts (
 );
 CREATE INDEX texts_owner ON texts(owner, kind);
 CREATE INDEX texts_kind ON texts(kind);
+CREATE INDEX texts_sha256 ON texts(sha256);
+CREATE TABLE text_bodies (
+    id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, body TEXT NOT NULL
+);
+CREATE TRIGGER text_bodies_no_update BEFORE UPDATE ON text_bodies
+    BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
+CREATE TRIGGER text_bodies_no_delete BEFORE DELETE ON text_bodies
+    BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
 CREATE TABLE text_versions (
     text_id INTEGER NOT NULL REFERENCES texts(id), version INTEGER NOT NULL,
-    sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, why TEXT, body TEXT NOT NULL,
+    sha256 TEXT NOT NULL REFERENCES text_bodies(sha256), bytes INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL,
+    why TEXT,
     PRIMARY KEY(text_id, version)
 );
 CREATE TRIGGER text_versions_no_update BEFORE UPDATE ON text_versions
@@ -64,17 +77,17 @@ CREATE TRIGGER text_versions_no_delete BEFORE DELETE ON text_versions
     BEGIN SELECT RAISE(ABORT,'history is append-only'); END;
 CREATE TABLE text_chunks (
     id INTEGER PRIMARY KEY CHECK(id >= {CHUNK_BASE}),
-    text_id INTEGER NOT NULL REFERENCES texts(id), n INTEGER NOT NULL,
+    body_id INTEGER NOT NULL REFERENCES text_bodies(id), n INTEGER NOT NULL,
     start INTEGER NOT NULL, length INTEGER NOT NULL, title TEXT NOT NULL,
-    UNIQUE(text_id, n)
+    UNIQUE(body_id, n)
 );
 CREATE VIEW search_rows AS
     SELECT id AS rid, ref, title, body FROM entities
     UNION ALL
-    SELECT c.id, coalesce(t.owner || ' ', '') || substr(t.key, length(rtrim(t.key, replace(t.key, '/', ''))) + 1),
-        c.title, CAST(substr(CAST(v.body AS BLOB), c.start + 1, c.length) AS TEXT)
-    FROM text_chunks c JOIN texts t ON t.id = c.text_id
-    JOIN text_versions v ON v.text_id = c.text_id AND v.version = t.version;
+    SELECT c.id, (SELECT coalesce(t.owner || ' ', '') || substr(t.key, length(rtrim(t.key, replace(t.key, '/', ''))) + 1)
+            FROM texts t WHERE t.sha256 = b.sha256 ORDER BY t.id LIMIT 1),
+        c.title, CAST(substr(CAST(b.body AS BLOB), c.start + 1, c.length) AS TEXT)
+    FROM text_chunks c JOIN text_bodies b ON b.id = c.body_id;
 CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='search_rows', content_rowid='rid', tokenize='unicode61');
 CREATE TRIGGER entities_insert AFTER INSERT ON entities BEGIN
     INSERT INTO search_fts(rowid,ref,title,body) VALUES(new.id,new.ref,new.title,new.body);
@@ -143,6 +156,12 @@ class SQLiteRepository:
     def keeps_texts(self):
         """The open database keeps texts (storage schema 4 on); asked inside a connection."""
         return getattr(self._local, "schema", SCHEMA_VERSION) >= 4
+
+    def keeps_bodies(self):
+        """The open database keeps each text's body once, apart from its versions (storage schema 5 on); asked inside
+        a connection (the export of a schema-4 database reads a version's own body).
+        """
+        return getattr(self._local, "schema", SCHEMA_VERSION) >= 5
 
     def unit_cache(self):
         """The unit of work's cache (a dict while a command or a web request runs, else None): the texts keep their

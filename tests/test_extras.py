@@ -184,8 +184,10 @@ class BrainstormTest(Base):
         self.assertEqual((b["status"], b["initiator"], b["round"]), ("approved", "counter", r["id"]))
         self.assertEqual(b["fees"], [e["id"] for e in fees])
         self.assertEqual(b["votes"]["keeper"], ["yes", "потому что yes"])
-        # The topic file, in the discuss format, signed: its questions become the next round's points.
-        topic = slurp(b["topic_file"])
+        # The topic, in the discuss format, signed: a text of the database by its path (its folder is set outside the
+        # depot here: no file there either); its questions become the next round's points.
+        self.assertFalse(os.path.exists(b["topic_file"]))
+        topic = self.t.state.texts.read(self.t.state.born_key(b["topic_file"]))
         self.assertTrue(os.path.basename(b["topic_file"]).endswith("-brainstorm-poisk-i-filtry.md"))
         self.assertIn("Созвал: Счетовод (bs-0001", topic)
         self.assertIn("## Вопросы для раунда\n\n1. Вопрос 1?\n2. Вопрос 2?\n3. Вопрос 3?", topic)
@@ -442,6 +444,8 @@ class OrdersTest(Base):
         dest = os.path.join(self.t.cfg["orders"]["results_dir"], "ord-0001", "run.json")
         self.assertEqual(self.t.state.texts.read(dest), '{"p90": 6.2}\n')  # a text: in the database, no copy
         self.assertFalse(os.path.exists(dest))
+        self.assertIsNone(self.t.state.texts.head(dest)["source"])  # born here: nothing on the disk to meet again
+        self.assertEqual(self.t.state.texts.sync()["gone"], [])
         shot = os.path.join(self.t.cfg["orders"]["results_dir"], "ord-0003", "shot.png")
         self.assertTrue(os.path.isfile(shot))  # not a text: a file, copied as before
         self.assertIsNone(self.t.state.texts.head(shot))

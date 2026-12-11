@@ -852,12 +852,14 @@ class Server(http.server.ThreadingHTTPServer):
         return rules.listing(self.state, cfg, self.read_dirs, self.docs_base)
 
     def doc(self, q):
+        from .storage.texts import settings
+
         rel = (q.get("path") or [""])[-1]
         key = url_doc(rel, self.read_dirs, self.doc_base)
         if key is None:
             raise NotFound(i18n.t("webui.file_not_served", path=rel))
         body = textsrc.stored(self.state, self.cfg(), key)
         if body is None:
-            raise NotFound(textsrc.not_imported(key))
+            raise NotFound(textsrc.not_imported(key, settings(self.cfg())[0]))
         text, cut = cut_md(body.encode("utf-8"))
         return {"path": rel, "text": text, "cut": cut}

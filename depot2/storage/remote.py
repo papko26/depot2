@@ -115,6 +115,7 @@ class RemoteRepository(SQLiteRepository):
                     "metadata",
                     "snapshots",
                     "texts",
+                    "text_bodies",
                     "text_versions",
                     "text_chunks",
                 )

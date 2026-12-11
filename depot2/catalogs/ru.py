@@ -153,7 +153,8 @@ MESSAGES = {
     "texts.not_utf8": "{where}: не текст UTF-8: остаётся файлом",
     "texts.nul": "{where}: в нём байт NUL, это не текст: остаётся файлом",
     "texts.not_a_file": "{where}: не обычный файл",
-    "texts.not_imported": "{path}: ещё не в базе; её приносит `{cmd}`",
+    "texts.not_imported": "{path}: ещё не в базе; её приносит `{cmd}`, если это текст (иначе остаётся файлом)",
+    "texts.stays_file": "{path}: {size} байт, больше texts.max_bytes ({max}): остаётся файлом, в базе его нет",
     "texts.missing": "{where}: нет такого файла",
     "texts.bad_key": "ключ текста — нормализованный путь (от / или относительный, без . и ..): {text}",
     "texts.kind": "вид текста — один из {kinds}, а не {kind}",
@@ -276,6 +277,7 @@ MESSAGES = {
     ),
     "migrate.storage_3": "снимок JSON каждого документа и тело каждого события рядом с его строками",
     "migrate.storage_4": "таблицы текстов, один индекс поиска по записям и текстам",
+    "migrate.storage_5": "тело каждого текста хранится один раз по его байтам, копия по другому пути — свой текст над ним",
     "migrate.tree_left": "тексты дерева депо, которые база уже хранит: файлов ушло из дерева {n}",
     "migrate.tree_texts": (
         "тексты дерева депо → база ({db}): файлов {files}, текстов {n} (история портрета — версии его текста), каждый "
@@ -1593,6 +1595,7 @@ MESSAGES = {
     "cli.db_uninitialized": "Создайте депо SQLite: {depot2} init",
     "cli.search_rebuild_alone": "--rebuild нельзя сочетать с запросом или --vector",
     "cli.search_text": "{ref} [{type}] {title} · {text} v{version}",
+    "cli.search_text_also": "тот же текст и в: {texts}",
     "cli.texts_refused": "{path}: не взят: {why}",
     "cli.texts_put_new": "{text}: версия {version}",
     "cli.texts_put_same": "{text}: без изменений (версия {version})",
@@ -1602,7 +1605,7 @@ MESSAGES = {
     "cli.texts_sync_gone": "{text}: источник пропал (текст остаётся)",
     "cli.texts_sync_done": (
         "источников встречено: {checked}; новых версий {changed}, вернулось {back}, пропало {gone}, без изменений "
-        "{same}, не текст (остались файлами) {kept}, копий текста {dup}, не взято {refused}"
+        "{same}, не текст (остались файлами) {kept}, не взято {refused}"
     ),
     "cli.texts_none": "нет текста {text} (ключ, путь в проекте, ссылка вагона или объекта, или хозяин текстов)",
     "cli.texts_many": "{text} называет несколько текстов: {keys}",

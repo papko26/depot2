@@ -150,7 +150,8 @@ MESSAGES = {
     "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
     "texts.not_a_file": "{where}: not a regular file",
     "texts.missing": "{where}: no such file",
-    "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it",
+    "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it when it is a text (else it stays a file)",
+    "texts.stays_file": "{path}: {size} bytes, over texts.max_bytes ({max}): it stays a file, not in the database",
     "texts.bad_key": "a text's key is a normalized path (from /, or relative, without . and ..): {text}",
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
@@ -278,6 +279,7 @@ MESSAGES = {
     ),
     "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
+    "migrate.storage_5": "each text's body kept once by its bytes, a copy at another path a text of its own over it",
     "migrate.tree_left": "the texts of the depot's tree the database holds already: {n} files left the tree",
     "migrate.tree_texts": (
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "
@@ -1618,6 +1620,7 @@ MESSAGES = {
     "cli.db_uninitialized": "Initialize a SQLite depot with: {depot2} init",
     "cli.search_rebuild_alone": "--rebuild cannot be combined with a query or --vector",
     "cli.search_text": "{ref} [{type}] {title} · {text} v{version}",
+    "cli.search_text_also": "the same text at: {texts}",
     "cli.texts_refused": "{path}: not taken: {why}",
     "cli.texts_put_new": "{text}: version {version}",
     "cli.texts_put_same": "{text}: unchanged (version {version})",
@@ -1627,7 +1630,7 @@ MESSAGES = {
     "cli.texts_sync_gone": "{text}: its source is gone (the text stays)",
     "cli.texts_sync_done": (
         "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, "
-        "{kept} files that are no text, {dup} copies of a text, {refused} not taken"
+        "{kept} files that are no text, {refused} not taken"
     ),
     "cli.texts_none": "no text {text} (a key, a project's path, a car's or an object's ref, or an owner of texts)",
     "cli.texts_many": "{text} names several texts: {keys}",

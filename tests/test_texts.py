@@ -1,6 +1,7 @@
-"""The texts in the database (storage schema 4): the one rule of what a text is, versions written only when the bytes
-differ and never changed, one search index over the records and the texts' chunks, the export and the way back byte
-for byte, the move of a storage-schema-3 database, the command line and the web's /api/text.
+"""The texts in the database (storage schema 5): the one rule of what a text is, versions written only when the bytes
+differ and never changed, each body kept once (a copy at another path a text of its own over it), one search index
+over the records and the bodies' chunks, the export and the way back byte for byte, the move of a storage-schema-3 and
+-4 database, the command line and the web's /api/text.
 """
 
 import contextlib
@@ -121,7 +122,12 @@ class VersionsTest(_Depot):
             [(v["version"], v["why"]) for v in self.texts.versions("/p/brief.md")], [(1, None), (2, "edit")]
         )
         with self.state.repository.connection() as db:
-            for sql in ("UPDATE text_versions SET body='x'", "DELETE FROM text_versions"):
+            for sql in (
+                "UPDATE text_versions SET why='x'",
+                "DELETE FROM text_versions",
+                "UPDATE text_bodies SET body='x'",
+                "DELETE FROM text_bodies",
+            ):
                 with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
                     db.execute(sql)
 
@@ -138,7 +144,7 @@ class VersionsTest(_Depot):
     def test_chunks_at_headings_a_long_section_at_a_blank_line_and_titles(self):
         para = ("слово " * 60).strip() + "\n\n"
         body = "# Заголовок\n\nвступление\n\n## Длинный раздел\n" + para * 20
-        plan = texts_.plan("/p/x.md", body)
+        plan = texts_.plan(body)
         self.assertEqual(plan[0][3], "Заголовок")
         self.assertTrue(all(p[3] == "Заголовок \u203a Длинный раздел" for p in plan[1:]))
         data = body.encode("utf-8")  # offsets in bytes, each chunk whole characters
@@ -148,7 +154,8 @@ class VersionsTest(_Depot):
         self.assertEqual("".join(pieces), body)  # the chunks cover the text, nothing twice
         self.assertEqual(sum(p[2] for p in plan), len(data))
         self.assertEqual(texts_.title_of("/p/no-heading.txt", "просто текст\n"), "no-heading.txt")
-        self.assertEqual(texts_.plan("/p/empty.md", ""), [])
+        self.assertEqual(texts_.plan("просто текст\n")[0][3], "")  # a body's chunks: its own title alone, no path's
+        self.assertEqual(texts_.plan(""), [])
 
     def test_a_crlf_text_is_cut_at_its_blank_lines_too_and_no_word_is_split(self):
         """A long section with CRLF line ends is cut at its last blank line within the limit, as with LF: a cut at the
@@ -161,7 +168,7 @@ class VersionsTest(_Depot):
         body += "x" * (CHUNK_CHARS - 4 - len(body)) + " migration " + "tail words\r\n\r\n" * 5
         self.assertEqual(body.index("migration"), CHUNK_CHARS - 3)  # across the limit: a cut there splits it
         data = body.encode("utf-8")
-        pieces = [data[p[1] : p[1] + p[2]].decode("utf-8") for p in texts_.plan("/p/crlf.md", body)]
+        pieces = [data[p[1] : p[1] + p[2]].decode("utf-8") for p in texts_.plan(body)]
         self.assertGreater(len(pieces), 1)
         self.assertTrue(all(x.endswith("\r\n\r\n") for x in pieces[:-1]))
         self.assertEqual(sum("migration" in x for x in pieces), 1)
@@ -194,7 +201,7 @@ class SearchTest(_Depot):
 
     def test_pages_count_texts_not_chunks(self):
         for i in range(5):
-            self.texts.write(f"/p/many-{i}.md", "# M\n\n" + "общее слово\n\n## Ещё\nобщее\n" * 3, "doc")
+            self.texts.write(f"/p/many-{i}.md", f"# M{i}\n\n" + "общее слово\n\n## Ещё\nобщее\n" * 3, "doc")
         first = search(self.state.repository, "общее", limit=3)["results"]
         rest = search(self.state.repository, "общее", limit=3, offset=3)["results"]
         keys = [x["key"] for x in first + rest]
@@ -211,6 +218,45 @@ class SearchTest(_Depot):
         self.assertEqual(search(self.state.repository, '"st-0042"')["results"][0]["key"], "/p/brief.md")
         self.assertFalse(search(self.state.repository, '"tr-0001:1"', kind="brief")["results"])
         fts_ok(self.state.repository)
+
+    def test_a_copy_is_a_text_of_its_own_over_the_one_body_and_one_hit_names_every_path(self):
+        """The same bytes at another path: a head of its own (found by its path), no second body and no second chunk;
+        the hit is the body's and names both paths. An edit of one leaves the other's words in the index; the body no
+        head shows any more leaves the index, and stays in the history.
+        """
+        body = "# Заметки\n\nхризолит у обоих\n\n## Ещё\nи здесь\n"
+        self.texts.write("/p/a/notes.md", body, "file", owner="tr-0001-1")
+        with self.state.repository.connection() as db:
+            before = [db.execute(f"SELECT count(*) FROM {x}").fetchone()[0] for x in ("text_bodies", "text_chunks")]
+        self.assertEqual(self.texts.write("/p/b/notes.md", body, "file", owner="tr-0002-1")["version"], 1)
+        with self.state.repository.connection() as db:
+            after = [db.execute(f"SELECT count(*) FROM {x}").fetchone()[0] for x in ("text_bodies", "text_chunks")]
+        self.assertEqual(after, before)  # no body, no chunk more
+        self.assertEqual(self.texts.read("/p/b/notes.md"), body)
+        self.assertEqual(self.texts.find("tr-0002-1"), ["/p/b/notes.md"])
+        hit = search(self.state.repository, "хризолит")["results"]
+        self.assertEqual([(x["key"], x.get("keys")) for x in hit], [("/p/a/notes.md", ["/p/a/notes.md",
+                         "/p/b/notes.md"])])  # fmt: skip
+        self.assertFalse(search(self.state.repository, '"tr-0002-1"')["results"])  # indexed by its first path's
+        fts_ok(self.state.repository)
+        self.texts.write("/p/a/notes.md", body.replace("хризолит", "аметист"), "file", owner="tr-0001-1")
+        self.assertEqual([(x["key"], x.get("keys")) for x in search(self.state.repository, "хризолит")["results"]],
+                         [("/p/b/notes.md", None)])  # the copy keeps its words  # fmt: skip
+        self.assertEqual(search(self.state.repository, '"tr-0002-1"')["results"][0]["key"], "/p/b/notes.md")  # now its
+        self.assertEqual(search(self.state.repository, "аметист")["results"][0]["key"], "/p/a/notes.md")
+        fts_ok(self.state.repository)
+        self.texts.write("/p/b/notes.md", body.replace("хризолит", "аметист"), "file", owner="tr-0002-1")
+        self.assertFalse(search(self.state.repository, "хризолит")["results"])  # no head shows that body now
+        self.assertEqual(len(search(self.state.repository, "аметист")["results"][0]["keys"]), 2)
+        self.assertEqual(self.texts.read("/p/b/notes.md", 1), body)  # the history keeps it
+        fts_ok(self.state.repository)
+        self.texts.write("/p/c/new.md", "# Новое\n\nтопаз\n", "file", owner="tr-0003-1")
+        self.texts.write("/p/a/notes.md", "# Новое\n\nтопаз\n", "file", owner="tr-0001-1")  # an older text takes it
+        self.assertEqual(search(self.state.repository, '"tr-0001-1"')["results"][0]["keys"], ["/p/a/notes.md",
+                         "/p/c/new.md"])  # now indexed by the older one  # fmt: skip
+        self.assertFalse(search(self.state.repository, '"tr-0003-1"')["results"])
+        fts_ok(self.state.repository)
+        self.assertEqual(self.state.repository.check(), "ok")
 
     def test_words_by_their_beginning_unless_quoted_or_short(self):
         self.assertEqual(terms('бриф "Сверка с кодом" \'x y\''), [("бриф", False), ("Сверка с кодом", True),
@@ -266,7 +312,7 @@ class SearchTest(_Depot):
         self.assertEqual(local.check(), "ok")
 
 
-class ExportTest(_Depot):
+class _Filled(_Depot):
     def fill(self):
         w = self.texts.write
         w("/p/brief.md", BRIEF_V1, "brief", owner="tr-0001:1", by="tester")
@@ -274,6 +320,7 @@ class ExportTest(_Depot):
         w("/p/brief.md", BRIEF_V3, "brief", owner="tr-0001:1")
         w("rounds/r1/report.md", "# Отчёт\n\nкварцит\n", "round", owner="r1")
         w("/p/100%/note.txt", "no heading, no newline", "doc")
+        w("/p/copy/brief.md", BRIEF_V3, "doc")  # a copy: its own head over the one body
         with self.state.lock():
             Tracks(self.state, self.cfg).add("одна тема")
 
@@ -281,12 +328,14 @@ class ExportTest(_Depot):
         t = Texts(repo)
         return {h["key"]: (h, [(v, t.read(h["key"], v["version"])) for v in t.versions(h["key"])]) for h in t.listing()}
 
+
+class ExportTest(_Filled):
     def test_the_export_and_migrate_bring_every_version_back_byte_for_byte(self):
         self.fill()
         before = self.all_versions(self.state.repository)
         out = os.path.join(self.files, "export")
         said, _ = self.cli("db", "export", out)
-        self.assertIn("3", said)
+        self.assertIn("4", said)
         with open(os.path.join(out, "texts", "%2F", "p", "brief.md"), "rb") as f:
             self.assertEqual(f.read(), BRIEF_V3.encode("utf-8"))  # the BOM, the CRLF, no newline at the end
         with open(os.path.join(out, "texts-versions", "%2F", "p", "brief.md", "0001"), "rb") as f:
@@ -301,7 +350,7 @@ class ExportTest(_Depot):
         self.assertTrue(migrate.pending(st))
         self.cli("tracks", root=other, rc=1)  # a reading waits
         said, _ = self.cli("migrate", root=other)
-        self.assertIn("3", said)
+        self.assertIn("4", said)
         st = State(other)
         self.assertFalse(migrate.pending(st))
         self.assertFalse(os.path.exists(os.path.join(other, "texts.json")))
@@ -398,6 +447,42 @@ class OlderStorageTest(_Depot):
         self.assertEqual(st.repository.check(), "ok")
         Texts(st.repository).write("/p/new.md", "# Новый\n", "doc")
         self.assertEqual(search(st.repository, "новый")["results"][0]["key"], "/p/new.md")
+
+
+class Storage4Test(_Filled):
+    def test_a_database_of_storage_schema_4_moves_to_5_with_every_version_and_copy(self):
+        """Storage schema 4 kept each version's own body: read, never written; migrate takes it through its export
+        (the versions' own bodies) into a database that keeps each body once, every version back byte for byte.
+        """
+        self.fill()
+        before = self.all_versions(self.state.repository)
+        with contextlib.closing(sqlite3.connect(self.state.database_path)) as db, db:
+            db.executescript(
+                "DROP TABLE search_fts; DROP VIEW search_rows; DROP TABLE text_chunks; "
+                "CREATE TABLE v4 AS SELECT v.text_id,v.version,v.sha256,v.bytes,v.at,v.by,v.why,b.body "
+                "FROM text_versions v JOIN text_bodies b ON b.sha256=v.sha256; "
+                "DROP TABLE text_versions; DROP TABLE text_bodies; DROP INDEX texts_sha256; "
+                "CREATE TABLE text_versions (text_id INTEGER NOT NULL REFERENCES texts(id), version INTEGER NOT NULL, "
+                "sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, why TEXT, "
+                "body TEXT NOT NULL, PRIMARY KEY(text_id, version)); "
+                "INSERT INTO text_versions SELECT * FROM v4; DROP TABLE v4; "
+                "CREATE TABLE text_chunks (id INTEGER PRIMARY KEY, text_id INTEGER NOT NULL, n INTEGER NOT NULL, "
+                "start INTEGER NOT NULL, length INTEGER NOT NULL, title TEXT NOT NULL); "
+                "CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='entities', content_rowid='id', "
+                "tokenize='unicode61'); INSERT INTO search_fts(search_fts) VALUES('rebuild'); PRAGMA user_version=4;"
+            )
+        st = State(self.dir)
+        self.assertTrue(migrate.pending(st))
+        said, _ = self.cli("migrate")
+        self.assertIn(f"4 → {SCHEMA_VERSION}", said)
+        st = State(self.dir)
+        self.assertEqual(st.repository.stored_schema(), SCHEMA_VERSION)
+        self.assertEqual(self.all_versions(st.repository), before)
+        self.assertEqual(st.repository.check(), "ok")
+        fts_ok(st.repository)
+        with st.repository.connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM text_bodies").fetchone()[0], 5)  # BRIEF_V3 once
+        self.assertEqual(search(st.repository, '"Третий"')["results"][0]["keys"], ["/p/brief.md", "/p/copy/brief.md"])
 
 
 class TextsCliTest(_Depot):

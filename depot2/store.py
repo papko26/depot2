@@ -191,6 +191,16 @@ class State:
         key = self.depot_key(path)
         return key if managed(key) else None
 
+    def born_key(self, path):
+        """The key of a text the depot writes at a path (an order's result, a brainstorm's topic): its place below the
+        depot ('topics/…'), else the path itself, from / (a folder the settings set outside the depot). No file is left
+        at it and the text has no source: nothing on the disk to meet again.
+        """
+        from .storage.texts import key_of
+
+        key = self.depot_key(path)
+        return key_of(path) if key.startswith("../") else key
+
     def text_key(self, path):
         """(key, kind, owner) of a text born in the depot that the database keeps (storage.depot_text), else None."""
         key = self.depot_key(path)

@@ -64,6 +64,7 @@ def cmd_db(state, cfg, a):
                 "entities": db.execute("SELECT count(*) FROM entities").fetchone()[0],
                 "texts": db.execute("SELECT count(*) FROM texts").fetchone()[0],
                 "text_versions": db.execute("SELECT count(*) FROM text_versions").fetchone()[0],
+                "text_bodies": db.execute("SELECT count(*) FROM text_bodies").fetchone()[0],
                 "text_chunks": db.execute("SELECT count(*) FROM text_chunks").fetchone()[0],
                 "embeddings": embedding_status(repo, cfg),
             }
@@ -97,9 +98,11 @@ def cmd_search(state, cfg, a):
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         for row in result["results"]:
-            if "key" in row:  # a text: its key and version beside its owner
+            if "key" in row:  # a text: its key and version beside its owner, and the other paths of its bytes
                 print(t("cli.search_text", ref=row["ref"], type=row["type"], title=row["title"], text=row["key"],
                         version=row["version"]))  # fmt: skip
+                if row.get("keys"):
+                    print("  " + t("cli.search_text_also", texts=", ".join(row["keys"][1:])))
             else:
                 print(f"{row['ref']} [{row['type']}] {row['title']}")
             if row["excerpt"]:
@@ -116,14 +119,6 @@ def _texts_out(body):
     sys.stdout.flush()
     out.write(body.encode("utf-8"))
     out.flush()
-
-
-def _result_key(state, path):
-    """The key of an order's result text: its path below the depot (as a topic's), else the path as a project file's."""
-    from .storage.texts import key_of
-
-    key = state.depot_key(path)
-    return key_of(path) if key.startswith("../") else key
 
 
 def _texts_refused(refused):
@@ -196,7 +191,7 @@ def cmd_texts(state, cfg, a):
         for line in head:
             print(line)
         print(t("cli.texts_sync_done", checked=r["checked"], changed=len(r["changed"]), back=len(r["back"]),
-                gone=len(r["gone"]), same=r["same"], kept=r["kept"], dup=r["dup"], refused=len(r["refused"])))  # fmt: skip
+                gone=len(r["gone"]), same=r["same"], kept=r["kept"], refused=len(r["refused"])))  # fmt: skip
         if not a.dry_run and (r["changed"] or r["back"] or r["gone"]):
             state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
         return _texts_refused(r["refused"])
@@ -534,7 +529,7 @@ def cmd_order(state, cfg, a):
         todo = []  # (the result's place in the results folder, its body when it is a text by the one rule)
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
-            if os.path.exists(to) or (texts is not None and texts.head(_result_key(state, to)) is not None):
+            if os.path.exists(to) or (texts is not None and texts.head(state.born_key(to)) is not None):
                 raise ValueError(t("cli.order_result_exists", path=to))
             try:
                 body = texts.read_file(f)[0] if texts is not None else None
@@ -547,12 +542,8 @@ def cmd_order(state, cfg, a):
             for f, to, body in todo:
                 if body is None:
                     shutil.copy2(f, to)
-                else:  # a text: in the database, at the place its file would have (no copy)
-                    key = _result_key(state, to)
-                    texts.write(  # a result in the depot is born there (no source), one outside is the project's file
-                        key, body, "result", owner=a.id, source=None if key == state.depot_key(to) else key,
-                        by="order done", why=a.note,
-                    )  # fmt: skip
+                else:  # a text: in the database, at the place its file would have (no copy, so no source)
+                    texts.write(state.born_key(to), body, "result", owner=a.id, by="order done", why=a.note)
                 dest.append(to)
         log.add(a.id, "done", results=dest, note=a.note)
         print(t("cli.order_done", id=a.id, files=", ".join(dest)))

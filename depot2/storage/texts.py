@@ -6,11 +6,15 @@ extension decides only which files a walk over a folder the depot does not own t
 
 A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/report.md`); a text of the project, its
 path as a record or a setting holds it (absolute, as a car's brief). No key is a folder of another's (the export
-writes each key as a file). Its head (`texts`) says what it is and which version is current; each version keeps its
-body once (`text_versions`, append-only); a new version is written only when the bytes differ (sha256). The current
-version is cut into chunks at its headings (`text_chunks`: byte offsets into that body, derived) and the one search index
-reads them beside the records' entities through the view `search_rows` (storage/sqlite.py). The depot's records keep
-keys or paths, never a body: a body is read lazily, by its key, once per unit of work.
+writes each key as a file). Its head (`texts`) says what it is and which version is current; its versions
+(`text_versions`, append-only) name their bodies by sha256; a new version is written only when the bytes differ. One
+rule keeps the bodies: the same bytes are kept once (`text_bodies`, by sha256), whichever paths hold them — a copy of a
+text at another path is a head of its own over the same body, found by its path and by the search, costing a head and
+a version row. Each body some head shows now is cut into chunks at its headings (`text_chunks`: byte offsets into that
+body, derived) and the one search index reads them beside the records' entities through the view `search_rows`
+(storage/sqlite.py), by the owner and name of the first head that shows it: a copy changes nothing there, and a hit
+(a body) names every head that shows it. The depot's records keep keys or paths,
+never a body: a body is read lazily, by its key, once per unit of work.
 """
 
 import hashlib
@@ -202,14 +206,19 @@ def heading(line):
     return (m.group(2) or "").strip() if m else None
 
 
-def title_of(key, body):
-    """The text's first markdown heading, else its name."""
+def body_title(body):
+    """The body's first markdown heading, "" without one (a body's chunks: one body, whichever paths hold it)."""
     if "#" in body:  # no heading without one (a long text's lines are many: told at once)
         for line in body.splitlines():
             h = heading(line) if "#" in line else None
             if h:
                 return h[:TITLE_CHARS]
-    return name_of(key)[:TITLE_CHARS]
+    return ""
+
+
+def title_of(key, body):
+    """The text's first markdown heading, else its name (a head's title)."""
+    return body_title(body) or name_of(key)[:TITLE_CHARS]
 
 
 def chunks(body):
@@ -240,16 +249,17 @@ def chunks(body):
     return out
 
 
-def plan(key, body):
+def plan(body):
     """[(n, start, length, title)] of the body's chunks, start and length in the body's UTF-8 bytes (the view slices
-    the body as a blob: a cut between characters, never inside one). A chunk's title is «the text's title > its
-    section» (with U+203A, a single right-pointing angle quotation mark, for the >).
+    the body as a blob: a cut between characters, never inside one). A chunk's title is «the body's title > its
+    section» (with U+203A, a single right-pointing angle quotation mark, for the >), either alone when the other is
+    none; the names of the paths that hold the body are the chunk's ref (the view).
     """
-    title = title_of(key, body)
+    title = body_title(body)
     out, at = [], 0
     for n, (s, ln, h) in enumerate(chunks(body), 1):
         size = len(body[s : s + ln].encode("utf-8"))
-        out.append((n, at, size, (title if not h or h == title else f"{title} \u203a {h}")[:CHUNK_TITLE_CHARS]))
+        out.append((n, at, size, " \u203a ".join(x for x in dict.fromkeys((title, h)) if x)[:CHUNK_TITLE_CHARS]))
         at += size
     return out
 
@@ -307,15 +317,16 @@ def _head(row):
     return dict(zip(HEAD_COLUMNS.split(","), row, strict=True))
 
 
-def _index(db, text_id, insert):
-    """The text's chunks into the search index (insert) or out of it, by what the view gives for them now: the same SQL
-    both ways, so a removal names exactly the tokens its insertion put in.
+def _index(db, body_id, insert):
+    """The body's chunks into the search index (insert) or out of it, by what the view gives for them now: the same SQL
+    both ways, so a removal names exactly the tokens its insertion put in (a chunk's ref names the first head that
+    shows its body: a change of it is a removal before and an insertion after).
     """
     db.execute(
         "INSERT INTO search_fts(" + ("" if insert else "search_fts,") + "rowid,ref,title,body) "
         "SELECT " + ("" if insert else "'delete',") + "rid,ref,title,body FROM search_rows "
-        "WHERE rid IN (SELECT id FROM text_chunks WHERE text_id=?)",
-        (text_id,),
+        "WHERE rid IN (SELECT id FROM text_chunks WHERE body_id=?)",
+        (body_id,),
     )
 
 
@@ -327,16 +338,57 @@ def index_chunks(db):
     )
 
 
-def _chunk(db, text_id, key, body):
-    """The text's chunk rows made anew from its body (not indexed: _index, or the index's rebuild)."""
-    db.execute("DELETE FROM text_chunks WHERE text_id=?", (text_id,))
-    rows = plan(key, body)
+def _chunk(db, body_id, body):
+    """The body's chunk rows made anew (not indexed: _index, or the index's rebuild)."""
+    db.execute("DELETE FROM text_chunks WHERE body_id=?", (body_id,))
+    rows = plan(body)
     if rows:
         nid = db.execute("SELECT coalesce(max(id), ?) + 1 FROM text_chunks", (CHUNK_BASE - 1,)).fetchone()[0]
         db.executemany(
-            "INSERT INTO text_chunks(id,text_id,n,start,length,title) VALUES(?,?,?,?,?,?)",
-            [(nid + i, text_id, *r) for i, r in enumerate(rows)],
+            "INSERT INTO text_chunks(id,body_id,n,start,length,title) VALUES(?,?,?,?,?,?)",
+            [(nid + i, body_id, *r) for i, r in enumerate(rows)],
         )
+
+
+def _body_id(db, digest):
+    """The id of the body with these bytes (its sha256), None when no text holds them yet."""
+    row = db.execute("SELECT id FROM text_bodies WHERE sha256=?", (digest,)).fetchone()
+    return row[0] if row else None
+
+
+def _store_body(db, digest, body):
+    """The body's id: kept once by its bytes (the row made when no text holds them yet)."""
+    found = _body_id(db, digest)
+    if found is not None:
+        return found
+    return db.execute("INSERT INTO text_bodies(sha256,body) VALUES(?,?)", (digest, body)).lastrowid
+
+
+def _chunked(db, body_id):
+    """Whether the body has chunks: some head shows it (an empty body has none)."""
+    return db.execute("SELECT 1 FROM text_chunks WHERE body_id=? LIMIT 1", (body_id,)).fetchone() is not None
+
+
+def _first(db, digest):
+    """The id of the first head (the oldest) that shows the body with these bytes as its current version, None when
+    none does: the body's chunks are indexed by its owner and name (the view's ref).
+    """
+    return db.execute("SELECT min(id) FROM texts WHERE sha256=?", (digest,)).fetchone()[0]
+
+
+def _shown_bodies(db):
+    """[id] of the bodies some head shows (each once, however many paths hold it)."""
+    return [
+        r[0] for r in db.execute("SELECT id FROM text_bodies WHERE sha256 IN (SELECT sha256 FROM texts)").fetchall()
+    ]
+
+
+def _chunk_shown(db):
+    """Every shown body's chunks made anew, one body read at a time (not indexed). → the chunks."""
+    db.execute("DELETE FROM text_chunks")
+    for body_id in _shown_bodies(db):
+        _chunk(db, body_id, db.execute("SELECT body FROM text_bodies WHERE id=?", (body_id,)).fetchone()[0])
+    return db.execute("SELECT count(*) FROM text_chunks").fetchone()[0]
 
 
 def _folder_clash(db, key):
@@ -363,9 +415,11 @@ class Texts:
 
     def write(self, key, body, kind, owner=None, source=None, by="depot2", why=None, mtime=None):
         """The text's body as its key's current version → {key, version, changed}. Bytes the same as the current
-        version's write no version (its head takes the kind, owner and source given); else a new version, its chunks
-        taken out of the index with what the index holds for them, made anew and put in: one transaction with the
-        command.
+        version's write no version (its head takes the kind, owner and source given); else a new version over the body
+        those bytes have (kept once: a copy of another text's bytes adds no body and no chunk). A body's chunks are
+        indexed by its first head: a body whose first head the write changes leaves the index with what it holds for it
+        and comes back as the view now gives it; a body no head shows any more loses its chunks, one shown for the
+        first time gets them. One transaction with the command.
         """
         check_key(key)
         if kind not in KINDS:
@@ -387,44 +441,66 @@ class Texts:
                 clash = _folder_clash(db, key)
                 if clash:
                     raise ValueError(t("texts.folder_clash", text=key, other=clash))
-                text_id = db.execute(
-                    "INSERT INTO texts(key,kind,owner,source,version,sha256,bytes,lines,title,at,by,mtime) "
-                    "VALUES(?,?,?,?,1,?,?,?,?,?,?,?)",
-                    (key, kind, owner, source, digest, len(data), lines_of(body), title_of(key, body), at, by, mtime),
-                ).lastrowid
-                self._version(db, text_id, 1, digest, data, at, by, why, body)
-                _chunk(db, text_id, key, body)
-                _index(db, text_id, True)
-                return {"key": key, "version": 1, "changed": True}
-            text_id, version, old_digest, old_owner = row
-            if old_digest == digest:
-                if old_owner != owner:
-                    _index(db, text_id, False)
+            elif row[2] == digest:
+                text_id, version, _, old_owner = row
+                body_id = _body_id(db, digest) if old_owner != owner and _first(db, digest) == text_id else None
+                renamed = body_id is not None and _chunked(db, body_id)  # its chunks' ref names this owner
+                if renamed:
+                    _index(db, body_id, False)
                 db.execute(
                     "UPDATE texts SET kind=?,owner=?,source=coalesce(?,source),gone=NULL,mtime=coalesce(?,mtime) "
                     "WHERE id=?",
                     (kind, owner, source, mtime, text_id),
                 )
-                if old_owner != owner:
-                    _index(db, text_id, True)
+                if renamed:
+                    _index(db, body_id, True)
                 return {"key": key, "version": version, "changed": False}
-            _index(db, text_id, False)
-            self._version(db, text_id, version + 1, digest, data, at, by, why, body)
-            db.execute(
-                "UPDATE texts SET kind=?,owner=?,source=coalesce(?,source),version=?,sha256=?,bytes=?,lines=?,"
-                "title=?,at=?,by=?,gone=NULL,mtime=? WHERE id=?",
-                (kind, owner, source, version + 1, digest, len(data), lines_of(body), title_of(key, body), at, by,
-                 mtime, text_id),
-            )  # fmt: skip
-            _chunk(db, text_id, key, body)
-            _index(db, text_id, True)
-            return {"key": key, "version": version + 1, "changed": True}
+            old_id = _body_id(db, row[2]) if row is not None else None
+            new_id = _store_body(db, digest, body)
+            first = _first(db, digest)  # None: no head shows the body yet
+            # Out of the index with what it holds: the old body when this head is its first, the new one when this head
+            # comes before its first (an older text that takes a newer one's bytes). A new head (a copy) moves none.
+            out = []
+            if old_id is not None and _first(db, row[2]) == row[0] and _chunked(db, old_id):
+                out.append(old_id)
+            if first is not None and row is not None and row[0] < first and _chunked(db, new_id):
+                out.append(new_id)
+            for b in out:
+                _index(db, b, False)
+            if row is None:
+                version = 1
+                text_id = db.execute(
+                    "INSERT INTO texts(key,kind,owner,source,version,sha256,bytes,lines,title,at,by,mtime) "
+                    "VALUES(?,?,?,?,1,?,?,?,?,?,?,?)",
+                    (key, kind, owner, source, digest, len(data), lines_of(body), title_of(key, body), at, by, mtime),
+                ).lastrowid
+            else:
+                text_id, version = row[0], row[1] + 1
+                db.execute(
+                    "UPDATE texts SET kind=?,owner=?,source=coalesce(?,source),version=?,sha256=?,bytes=?,lines=?,"
+                    "title=?,at=?,by=?,gone=NULL,mtime=? WHERE id=?",
+                    (kind, owner, source, version, digest, len(data), lines_of(body), title_of(key, body), at, by,
+                     mtime, text_id),
+                )  # fmt: skip
+            self._version(db, text_id, version, digest, len(data), at, by, why)
+            if old_id in out:
+                if _first(db, row[2]) is None:
+                    db.execute("DELETE FROM text_chunks WHERE body_id=?", (old_id,))  # no head shows it now
+                else:
+                    _index(db, old_id, True)  # by the next head that shows it
+            if first is None:
+                _chunk(db, new_id, body)  # shown for the first time
+                _index(db, new_id, True)
+            elif new_id in out:
+                _index(db, new_id, True)
+            return {"key": key, "version": version, "changed": True}
 
     @staticmethod
-    def _version(db, text_id, version, digest, data, at, by, why, body):
+    def _version(db, text_id, version, digest, size, at, by, why):
+        """A version's row; its body (by digest) is stored before (_store_body)."""
         db.execute(
-            "INSERT INTO text_versions(text_id,version,sha256,bytes,at,by,why,body) VALUES(?,?,?,?,?,?,?,?)",
-            (text_id, version, digest, len(data), at, by, why, body),
+            "INSERT INTO text_versions(text_id,version,sha256,bytes,at,by,why) VALUES(?,?,?,?,?,?,?)",
+            (text_id, version, digest, size, at, by, why),
         )
 
     def read_file(self, path):
@@ -441,10 +517,10 @@ class Texts:
         """Every text read from a source, and the sources given ([(path, kind, owner)]: a project's files by their
         key), met again: a source whose size and mtime are as last read is not read; a changed one becomes a new
         version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
-        text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has one
-        (a run's folder at its end). → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept", "dup"}; "kept": the files of a walked
-        folder (WALKED_KINDS) that are no text, counted and not refused; "dup": a new file of kind `file` whose bytes a
-        text already holds stays a file (counted), so a copy of a folder is stored once.
+        text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has
+        one (a run's folder at its end). A copy of a text (the same bytes at another path) is a text of its own like
+        any, over the one body (write). → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same",
+        "kept"}; "kept": the files of a walked folder (WALKED_KINDS) that are no text, counted and not refused.
         """
         with self.repo.connection() as db:
             query = "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
@@ -453,7 +529,7 @@ class Texts:
         known = known_rows
         for path, kind, owner in sources:
             todo[key_of(path)] = (key_of(path), kind, owner)
-        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0, "dup": 0}
+        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
         for key, (path, kind, owner) in sorted(todo.items()):
             out["checked"] += 1
             head = known.get(key)  # (source, kind, owner, bytes, mtime, gone, sha256)
@@ -478,13 +554,7 @@ class Texts:
                 else:
                     out["refused"].append((key, str(e)))
                 continue
-            digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
-            if kind == FILE_KIND and head is None and self._held(digest):
-                out["dup"] += (
-                    1  # a copy of a text the database holds (a folder copied into a car's): one text is enough
-                )
-                continue
-            same = head is not None and head[6] == digest
+            same = head is not None and head[6] == hashlib.sha256(body.encode("utf-8")).hexdigest()
             if not dry_run:
                 self.write(key, body, kind, owner, source=path, by=by, why="sync", mtime=st.st_mtime_ns)
             if not same:
@@ -494,14 +564,6 @@ class Texts:
             else:
                 out["same"] += 1
         return out
-
-    def _held(self, digest):
-        """Whether a text of the database (not gone) has these bytes (its sha256)."""
-        with self.repo.connection() as db:
-            return (
-                db.execute("SELECT 1 FROM texts WHERE sha256=? AND gone IS NULL LIMIT 1", (digest,)).fetchone()
-                is not None
-            )
 
     def _mark_gone(self, key):
         from ..store import now_iso  # store imports storage: taken when called
@@ -527,8 +589,8 @@ class Texts:
             return cache[slot]
         with self.repo._reading() as db:
             row = db.execute(
-                "SELECT v.body FROM texts t JOIN text_versions v ON v.text_id=t.id AND v.version=coalesce(?,t.version) "
-                "WHERE t.key=?",
+                "SELECT b.body FROM texts t JOIN text_versions v ON v.text_id=t.id AND v.version=coalesce(?,t.version) "
+                "JOIN text_bodies b ON b.sha256=v.sha256 WHERE t.key=?",
                 (version, key),
             ).fetchone()
         body = row[0] if row else None
@@ -551,7 +613,7 @@ class Texts:
                 part = ask[i : i + READ_BATCH]
                 found = dict(
                     db.execute(
-                        "SELECT t.key,v.body FROM texts t JOIN text_versions v ON v.text_id=t.id AND v.version=t.version "
+                        "SELECT t.key,b.body FROM texts t JOIN text_bodies b ON b.sha256=t.sha256 "
                         f"WHERE t.key IN ({','.join('?' * len(part))})",
                         part,
                     ).fetchall()
@@ -643,10 +705,14 @@ def export_items(repo, skip_kinds=()):
             )
         value = {"texts": [dict(_head(h[1:]), versions=meta.get(h[0], [])) for h in heads]}
         yield EXPORT_HEADS, json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        bodies = (  # storage schema 4 kept each version's own body: its export is how it moves to today's
+            "SELECT v.version,b.body FROM text_versions v JOIN text_bodies b ON b.sha256=v.sha256 WHERE v.text_id=? "
+            "ORDER BY v.version"
+            if repo.keeps_bodies()
+            else "SELECT version,body FROM text_versions WHERE text_id=? ORDER BY version"
+        )
         for h in heads:
-            for version, body in db.execute(
-                "SELECT version,body FROM text_versions WHERE text_id=? ORDER BY version", (h[0],)
-            ).fetchall():
+            for version, body in db.execute(bodies, (h[0],)).fetchall():
                 yield export_path(h[1], version, version == h[5]), body.encode("utf-8")
 
 
@@ -689,7 +755,8 @@ def counts(folder):
 
 def load_export(repo, folder):
     """The texts of an export (export_items' files in folder) into this database, which keeps none yet: each version's
-    body read as bytes and held to its sha256, the chunks made and indexed once at the end. → the texts loaded.
+    body read as bytes and held to its sha256 (kept once, as write keeps it), the shown bodies' chunks made and indexed
+    once at the end. → the texts loaded.
     """
     path = os.path.join(folder, EXPORT_HEADS)
     if not os.path.isfile(path):
@@ -705,39 +772,42 @@ def load_export(repo, folder):
                 f"INSERT INTO texts({HEAD_COLUMNS}) VALUES({','.join('?' * len(HEAD_COLUMNS.split(',')))})",
                 tuple(h[c] for c in HEAD_COLUMNS.split(",")),
             ).lastrowid
-            body = None
+            current = False
             for v in h["versions"]:
-                current = v["version"] == h["version"]
-                part = export_path(key, v["version"], current)
+                current = current or v["version"] == h["version"]
+                part = export_path(key, v["version"], v["version"] == h["version"])
                 with open(os.path.join(folder, *part.split("/")), "rb") as f:
                     data = f.read()
                 if hashlib.sha256(data).hexdigest() != v["sha256"]:
                     raise ValueError(t("texts.export_differs", path=part))
-                text = data.decode("utf-8")
-                Texts._version(db, text_id, v["version"], v["sha256"], data, v["at"], v["by"], v["why"], text)
-                if current:
-                    body = text
-            if body is None:
+                _store_body(db, v["sha256"], data.decode("utf-8"))
+                Texts._version(db, text_id, v["version"], v["sha256"], len(data), v["at"], v["by"], v["why"])
+            if not current:
                 raise ValueError(t("texts.export_differs", path=export_path(key, h["version"], True)))
-            _chunk(db, text_id, key, body)
+        _chunk_shown(db)
         index_chunks(db)
     return len(heads)
 
 
 def rechunk(db):
-    """Every text's chunks made anew from its current version (the index's rebuild then reads them). → chunks."""
-    rows = db.execute(
-        "SELECT t.id,t.key,v.body FROM texts t JOIN text_versions v ON v.text_id=t.id AND v.version=t.version"
-    ).fetchall()
-    db.execute("DELETE FROM text_chunks")
-    for text_id, key, body in rows:
-        _chunk(db, text_id, key, body)
-    return db.execute("SELECT count(*) FROM text_chunks").fetchone()[0]
+    """Every shown body's chunks made anew (the index's rebuild then reads them). → chunks."""
+    return _chunk_shown(db)
+
+
+def _key_of_body(db, body_id):
+    """A key that names the body (a check's words), else its sha256."""
+    row = db.execute(
+        "SELECT coalesce((SELECT min(t.key) FROM texts t JOIN text_versions v ON v.text_id=t.id "
+        "WHERE v.sha256=b.sha256), b.sha256) FROM text_bodies b WHERE b.id=?",
+        (body_id,),
+    ).fetchone()
+    return row[0] if row else str(body_id)
 
 
 def check_texts(db):
-    """Each head names its current version with that version's sha256 and size; each version's body is what its
-    sha256 says; each text's chunks are its current body's (derived, like a snapshot: `search --rebuild` remakes them).
+    """Each head names its current version with that version's sha256 and size; each body is what its sha256 says and
+    each version's size is its body's (every version has its body: the foreign keys); each shown body's chunks are its
+    own (derived, like a snapshot: `search --rebuild` remakes them), and no other body has any.
     """
     for key, digest, size, have, have_size in db.execute(
         "SELECT t.key,t.sha256,t.bytes,v.sha256,v.bytes FROM texts t "
@@ -745,23 +815,23 @@ def check_texts(db):
     ).fetchall():
         if (have, have_size) != (digest, size):
             raise ValueError(t("storage.integrity_text", text=key, what="head"))
-    for key, version, digest, size, body in _each(
-        db.execute("SELECT t.key,v.version,v.sha256,v.bytes,v.body FROM text_versions v JOIN texts t ON t.id=v.text_id")
-    ):
-        data = body.encode("utf-8")
-        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(t("storage.integrity_text", text=key, what=f"v{version}"))
+    for body_id, digest, body in _each(db.execute("SELECT id,sha256,body FROM text_bodies")):
+        if hashlib.sha256(body.encode("utf-8")).hexdigest() != digest:
+            raise ValueError(t("storage.integrity_text", text=_key_of_body(db, body_id), what="body"))
+    wrong = db.execute(
+        "SELECT t.key,v.version FROM text_versions v JOIN texts t ON t.id=v.text_id JOIN text_bodies b ON "
+        "b.sha256=v.sha256 WHERE v.bytes<>length(CAST(b.body AS BLOB)) LIMIT 1"
+    ).fetchone()
+    if wrong:
+        raise ValueError(t("storage.integrity_text", text=wrong[0], what=f"v{wrong[1]}"))
     have_chunks: dict = {}
-    for text_id, n, s, ln, title in db.execute(
-        "SELECT text_id,n,start,length,title FROM text_chunks ORDER BY text_id,n"
+    for body_id, n, s, ln, title in db.execute(
+        "SELECT body_id,n,start,length,title FROM text_chunks ORDER BY body_id,n"
     ).fetchall():
-        have_chunks.setdefault(text_id, []).append((n, s, ln, title))
-    for text_id, key, body in _each(
-        db.execute(
-            "SELECT t.id,t.key,v.body FROM texts t JOIN text_versions v ON v.text_id=t.id AND v.version=t.version"
-        )
-    ):
-        if have_chunks.pop(text_id, []) != plan(key, body):
-            raise ValueError(t("storage.integrity_text", text=key, what="chunks"))
+        have_chunks.setdefault(body_id, []).append((n, s, ln, title))
+    for body_id in _shown_bodies(db):
+        body = db.execute("SELECT body FROM text_bodies WHERE id=?", (body_id,)).fetchone()[0]
+        if have_chunks.pop(body_id, []) != plan(body):
+            raise ValueError(t("storage.integrity_text", text=_key_of_body(db, body_id), what="chunks"))
     if have_chunks:
-        raise ValueError(t("storage.integrity_text", text=next(iter(have_chunks)), what="chunks"))
+        raise ValueError(t("storage.integrity_text", text=_key_of_body(db, next(iter(have_chunks))), what="chunks"))

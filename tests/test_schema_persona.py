@@ -105,7 +105,7 @@ class PortraitTest(unittest.TestCase):
     def test_history_is_never_overwritten(self):
         self.p.replace_portrait("one", "seed", cap=100)
         with self.t.state.repository.connection(write=True) as db, self.assertRaisesRegex(Exception, "append-only"):
-            db.execute("UPDATE text_versions SET body='squatter'")
+            db.execute("UPDATE text_bodies SET body='squatter'")
         self.assertEqual(self.p.portrait(), "one\n")
         # the same portrait again: a record of its own, the text's version the same one
         v = self.p.replace_portrait("one", "reflect", cap=100)
