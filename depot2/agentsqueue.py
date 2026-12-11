@@ -49,6 +49,8 @@ class QueueMixin:
         role = role or ag["role"]
         if role not in ROLES:
             raise AgentError(t("agents.role_one_of", roles=", ".join(ROLES)))
+        if role == "check":  # a check is a fresh run of its own: never a car in another run's queue
+            raise AgentError(t("agents.check_own_run", ref=ref, cmd=i18n.command(f"agents start {ref} --role check")))
         if ref == ag["car"]:
             raise AgentError(t("agents.carry_lead", ref=ref, id=aid))
         q = list(ag.get("queue") or [])

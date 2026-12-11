@@ -3,7 +3,8 @@
 
 - "bare": the local bare repository that plays GitHub's; "git": the real git binary;
 - "prs": {"301": {"number", "title", "state", "headRefName", "baseRefName", "isDraft", "body"}}: `pr view` adds
-  headRefOid (the bare's branch head; none without a "bare": the marks' tests read only the body) and mergeCommit;
+  headRefOid (the bare's branch head; without a "bare", the PR's own "headRefOid" when it has one) and mergeCommit;
+  `pr diff N [-R REPO]` prints the PR's "diff" (the checks' tests: its own changes against its base);
   `pr merge --merge --match-head-commit SHA` makes the
   merge commit in the bare (refused when the head moved, or the PR is in "merge_refuse"); `pr list --state all|open|merged`
   lists them (number, headRefName, state), the newest first; "repos": {"owner/name": {"prs": {…}}}: another repo's
@@ -261,6 +262,16 @@ def pr_view(d, n, argv=()):
     return out(pr)
 
 
+def pr_diff(d, n, argv=()):
+    repos = d.get("repos") or {}
+    repo = opt(list(argv), "-R")
+    pr = (repos[repo]["prs"] if repo in repos else d["prs"]).get(str(n))
+    if pr is None:
+        return fail(f"no pull requests found for {n}")
+    sys.stdout.write(pr.get("diff") or "")
+    return 0
+
+
 def pr_list(d, argv):
     """`gh pr list --state all --json number,headRefName,state`: every PR, the newest first."""
     want = opt(argv, "--state") or "open"
@@ -461,6 +472,8 @@ def main():
         rc = fail(errs.pop(0))
     elif argv[:2] == ["pr", "view"]:
         rc = pr_view(d, argv[2], argv)
+    elif argv[:2] == ["pr", "diff"]:
+        rc = pr_diff(d, argv[2], argv)
     elif argv[:2] == ["pr", "merge"]:
         rc = pr_merge(d, argv[2], argv)
     elif argv[:2] == ["pr", "list"]:

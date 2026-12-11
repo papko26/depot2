@@ -8,16 +8,21 @@ principle of the third check (`depot2 principles checks`):
 read at `stack post`, at `merge add` (when the DoD has its item `principles`) and by `tracks car check REF --from-pr`,
 in the repo where the PR is open (`pr_where`: the project's, or one of `pr_repos` whose PR has the car's branch; a
 one-PR review round reads its PR there too);
-set by hand with `tracks car check REF N ok|n/a|bad [--line «…»]`. A locomotive's PR (locomotive.py) gives its marks to
-every car it pulls: a car's own part of the body (a heading that names its ref) with a section of its own gives that
-car's, and a priority 1 principle it misses holds the PR too; else the PR's section is every car's.
+set by hand with `tracks car check REF N ok|n/a|bad --why «…» [--line «…»]` (the owner's word: it beats the PR's line
+and the checker's, «by hand» in the history and the cell). A locomotive's PR (locomotive.py) gives its marks to every
+car it pulls: a car's own part of the body (a heading that names its ref) with a section of its own gives that car's,
+and a priority 1 principle it misses holds the PR too; else the PR's section is every car's (`split`).
+The checker's marks (checks.py, `gates.principles_by: check`): a fresh agent's, filed on the car, never in the body;
+under that rule the priority 1 gate counts them and the PR's lines give the score; each view shows both, side by side.
 """
 
 import re
 
-from . import i18n
+from . import checks, i18n
 from .config import repo as config_repo
 from .i18n import rx, t
+from .modules.railway.cars import labels as stage_labels
+from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
 from .modules.railway.cars.service import CarService
 from .store import now_iso
@@ -196,9 +201,18 @@ def from_pr(old, parsed, pr, at=None):
     return new
 
 
-def by_hand(old, label, mark, text=None, at=None):
+def by_hand(old, label, mark, text=None, at=None, why=None):
+    """A mark by hand (the owner's word, with its reason `why`): it beats the PR's line and the checker's."""
     new = {k: dict(v) for k, v in (old or {}).items()}
-    new[label] = {"mark": mark, "text": " ".join(str(text or "").split()) or None, "by": hand(), "at": at or now_iso()}
+    why = " ".join(str(why or "").split()) or None
+    new[label] = {
+        "mark": mark,
+        "text": " ".join(str(text or "").split()) or why,
+        "by": hand(),
+        "at": at or now_iso(),
+    }
+    if why:
+        new[label]["why"] = why
     return new
 
 
@@ -209,59 +223,142 @@ def signed(n):
     return "+%d" % n if n > 0 else ("-%d" % -n if n < 0 else "0")  # noqa: UP031
 
 
-def evaluate(marks, plist):
+def _mark(m):
+    return m.get("mark") if m.get("mark") in MARKS else None
+
+
+def evaluate(marks, plist, side=None):
     """The marks against the third check (plist: `Principles.check_list()`): every principle with its mark, the gate of
     priority 1 (passed: each has a line, none is bad), the score of priority 2 and what is not checked.
+    side: the checker's (checks.side). Under its rule the priority 1 gate counts the check filed on the car (a hand
+    mark still beats it) — none filed, a stale one, one that could not be checked, or a car still in its work (the
+    stage «check» comes first) do not pass; the PR's lines give the score. A check under the author's rule is shown
+    beside the lines. Each item has both sides (`author`, `checker`) and `differ` where they part.
     """
-    marks = marks or {}
-    items = []
+    marks, side = marks or {}, side or {}
+    filed, rule = side.get("filed") or None, bool(side.get("rule"))
+    cmarks = (filed or {}).get("marks") or {}
+    counts_check = rule and filed is not None and side.get("stale") is not True and not side.get("error")
+    names = {k: MARK_LABELS.get(k) for k in MARKS}  # once per verdict: a view evaluates every car
+    names[None] = t("marks.unchecked")
+    items, hands = [], set()
     for p in plist or ():
-        m = marks.get(p["label"]) or {}
-        mark = m.get("mark") if m.get("mark") in MARKS else None
+        m, c = marks.get(p["label"]) or {}, cmarks.get(p["label"]) or {}
+        if m.get("by") is not None and is_hand(m["by"]):
+            hands.add(p["label"])
+        am, cm = _mark(m), _mark(c) if c else None
+        own, mark = m, am
+        if rule and p["priority"] == 1 and p["label"] not in hands:
+            own = dict(c, by=filed["agent"], at=filed.get("at")) if counts_check and cm else {}
+            mark = cm if own else None
         items.append(
             dict(
                 p,
                 mark=mark,
-                mark_ru=MARK_LABELS.get(mark) or t("marks.unchecked"),
-                text=m.get("text"),
-                by=m.get("by"),
-                at=m.get("at"),
+                mark_ru=names[mark],
+                text=own.get("text"),
+                by=own.get("by"),
+                at=own.get("at"),
+                why=own.get("why"),
+                author=am,
+                author_ru=names[am],
+                author_text=m.get("text"),
+                author_by=m.get("by"),
+                checker=cm,
+                checker_ru=names[cm],
+                checker_text=c.get("text"),
+                differ=filed is not None and (cm is not None or p["priority"] == 1) and am != cm,
             )
         )
     p1 = [i for i in items if i["priority"] == 1]
     p2 = [i for i in items if i["priority"] != 1]
     missing = [i["label"] for i in p1 if i["mark"] is None]
     bad = [i["label"] for i in p1 if i["mark"] == "bad"]
+    why = []
+    if rule and p1:
+        if side.get("stage") in stage_lifecycle.WORK:
+            why.append(t("marks.gate_check_stage", check=stage_labels.stage_name("check")))
+        if filed is None:
+            why.append(t("marks.gate_no_check"))
+        elif side.get("error"):
+            why.append(t("marks.gate_check_unread", id=filed["agent"], error=side["error"]))
+        elif side.get("stale"):
+            why.append(
+                t(
+                    "marks.gate_stale",
+                    id=filed["agent"],
+                    head=str(filed.get("head") or "?")[:7],
+                    now=str((side.get("now") or {}).get("head") or "?")[:7],
+                )
+            )
     counts = {k: len([i for i in p2 if i["mark"] == k]) for k in MARKS}
     counts["none"] = len([i for i in p2 if i["mark"] is None])
     v = {
         "listed": bool(items),
-        "read": any(i["mark"] for i in items),
-        "gate": {"passed": not missing and not bad, "missing": missing, "bad": bad, "of": [i["label"] for i in p1]},
+        "read": any(i["mark"] or i["author"] or i["checker"] for i in items),
+        "by": "check" if rule else "author",
+        "check": None
+        if filed is None
+        else {
+            "agent": filed.get("agent"),
+            "run": filed.get("run"),
+            "at": filed.get("at"),
+            "pr": filed.get("pr"),
+            "head": filed.get("head"),
+            "changes": filed.get("changes"),
+            "stale": side.get("stale"),
+            "counts": rule,
+        },
+        "gate": {
+            "passed": not missing and not bad and not why,
+            "missing": missing,
+            "bad": bad,
+            "why": why,
+            "of": [i["label"] for i in p1],
+        },
         "score": counts["ok"] - counts["bad"],
         "max": len(p2),
         "counts": counts,
         "unchecked": [i["label"] for i in p2 if i["mark"] is None],
         "items": items,
-        "hand": [i["label"] for i in items if is_hand(i["by"])],
-        "sources": sorted({i["by"] for i in items if i["by"] and not is_hand(i["by"])}),
+        "hand": [i["label"] for i in items if i["label"] in hands],
+        "differ": [i["label"] for i in items if i["differ"]],
+        "sources": sorted(
+            {i["author_by"] for i in items if i["author_by"] and i["label"] not in hands}
+            | ({filed["agent"]} if filed is not None and filed.get("agent") else set())
+        ),
     }
     v["passed"] = v["gate"]["passed"]
     v["unmet"] = [] if v["passed"] else ["; ".join(gate_parts(v))]
     v["text"] = text(v)
     v["cell"] = cell(v)
+    v["check_text"] = check_line(v) if two_sides(v) else None
     return v
 
 
 def gate_parts(v):
+    """What holds the gate of priority 1: why the check does not count (`why`), else the principles with no line; and
+    the «violated» ones.
+    """
     g = v["gate"]
-    return ([t("marks.gate_missing", labels=", ".join(g["missing"]))] if g["missing"] else []) + (
-        [t("marks.gate_bad", labels=", ".join(g["bad"]))] if g["bad"] else []
-    )
+    out = list(g.get("why") or ())
+    if g["missing"] and not out:
+        out.append(t("marks.gate_missing", labels=", ".join(g["missing"])))
+    if g["bad"]:
+        out.append(t("marks.gate_bad", labels=", ".join(g["bad"])))
+    return out
+
+
+def by_check_ru(v):
+    """« (the check ag-NNNN)» after the gates' word when the checker's marks count for them, else ""."""
+    c = v.get("check")
+    return t("marks.by_check", id=c["agent"]) if v.get("by") == "check" and c else ""
 
 
 def gate_ru(v):
-    return t("marks.gate_passed") if v["gate"]["passed"] else t("marks.gate_failed", parts="; ".join(gate_parts(v)))
+    if v["gate"]["passed"]:
+        return t("marks.gate_passed") + by_check_ru(v)
+    return t("marks.gate_failed", parts="; ".join(gate_parts(v)))
 
 
 def score_ru(v, full=True, bare=False):
@@ -282,17 +379,19 @@ def score_ru(v, full=True, bare=False):
 def text(v):
     if not v["listed"]:
         return t("marks.text_not_needed")
-    if not v["read"]:
+    if not v["read"] and v["by"] != "check":
         return t("marks.text_not_read", section=section())
     return f"{gate_ru(v)} · {score_ru(v)}"
 
 
 def cell(v):
+    """The verdict in one cell (a board's card, the stack's lines): the gates, the score, the marks by hand."""
     if not v["listed"]:
         return t("marks.cell_not_needed")
-    if not v["read"]:
+    if not v["read"] and v["by"] != "check":
         return t("marks.unchecked")
-    return f"{gate_ru(v)}, {score_ru(v, full=False)}"
+    hand = t("marks.cell_hand", labels=", ".join(v["hand"])) if v["hand"] else ""
+    return f"{gate_ru(v)}, {score_ru(v, full=False)}{hand}"
 
 
 def compact(v):
@@ -309,37 +408,94 @@ def compact(v):
         "counts": v["counts"],
         "unchecked": v["unchecked"],
         "cell": v["cell"],
+        "by": v["by"],
+        "check": v["check"],
+        "hand": v["hand"],
+        "differ": v["differ"],
+        "check_text": v["check_text"],
     }
 
 
+def two_sides(v):
+    """Whether a view shows the author's and the checker's marks side by side: the checker's rule, or a check filed."""
+    return v.get("by") == "check" or v.get("check") is not None
+
+
+def check_line(v):
+    """Who checked, when, on which head, and whether it counts (`car show`, `tracks car check`)."""
+    c = v.get("check")
+    if c is None:
+        return t("marks.check_none", check=stage_labels.stage_name("check"))
+    state = (
+        t("marks.check_state_stale")
+        if c.get("stale")
+        else t("marks.check_state_counts")
+        if c.get("counts")
+        else t("marks.check_state_beside")
+    )
+    return t(
+        "marks.check_line",
+        id=c["agent"],
+        at=str(c.get("at") or "?")[:16].replace("T", " "),
+        pr=c.get("pr"),
+        head=str(c.get("head") or "?")[:7],
+        state=state,
+    )
+
+
+def _side_cell(mark_ru, text_, by=None):
+    s = mark_ru + (" — " + text_ if text_ else "")
+    return _cell(s + (f" ({by})" if by else ""))
+
+
 def md(ref, v, heading=True):
-    """`tracks car check REF`: the verdict, then every principle with its mark, its line and where it came from."""
+    """`tracks car check REF`: the verdict, then every principle with its mark, its line and where it came from; with
+    a check (or under its rule) the author's and the checker's side by side, «≠» where they part.
+    """
     L = [t("marks.md_heading", ref=ref), ""] if heading else []
     if not v["listed"]:
         L.append(t("marks.md_empty"))
         return "\n".join(L) + "\n"
+    two = two_sides(v)
     L.append(
         t("marks.md_gates_passed")
         if v["gate"]["passed"]
         else t("marks.md_gates_failed", parts="; ".join(gate_parts(v)))
     )
+    if two:
+        L.append(t("marks.md_by_" + v["by"]))
+        L.append(check_line(v))
     L.append(t("marks.md_score", score=score_ru(v, bare=True)))
     src = list(v["sources"]) + ([t("marks.md_hand", labels=", ".join(v["hand"]))] if v["hand"] else [])
     L.append(t("marks.md_sources", sources="; ".join(src) if src else t("marks.md_no_marks")))
     L.append("")
-    L.append(t("marks.md_header"))
-    L.append("|---|---|---|---|---|")
+    if two:
+        L.append(t("marks.md_header_two"))
+        L.append("|---|---|---|---|---|---|")
+    else:
+        L.append(t("marks.md_header"))
+        L.append("|---|---|---|---|---|")
     for i in v["items"]:
-        L.append(
-            "| {}. {} | {} | {} | {} | {} |".format(
-                i["label"],
-                _cell(i["title"]),
-                t("marks.md_priority_1") if i["priority"] == 1 else t("marks.md_priority_2"),
-                i["mark_ru"],
-                _cell(i["text"] or "—"),
-                _cell(i["by"] or "—"),
+        pri = t("marks.md_priority_1") if i["priority"] == 1 else t("marks.md_priority_2")
+        head = "| {}. {} | {} | ".format(i["label"], _cell(i["title"]), pri)
+        if two:
+            L.append(
+                head
+                + " | ".join(
+                    (
+                        _side_cell(i["author_ru"], i["author_text"], i["author_by"]),
+                        _side_cell(i["checker_ru"], i["checker_text"]),
+                        _side_cell(i["mark_ru"], None, i["by"]),
+                        "≠" if i["differ"] else "",
+                    )
+                )
+                + " |"
             )
-        )
+        else:
+            L.append(head + "{} | {} | {} |".format(i["mark_ru"], _cell(i["text"] or "—"), _cell(i["by"] or "—")))
+    if v["differ"]:
+        L.append("")
+        L.append(t("marks.md_differ", labels=", ".join(v["differ"])))
     L.append("")
     L.append(legend())
     return "\n".join(L) + "\n"
@@ -350,19 +506,28 @@ def _cell(x):
 
 
 def lines(v, title=None):
-    """`car show`: the verdict and the principles with a mark or a gate's missing line, one line each."""
+    """`car show`: the verdict and the principles with a mark or a gate's missing line, one line each; with a check
+    (or under its rule) who checked and, on each line, the author's and the checker's marks, «≠» where they part.
+    """
     L = ["{}: {}.".format(title or t("marks.title"), v["text"])]
+    two = two_sides(v)
+    if two:
+        L.append(check_line(v))
     if v["read"]:
         for i in v["items"]:
-            if i["mark"] or i["priority"] == 1:
+            if i["mark"] or i["priority"] == 1 or i["author"] or i["checker"]:
                 L.append(
-                    "- {} ({}) {} — {}{}{}".format(
+                    "- {} ({}) {} — {}{}{}{}".format(
                         i["label"],
                         t("marks.kind_gate") if i["priority"] == 1 else t("marks.kind_score"),
                         _clip(i["title"], 50),
                         i["mark_ru"],
                         ": " + _clip(i["text"], 100) if i["text"] else "",
                         " ({})".format(i["by"]) if i["by"] else "",
+                        t("marks.line_two", author=i["author_ru"], checker=i["checker_ru"])
+                        + (" ≠" if i["differ"] else "")
+                        if two
+                        else "",
                     )
                 )
     return L
@@ -400,9 +565,20 @@ def holder(state, cfg, ref):
     return car, rec
 
 
-def of(rec, pl):
-    """The verdict on a record's marks (a track's car, a stack object)."""
-    return evaluate((rec or {}).get("marks"), pl)
+def of(rec, pl, side=None):
+    """The verdict on a record's marks (a track's car, a stack object); side: the checker's (checks.side)."""
+    return evaluate((rec or {}).get("marks"), pl, side)
+
+
+def of_car(cfg, rec, pl, recs=None, stage=None):
+    """The verdict as a view shows it, with no read of the PR: the record's marks and its checker's side by its stage
+    (recs: the car's records, for the day it was handed in; stage: its stage, else the record's own).
+    """
+    from . import checks
+
+    return evaluate(
+        (rec or {}).get("marks"), pl, checks.side(cfg, recs or [rec or {}], stage or (rec or {}).get("stage"), rec)
+    )
 
 
 def pr_repos(cfg):
@@ -445,9 +621,9 @@ def pr_branches(state, cfg, n):
     return list(dict.fromkeys(r["branch"] for r in recs if r.get("branch") and str(r.get("pr")) == str(n)))
 
 
-def pr_body(state, cfg, n, branch=None):
-    """The body of PR N in the repo where it is open (pr_where, by the car's `branch`). MarksError when the project's
-    cannot be read and no other fits.
+def pr_view(state, cfg, n, branch=None):
+    """(the repo, the view) of PR N where it is open (pr_where, by the car's `branch`): its body, head branch and head
+    SHA. MarksError when the project's cannot be read and no other fits.
     """
     from .merge import MergeError, Rider
 
@@ -455,14 +631,58 @@ def pr_body(state, cfg, n, branch=None):
 
     def view(repo):
         try:
-            return rider.gh_json("pr", "view", str(n), "-R", repo, "--json", "body,headRefName") or {}, None
+            return rider.gh_json("pr", "view", str(n), "-R", repo, "--json", "body,headRefName,headRefOid") or {}, None
         except MergeError as e:
             return None, e
 
-    _, d, error = pr_where(cfg, view, [branch])
+    repo, d, error = pr_where(cfg, view, [branch])
     if d is None:
         raise MarksError(t("marks.pr_unread", n=n, error=error))
-    return str(d.get("body") or "")
+    return repo, d
+
+
+def pr_body(state, cfg, n, branch=None):
+    """The body of PR N in the repo where it is open (pr_view)."""
+    return str(pr_view(state, cfg, n, branch)[1].get("body") or "")
+
+
+def split(state, cfg, ref, body, labels):
+    """A body (a PR's, a checker's file) read for the car `ref`: (its parse, {a car it pulls: (its parse, own)} when
+    `ref` is a locomotive, else {}). Each car it pulls reads its own part of the body (a heading that names it) when
+    that has a section of its own (own), else the body's section — the body without those parts; a pulled car its own
+    part, the same way.
+    """
+    body = (body or "").replace("\r\n", "\n")
+    lead, cars = coupling(state, cfg, ref)
+    own = {}
+    for r in cars:
+        part = car_part(body, r)
+        if part and parse(part, labels)["found"]:
+            own[r] = part
+    rest = body
+    for part in own.values():
+        rest = rest.replace(part, "", 1)
+    me = holder(state, cfg, ref)[0].car_ref if lead else None
+    mine = parse(own.get(me, rest), labels)
+    carried = {}
+    if lead is not None and me == lead:
+        for r in cars:
+            carried[r] = (parse(own[r], labels) if r in own else mine, r in own)
+    return mine, carried
+
+
+def parsed_lines(p, head):
+    """A parse's lines under its head line: the lines it could not read, the numbers written twice, the ones not in
+    the third check.
+    """
+    L = [head]
+    for no, junk in p["junk"]:
+        L.append(t("marks.read_junk", no=no, line=junk, format=format_line()))
+    if p["repeats"]:
+        L.append(t("marks.read_repeats", labels=", ".join(p["repeats"])))
+    if p["unknown"]:
+        L.append(t("marks.read_unknown", labels=", ".join(p["unknown"])))
+    return L
 
 
 class Reading:
@@ -471,29 +691,52 @@ class Reading:
     body: the PR's body when the caller has it, else read with gh; fetch=False: no read (the marks as they are).
     """
 
-    def __init__(self, state, cfg, ref, pr=None, body=None, fetch=True, pl=None) -> None:
+    def __init__(self, state, cfg, ref, pr=None, body=None, fetch=True, pl=None, head=None, repo=None) -> None:
         self.state, self.cfg, self.ref, self.pr = state, cfg, ref, pr
         self.plist = plist(state, cfg) if pl is None else pl
         self.old = dict(holder(state, cfg, ref)[1].get("marks") or {}) if ref else {}
         self.parsed, self.error = None, None
         self.carried: list = []  # a locomotive's: [{ref, old, new, own, verdict}] for every car it pulls (locomotive.py)
         self.at = now_iso()
+        self.repo, self.head = repo, head  # where the PR is open and its head, when read (checks.staleness)
         if fetch and self.plist and pr:
             if body is None:
                 try:
-                    body = pr_body(state, cfg, pr, self.branch())
+                    self.repo, d = pr_view(state, cfg, pr, self.branch())
+                    body, self.head = str(d.get("body") or ""), d.get("headRefOid")
                 except MarksError as e:
                     self.error = str(e)
             if body is not None:
                 self._read(body)
         self.new = from_pr(self.old, self.parsed, pr, self.at) if self.parsed is not None else self.old
-        self.verdict = evaluate(self.new, self.plist)
+        self.side = self._side(ref, fetch) if ref and self.plist else None
+        self.verdict = evaluate(self.new, self.plist, self.side)
+        for x in self.carried:
+            xcar, xrec = holder(state, cfg, x["ref"])
+            x["side"] = dict(
+                checks.side(cfg, xcar.recs(), xcar.stage(), xrec),
+                **{k: self.side[k] for k in ("stale", "now", "error")} if self.side else {},
+            )
+            x["verdict"] = evaluate(x["new"], self.plist, x["side"])
         for x in self.carried:  # a car's own section that misses a gate holds the locomotive's PR too
             if x["own"] and x["verdict"]["unmet"]:
                 self.verdict["unmet"] = self.verdict["unmet"] + [
                     "%s: %s" % (x["ref"], u)  # noqa: UP031
                     for u in x["verdict"]["unmet"]
                 ]
+
+    def _side(self, ref, fetch):
+        """The checker's side of the car (checks.side); at a gate (a read of the PR), under the rule with a check
+        filed, whether that check is stale against the PR now.
+        """
+        car, rec = holder(self.state, self.cfg, ref)
+        side = checks.side(self.cfg, car.recs(), car.stage(), rec)
+        if fetch and self.pr and side["rule"] and side["filed"]:
+            stale, now, error = checks.staleness(
+                self.state, self.cfg, self.pr, side["filed"], self.branch(), self.repo, self.head
+            )
+            side.update(stale=stale, now=now, error=error)
+        return side
 
     def branch(self):
         """The car's branch (its record's, else its stack object's): the head its PR has, wherever it is open."""
@@ -504,30 +747,13 @@ class Reading:
 
     def _read(self, body):
         """The PR's section into the marks; a locomotive's PR: each car it pulls from its own part of the body when
-        that has a section of its own, else from the PR's section (the body without those parts).
+        that has a section of its own, else from the PR's section (split).
         """
-        labels = {p["label"] for p in self.plist}
-        body = body.replace("\r\n", "\n")
-        lead, cars = coupling(self.state, self.cfg, self.ref)
-        own = {}
-        for r in cars:
-            part = car_part(body, r)
-            if part and parse(part, labels)["found"]:
-                own[r] = part
-        rest = body
-        for part in own.values():
-            rest = rest.replace(part, "", 1)
-        me = holder(self.state, self.cfg, self.ref)[0].car_ref if lead else None
-        self.parsed = parse(own.get(me, rest), labels)
-        if lead is None or me != lead:
-            return
-        for r in cars:
-            p = parse(own[r], labels) if r in own else self.parsed
+        self.parsed, carried = split(self.state, self.cfg, self.ref, body, {p["label"] for p in self.plist})
+        for r, (p, own) in carried.items():
             old = dict(holder(self.state, self.cfg, r)[1].get("marks") or {})
             new = from_pr(old, p, self.pr, self.at)
-            self.carried.append(
-                {"ref": r, "old": old, "new": new, "own": r in own, "parsed": p, "verdict": evaluate(new, self.plist)}
-            )
+            self.carried.append({"ref": r, "old": old, "new": new, "own": own, "parsed": p})
 
     @property
     def changed(self):
@@ -545,7 +771,8 @@ class Reading:
             L.append(t("marks.read_no_section", pr=self.pr, section=section(), format=format_line()))
         elif self.parsed is not None:
             ms = [m["mark"] for m in self.parsed["marks"].values()]
-            L.append(
+            L += parsed_lines(
+                self.parsed,
                 t(
                     "marks.read_lines",
                     pr=self.pr,
@@ -554,14 +781,8 @@ class Reading:
                     ok=ms.count("ok"),
                     na=ms.count("na"),
                     bad=ms.count("bad"),
-                )
+                ),
             )
-            for no, junk in self.parsed["junk"]:
-                L.append(t("marks.read_junk", no=no, line=junk, format=format_line()))
-            if self.parsed["repeats"]:
-                L.append(t("marks.read_repeats", labels=", ".join(self.parsed["repeats"])))
-            if self.parsed["unknown"]:
-                L.append(t("marks.read_unknown", labels=", ".join(self.parsed["unknown"])))
             kept = [k for k in self.new if is_hand(self.new[k].get("by")) and k in self.parsed["marks"]]
             if kept:
                 L.append(t("marks.read_hand_kept", labels=", ".join(sorted(kept))))
@@ -616,6 +837,7 @@ class Reading:
 
 
 def save(state, cfg, ref, new, by, **row):
+    """The marks on the car's record (or its stack object's), with its history row."""
     car, rec = holder(state, cfg, ref)
     rec["marks"] = new
     car._save_rec("marks", marks=new, by=by, **{k: v for k, v in row.items() if v is not None})

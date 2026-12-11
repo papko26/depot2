@@ -434,8 +434,8 @@ MESSAGES = {
     "board.where_in_merge": "мердж-очередь {id}",
     "board.gate_passed": "{name} пройдены",
     "board.summary": (
-        "Доска (`{depot2} board`): {counts}; стек — её вид: сборка, документация, приёмка, в очереди "
-        "(мердж-очередь) и очередь стека."
+        "Доска (`{depot2} board`): {counts}; стек — её вид: сборка, документация, проверка, приёмка, "
+        "в очереди (мердж-очередь) и очередь стека."
     ),
     # --- returns and claims (claims.py) ---
     "claims.what.car": "вагон",
@@ -521,6 +521,7 @@ MESSAGES = {
     "agents.role.build": "сборка",
     "agents.role.docs": "документация",
     "agents.role.mergefix": "починка к мерджу",
+    "agents.role.check": "проверка",
     "agents.state.working": "работает",
     "agents.state.silent": "молчит",
     "agents.state.background": "ждёт фон",
@@ -564,6 +565,22 @@ MESSAGES = {
     "agents.role_docs_stage": (
         "роль «{role}»: вагон на этапе «{stage}», а роль берёт этап «{docs}» (он держит путь "
         "сборки): {depot2} car stage {ref} docs"
+    ),
+    "agents.role_check_stage": (
+        "роль «{role}»: вагон на этапе «{stage}», а роль берёт этап «{check}» (после сборки, на её пути): "
+        "{depot2} car stage {ref} check"
+    ),
+    "agents.check_own_run": (
+        "роль «проверка» на {ref}: проверка — свой новый запуск, не новая роль запуска и не вагон в его очереди — {cmd}"
+    ),
+    "agents.check_rides": (
+        "роль «проверка»: {ref} едет с {lead}, а прицепленный вагон проверяют в проверке паровоза: {depot2} "
+        "agents start {lead} --role check"
+    ),
+    "agents.check_no_pr": "роль «проверка»: у {ref} нет PR — проверять нечего",
+    "agents.check_run_new": (
+        "запуск {run} держит {id} ({car}): проверка {ref} — новый запуск, не тот, что был у другой записи "
+        "(возобновлённая сборка, документация, починка)"
     ),
     "agents.role_docs_slot": (
         "роль «{role}»: этап «{docs}» держит путь сборки, а {st} не на пути; на путь — {depot2} "
@@ -816,7 +833,10 @@ MESSAGES = {
     "cli.agent_hand_fresh": (
         "сдача для свежего агента (запусти его с этим текстом, затем {depot2} agents attach {id} <id запуска>):"
     ),
-    "cli.check_either": "либо --from-pr (строки из PR), либо одна отметка вручную (N ок|не касается|нарушен)",
+    "cli.check_either": (
+        "что-то одно: --from-pr (строки из PR), отметка вручную (N ок|не касается|нарушен --why …) или файл "
+        "проверяющего (--agent AG --file FILE)"
+    ),
     "cli.checks_empty": "третья проверка пуста: принципов с check: true нет ({depot2} principles checks)",
     "in.cli.principle_letter": r"а",
     "cli.no_principle": "принципа {n} нет в третьей проверке; есть: {labels} ({depot2} principles checks)",
@@ -825,7 +845,12 @@ MESSAGES = {
     "cli.mark_by_hand": "{ref}: принцип {label} — {mark} вручную",
     "cli.track_reopened": "{track} открыт снова: он в списках и берёт новые вагоны",
     "cli.mark_by_hand_line": "{ref}: принцип {label} — {mark} вручную: {line}",
-    "cli.line_pr_only": "--line и --pr — только с отметкой (N MARK) или с --from-pr",
+    "cli.line_pr_only": "--line, --why и --pr — только с отметкой (N MARK) или с --from-pr",
+    "cli.check_agent_file": "--agent AG и --file FILE — вместе, без --line, --pr и --why",
+    "cli.check_file_unread": "{path}: не прочитан ({error})",
+    "cli.hand_needs_why": (
+        "отметка вручную — слово владельца: главнее строки PR и проверяющего, поэтому с причиной — {cmd}"
+    ),
     "cli.train_waits": "ждёт: {name} «{title}» — {why}",
     "cli.train_added": "{name} added (position {n}, «дизайн», {prio})",
     "cli.web_port": "error: {name} web: порт {port} не открыть: {err}",
@@ -873,8 +898,9 @@ MESSAGES = {
         "поезд в «имплементации», в пределах его путей)"
     ),
     "cli.help.car_check": (
-        "его отметки по принципам: напечатать; --from-pr читает «Проверку по принципам» его PR; N MARK ставит одну "
-        "вручную (главнее строки PR)"
+        "его отметки по принципам: напечатать; --from-pr читает «Проверку по принципам» его PR; --agent AG --file "
+        "FILE подаёт отметки свежего проверяющего (этап «проверка»); N MARK --why ставит одну вручную (слово "
+        "владельца: главнее строки PR и проверяющего)"
     ),
     "cli.help.check_rest": "номер принципа и ок | не касается | нарушен (ok, n/a, bad)",
     "cli.help.trains": (
@@ -896,7 +922,7 @@ MESSAGES = {
         "требует DoR"
     ),
     "cli.help.needs_why": "почему, например «схема данных»",
-    "cli.help.board_view": "stack: вид стека (сборка, приёмка, в очереди, очередь): stack --md",
+    "cli.help.board_view": "stack: вид стека (сборка, документация, проверка, приёмка, в очереди, очередь): stack --md",
     "cli.help.repair": (
         "брак и рекламации: рекламация на вагон в продакшене и его вагон ремонта (repair add --of …), виновник, "
         "найденный позже (repair link)"
@@ -910,13 +936,14 @@ MESSAGES = {
     ),
     "cli.help.agents_start": (
         "ворота (роль и этап вагона, стоп окна расхода, один живой агент на вагон; сборка — её путь или DoR, затем "
-        "на путь; документация — этап «документация», на пути сборки), затем ag-NNNN: id, первая строка; затем папка "
-        "прогона (artifacts.dir) и правила сборщиков (rules.files), чтобы отдать прогону"
+        "на путь; документация — этап «документация», на пути сборки; проверка — этап «проверка», вагон с PR, новый "
+        "запуск), затем ag-NNNN: id, первая строка; затем папка прогона (artifacts.dir) и правила сборщиков "
+        "(rules.files), чтобы отдать прогону; у проверки — её PR, голова, бриф, строки автора, принципы и как подать"
     ),
     "cli.help.agents_role": (
         "этапы, которые она берёт: sketch — тележка, эскиз; plan — эскиз, проект; build — свой вагон на пути или на "
         "путь через DoR; docs — документация (на пути сборки: сначала car stage REF docs); mergefix — приёмка, в "
-        "очереди"
+        "очереди; check — проверка (новый запуск: только agents start)"
     ),
     "cli.help.agents_by": "кто запускает (по умолчанию orchestrator)",
     "cli.help.agents_stop_by": "кто останавливает (по умолчанию orchestrator)",
@@ -1156,6 +1183,9 @@ MESSAGES = {
     "cli.arg.tracks.car.uncarry.by": "кто расцепляет (история это хранит)",
     "cli.arg.tracks.car.check.ref": "tr-NNNN:N или объект стека st-NNNN (вагона, иначе его собственный)",
     "cli.arg.tracks.car.check.line": "слова отметки (как сделано; что нарушено и что взамен)",
+    "cli.arg.tracks.car.check.why": "почему отметка вручную (обязательно с N MARK): её хранит строка истории",
+    "cli.arg.tracks.car.check.agent": "запуск проверяющего (ag-NNNN, роль check), который подаёт отметки из --file",
+    "cli.arg.tracks.car.check.file": "файл проверяющего: раздел «Проверка по принципам», читается как в теле PR",
     "cli.arg.tracks.car.check.from-pr": "прочитать раздел PR в отметки",
     "cli.arg.tracks.car.check.pr": "с --from-pr: этот PR вместо PR вагона",
     "cli.cmd.track": "один трек: его вагоны",
@@ -1756,6 +1786,8 @@ MESSAGES = {
     "config.slots": "{name}.slots и {name}.queue_max должны быть >= 0",
     "config.gates": "gates.{name}: неизвестные {bad} (известные: {known})",
     "config.checks_since": "gates.checks_since — день, YYYY-MM-DD (получено {got})",
+    "config.principles_since": "gates.principles_since — день, YYYY-MM-DD (получено {got})",
+    "config.principles_by": "gates.principles_by — author или check (получено {got})",
     "config.mtok_per_pct": "usage.mtok_per_pct должен быть числом > 0 (MTok в 1% окна расхода)",
     "config.usd_per_mtok": "usage.usd_per_mtok должен быть числом > 0 (≈$ CLI за MTok)",
     "config.mtok": "{name} должен быть числом MTok > 0",
@@ -1823,6 +1855,7 @@ MESSAGES = {
     "stage.project": "проект",
     "stage.build": "сборка",
     "stage.docs": "документация",
+    "stage.check": "проверка",
     "stage.acceptance": "приёмка",
     "stage.queued": "в очереди",
     "stage.rolling": "в пути",
@@ -1835,6 +1868,9 @@ MESSAGES = {
     "stage_means.project": "сверка с кодом, поездами и принципами",
     "stage_means.build": "агент, ветка, PR",
     "stage_means.docs": "доки к изменению: README, справка, карты модулей",
+    "stage_means.check": (
+        "свежий агент ставит отметки приоритета 1 по собственным изменениям PR (gates.principles_by)"
+    ),
     "stage_means.acceptance": "PR ждёт владельца (пост-стек)",
     "stage_means.queued": "мердж-очередь",
     "stage_means.rolling": "смерджен, выкатывается",
@@ -1843,6 +1879,8 @@ MESSAGES = {
     "stages.move_note.build_queued": "«мердж» владельца прямо из сборки (запаркованный PR, PR на пути)",
     "stages.move_note.build_arrived": "без PR: сдан, выкатывать нечего",
     "stages.move_note.build_docs": "документация: необязательный этап, держит путь сборки (car stage)",
+    "stages.move_note.to_check": "проверка: свежий агент ставит отметки по принципам; держит путь сборки (car stage)",
+    "stages.move_note.check_build": "из проверки назад в сборку: причина — строка проверяющего",
     "stages.move_note.docs_queued": "«мердж» владельца прямо из документации (PR на пути)",
     "stages.move_note.queued_docs": "снят с мердж-очереди назад в документацию, откуда встал",
     "stages.move_note.acceptance_rolling": "смерджен мимо мердж-очереди",
@@ -1891,6 +1929,8 @@ MESSAGES = {
     "stages.next_line": "Дальше: {hint}.",
     "stages.force_needs_why": "--force — только с причиной: --why «…»",
     "stages.docs_needs_slot": "{ref}: «документация» держит путь сборки, а {obj} не на пути; сначала на путь: {cmd}",
+    "stages.check_needs_slot": "{ref}: «проверка» держит путь сборки, а {obj} не на пути; сначала на путь: {cmd}",
+    "stages.check_needs_pr": "{ref}: проверка читает изменения PR, а у вагона нет PR: {cmd}",
     "stages.owned_by_command": "{ref}: «{cur}» → «{to}» делает команда, не car stage: {cmd}",
     "stages.left_no_asks": "{ref} вышел из стека: вопросы и отметка проекта — только у живого вагона",
     "stages.empty_question": "вопрос пустой",
@@ -2091,8 +2131,9 @@ MESSAGES = {
     "tracks.by_cars": "(по вагонам ≈ {sum})",
     "tracks.dropped_n": "(+{n} снят)",
     "tracks.stage_legend": (
-        "Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → в очереди → в пути "
-        "→ прибыл, или списан; документация — `{depot2} car stage tr-…:N docs`, нужна ли — "
+        "Этап: тележка → эскиз → (проект) → сборка → (документация) → (проверка) → приёмка → в очереди "
+        "→ в пути → прибыл, или списан; проверка — `{depot2} car stage tr-…:N check` (gates.principles_by: "
+        "check); документация — `{depot2} car stage tr-…:N docs`, нужна ли — "
         "`tracks car set --docs yes|no` или строка эскиза «Документация: нужна»; история — "
         "`{depot2} car show tr-…:N`."
     ),
@@ -2361,8 +2402,10 @@ MESSAGES = {
         "если свободного пути нет)"
     ),
     "stack.stage_legend": (
-        "Этап: тележка → эскиз → (проект) → сборка → (документация) → приёмка → в очереди → в пути → "
-        "прибыл, или списан; документация держит путь сборки, а вагон, которому она нужна (`tracks "
+        "Этап: тележка → эскиз → (проект) → сборка → (документация) → (проверка) → приёмка → в очереди → "
+        "в пути → прибыл, или списан; документация и проверка держат путь сборки; при `gates.principles_by: "
+        "check` вагон идёт в приёмку только через проверку (`{depot2} car stage ID check`, отметки свежего "
+        "агента); вагон, которому нужна документация (`tracks "
         "car set --docs yes` или строка эскиза «Документация: нужна»), идёт в приёмку только через "
         "неё (`{depot2} car stage ID docs`); история — `{depot2} car show ID`."
     ),
@@ -2909,7 +2952,8 @@ MESSAGES = {
         "Оценка по принципам (`{depot2} tracks car check <вагон>`): приоритет 1 — ворота (у каждого строка, "
         "ни один не «нарушен»: иначе `stack post` и `merge add` не пускают); приоритет 2 — балл вагона: "
         "ок +1, не касается 0, нарушен -1; нет строки — «не проверен». Источник — раздел «{section}» в "
-        "теле PR."
+        "теле PR; при `gates.principles_by: check` приоритет 1 считается по отметкам свежего проверяющего "
+        "(этап «проверка»), они видны рядом с авторскими; отметка вручную (--why) — слово владельца."
     ),
     "marks.gate_missing": "нет строки — {labels}",
     "marks.gate_bad": "нарушен — {labels}",
@@ -2950,6 +2994,71 @@ MESSAGES = {
     "marks.read_repeats": "  номер дважды: {labels} — считается худшая отметка",
     "marks.read_unknown": "  таких принципов в третьей проверке нет: {labels}",
     "marks.read_hand_kept": "  отметки вручную главнее строк PR: {labels}",
+    "marks.gate_check_stage": "сначала этап «{check}»",
+    "marks.gate_no_check": "проверки ещё нет (свежий агент: {depot2} agents start REF --role check)",
+    "marks.gate_check_unread": "проверку {id} не сравнить с PR сейчас: {error}",
+    "marks.gate_stale": "проверка {id} устарела: собственные изменения PR поменялись ({head} → {now})",
+    "marks.by_check": " (проверка {id})",
+    "marks.cell_hand": ", вручную: {labels}",
+    "marks.check_none": "Проверка: ещё нет (этап «{check}», свежий агент).",
+    "marks.check_state_stale": "устарела",
+    "marks.check_state_counts": "засчитана в приоритете 1",
+    "marks.check_state_beside": "рядом с авторскими (gates.principles_by: author)",
+    "marks.check_line": "Проверка: {id}, {at}, PR #{pr} на {head} — {state}.",
+    "marks.md_by_check": (
+        "Приоритет 1 считается по отметкам проверяющего (gates.principles_by: check); строки автора дают балл."
+    ),
+    "marks.md_by_author": (
+        "Приоритет 1 считается по строкам автора (gates.principles_by: author); отметки проверяющего — рядом."
+    ),
+    "marks.md_header_two": "| Принцип | Приоритет | Автор | Проверяющий | Засчитано | ≠ |",
+    "marks.md_differ": "Расходятся (≠): {labels}.",
+    "marks.line_two": " · автор {author} · проверяющий {checker}",
+    "checks.diff_unread": "gh pr diff {n}: {error}",
+    "checks.not_check_run": "{id} — запуск роли «{role}» на {car}, а не проверка {ref}",
+    "checks.no_run": "к {id} не привязан запуск: сначала {cmd} (депо проверяет, что запуск новый для вагона)",
+    "checks.worked_self": "{id} сам работал над {car} в роли «{role}»",
+    "checks.run_worked": "его запуск {run} работал над {car} в роли «{role}» ({id})",
+    "checks.started_before": "{id} запущен раньше, чем вагон пришёл на проверку ({at}): новая проверка — новым агентом",
+    "checks.start_unread": (
+        "PR #{pr}: голова и изменения не прочитаны ({error}); их прочтут, когда отметки будут поданы"
+    ),
+    "checks.start_head": (
+        "Проверить PR #{pr} ({repo}), голова {head}: его собственные изменения против базы — по брифу и принципам ниже."
+    ),
+    "checks.start_diff": "Изменения: `{cmd}` (новый коммит с кодом делает проверку устаревшей; влитая база — нет).",
+    "checks.start_brief": "Бриф вагона: {path}",
+    "checks.start_no_brief": "У вагона нет брифа: что он делает — по заголовку и телу PR.",
+    "checks.start_carries": (
+        "Паровоз: тянет {cars}; заголовок с номером вагона и своим разделом даёт отметки этому вагону, иначе "
+        "раздел файла — общий для всех."
+    ),
+    "checks.start_author": "Строки автора (раздел «{section}» в PR, {n}): видны рядом с вашими; ворота считают ваши.",
+    "checks.start_principles": "Третья проверка (`{depot2} principles checks`):",
+    "checks.start_file": "Подать отметки: {cmd} — в FILE раздел «{section}», по строке на принцип: {format}",
+    "checks.start_fresh": (
+        "Свежая проверка: читать изменения, бриф и принципы; отчёт сборщика и файлы его прогона в неё не входят."
+    ),
+    "checks.file_rides": (
+        "{ref} едет с {lead}: его отметки приходят с проверкой паровоза (tracks car check {lead} --agent …)"
+    ),
+    "checks.file_stage": "{ref} на этапе «{stage}», а не «{check}»: проверку подают на её этапе",
+    "checks.no_pr": "у {ref} нет PR: проверять нечего",
+    "checks.not_fresh": "{id} не может проверять {ref}: {why}",
+    "checks.no_section": "в файле нет раздела «{section}» ({format})",
+    "checks.stale_already": (
+        "проверка уже устарела: собственные изменения PR поменялись с тех пор, как {id} получил голову "
+        "{head}; ворота её не возьмут — нужна новая проверка"
+    ),
+    "checks.stale_unread": "устарела ли проверка, сейчас не прочитано ({error}): прочтут ворота",
+    "checks.bind_unread": (
+        "PR #{pr}: изменения не прочитаны, а проверка привязывается к ним — ничего не подано ({error})"
+    ),
+    "checks.read_lines": "проверка {id}: раздел — строк {n} (ок {ok} · не касается {na} · нарушен {bad})",
+    "checks.back_why": "проверка {id}: нарушен — {lines}",
+    "checks.back": "{ref} → «{build}»: {why}",
+    "checks.back_refused": "{ref} назад в сборку не ушёл: {error}",
+    "checks.next_post": "ворота засчитывают проверку: дальше приёмка — {cmd}",
     "in.marks.section": r"проверка\s+по\s+принципам",
     "in.marks.sublabel": r"приоритет|ворота|балл",
     "in.marks.principle": r"принцип",
@@ -4692,6 +4801,9 @@ MESSAGES = {
     "web.marks.h_by": "откуда",
     "web.marks.p1": "1 — ворота",
     "web.marks.p2": "2 — балл",
+    "web.marks.h_author": "автор",
+    "web.marks.h_checker": "проверяющий",
+    "web.marks.h_counted": "засчитано",
     "web.panel.close": "закрыть",
     "web.panel.back_car": "← к вагону",
     "web.panel.back_agent": "← к агенту",

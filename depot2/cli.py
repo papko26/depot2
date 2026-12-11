@@ -1000,6 +1000,11 @@ def cmd_agents(state, cfg, a):
             print(t("cli.agent_rules", paths=", ".join(rules_shown)))
         for path, why in rules_not:
             print("⚠ " + t("cli.agent_rule_not", path=path, why=why))
+        if ag["role"] == "check":  # what the fresh agent checks and how it files its marks (checks.py)
+            from .checks import start_lines
+
+            for line in start_lines(state, cfg, ag, ags.check_given):
+                print(line)
         state.commit("team: agents start %s %s %s" % (ag["id"], ag["car"], ag["role"]))  # noqa: UP031
         return 0
     if act == "attach":
@@ -1566,14 +1571,30 @@ def cmd_tracks(state, cfg, a):
 
 
 def _cmd_check(state, cfg, a):
-    """`tracks car check REF [--from-pr] | REF N MARK [--line …]`: a car's marks by the principles (marks.py)."""
-    from . import marks
+    """`tracks car check REF [--from-pr] | REF N MARK --why … [--line …] | REF --agent ag-NNNN --file FILE`: a car's
+    marks by the principles (marks.py), the checker's (checks.py).
+    """
+    from . import checks, marks
 
-    if a.from_pr and a.rest:
+    if sum(map(bool, (a.from_pr, a.rest, a.agent or a.file))) > 1:
         raise ValueError(t("cli.check_either"))
     car, rec = marks.holder(state, cfg, a.ref)
     ref = car.car_ref or a.ref
-    if a.from_pr:
+    side = None
+    if a.agent or a.file:
+        if not (a.agent and a.file) or a.line or a.pr or a.why:
+            raise ValueError(t("cli.check_agent_file"))
+        try:
+            with open(os.path.expanduser(a.file), encoding="utf-8") as f:
+                body = f.read()
+        except OSError as e:
+            raise ValueError(t("cli.check_file_unread", path=a.file, error=e.strerror or e)) from e
+        done = checks.file(state, cfg, a.ref, a.agent, body)
+        for line in done["lines"]:
+            print(line)
+        wrote, ref = True, done["ref"]
+        what = f"check {a.agent}"
+    elif a.from_pr:
         pr = a.pr or next((r.get("pr") for r in car.recs() if r.get("pr")), None)
         if not pr and car.car is not None and car.car.get("in"):  # a pulled car's PR is its locomotive's
             pr = (car.tracks.lead_of(car.car)[1] or {}).get("pr")
@@ -1587,6 +1608,7 @@ def _cmd_check(state, cfg, a):
         if reading.error:
             raise ValueError(reading.error)
         wrote = reading.save("tracks car check")
+        side = reading.side
         what = f"PR #{pr}"
     elif a.rest:
         pl = marks.plist(state, cfg)
@@ -1599,8 +1621,10 @@ def _cmd_check(state, cfg, a):
         mark = marks.mark_of(word)
         if mark is None:
             raise ValueError(t("cli.bad_mark", word=word))
-        new = marks.by_hand(rec.get("marks"), label, mark, a.line)
-        marks.save(state, cfg, a.ref, new, by="tracks car check", hand=label, mark=mark, line=a.line)
+        if not (a.why or "").strip():  # the owner's word: it beats the PR's line and the checker's, so it says why
+            raise ValueError(t("cli.hand_needs_why", cmd=i18n.command(f"tracks car check {ref} {n} {word} --why «…»")))
+        new = marks.by_hand(rec.get("marks"), label, mark, a.line, why=a.why)
+        marks.save(state, cfg, a.ref, new, by="tracks car check", hand=label, mark=mark, line=a.line, why=a.why)
         wrote = True
         what = f"{label} {marks.MARK_LABELS[mark]}"
         print(
@@ -1609,12 +1633,14 @@ def _cmd_check(state, cfg, a):
             else t("cli.mark_by_hand", ref=ref, label=label, mark=marks.MARK_LABELS[mark])
         )
     else:
-        if a.line or a.pr:
+        if a.line or a.pr or a.why:
             raise ValueError(t("cli.line_pr_only"))
         wrote = False
     car, rec = marks.holder(state, cfg, a.ref)
+    if side is None or side.get("stage") != car.stage():  # the reading's (it read the PR's changes), else the views'
+        side = checks.side(cfg, car.recs(), car.stage(), rec)
     print()
-    print(marks.md(ref, marks.of(rec, marks.plist(state, cfg))), end="")
+    print(marks.md(ref, marks.of(rec, marks.plist(state, cfg), side)), end="")
     if wrote:
         state.commit(f"team: tracks car check {ref} ({what})")
     return 0
@@ -2776,8 +2802,11 @@ def build_parser():
     c.add_argument("ref", help=t("cli.arg.tracks.car.check.ref"))
     c.add_argument("rest", nargs="*", metavar="N MARK", help=t("cli.help.check_rest"))
     c.add_argument("--line", help=t("cli.arg.tracks.car.check.line"))
+    c.add_argument("--why", help=t("cli.arg.tracks.car.check.why"))
     c.add_argument("--from-pr", action="store_true", help=t("cli.arg.tracks.car.check.from-pr"))
     c.add_argument("--pr", type=int, help=t("cli.arg.tracks.car.check.pr"))
+    c.add_argument("--agent", metavar="AG", help=t("cli.arg.tracks.car.check.agent"))
+    c.add_argument("--file", metavar="FILE", help=t("cli.arg.tracks.car.check.file"))
     p.set_defaults(fn=cmd_tracks, mutates=False)
 
     p = sub.add_parser("track", help=t("cli.cmd.track"))

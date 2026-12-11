@@ -28,9 +28,9 @@ def parse_ts(text):
 
 
 SCHEMA = 1
-ROLES = ("sketch", "plan", "build", "docs", "mergefix")
+ROLES = ("sketch", "plan", "build", "docs", "mergefix", "check")
 ROLE_LABELS = i18n.Labels("agents.role", ROLES)
-# The stages a role may start from (build and docs: their own rules, above).
+# The stages a role may start from (build, docs and check: their own rules, agents.py `start_unmet`).
 ROLE_STAGES = {"sketch": ("bogie", "sketch"), "plan": ("sketch", "project"), "mergefix": ("acceptance", "queued")}
 STATES = ("working", "silent", "background", "waiting", "paused", "finished", "stopped", "unattached", "lost")
 STATE_LABELS = i18n.Labels("agents.state", STATES)

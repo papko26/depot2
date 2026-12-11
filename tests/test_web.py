@@ -987,9 +987,9 @@ class WebTest(WebBase):
             (j["name"], j["repo"], j["route"][0], j["route"][-1]),
             ("depot2", "example-org/example-project", "bogie", "arrived"),
         )
-        self.assertEqual(len(j["stages"]), 10)
-        self.assertEqual(j["route"][3:6], ["build", "docs", "acceptance"])
-        self.assertEqual(j["moves"]["docs"], ["acceptance", "queued", "build", "scrapped"])
+        self.assertEqual(len(j["stages"]), 11)
+        self.assertEqual(j["route"][3:7], ["build", "docs", "check", "acceptance"])
+        self.assertEqual(j["moves"]["docs"], ["acceptance", "check", "queued", "build", "scrapped"])
         c = j["code"]  # the code that serves it: the page's header shows it
         self.assertEqual(sorted(c), ["broken", "commit", "date", "dirty", "pid", "stamp", "started"])
         self.assertEqual((c["stamp"], c["pid"], c["broken"]), (webui.code_stamp(), os.getpid(), None))
@@ -1306,10 +1306,22 @@ class WebFrameTest(WebBase):
         shapes = re.findall(r"\.s-([a-z]+) \{ --c: var\(--st-\1\); --shape: ([^;]+);", self.css)
         self.assertEqual(
             [k for k, _ in shapes],
-            ["bogie", "sketch", "project", "build", "docs", "acceptance", "queued", "rolling", "arrived", "scrapped"],
+            [
+                "bogie",
+                "sketch",
+                "project",
+                "build",
+                "docs",
+                "check",
+                "acceptance",
+                "queued",
+                "rolling",
+                "arrived",
+                "scrapped",
+            ],
         )
         self.assertEqual(
-            len({v for k, v in shapes if k != "bogie"}), 9
+            len({v for k, v in shapes if k != "bogie"}), 10
         )  # the bogie: a ring, the build's circle hollowed
         self.assertIn("--dot: radial-gradient(", next(x for x in self.css.split("\n") if x.startswith(".s-bogie")))
         self.assertNotIn("stage-badge", self.html)

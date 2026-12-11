@@ -730,7 +730,7 @@ class JsonTest(AgentsBase):
         self.assertEqual(rc, 0, err)
         j = json.loads(out)
         self.assertEqual((j["v"], j["all"], j["silent_min"], j["stop_at"]), (1, False, 20, 0.9))
-        self.assertEqual([r["role"] for r in j["roles"]], ["sketch", "plan", "build", "docs", "mergefix"])
+        self.assertEqual([r["role"] for r in j["roles"]], ["sketch", "plan", "build", "docs", "mergefix", "check"])
         a = j["agents"][0]
         for k in (
             "id",

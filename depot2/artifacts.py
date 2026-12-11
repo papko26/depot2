@@ -32,7 +32,7 @@ RE_NAME = re.compile(r"^(?:[A-Za-z0-9_.]+-)*?(tr-\d{4})-(.+)$")
 # anything; one that is there keeps its own mode.
 MODE = 0o700
 # A run's folder: the car's branch, a sketch's and a plan's with their word first (their files apart from the build's).
-PREFIX = {"sketch": "sketch-", "plan": "plan-"}
+PREFIX = {"sketch": "sketch-", "plan": "plan-", "check": "check-"}  # a check's folder is its own, not the build's
 RE_UNSAFE = re.compile(r"[^A-Za-z0-9._+=@-]+")
 RE_REF = re.compile(r"^(?:tr-\d{4}:.+|st-\d{4})$")
 

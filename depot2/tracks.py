@@ -267,10 +267,10 @@ class Tracks:
         return self._plist
 
     def verdict(self, c):
-        """The verdict on a car's marks by the principles (marks.py)."""
+        """The verdict on a car's marks by the principles (marks.py), with its checker's side by its stage."""
         from . import marks
 
-        return marks.of(c, self.plist)
+        return marks.of_car(self.cfg, c, self.plist, [c], self.stage_of(c))
 
     def marks_lines(self, cars):
         """Under a track's or a train's table: the cars' marks by the principles — those with marks, and those whose

@@ -767,6 +767,8 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                         ref=ref,
                     )
                 )
+        elif role == "check":  # a fresh run at the stage «check», on a car with a PR (checks.py); it takes no slot
+            unmet["role"] += self.check_unmet(c, ref, stage, me)
         elif stage not in ROLE_STAGES[role]:
             unmet["role"].append(
                 t(
@@ -779,6 +781,29 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         unmet["window"] = self.window_unmet(usage)
         unmet["agent"] = self.agent_unmet(ref, me)
         return unmet, to_slot
+
+    def check_unmet(self, c, ref, stage, me=None):
+        """The role `check`'s own gate: a new record (`agents start`, never a run's new role or a car in its queue), a
+        car of its own (a pulled car is checked in its locomotive's check), at the stage «check», with a PR.
+        """
+        if me is not None:
+            return [t("agents.check_own_run", ref=ref, cmd=i18n.command(f"agents start {ref} --role check"))]
+        if c.get("in"):
+            return [t("agents.check_rides", ref=ref, lead=c["in"])]
+        out = []
+        if stage != "check":
+            out.append(
+                t(
+                    "agents.role_check_stage",
+                    role=ROLE_LABELS["check"],
+                    stage=stage_labels.stage_name(stage),
+                    check=stage_labels.stage_name("check"),
+                    ref=ref,
+                )
+            )
+        if not self.branch_of(c)[1]:
+            out.append(t("agents.check_no_pr", ref=ref))
+        return out
 
     def usage_now(self, usage):
         """The usage window for a gate: --usage when given (it beats the reading), else agents.usage_cmd's reading
@@ -891,6 +916,8 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                         ref=ref,
                     )
                 )
+        elif role == "check":  # a check is a run of its own (`agents start`), never a car given to a run
+            out["role"] += self.check_unmet(c, ref, stage, me=True)
         elif stage not in ROLE_STAGES[role]:
             out["role"].append(
                 t(
@@ -956,7 +983,14 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
 
         model, effort, self.model_from = run_model(c, role, self.cfg)  # what it is run with: printed, in the history
         ag.update({k: v for k, v in (("model", model), ("effort", effort)) if v})
-        if c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
+        self.check_given = None
+        if role == "check":  # what it checks: the PR, its head and its own changes now (checks.py); no queue of cars
+            from .checks import start_check
+
+            ag["check"], body, warn = start_check(self.state, self.cfg, c, ref)
+            self.lines += ["⚠ " + w for w in warn]
+            self.check_given = body
+        elif c.get("carries"):  # a locomotive: the cars it pulls are its run's queue, in order
             ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
         self.worktree_made = self.make_worktree(ag, c, role)
@@ -984,6 +1018,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             model_from=self.model_from if ag.get("model") else None,
             effort=ag.get("effort"),
             queue=[e["car"] for e in ag.get("queue") or ()] or None,
+            check=ag.get("check"),
         )
         return ag
 
@@ -1108,6 +1143,14 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             return ag
         took = None
         for other in self.data["agents"]:
+            if (
+                other is not ag
+                and ag["role"] == "check"
+                and (other.get("agent_id") == agent_id or other.get("transcript") == path)
+            ):
+                raise AgentError(
+                    t("agents.check_run_new", run=agent_id, id=other["id"], car=other["car"], ref=ag["car"])
+                )
             if (
                 other is ag
                 or other.get("run_to")

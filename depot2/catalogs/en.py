@@ -442,8 +442,8 @@ MESSAGES = {
     "board.where_in_merge": "merge queue {id}",
     "board.gate_passed": "{name} passed",
     "board.summary": (
-        "Board (`{depot2} board`): {counts}; the stack is a view of it: build, docs, acceptance, queued "
-        "and the stack queue."
+        "Board (`{depot2} board`): {counts}; the stack is a view of it: build, docs, check, acceptance, "
+        "queued and the stack queue."
     ),
     # --- returns and claims (claims.py) ---
     "claims.what.car": "a car",
@@ -532,6 +532,7 @@ MESSAGES = {
     "agents.role.build": "build",
     "agents.role.docs": "docs",
     "agents.role.mergefix": "merge fix",
+    "agents.role.check": "check",
     "agents.state.working": "working",
     "agents.state.silent": "silent",
     "agents.state.background": "awaits background",
@@ -579,6 +580,22 @@ MESSAGES = {
     "agents.role_docs_stage": (
         "role «{role}»: the car is on the stage «{stage}», and the role takes the stage "
         "«{docs}» (it holds the build's line): {depot2} car stage {ref} docs"
+    ),
+    "agents.role_check_stage": (
+        "role «{role}»: the car is on the stage «{stage}», and the role takes the stage «{check}» (after the "
+        "build, on its line): {depot2} car stage {ref} check"
+    ),
+    "agents.check_own_run": (
+        "role «check» on {ref}: a check is a fresh run of its own, never a run's new role or a car in its queue — {cmd}"
+    ),
+    "agents.check_rides": (
+        "role «check»: {ref} rides {lead}, and a pulled car is checked in its locomotive's check: {depot2} "
+        "agents start {lead} --role check"
+    ),
+    "agents.check_no_pr": "role «check»: {ref} has no PR — nothing to check",
+    "agents.check_run_new": (
+        "the run {run} is held by {id} ({car}): a check of {ref} is a new run, never one another record had "
+        "(a build's, a docs', a merge fix's resumed)"
     ),
     "agents.role_docs_slot": (
         "role «{role}»: the stage «{docs}» holds the build's line, and {st} is not on a line; "
@@ -837,7 +854,10 @@ MESSAGES = {
     "cli.agent_hand_fresh": (
         "the hand-over for a fresh agent (start it with this text, then {depot2} agents attach {id} <run id>):"
     ),
-    "cli.check_either": "either --from-pr (the PR's lines) or one mark by hand (N ok|n/a|bad)",
+    "cli.check_either": (
+        "one at a time: --from-pr (the PR's lines), a mark by hand (N ok|n/a|bad --why …) or the checker's "
+        "file (--agent AG --file FILE)"
+    ),
     "cli.checks_empty": "the third check is empty: no principles with check: true ({depot2} principles checks)",
     "in.cli.principle_letter": r"[a-z]",
     "cli.no_principle": "no principle {n} in the third check; there are: {labels} ({depot2} principles checks)",
@@ -846,7 +866,12 @@ MESSAGES = {
     "cli.mark_by_hand": "{ref}: principle {label} — {mark} by hand",
     "cli.track_reopened": "{track} reopened: back in the lists, it takes new cars",
     "cli.mark_by_hand_line": "{ref}: principle {label} — {mark} by hand: {line}",
-    "cli.line_pr_only": "--line and --pr go only with a mark (N MARK) or with --from-pr",
+    "cli.line_pr_only": "--line, --why and --pr go only with a mark (N MARK) or with --from-pr",
+    "cli.check_agent_file": "--agent AG and --file FILE go together, without --line, --pr or --why",
+    "cli.check_file_unread": "{path}: not read ({error})",
+    "cli.hand_needs_why": (
+        "a mark by hand is the owner's word: it beats the PR's line and the checker's, so it says why — {cmd}"
+    ),
     "cli.train_waits": "waits: {name} «{title}» — {why}",
     "cli.train_added": "{name} added (position {n}, «design», {prio})",
     "cli.web_port": "error: {name} web: cannot open the port {port}: {err}",
@@ -892,8 +917,9 @@ MESSAGES = {
         "live train: its train in «implementation», within its lines)"
     ),
     "cli.help.car_check": (
-        "its marks by the principles: print them; --from-pr reads its PR's «Principles check»; N "
-        "MARK sets one by hand (it wins over the PR's line)"
+        "its marks by the principles: print them; --from-pr reads its PR's «Principles check»; --agent AG "
+        "--file FILE files a fresh checker's marks (stage «check»); N MARK --why sets one by hand (the "
+        "owner's word: it wins over the PR's line and the checker's)"
     ),
     "cli.help.check_rest": "a principle's number and ok | n/a | bad",
     "cli.help.trains": (
@@ -918,7 +944,7 @@ MESSAGES = {
         "L is by itself): the DoR asks for it"
     ),
     "cli.help.needs_why": "why, e.g. «data schema»",
-    "cli.help.board_view": "stack: the stack's view (build, acceptance, queued, the queue): stack --md",
+    "cli.help.board_view": "stack: the stack's view (build, docs, check, acceptance, queued, the queue): stack --md",
     "cli.help.repair": (
         "defects and claims: a claim on a car on production and its repair car (repair add --of …), "
         "its culprit found later (repair link)"
@@ -933,13 +959,14 @@ MESSAGES = {
     "cli.help.agents_start": (
         "the gates (the role and the car's stage, the usage window's stop, one live agent per "
         "car; a build: its line or the DoR, then onto a line; docs: the stage «docs», on the "
-        "build's line), then ag-NNNN: its id, the first line; then the run's folder "
-        "(artifacts.dir) and the builders' rules (rules.files) to hand to the run"
+        "build's line; check: the stage «check», a car with a PR, a new run), then ag-NNNN: its id, the "
+        "first line; then the run's folder (artifacts.dir) and the builders' rules (rules.files) to hand to "
+        "the run; a check's: its PR, head, brief, the author's lines, the principles and how to file"
     ),
     "cli.help.agents_role": (
         "the stages it takes: sketch — bogie, sketch; plan — sketch, project; build — its car on "
         "a line, or onto one through the DoR; docs — docs (on the build's line: car stage REF "
-        "docs first); mergefix — acceptance, queued"
+        "docs first); mergefix — acceptance, queued; check — check (a new run: agents start only)"
     ),
     "cli.help.agents_by": "who starts it (default: orchestrator)",
     "cli.help.agents_stop_by": "who stops it (default: orchestrator)",
@@ -1179,6 +1206,9 @@ MESSAGES = {
     "cli.arg.tracks.car.uncarry.by": "who uncouples it (the history keeps it)",
     "cli.arg.tracks.car.check.ref": "tr-NNNN:N, or a stack object st-NNNN (its car's, else its own)",
     "cli.arg.tracks.car.check.line": "the mark's words (how it is done; what is broken and what instead)",
+    "cli.arg.tracks.car.check.why": "why the mark by hand (required with N MARK): its history row keeps it",
+    "cli.arg.tracks.car.check.agent": "the checker's run (ag-NNNN, role check) that files the marks of --file",
+    "cli.arg.tracks.car.check.file": "the checker's file: its section «Principles check», read as a PR body's",
     "cli.arg.tracks.car.check.from-pr": "read the PR's section into the marks",
     "cli.arg.tracks.car.check.pr": "with --from-pr: this PR instead of the car's",
     "cli.cmd.track": "one track: its cars",
@@ -1786,6 +1816,8 @@ MESSAGES = {
     "config.slots": "{name}.slots and {name}.queue_max must be >= 0",
     "config.gates": "gates.{name}: unknown {bad} (known: {known})",
     "config.checks_since": "gates.checks_since must be a day, YYYY-MM-DD (got {got})",
+    "config.principles_since": "gates.principles_since must be a day, YYYY-MM-DD (got {got})",
+    "config.principles_by": "gates.principles_by is author or check (got {got})",
     "config.mtok_per_pct": "usage.mtok_per_pct must be a number > 0 (MTok in 1% of the usage window)",
     "config.usd_per_mtok": "usage.usd_per_mtok must be a number > 0 (the CLI's ≈$ per MTok)",
     "config.mtok": "{name} must be a number of MTok > 0",
@@ -1857,6 +1889,7 @@ MESSAGES = {
     "stage.project": "project",
     "stage.build": "build",
     "stage.docs": "docs",
+    "stage.check": "check",
     "stage.acceptance": "acceptance",
     "stage.queued": "queued",
     "stage.rolling": "rolling",
@@ -1870,6 +1903,9 @@ MESSAGES = {
     "stage_means.project": "checked against the code, the trains and the principles",
     "stage_means.build": "an agent, a branch, a PR",
     "stage_means.docs": "the docs of the change: the README, the help, the module maps",
+    "stage_means.check": (
+        "a fresh agent marks the priority 1 principles by the PR's own changes (gates.principles_by)"
+    ),
     "stage_means.acceptance": "the PR waits for the owner (the post-stack)",
     "stage_means.queued": "the merge queue",
     "stage_means.rolling": "merged, rolling out",
@@ -1878,6 +1914,8 @@ MESSAGES = {
     "stages.move_note.build_queued": "the owner's «merge» straight from the build (a parked PR, a PR on a line)",
     "stages.move_note.build_arrived": "no PR: handed in, nothing to roll out",
     "stages.move_note.build_docs": "docs: an optional stage, it holds the build's line (car stage)",
+    "stages.move_note.to_check": "check: a fresh agent marks the principles; it holds the build's line (car stage)",
+    "stages.move_note.check_build": "back from the check to the build: the reason is the checker's line",
     "stages.move_note.docs_queued": "the owner's «merge» straight from the docs (a PR on a line)",
     "stages.move_note.queued_docs": "taken off the merge queue back into the docs, where it came from",
     "stages.move_note.acceptance_rolling": "merged past the merge queue",
@@ -1926,6 +1964,8 @@ MESSAGES = {
     "stages.next_line": "Next: {hint}.",
     "stages.force_needs_why": "--force needs a reason: --why «…»",
     "stages.docs_needs_slot": "{ref}: «docs» holds the build's line, and {obj} is on no line; onto a line first: {cmd}",
+    "stages.check_needs_slot": "{ref}: «check» holds the build's line, and {obj} is on no line; onto a line first: {cmd}",
+    "stages.check_needs_pr": "{ref}: a check reads the PR's own changes, and the car has no PR: {cmd}",
     "stages.owned_by_command": "{ref}: «{cur}» → «{to}» is made by a command, not car stage: {cmd}",
     "stages.left_no_asks": "{ref} left the stack: questions and the project mark are a live car's only",
     "stages.empty_question": "the question is empty",
@@ -2129,8 +2169,9 @@ MESSAGES = {
     "tracks.by_cars": "(by the cars ≈ {sum})",
     "tracks.dropped_n": "(+{n} dropped)",
     "tracks.stage_legend": (
-        "Stage: bogie → sketch → (project) → build → (docs) → acceptance → queued → rolling → "
-        "arrived, or scrapped; docs — `{depot2} car stage tr-…:N docs`, whether they are needed — "
+        "Stage: bogie → sketch → (project) → build → (docs) → (check) → acceptance → queued → rolling "
+        "→ arrived, or scrapped; check — `{depot2} car stage tr-…:N check` (gates.principles_by: check); "
+        "docs — `{depot2} car stage tr-…:N docs`, whether they are needed — "
         "`tracks car set --docs yes|no` or the sketch's line «Docs: needed»; the history — "
         "`{depot2} car show tr-…:N`."
     ),
@@ -2409,8 +2450,10 @@ MESSAGES = {
         "head of the queue when no line is free)"
     ),
     "stack.stage_legend": (
-        "Stage: bogie → sketch → (project) → build → (docs) → acceptance → queued → rolling → "
-        "arrived, or scrapped; the docs hold the build's line, and a car that needs them (`tracks car "
+        "Stage: bogie → sketch → (project) → build → (docs) → (check) → acceptance → queued → rolling "
+        "→ arrived, or scrapped; the docs and the check hold the build's line; under `gates.principles_by: "
+        "check` a car goes to the acceptance only through the check (`{depot2} car stage ID check`, a fresh "
+        "agent's marks); a car that needs the docs (`tracks car "
         "set --docs yes` or the sketch's line «Docs: needed») goes to the acceptance only through "
         "them (`{depot2} car stage ID docs`); the history — `{depot2} car show ID`."
     ),
@@ -2970,7 +3013,8 @@ MESSAGES = {
         "Marks by the principles (`{depot2} tracks car check <car>`): priority 1 is the gates (a line for "
         "each, none «violated»: else `stack post` and `merge add` refuse); priority 2 is the car's score: "
         "ok +1, n/a 0, violated -1; no line — «not checked». The source: the section «{section}» of the "
-        "PR's body."
+        "PR's body; under `gates.principles_by: check` priority 1 counts a fresh checker's marks (the "
+        "stage «check»), shown beside the author's; a mark by hand (--why) is the owner's word."
     ),
     "marks.gate_missing": "no line — {labels}",
     "marks.gate_bad": "violated — {labels}",
@@ -3013,6 +3057,72 @@ MESSAGES = {
     "marks.read_repeats": "  a number twice: {labels} — the worse mark counts",
     "marks.read_unknown": "  not in the third check: {labels}",
     "marks.read_hand_kept": "  the marks by hand beat the PR's lines: {labels}",
+    "marks.gate_check_stage": "the stage «{check}» first",
+    "marks.gate_no_check": "no check yet (a fresh agent: {depot2} agents start REF --role check)",
+    "marks.gate_check_unread": "the check {id} not compared with the PR now: {error}",
+    "marks.gate_stale": "the check {id} is stale: the PR's own changes moved ({head} → {now})",
+    "marks.by_check": " (the check {id})",
+    "marks.cell_hand": ", by hand: {labels}",
+    "marks.check_none": "Check: none yet (the stage «{check}», a fresh agent).",
+    "marks.check_state_stale": "stale",
+    "marks.check_state_counts": "it counts for priority 1",
+    "marks.check_state_beside": "beside the author's (gates.principles_by: author)",
+    "marks.check_line": "Check: {id}, {at}, PR #{pr} at {head} — {state}.",
+    "marks.md_by_check": (
+        "Priority 1 counts the checker's marks (gates.principles_by: check); the author's lines give the score."
+    ),
+    "marks.md_by_author": (
+        "Priority 1 counts the author's lines (gates.principles_by: author); the checker's are shown beside."
+    ),
+    "marks.md_header_two": "| Principle | Priority | Author | Checker | Counted | ≠ |",
+    "marks.md_differ": "Differ (≠): {labels}.",
+    "marks.line_two": " · author {author} · checker {checker}",
+    "checks.diff_unread": "gh pr diff {n}: {error}",
+    "checks.not_check_run": "{id} is a run of the role «{role}» on {car}, not the check of {ref}",
+    "checks.no_run": "{id} has no run attached: {cmd} first (the depot checks the run is new to the car)",
+    "checks.worked_self": "{id} itself worked on {car} as «{role}»",
+    "checks.run_worked": "its run {run} worked on {car} as «{role}» ({id})",
+    "checks.started_before": "{id} was started before the car came to the check ({at}): a new check is a new agent's",
+    "checks.start_unread": "PR #{pr}: its head and changes not read ({error}); they are read when the marks are filed",
+    "checks.start_head": (
+        "Check PR #{pr} ({repo}), head {head}: its own changes against its base, by the brief and the principles below."
+    ),
+    "checks.start_diff": (
+        "The changes: `{cmd}` (a new commit with code makes the check stale; the base merged in does not)."
+    ),
+    "checks.start_brief": "The car's brief: {path}",
+    "checks.start_no_brief": "The car has no brief: the PR's title and body say what it is for.",
+    "checks.start_carries": (
+        "A locomotive: it pulls {cars}; a heading that names a car, with a section of its own, gives that car "
+        "its marks, else the file's section is every car's."
+    ),
+    "checks.start_author": (
+        "The author's lines (the PR's «{section}», {n}): shown beside yours; yours count for the gates."
+    ),
+    "checks.start_principles": "The third check (`{depot2} principles checks`):",
+    "checks.start_file": "File your marks: {cmd} — FILE has a section «{section}», a line per principle: {format}",
+    "checks.start_fresh": (
+        "A fresh check: read the changes, the brief and the principles; the builder's report and its run's "
+        "files are not part of it."
+    ),
+    "checks.file_rides": (
+        "{ref} rides {lead}: its marks come with its locomotive's check (tracks car check {lead} --agent …)"
+    ),
+    "checks.file_stage": "{ref} is on the stage «{stage}», not «{check}»: a check is filed at its stage",
+    "checks.no_pr": "{ref} has no PR: nothing to check",
+    "checks.not_fresh": "{id} may not check {ref}: {why}",
+    "checks.no_section": "the file has no section «{section}» ({format})",
+    "checks.stale_already": (
+        "the check is stale already: the PR's own changes moved since {id} was given head {head}; the gates "
+        "do not count it — a new check"
+    ),
+    "checks.stale_unread": "whether the check is stale was not read now ({error}): the gates read it",
+    "checks.bind_unread": "PR #{pr}: its changes not read, and the check is bound to them — nothing filed ({error})",
+    "checks.read_lines": "check {id}: the section — {n} lines (ok {ok} · n/a {na} · violated {bad})",
+    "checks.back_why": "the check {id}: violated — {lines}",
+    "checks.back": "{ref} → «{build}»: {why}",
+    "checks.back_refused": "{ref} not moved back to the build: {error}",
+    "checks.next_post": "the gates count the check: the acceptance next — {cmd}",
     "in.marks.section": r"principles?\s+check",
     "in.marks.sublabel": r"priority|gates?|score",
     "in.marks.principle": r"principle",
@@ -4770,6 +4880,9 @@ MESSAGES = {
     "web.marks.h_by": "from",
     "web.marks.p1": "1: gates",
     "web.marks.p2": "2: score",
+    "web.marks.h_author": "author",
+    "web.marks.h_checker": "checker",
+    "web.marks.h_counted": "counted",
     "web.panel.close": "close",
     "web.panel.back_car": "← to the car",
     "web.panel.back_agent": "← to the agent",

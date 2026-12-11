@@ -548,7 +548,7 @@ class LinesWordsTest(unittest.TestCase):
         self.assertEqual(i18n.t("stage.queued", lang="en"), "queued")
         for key in ("tracks.stage_legend", "stack.stage_legend"):
             self.assertIn("→ приёмка → в очереди → в пути →", i18n.t(key, lang="ru"))
-        self.assertTrue(i18n.t("cli.help.agents_role", lang="ru").endswith("mergefix — приёмка, в очереди"))
+        self.assertIn("mergefix — приёмка, в очереди;", i18n.t("cli.help.agents_role", lang="ru"))
         self.assertIn("**В очереди — мердж-очередь", i18n.t("merge.stack_heading", n=1, lang="ru"))
         # no Russian message names the stage by its old name any more; the old name typed is still read
         self.assertEqual(

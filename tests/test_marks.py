@@ -383,8 +383,8 @@ class PostTest(DepotBase):
     def test_a_pr_that_cannot_be_read_leaves_the_marks(self):
         self.car_in_slot()
         self.prs({})  # gh does not know PR 301
-        self.ok("tracks", "car", "check", "tr-0001:0", "5", "ок")
-        self.ok("tracks", "car", "check", "tr-0001:0", "26", "не", "касается")  # two words as two args
+        self.ok("tracks", "car", "check", "tr-0001:0", "5", "ок", "--why", "владелец: смотрел")
+        self.ok("tracks", "car", "check", "tr-0001:0", "26", "не", "касается", "--why", "владелец")  # two words
         rc, out, err = self.team("stack", "post", "st-0001", *self.handed("st-0001"))
         self.assertEqual(rc, 0, err)
         self.assertIn(
@@ -459,7 +459,7 @@ class MergeAddTest(DepotBase):
         self.assertEqual(read_json(self.t.state.path("merge-queue.json")), None)  # nothing queued
         self.assertEqual(self.car()["marks"]["26"]["mark"], "na")  # nor the marks written
         # a hand mark wins over the PR: the gate passes
-        out = self.ok("tracks", "car", "check", "st-0001", "26", "n/a", "--line", "записей тут нет")
+        out = self.ok("tracks", "car", "check", "st-0001", "26", "n/a", "--line", "записей тут нет", "--why", "вл.")
         self.assertIn("tr-0001:0: принцип 26 — не касается вручную: записей тут нет", out)
         out = self.ok("merge", "add", "301", "--word", "301 — мердж")
         self.assertIn("tr-0001:0: ворота пройдены · балл +1 из 3", out)
@@ -503,7 +503,10 @@ class CheckCommandTest(DepotBase):
             "| 4. Ничего не удаляется молча. | 2 — балл | нарушен | удалено молча; взамен корзина | PR #301 |", out
         )
         self.assertIn("Откуда: PR #301.", out)
-        out = self.ok("tracks", "car", "check", "tr-0001:0", "5a", "ок", "--line", "источник есть")
+        rc, _, err = self.team("tracks", "car", "check", "tr-0001:0", "5a", "ок", "--line", "источник есть")
+        self.assertIn("отметка вручную — слово владельца", err)  # no --why: no mark by hand
+        self.assertEqual(rc, 1)
+        out = self.ok("tracks", "car", "check", "tr-0001:0", "5a", "ок", "--line", "источник есть", "--why", "владелец")
         self.assertIn("Балл (приоритет 2): +1 из 3 (ок 2 · не касается 0 · нарушен 1).", out)
         self.assertIn("Откуда: PR #301; вручную: 5a.", out)
         self.assertEqual(
@@ -513,8 +516,10 @@ class CheckCommandTest(DepotBase):
             (["tr-0001:0", "6", "ок"], "принципа 6 нет в третьей проверке; есть: 5, 26, 11, 4, 5a"),
             (["tr-0001:0", "5", "может"], "отметка — ок, не касается или нарушен"),
             (["tr-0001:0", "5"], "отметка — ок, не касается или нарушен"),
-            (["tr-0001:0", "5", "ок", "--from-pr"], "либо --from-pr"),
-            (["tr-0001:0", "--line", "x"], "--line и --pr — только с отметкой"),
+            (["tr-0001:0", "5", "ок", "--from-pr"], "что-то одно: --from-pr"),
+            (["tr-0001:0", "--line", "x"], "--line, --why и --pr — только с отметкой"),
+            (["tr-0001:0", "--why", "x"], "--line, --why и --pr — только с отметкой"),
+            (["tr-0001:0", "--agent", "ag-0001"], "--agent AG и --file FILE — вместе"),
             (["wl-0001"], "вагон — это st-NNNN или tr-NNNN:N"),  # an id of the queues of before
             (["tr-0001:9"], "в tr-0001 нет вагона 9"),
         ):
