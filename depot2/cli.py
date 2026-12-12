@@ -873,11 +873,11 @@ def _post_reading(state, cfg, stk, oid, pr):
 def _post_scan(state, cfg, stk, a, pr, reading):
     """The depot's own scan of the PR's head at `stack post` (headscan.py), on the PR as the reading read it: None
     when its rule does not count for the object (or it is in the merge queue already); the words of `--scan` are then
-    the DoD's, else the scan's.
+    the DoD's, else the scan's — with no PR too: they are kept as words, and the gate says there is nothing to scan.
     """
     from . import headscan
 
-    if a.id in stk.mq_index()["st"] or not pr:
+    if a.id in stk.mq_index()["st"]:
         return None
     side = (reading.side or {}) if reading else {}
     g = headscan.gate(

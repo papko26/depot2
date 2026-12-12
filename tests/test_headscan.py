@@ -181,6 +181,61 @@ class ErrorTest(ScanBase):
         self.assertNotIn("Скан депо", out)
 
 
+class FailedScanTest(ScanBase):
+    """A scan that failed on its own (exit 1, a traceback, no verdict): with no `gates.scan_dirty` it is dirty, as
+    before; with the word set, only a last line that starts with it is dirty, and the failure is an error.
+    """
+
+    word = None
+
+    def team(self, *argv):
+        return super().team(*(("--set", "gates.scan_dirty=" + self.word) if self.word else ()), *argv)
+
+    def result(self, mode):
+        self.addCleanup(self.restore, "FAKE_SCAN_RESULT", os.environ.get("FAKE_SCAN_RESULT"))
+        os.environ["FAKE_SCAN_RESULT"] = mode
+
+    def test_with_no_word_a_crash_is_dirty_as_before(self):
+        self.result("crash")
+        self.built()
+        s = self.scan()
+        self.assertEqual((s["verdict"], s["code"], self.stage()), ("dirty", 1, "build"))
+
+    def test_with_the_word_a_crash_is_an_error_and_the_word_is_dirty(self):
+        self.word = "NOT CLEAN"
+        self.result("crash")
+        self.built()
+        s = self.scan()
+        self.assertEqual((s["verdict"], s["code"], s["why"], self.stage()), ("error", 1, "unsaid", "check"))
+        out = self.ok("car", "show", "tr-0001:0")
+        self.assertIn("не прошёл: кончился ни CLEAN, ни gates.scan_dirty (код выхода 1)", out)
+        self.result("dirty0")  # exit 0, its last line «NOT CLEAN»: it said so
+        self.assertEqual(self.post()[0], 1)
+        s = self.scan()
+        self.assertEqual((s["verdict"], s["code"], self.stage()), ("dirty", 0, "build"))
+        self.assertEqual(self.leaked(), [])
+
+    def test_the_word_is_one_line(self):
+        for bad in ('gates.scan_dirty=""', 'gates.scan_dirty=["DIRTY"]', 'gates.scan_dirty="A\\nB"'):
+            rc, _, err = super().team("--set", bad, "board")
+            self.assertEqual(rc, 1, bad)
+            self.assertIn("gates.scan_dirty — одна строка текста", err)
+
+
+class NoPrTest(ScanBase):
+    def test_with_no_pr_the_words_do_not_count(self):
+        """Under the checker's rule the `--scan` words never count, with no PR too: nothing to scan, the post refused."""
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "поиск", "--brief", self.brief)
+        self.ok("tracks", "car", "stack", "tr-0001:0", "--start")
+        rc, out, err = self.team("stack", "post", "st-0001", "--ci", "green", "--heavy", "n/a", "--scan", "ok",
+                                 "--shots", "n/a")  # fmt: skip
+        self.assertEqual(rc, 1)
+        self.assertIn("--scan «ok» не засчитан", out)
+        self.assertIn("нет PR", err)
+        self.assertEqual(self.scans(), [])
+
+
 class AsBeforeTest(ScanBase):
     by = "author"
 

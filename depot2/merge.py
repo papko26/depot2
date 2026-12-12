@@ -157,15 +157,17 @@ def argv_of(cmd, **subs):
     return out
 
 
-def run_scan(sh, cmd, timeout, **subs):
+def run_scan(sh, cmd, timeout, dirty_word=None, **subs):
     """The private scan, one rule of the call for every caller (the depot's scan of a PR's head at the stage
     «check», headscan.py): cmd — the scan and its args, {name} substituted (argv_of) — run at a
     low priority from the temp folder. → (verdict, argv, exit code): "clean" (its last line exactly CLEAN,
-    push.is_clean), "dirty" (any other last line), "missing" (no executable file), "timeout". Its lines never come
-    back: they name private things.
+    push.is_clean), "dirty" (it found something: its last line starts with `dirty_word`, gates.scan_dirty; with none
+    set, any other last line with exit 0 or 1, headscan.DIRTY_CODES), "unsaid" (it ended with neither: it failed, an
+    error), "missing" (no executable file), "timeout". Its lines never come back: they name private things.
     """
     from .backup import _nice
-    from .push import is_clean
+    from .headscan import DIRTY_CODES
+    from .push import is_clean, last_line
 
     argv = argv_of(cmd, **subs)
     if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
@@ -173,7 +175,10 @@ def run_scan(sh, cmd, timeout, **subs):
     code, out, _ = sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=timeout)
     if code is None:
         return "timeout", argv, None
-    return "clean" if is_clean(out) else "dirty", argv, code
+    if is_clean(out):
+        return "clean", argv, code
+    said = code in DIRTY_CODES if dirty_word is None else last_line(out).startswith(dirty_word)
+    return ("dirty" if said else "unsaid"), argv, code
 
 
 class Sh:

@@ -11,8 +11,9 @@ counts this scan's verdict, not the words `stack post --scan` hands in.
 - What: the tree of the PR's head where the PR is open (marks.pr_view: the project's repo or one of `pr_repos`), as
   GitHub archives it (`gh api repos/R/tarball/SHA`, the rule of `git archive`), unpacked into a throwaway folder that
   is removed after the scan. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), run by one rule of the call
-  (merge.run_scan). Its last line exactly CLEAN: clean; else, exit 0 or 1: dirty (it ran and did
-  not say CLEAN); any other end (another exit code, the time out, no scan, no tree): an error.
+  (merge.run_scan). Its last line exactly CLEAN: clean; a last line that starts with `gates.scan_dirty`: dirty (with
+  none set: any other last line with exit 0 or 1); any other end (a scan that failed, the time out, no scan, no
+  tree): an error.
 - What it records on the car (its `scan`, a history row): the verdict, the exit code or why it could not run, the PR,
   its head and own changes, when, by which command and gate. Never what the scan found: the depot's records go into
   the backup's export, and a finding there would stop the backup's own scan; the user gets the verdict and a command
@@ -27,7 +28,7 @@ import tarfile
 import tempfile
 
 from . import checks, i18n
-from .config import SCAN_TIMEOUT_S
+from .config import SCAN_ARGS, SCAN_TIMEOUT_S
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars.lifecycle import HANDED, ON_SLOT
@@ -35,7 +36,8 @@ from .store import now_iso
 
 VERDICTS = ("clean", "dirty", "error")
 STATE_LABELS = i18n.Labels("headscan.state", VERDICTS)
-DIRTY_CODES = (0, 1)  # a scan that ran and did not say CLEAN; any other exit code is its own failure (an error)
+# with no `gates.scan_dirty`: a scan that ran and did not say CLEAN; any other exit code is its own failure (an error)
+DIRTY_CODES = (0, 1)
 # what a user runs to see the findings in a console: the same tree, the same scan (never in the depot's records)
 LOOK = (
     'd=$(mktemp -d) && gh api repos/{repo}/tarball/{head} | tar -xz -C "$d" --strip-components=1 && {scan}; rm -rf "$d"'
@@ -50,7 +52,12 @@ def rule(cfg, recs, stage):
 
 
 def scan_args(cfg):
-    return list((cfg.get("gates") or {}).get("scan_args") or ["{dir}"])
+    return list((cfg.get("gates") or {}).get("scan_args") or SCAN_ARGS)
+
+
+def scan_dirty(cfg):
+    """The word the scan's last line starts with when it found something (`gates.scan_dirty`), or None."""
+    return (cfg.get("gates") or {}).get("scan_dirty") or None
 
 
 def scan_timeout_s(cfg):
@@ -151,13 +158,14 @@ def run(state, cfg, pr, now, by):
         error = fetch(rider, rec["repo"], rec["head"], tree, timeout)
         if error is not None:
             return dict(rec, why="fetch", error=error)
-        verdict, _argv, code = run_scan(rider.sh, [g["scan"], *scan_args(cfg)], timeout, dir=tree)
+        word = scan_dirty(cfg)
+        verdict, _argv, code = run_scan(rider.sh, [g["scan"], *scan_args(cfg)], timeout, dirty_word=word, dir=tree)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     if verdict in ("missing", "timeout"):
         return dict(rec, why=verdict)
-    if verdict == "dirty" and code not in DIRTY_CODES:
-        return dict(rec, code=code, why="exit")
+    if verdict == "unsaid":  # it failed: neither CLEAN nor dirty («exit» kept by a record of before)
+        return dict(rec, code=code, why="exit" if word is None else "unsaid")
     return dict(rec, verdict=verdict, code=code)
 
 
@@ -247,8 +255,8 @@ def gate(state, cfg, ref, pr, by, repo=None, head=None, now=None):
 def failure(f):
     """Why a scan ended in an error, in words."""
     why = f.get("why")
-    if why == "exit":
-        return t("headscan.why.exit", code=f.get("code"))
+    if why in ("exit", "unsaid"):
+        return t("headscan.why." + why, code=f.get("code"))
     if why == "fetch":
         return t("headscan.why.fetch", error=f.get("error") or "?")
     return t("headscan.why." + (why if why in ("not_set", "missing", "timeout") else "unknown"))

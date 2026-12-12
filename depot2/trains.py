@@ -648,7 +648,8 @@ class Trains:
     def _merge_plan(self, tn, word, sh=None):
         """[(ref, PR, kept: in the queue already)] in the train's order, once every open car passed: it has a PR, no
         other car of the train has it, `merge.check` passes it (gh read as `merge add` reads it). Any refusal: one
-        TrainError, each car with what to do; nothing is written.
+        TrainError, each car with what to do. Nothing of the train or the queue is written; the depot's scan that
+        `merge.check` runs (headscan.gate) is kept and committed on its car, refused or not, as at `merge add`.
         """
         from . import merge
 

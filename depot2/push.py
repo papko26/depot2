@@ -418,12 +418,17 @@ def run_group(argv, env, timeout, cwd=None, stdout=None):
         return None, "", ""
 
 
-def is_clean(out):
-    """The scan's verdict: its last line is exactly CLEAN (whatever its exit code)."""
+def last_line(out):
+    """A scan's last line, the one that says its verdict: trailing empty lines left out; "" when it printed none."""
     lines = (out or "").split("\n")
     while lines and lines[-1] == "":
         lines.pop()
-    return bool(lines) and lines[-1].rstrip("\r") == "CLEAN"
+    return lines[-1].rstrip("\r") if lines else ""
+
+
+def is_clean(out):
+    """The scan's verdict: its last line is exactly CLEAN (whatever its exit code)."""
+    return last_line(out) == "CLEAN"
 
 
 RAW_OFF = ("0", "off", "no", "false")

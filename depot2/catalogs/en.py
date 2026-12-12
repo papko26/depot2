@@ -1922,6 +1922,7 @@ MESSAGES = {
         "merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)"
     ),
     "config.gates_scan": "gates.scan must be a command's path, null (not set: the gate holds) or false (no depot's scan)",
+    "config.gates_scan_dirty": "gates.scan_dirty must be one line of text (the scan's last line starts with it when it found something) or null",
     "config.gates_scan_timeout": "gates.scan_timeout_s must be a number of seconds above 0",
     "config.gates_scan_args": "gates.scan_args must be a list of strings with {{dir}} (the PR head's tree the depot scans)",
     "config.strings": "{name} must be a list of strings",
@@ -3192,6 +3193,7 @@ MESSAGES = {
     "headscan.state.error": "error",
     "headscan.state_error": "error ({what})",
     "headscan.why.exit": "exit {code}",
+    "headscan.why.unsaid": "it ended with neither CLEAN nor gates.scan_dirty (exit {code})",
     "headscan.why.timeout": "it took over gates.scan_timeout_s",
     "headscan.why.fetch_timeout": "the tree took over {s} s",
     "headscan.why.missing": "gates.scan is no executable file",

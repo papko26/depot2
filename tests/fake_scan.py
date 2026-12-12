@@ -71,6 +71,9 @@ def main():
     commit = os.environ.get("FAKE_SCAN_COMMIT", "")
     if commit and n == 0:
         move_head(commit, n)
+    if mode == "crash":  # it fails on its own: a progress line, a traceback on stderr, exit 1 (no verdict)
+        print(f"== files under {d}", flush=True)
+        raise RuntimeError("the scan crashed")
     hits = []
     for rel in seen:
         try:

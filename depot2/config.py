@@ -17,6 +17,7 @@ from .i18n import t
 DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 
 SCAN_TIMEOUT_S = 1800  # gates.scan_timeout_s: how long the depot's scan of a PR's head may run, seconds
+SCAN_ARGS = ("{dir}",)  # gates.scan_args by default: the scan's args, {dir} the head's tree (DEFAULTS and its readers)
 DEFAULTS = {
     "storage": {"backend": "sqlite", "path": None, "url": None, "token_env": "DEPOT2_DB_AUTH_TOKEN", "timeout_s": 10.0},
     "search": {
@@ -138,9 +139,12 @@ DEFAULTS = {
         # «check» (headscan.py), not the words of `stack post --scan`: `scan` run with `scan_args` ({dir}: the
         # head's tree, a plain folder, as GitHub archives it). The one private scan of a PR: the merge queue has none
         # of its own. scan: the command (its last line must be exactly CLEAN); null: none, the gate holds; false: the
-        # project goes without one and the words count as before. scan_timeout_s: how long it may run.
+        # project goes without one and the words count as before. scan_timeout_s: how long it may run. scan_dirty: the
+        # word the scan's last line starts with when it found something; set, any other end but CLEAN is an error (a
+        # scan that failed is no finding); null: any other last line with exit 0 or 1 is dirty.
         "scan": None,
-        "scan_args": ["{dir}"],
+        "scan_dirty": None,
+        "scan_args": list(SCAN_ARGS),
         "scan_timeout_s": SCAN_TIMEOUT_S,
     },
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
@@ -625,7 +629,10 @@ def check(cfg):
     gst = cfg["gates"].get("scan_timeout_s", 1800)
     if isinstance(gst, bool) or not isinstance(gst, (int, float)) or gst <= 0:
         raise ValueError(t("config.gates_scan_timeout"))
-    gsa = cfg["gates"].get("scan_args", ["{dir}"])
+    gsd = cfg["gates"].get("scan_dirty")
+    if gsd is not None and (not isinstance(gsd, str) or not gsd.strip() or "\n" in gsd):
+        raise ValueError(t("config.gates_scan_dirty"))
+    gsa = cfg["gates"].get("scan_args", list(SCAN_ARGS))
     if not isinstance(gsa, list) or not all(isinstance(x, str) for x in gsa) or not any("{dir}" in x for x in gsa):
         raise ValueError(t("config.gates_scan_args"))
     if not isinstance(cfg["usage"]["mtok_per_pct"], (int, float)) or cfg["usage"]["mtok_per_pct"] <= 0:
