@@ -161,8 +161,9 @@ def give(state, cfg, by="agents start"):
     """The rules the run is handed, in rules.files' order: each the Rules tab may show (named) met the one way a brief
     is (Texts.meet): its file enters, or enters again as a new version when it changed, and the run reads what the
     database holds with `texts show`; no file there, or one that is no text now, leaves the last version (the one
-    phrase says so: refused_words). → ([(path, version, those words or None)], [(path, why)] for a rule not handed: named's why,
-    or the words for no text in the database, textsrc.not_imported); a state with no database gives the paths bare.
+    phrase says so: refused_words). → ([(path, version, those words or None)], [(path, why)] for a rule not handed:
+    named's why, or the words for no text in the database, textsrc.not_imported); a state with no database gives the
+    paths bare.
     """
     from .storage.texts import Texts, key_of, refused_words
     from .textsrc import not_imported
