@@ -200,7 +200,7 @@ def seed_portraits(state, cfg, ballot_dir, review_dir, only=None, dry_run=False,
             out(t("seed.has_portrait", name=characters.name(cid), v=f"{p.version():04d}"))
             continue
         owner, dec = changes_since(state, cid)
-        ident = prompts.identity(p, cid, balances[cid], 0)
+        ident = prompts.identity(p, cid, balances[cid])
         mat = material(cid, ballot_dir, review_dir, cfg["reflect"]["facts_max_chars"] * 2)
         user = "\n\n".join(
             [ident, t("seed.past"), mat, t("seed.owner_after"), owner_facts(owner, dec), t("seed.task_first")]

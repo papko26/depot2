@@ -1489,7 +1489,7 @@ MESSAGES = {
     "cli.cmd.config": "print the effective config (defaults + config.json + --set)",
     "cli.cmd.ledger": "balances, open stakes, pending awards",
     "cli.arg.ledger.all": 'every transaction too (with --json: "transactions")',
-    "cli.cmd.show": "a character's portrait, thoughts and stakes",
+    "cli.cmd.show": "a character's portrait and stakes",
     "cli.cmd.init": "a new, empty depot at --state: its git, config.json, the team's specs and balances",
     "cli.arg.init.balance": "each character's opening tokens (default 5)",
     "cli.cmd.seed": "one-off: state, specs, ledger, first portraits",
@@ -1748,7 +1748,6 @@ MESSAGES = {
     "cli.ledger_pending": "pending (not in the balances):",
     "cli.show_head": "# {who} ({id})  balance {balance}  gender {gram}",
     "cli.show_portrait": "portrait v{v}, {n} versions in history (verified)",
-    "cli.show_thoughts": "last thoughts",
     "cli.show_stakes": "open stakes",
     "cli.show_spec": "spec",
     "cli.seed_specs": "state initialised at {root}; specs written",
@@ -1826,7 +1825,10 @@ MESSAGES = {
     "config.worktree_needs": "agents.worktree needs merge.clone and merge.worktrees: the main clone and the worktrees' folder",
     "config.repo_unset": 'repo is not set: the project on GitHub, owner/name (config.json "repo", or --set repo=…)',
     "config.set_bad": "--set wants key=value, got {item}",
-    "config.obsolete": "{where}: {name} is obsolete (the paid passes are gone) and ignored; remove it",
+    "config.obsolete": "{where}: {name} is obsolete ({why}) and ignored; remove it",
+    "config.gone.paid_passes": "the paid passes are gone",
+    "config.gone.queue_scan": "the merge queue has no scan of its own",
+    "config.gone.thoughts": "a character's answer has no thoughts to itself any more",
     "config.old_name_both": "{where}: {name} is the old name of {new}, which is set too; {name} ignored; remove it",
     "config.old_name": "{where}: {name} is the old name of {new}; used as {new}; rename it",
     "config.usage_rate": "usage.{name} must be a number > 0",
@@ -3975,14 +3977,13 @@ MESSAGES = {
         "- stake 0: a comment of at most one short line, or empty. stake 1 or more: the comment is "
         "what the owner reads, up to {comment_max} characters; make it worth the tokens.\n"
         "- main_point: your main point of this round, one sentence.\n"
-        "- inner_thought: 1-2 sentences to yourself about this round. Don't retell; think.\n"
         "\n"
         "This round: {kind}."
     ),
     "prompts.identity_head": "# You are {label}",
     "prompts.identity_body": (
         "## Your spec\n{spec}\n\n## Your self-portrait (version {version})\n{portrait}\n\n"
-        "## Your latest thoughts\n{thoughts}\n\n## Balance\nYou have {balance} tokens."
+        "## Balance\nYou have {balance} tokens."
     ),
     "prompts.portrait_empty": "(empty so far)",
     "prompts.point_by": "- {id}. {title} (proposed by {name})",
@@ -4082,8 +4083,7 @@ MESSAGES = {
         "condition — a concrete condition for lifting it: a named test, a check's output line, a measurement or an "
         "answer. why — what for.\n"
         "One lock per object, one per character per round; you decide alone, no quorum. The code checks the object, "
-        "the condition and the balance.\n"
-        "inner_thought: 1-2 sentences to yourself."
+        "the condition and the balance."
     ),
     "prompts.r3_lock": (
         "`lock` (optional, else leave it empty): a lock on one stack object (its id is in the bundle, the table "
@@ -4116,7 +4116,6 @@ MESSAGES = {
         "- summary_en: the same portrait as a compact English summary "
         "(at most {summary_max} characters, third person): who the character is, what it stands for, its record "
         "with the owner, its running disputes, how it spends tokens.\n"
-        "- inner_thought: 1-2 sentences to yourself. Don't retell; think.\n"
         "- Answer ONLY through the structured output."
     ),
     # --- the round's bundle (bundle.py) ---
@@ -4334,10 +4333,32 @@ MESSAGES = {
     "reflect.decision": "- {date} decision{where}: {text}",
     "reflect.decision_all": "- {date} decision{where} (for everyone): {text}",
     "reflect.facts_owner": "## What the owner did since your last reflection",
-    "reflect.facts_rounds": "## Your positions in the rounds since your last reflection",
+    "reflect.facts_rounds": (
+        "## Your answers in the rounds since your last reflection (all you said, whole, and the objections to you)"
+    ),
+    "reflect.rounds_left_out": "(the {n} oldest round(s) left out: the facts were over reflect.facts_max_chars)",
+    "reflect.owner_left_out": (
+        "(the {n} older owner act(s), {first} to {last}, left out: the facts were over reflect.facts_max_chars)"
+    ),
+    "reflect.main_point": "- Your main point: {text}",
+    "reflect.rebuttal_from": "- You objected to {name} on {point}: {text}",
+    "reflect.rebuttal_to": "- {name} objected to you on {point}: {text}",
+    "reflect.rebuttal_self": "- You objected to yourself on {point}: {text}",
+    "reflect.verdict": "- Your verdict: {verdict}",
+    "reflect.proposal": "- Your new point {id} «{title}» (stake {stake}): {question}",
+    "reflect.bs_proposal": "- Your brainstorm proposal «{topic}»: {why}",
+    "reflect.order": (
+        "- Your order (round {stage}): `{command}`; seeds: {seeds}; hardware: {hardware}; threshold: {threshold}; "
+        "forecast: {forecast}; why: {why}"
+    ),
+    "reflect.r2_positions": "- Round 2, your positions:",
+    "reflect.vote_line": "- Your vote on the brainstorm {proposal}: {vote}: {line}",
+    "reflect.vote.yes": "yes",
+    "reflect.vote.no": "no",
+    "reflect.lock": "- Your lock on {object}: condition: {condition}; why: {why}",
     "reflect.facts_stakes": "## Your open stakes",
     "reflect.task": (
-        "## Task: reflection\nRead your self-portrait, your thoughts and the facts above and write the new "
+        "## Task: reflection\nRead your self-portrait and the facts above and write the new "
         "self-portrait in full: it replaces the old one (the code keeps the old one in the history)."
     ),
     "reflect.plan_prompt": "  {name} system {system} chars (~{system_tok} tok)  user {user} chars (~{user_tok} tok)",

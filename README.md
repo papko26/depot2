@@ -1287,7 +1287,7 @@ depot2 reflect                     # rewrite the portraits the owner's actions t
 depot2 backup                      # artifact Git backup or encrypted full-depot archive; no option: status
 depot2 config                      # print the effective config (defaults + config.json + --set)
 depot2 ledger                      # balances, open stakes, pending awards
-depot2 show                        # a character's portrait, thoughts and stakes
+depot2 show                        # a character's portrait and stakes
 depot2 init                        # a new depot at --state: SQLite, git, config.json, the team's specs and balances
 depot2 seed                        # one-off: state, specs, ledger, first portraits
 ```

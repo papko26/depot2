@@ -10,7 +10,6 @@ from test_stack import lock
 
 from depot2 import characters
 from depot2.ledger import Ledger
-from depot2.persona import Persona
 from depot2.reflect import changes_since
 from depot2.round import solo_caps
 from depot2.stack import Ballots, Stack
@@ -61,8 +60,6 @@ class SoloRoundTest(Base):
             {cid: led.balance(cid) for cid in characters.IDS if cid != "keeper"},
             {cid: 20 for cid in characters.IDS if cid != "keeper"},
         )
-        # thoughts: hers only
-        self.assertEqual([cid for cid in characters.IDS if Persona(self.t.state, cid).thoughts(10)], ["keeper"])
         rep = r["report"]
         self.assertIn("# Команда: бюллетень, сольный раунд (Копилка), {}".format(r["id"]), rep)
         self.assertIn(

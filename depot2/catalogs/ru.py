@@ -1464,7 +1464,7 @@ MESSAGES = {
     "cli.cmd.config": "напечатать действующий конфиг (умолчания + config.json + --set)",
     "cli.cmd.ledger": "балансы, открытые ставки, ожидающие награды",
     "cli.arg.ledger.all": 'и каждую транзакцию (с --json: "transactions")',
-    "cli.cmd.show": "портрет персонажа, его мысли и ставки",
+    "cli.cmd.show": "портрет персонажа и его ставки",
     "cli.cmd.init": "новое пустое депо в --state: его git, config.json, спеки и балансы команды",
     "cli.arg.init.balance": "стартовые токены каждого персонажа (по умолчанию 5)",
     "cli.cmd.seed": "разово: состояние, спеки, журнал, первые портреты",
@@ -1717,7 +1717,6 @@ MESSAGES = {
     "cli.ledger_pending": "ожидающие (не в балансах):",
     "cli.show_head": "# {who} ({id})  баланс {balance}  род {gram}",
     "cli.show_portrait": "портрет v{v}, версий в истории: {n} (проверено)",
-    "cli.show_thoughts": "последние мысли",
     "cli.show_stakes": "открытые ставки",
     "cli.show_spec": "спека",
     "cli.seed_specs": "состояние создано в {root}; спеки записаны",
@@ -1795,7 +1794,10 @@ MESSAGES = {
     "config.worktree_needs": "agents.worktree требует merge.clone и merge.worktrees: главный клон и папку рабочих копий",
     "config.repo_unset": 'repo не задан: проект на GitHub, owner/name (config.json "repo" или --set repo=…)',
     "config.set_bad": "--set ждёт key=value, получено {item}",
-    "config.obsolete": "{where}: {name} устарел (платных проходов больше нет) и не читается; уберите его",
+    "config.obsolete": "{where}: {name} устарел ({why}) и не читается; уберите его",
+    "config.gone.paid_passes": "платных проходов больше нет",
+    "config.gone.queue_scan": "у очереди мерджа нет своего скана",
+    "config.gone.thoughts": "в ответе персонажа больше нет мыслей себе",
     "config.old_name_both": "{where}: {name} — старое имя {new}, а он тоже задан; {name} не читается; уберите его",
     "config.old_name": "{where}: {name} — старое имя {new}; прочитан как {new}; переименуйте",
     "config.usage_rate": "usage.{name} должен быть числом > 0",
@@ -3893,7 +3895,6 @@ MESSAGES = {
         "- Открытый вопрос темы (id вида Q3, без рекомендации) ждёт ТВОЕГО ответа: position none, ответ — в комментарии, и ставка, если владельцу стоит его прочесть. Так же — с постоянными вопросами каждого раунда (X1, X2).\n"
         "- stake 0: комментарий не длиннее одной короткой строки или пустой. stake 1 и больше: комментарий — то, что читает владелец, до {comment_max} символов; пусть он стоит своих токенов.\n"
         "- main_point: твоя главная мысль этого раунда, одно предложение.\n"
-        "- inner_thought: 1-2 предложения себе об этом раунде. Не пересказывай — думай.\n"
         "\n"
         "Этот раунд: {kind}."
     ),
@@ -3903,7 +3904,7 @@ MESSAGES = {
     },
     "prompts.identity_body": (
         "## Твоя спецификация\n{spec}\n\n## Твой автопортрет (версия {version})\n{portrait}\n\n"
-        "## Твои последние мысли\n{thoughts}\n\n## Баланс\nУ тебя {balance} ток."
+        "## Баланс\nУ тебя {balance} ток."
     ),
     "prompts.portrait_empty": "(пока пуст)",
     "prompts.point_by": "- {id}. {title} (предложение: {name})",
@@ -3998,8 +3999,7 @@ MESSAGES = {
         "{lock}\n"
         "condition — конкретное условие снятия: тест с именем, строка вывода проверки, замер или ответ. why — зачем.\n"
         "Один замок на объект, один на персонажа за раунд; решаешь сам, без кворума. Код проверит объект, "
-        "условие и баланс.\n"
-        "inner_thought: 1-2 предложения себе."
+        "условие и баланс."
     ),
     "prompts.r3_lock": (
         "`lock` (по желанию, иначе не заполняй): замок на один объект стека (его id — в пакете, таблица «Стек»). "
@@ -4026,7 +4026,6 @@ MESSAGES = {
         "- Код сохраняет новую версию и архивирует старую; ты пишешь только текст.\n"
         "- what_changed: одно-два предложения: что изменилось против старого портрета и почему.\n"
         "- summary_en: тот же портрет — краткой сводкой НА АНГЛИЙСКОМ (не длиннее {summary_max} символов, в третьем лице): кто персонаж, за что стоит, его история с владельцем, его текущие споры, как он тратит токены.\n"
-        "- inner_thought: 1-2 предложения себе. Не пересказывай — думай.\n"
         "- Отвечай ТОЛЬКО через структурированный вывод."
     ),
     # --- the round's bundle (bundle.py) ---
@@ -4243,10 +4242,39 @@ MESSAGES = {
     "reflect.decision": "- {date} решение{where}: {text}",
     "reflect.decision_all": "- {date} решение{where} (для всех): {text}",
     "reflect.facts_owner": "## Что сделал владелец с твоей прошлой рефлексии",
-    "reflect.facts_rounds": "## Твои позиции в раундах с прошлой рефлексии",
+    "reflect.facts_rounds": "## Твои ответы в раундах с прошлой рефлексии (все твои слова целиком и возражения тебе)",
+    "reflect.rounds_left_out": "(не вошли старейшие раунды: {n}; факты длиннее reflect.facts_max_chars)",
+    "reflect.owner_left_out": (
+        "(не вошли более старые действия владельца: {n}, с {first} по {last}; факты длиннее reflect.facts_max_chars)"
+    ),
+    "reflect.main_point": "- Твоя главная мысль: {text}",
+    "reflect.rebuttal_from": {
+        "m": "- Ты возразил {name} по {point}: {text}",
+        "f": "- Ты возразила {name} по {point}: {text}",
+    },
+    "reflect.rebuttal_to": {
+        "m": "- {name} возразил тебе по {point}: {text}",
+        "f": "- {name} возразила тебе по {point}: {text}",
+    },
+    "reflect.rebuttal_self": {
+        "m": "- Ты возразил себе по {point}: {text}",
+        "f": "- Ты возразила себе по {point}: {text}",
+    },
+    "reflect.verdict": "- Твой вердикт: {verdict}",
+    "reflect.proposal": "- Твой новый пункт {id} «{title}» (ставка {stake}): {question}",
+    "reflect.bs_proposal": "- Твоё предложение брейншторма «{topic}»: {why}",
+    "reflect.order": (
+        "- Твой заказ (раунд {stage}): `{command}`; seeds: {seeds}; hardware: {hardware}; threshold: {threshold}; "
+        "forecast: {forecast}; why: {why}"
+    ),
+    "reflect.r2_positions": "- Раунд 2, твои позиции:",
+    "reflect.vote_line": "- Твой голос по брейншторму {proposal}: {vote}: {line}",
+    "reflect.vote.yes": "за",
+    "reflect.vote.no": "против",
+    "reflect.lock": "- Твой замок на {object}: условие: {condition}; зачем: {why}",
     "reflect.facts_stakes": "## Твои открытые ставки",
     "reflect.task": (
-        "## Задача: рефлексия\nПрочитай свой автопортрет, мысли и факты выше и напиши новый "
+        "## Задача: рефлексия\nПрочитай свой автопортрет и факты выше и напиши новый "
         "автопортрет целиком: он заменит старый (старый код сохранит в истории)."
     ),
     "reflect.plan_prompt": "  {name} system {system} симв. (~{system_tok} ток.)  user {user} симв. (~{user_tok} ток.)",

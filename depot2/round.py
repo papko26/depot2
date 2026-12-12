@@ -502,7 +502,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         task1 = prompts.task_r1(kind, points, cfg, free["max_tool_turns_r1"], readable, solo=bool(only))
         out_ = {}
         for cid in cast:
-            ident = prompts.identity(personas[cid], cid, balances[cid], cfg["thoughts_in_prompt"])
+            ident = prompts.identity(personas[cid], cid, balances[cid])
             out_[cid] = prompts.layout(cfg, rules, context, ident, task1)
         return out_
 
@@ -572,7 +572,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
     debited = False  # the first debit is made: nothing of the pass is saved from there until the round is done
 
     def keep():
-        """The pass's progress saved as it goes, through rounds 1 and 2 (its record, answers, thoughts and costs; the
+        """The pass's progress saved as it goes, through rounds 1 and 2 (its record, answers and costs; the
         command's one transaction committed so far): a pass whose process dies stays «running» with them, and
         `round --resume` goes on from there (resumable). From the first debit to the end the round is one unit.
         """
@@ -734,7 +734,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         # A resume after round 2 had begun keeps round 1 as it was: the debate's answers saw its table.
         r1_closed = any(stage == "r2" for _, stage in saved)
         for cid, (system_text, user_text) in r1_prompts(readable).items():
-            if (cid, "r1") in saved:  # kept from the aborted pass: no call; its thought was kept then
+            if (cid, "r1") in saved:  # kept from the aborted pass: no call
                 a1 = saved[(cid, "r1")]
             elif r1_closed:
                 notes.append(t("round.r1_unasked", name=characters.name(cid)))
@@ -759,7 +759,6 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                     continue
                 a1 = res["structured"]
                 _wj(state, os.path.join(rdir, "answers", f"{cid}-r1.json"), a1)
-                personas[cid].add_thought(a1.get("inner_thought"), rid, res["call"])
             answers[cid] = a1
             prop, why_not = extras.check_proposal(a1.get("brainstorm_proposal"), cfg)
             if prop:
@@ -813,10 +812,10 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             sch2 = schema.round2(point_ids, cfg, characters.IDS, pids)
             for cid in characters.IDS:
                 bal = ledger.balance(cid)
-                if (cid, "r2") in saved:  # kept from the aborted pass: no call; its thought was kept then
+                if (cid, "r2") in saved:  # kept from the aborted pass: no call
                     a2 = saved[(cid, "r2")]
                 else:
-                    ident = prompts.identity(personas[cid], cid, bal, cfg["thoughts_in_prompt"])
+                    ident = prompts.identity(personas[cid], cid, bal)
                     task = prompts.task_r2(
                         cid, finals[cid], points, bal, cfg, free["max_tool_turns_r2"], readable, pids
                     )
@@ -840,7 +839,6 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                         continue
                     a2 = res["structured"]
                     _wj(state, os.path.join(rdir, "answers", f"{cid}-r2.json"), a2)
-                    personas[cid].add_thought(a2.get("inner_thought"), rid, res["call"])
                 took_part[cid] = True
                 for v in a2.get("brainstorm_votes") or []:
                     votes.setdefault(cid, {}).setdefault(v["proposal"], (v["vote"], " ".join(v["line"].split())))
@@ -852,11 +850,8 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                 cut = trim_to(finals[cid], bal, point_ids, free_max)
                 if cut:
                     trims.setdefault(cid, []).extend(cut)
-                for rb in a2.get("rebuttals") or []:
-                    if rb["to"] != cid:
-                        rebuttals.append(
-                            {"from": cid, "to": rb["to"], "point": rb["point"], "text": rb["text"].strip()}
-                        )
+                for rb in a2.get("rebuttals") or []:  # one to itself too: the schema lets it, so it is said
+                    rebuttals.append({"from": cid, "to": rb["to"], "point": rb["point"], "text": rb["text"].strip()})
     except FatalError as e:
         rec.update(status="aborted", reason=str(e), finished=now_iso(), points=points, quarantined=quarantined)
         if holder.get("brainstorm"):  # the brainstorm died: its fee comes back, the one exception
@@ -919,7 +914,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                     }
                 )
                 continue
-            ident = prompts.identity(personas[cid], cid, bal, cfg["thoughts_in_prompt"])
+            ident = prompts.identity(personas[cid], cid, bal)
             system_text, user_text = prompts.layout(
                 cfg, rules, context3, ident, prompts.task_r3(bal, cfg, lc["max_tool_turns"], readable)
             )
@@ -947,7 +942,6 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             locks["calls"] += 1
             a3 = res["structured"]
             _wj(state, os.path.join(rdir, "answers", f"{cid}-r3.json"), a3)
-            personas[cid].add_thought(a3.get("inner_thought"), rid, res["call"])
             if a3.get("lock"):
                 lock_asks.append((cid, a3["lock"]))
         placed, refused = _place_locks(state, cfg, ledger, stk, rid, lock_asks)

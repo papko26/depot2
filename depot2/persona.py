@@ -4,7 +4,7 @@ characters/<id>/spec.md          the character's spec (its config entry, then th
 characters/<id>/portrait.md      the self-portrait: a text whose versions are every portrait ever written
 characters/<id>/portrait.en.md   the English summary a portrait came with: a text, a version per summary
 characters/<id>/portraits.jsonl  the portraits' index: a record per portrait (its sha256, source, note, summary's sha256)
-characters/<id>/thoughts.jsonl   inner thoughts; meta.json: reflection markers and the grammatical gender
+characters/<id>/meta.json         reflection markers and the grammatical gender
 
 The texts (storage/texts.py) keep every version and never change one; the paths are their keys, not files.
 The CODE replaces a portrait; the model only proposes the text.
@@ -30,7 +30,6 @@ class Persona:
         self.portrait_path = os.path.join(self.dir, "portrait.md")
         self.summary_path = os.path.join(self.dir, "portrait.en.md")
         self.index_path = os.path.join(self.dir, "portraits.jsonl")
-        self.thoughts_path = os.path.join(self.dir, "thoughts.jsonl")
         self.meta_path = os.path.join(self.dir, "meta.json")
 
     # --- spec ---------------------------------------------------------------------------------
@@ -125,21 +124,6 @@ class Persona:
         if not v or not v[-1].get("summary_en_sha256"):
             return None
         return self.state.read_text(self.summary_path)
-
-    # --- thoughts -----------------------------------------------------------------------------
-
-    def thoughts(self, n=None):
-        t = self.state.events(self.thoughts_path)
-        return t if n is None else t[-n:]
-
-    def add_thought(self, text, round_id, call_id):
-        text = " ".join((text or "").split())
-        if not text:
-            return None
-        rec = {"ts": now_iso(), "round": round_id, "call": call_id, "thought": text}
-        self.state.append_event(self.thoughts_path, rec)
-        self.state.touch(self.thoughts_path)
-        return rec
 
     # --- grammatical gender ------------------------------------------------------------------
 

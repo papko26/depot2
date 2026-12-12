@@ -81,8 +81,12 @@ DEFAULTS = {
         "budget_mtok": 0.28,
         "timeout_s": 900,
         "portrait_max_chars": 3000,
-        "thoughts": 30,
-        "facts_max_chars": 12000,
+        # The one bound on a reflection's facts (reflect.facts_text): the newest round goes in whole even over it;
+        # older rounds, then the owner's acts, fill up to it, newest first, each whole or not at all. A character that
+        # comments on a dozen points in both passes at round.comment_max_chars, with its rebuttals and orders, says
+        # some 15000 characters in one round; 40000 (about ten thousand tokens) holds the newest two such rounds and
+        # leaves the rest for the owner's latest acts.
+        "facts_max_chars": 40000,
         "summary_en_max_chars": 1500,
     },
     "round": {
@@ -329,7 +333,6 @@ DEFAULTS = {
         "smoke_timeout_s": 900,
         "usage": True,
     },
-    "thoughts_in_prompt": 10,
     # "cache": the shared rules and the bundle are the system prompt (identical for every
     # character, so the calls after the first read it from the prompt cache) and the character comes first in the user
     # turn. "brief": the character in the system prompt, the bundle in the user turn.
@@ -352,14 +355,18 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 RE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")  # a repo on GitHub, owner/name
 QUORUMS = ("unanimous", "majority")
 
+# An old key of the config → (its new name, None) or (None, the catalog key of the reason it is gone).
 OBSOLETE = {
-    "deep_levels": None,  # the price list of the paid passes
-    "deep_dirs": "read_dirs",  # every pass read them already; the new name says so
+    "deep_levels": (None, "config.gone.paid_passes"),  # the price list of the paid passes
+    "deep_dirs": ("read_dirs", None),  # every pass read them already; the new name says so
     # the merge queue has no scan of its own: the one private scan of a PR is the depot's at the stage «check»
-    "merge.scan": "gates.scan",
-    "merge.scan_timeout_s": "gates.scan_timeout_s",
-    "merge.scan_args": None,  # the queue's scan of the worktree before its push
-    "merge.trial_scan_args": None,  # the queue's scan of a trial's push
+    "merge.scan": ("gates.scan", None),
+    "merge.scan_timeout_s": ("gates.scan_timeout_s", None),
+    "merge.scan_args": (None, "config.gone.queue_scan"),  # the queue's scan of the worktree before its push
+    "merge.trial_scan_args": (None, "config.gone.queue_scan"),  # the queue's scan of a trial's push
+    # a character's answer no longer has "thoughts to itself": nothing asks for them, nothing shows them
+    "thoughts_in_prompt": (None, "config.gone.thoughts"),  # how many latest thoughts the character prompt listed
+    "reflect.thoughts": (None, "config.gone.thoughts"),  # how many thoughts a reflection read
 }
 USD_KEYS = (
     ("free", "budget_usd_r1", "budget_mtok_r1"),
@@ -441,12 +448,12 @@ def drop_obsolete(over, where, warn=None):
     passes its value to the new one unless the new one is set too. Returns the warnings.
     """
     msgs = []
-    for key, new in OBSOLETE.items():
+    for key, (new, why) in OBSOLETE.items():
         if not _has(over, key):
             continue
         val = _pop(over, key)
         if new is None:
-            msgs.append(t("config.obsolete", where=where, name=key))
+            msgs.append(t("config.obsolete", where=where, name=key, why=t(why)))
         elif _has(over, new):
             msgs.append(t("config.old_name_both", where=where, name=key, new=new))
         else:

@@ -10,19 +10,37 @@ from helpers import write_state as write_json
 from depot2 import characters, schema
 from depot2.bundle import parse_points
 from depot2.executors import CallFailed, FatalError
+from depot2.i18n import t
 from depot2.ledger import Ledger, LedgerError
-from depot2.persona import Persona
-from depot2.reflect import changes_since, reflect
+from depot2.persona import Persona, genders
+from depot2.reflect import changes_since, facts_text, reflect, rounds_since
 from depot2.report import order_points, render
-from depot2.round import RoundAborted, run_round, saved_answers, trim_to
+from depot2.round import RoundAborted, round_ids, run_round, saved_answers, trim_to
 
 
-def ans(points=(), main="главное", thought="мысль"):
+def ans(points=(), main="главное"):
     return {
         "points": [{"id": p[0], "position": p[1], "stake": p[2], "comment": p[3]} for p in points],
         "main_point": main,
-        "inner_thought": thought,
     }
+
+
+def full(tag, sch):
+    """A text as long as the schema lets it be (its maxLength), starting with tag."""
+    return tag.ljust(sch["maxLength"], "x")
+
+
+def owner_acts(n, size):
+    """n owner decisions for everyone, one a day from 2030-02-01, oldest first; act-NNN starts each text."""
+    return [
+        {
+            "character": "all",
+            "seq": i + 1,
+            "ts": f"2030-02-{i + 1:02d}T10:00:00+00:00",
+            "text": f"act-{i:03d} " + "x" * size,
+        }
+        for i in range(n)
+    ]
 
 
 class FakeRunner:
@@ -185,7 +203,6 @@ class RoundTest(unittest.TestCase):
                 ("counter", "r2"): {
                     "points": [{"id": "B49", "position": "disagree", "stake": 2, "comment": "задел — это скрипт"}],
                     "rebuttals": [{"to": "builder", "point": "B49", "text": "не согласен"}],
-                    "inner_thought": "посмотрим",
                 },
             }
         )
@@ -197,6 +214,181 @@ class RoundTest(unittest.TestCase):
         systems = {c[3].system_path for c in r2}
         self.assertEqual(len(systems), 1)
         self.assertIn("Итоги раунда 1", next(c[3].system for c in r2))
+
+    def test_reflection_facts_carry_rebuttals_and_main_point(self):
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")], main="builder-main-point"),
+                ("counter", "r1"): ans([("B49", "agree", 1, "")], main="counter-main-point"),
+                ("counter", "r2"): {
+                    "points": [{"id": "B49", "position": "disagree", "stake": 2, "comment": "c"}],
+                    "rebuttals": [{"to": "builder", "point": "B49", "text": "rebuttal-by-counter"}],
+                },
+            }
+        )
+        st = self.t.state
+        b = "\n".join(rounds_since(st, "builder", None))
+        self.assertIn("builder-main-point", b)
+        self.assertIn("rebuttal-by-counter", b)  # aimed at it
+        self.assertNotIn("counter-main-point", b)
+        c = "\n".join(rounds_since(st, "counter", None))
+        self.assertIn("counter-main-point", c)
+        self.assertIn("rebuttal-by-counter", c)  # its own
+        self.assertNotIn("builder-main-point", c)
+        k = "\n".join(rounds_since(st, "keeper", None))
+        self.assertNotIn("rebuttal-by-counter", k)  # between two others
+
+    def test_reflection_keeps_a_full_length_rebuttal(self):
+        sch2 = schema.round2(["B49", "B50"], self.t.cfg, characters.IDS)
+        long_text = full("rebuttal", sch2["properties"]["rebuttals"]["items"]["properties"]["text"])
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")]),
+                ("counter", "r2"): {
+                    "points": [{"id": "B49", "position": "disagree", "stake": 2, "comment": "c"}],
+                    "rebuttals": [{"to": "builder", "point": "B49", "text": long_text}],
+                },
+            }
+        )
+        self.assertIn(long_text, "\n".join(rounds_since(self.t.state, "builder", None)))
+
+    def test_reflection_ru_rebuttal_lines_follow_the_speakers_gender(self):
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")]),
+                ("painter", "r2"): {
+                    "points": [],
+                    "rebuttals": [{"to": "builder", "point": "B49", "text": "painter-to-builder"}],
+                },
+                ("builder", "r2"): {
+                    "points": [],
+                    "rebuttals": [{"to": "painter", "point": "B49", "text": "builder-to-painter"}],
+                },
+            }
+        )
+        gs = genders(self.t.state)
+        self.assertEqual((gs["builder"], gs["painter"]), ("m", "f"))
+        b = "\n".join(rounds_since(self.t.state, "builder", None))
+        self.assertIn("- Ты возразил Палитра, Краски по B49: builder-to-painter", b)
+        self.assertIn("- Палитра, Краски возразила тебе по B49: painter-to-builder", b)
+        p = "\n".join(rounds_since(self.t.state, "painter", None))
+        self.assertIn("- Ты возразила Строитель по B49: painter-to-builder", p)
+        self.assertIn("- Строитель возразил тебе по B49: builder-to-painter", p)
+
+    def test_reflection_facts_leave_out_the_oldest_round_first(self):
+        main = schema.round1("ballot", ["B49", "B50"], self.t.cfg)["properties"]["main_point"]
+        old, new = full("old-main", main), full("new-main", main)
+        for text in (old, new):
+            self.play({("builder", "r1"): ans([("B49", "agree", 1, "")], main=text)})
+        rids = round_ids(self.t.state)
+        st = self.t.state
+        whole = facts_text(st, "builder", [], [], 10**6)
+        self.assertIn(old, whole)
+        self.assertIn(new, whole)
+        text = facts_text(st, "builder", [], [], len(whole) - 1)
+        self.assertLessEqual(len(text), len(whole) - 1)
+        self.assertNotIn(old, text)  # the oldest round gave way, whole
+        self.assertNotIn("### %s\n" % rids[0], text)  # noqa: UP031
+        self.assertIn(new, text)  # the newest stays, whole
+        self.assertIn("### %s\n" % rids[1], text)  # noqa: UP031
+        self.assertIn(t("reflect.rounds_left_out", n=1), text)
+        self.assertIn(t("reflect.facts_stakes"), text)  # the open stakes' section stays
+        self.assertNotIn(t("bundle.cut_mark"), text)
+
+    def test_rounds_are_ordered_by_creation_time_not_by_id(self):
+        """Two rounds of one day of different kinds, and rounds -2 / -10: the oldest by `created` is left out first."""
+        rd = self.t.state.rounds_dir()
+        made = {  # id → created; the ids sort differently from the times
+            "2030-01-01-discuss": "2030-01-01T08:00:00Z",
+            "2030-01-01-ballot": "2030-01-01T09:00:00Z",
+            "2030-01-02-10": "2030-01-02T08:00:00Z",
+            "2030-01-02-2": "2030-01-02T09:00:00Z",
+        }
+        for rid, created in made.items():
+            write_json(
+                os.path.join(rd, rid, "round.json"),
+                {"id": rid, "status": "done", "created": created, "points": [], "rebuttals": []},
+            )
+        got = [x.split("\n")[0] for x in rounds_since(self.t.state, "builder", None)]
+        self.assertEqual(got, ["### " + r for r in made])
+        whole = facts_text(self.t.state, "builder", [], [], 10**6)
+        text = facts_text(self.t.state, "builder", [], [], len(whole) - 1)
+        self.assertNotIn("### 2030-01-01-discuss\n", text)  # the oldest gave way, not the first by id
+        for rid in list(made)[2:]:  # the note about the left-out rounds costs room, so the next may go too
+            self.assertIn("### %s\n" % rid, text)  # noqa: UP031
+
+    def play_mains(self, *tags):
+        """One round per tag, oldest first, each with the builder's main point as long as the schema lets it."""
+        main = schema.round1("ballot", ["B49", "B50"], self.t.cfg)["properties"]["main_point"]
+        mains = [full(tag, main) for tag in tags]
+        for text in mains:
+            self.play({("builder", "r1"): ans([("B49", "agree", 1, "")], main=text)})
+        return mains, round_ids(self.t.state)
+
+    def test_reflection_facts_newest_round_whole_when_the_owner_acts_are_over_the_bound(self):
+        (new,), (rid,) = self.play_mains("new-main")
+        st = self.t.state
+        dec = owner_acts(25, 600)  # far over the room left below
+        payout = {"type": "payout", "character": "builder", "seq": 1, "amount": 3, "reason": "payout-newest"}
+        payout["ts"] = "2030-03-01T10:00:00+00:00"  # the newest act, in the ledger: one time line with the decisions
+        cap = len(facts_text(st, "builder", [], [], 10**6)) + 2000
+        text = facts_text(st, "builder", [payout], dec, cap)
+        self.assertIn(new, text)  # the newest round, whole
+        self.assertIn(f"### {rid}\n", text)
+        self.assertLessEqual(len(text), cap)
+        self.assertIn("payout-newest", text)
+        kept = [i for i in range(25) if f"act-{i:03d} " in text]
+        self.assertTrue(kept)
+        self.assertEqual(kept, list(range(25 - len(kept), 25)))  # the newest acts, the oldest gave way
+        left = 25 - len(kept)
+        self.assertIn(t("reflect.owner_left_out", n=left, first="2030-02-01", last=f"2030-02-{left:02d}"), text)
+        self.assertNotIn(t("bundle.cut_mark"), text)
+
+    def test_reflection_facts_newest_round_over_the_bound_stays_whole_the_rest_goes(self):
+        (old, new), rids = self.play_mains("old-main", "new-main")
+        text = facts_text(self.t.state, "builder", [], owner_acts(3, 50), 100)
+        self.assertGreater(len(text), 100)
+        self.assertIn(new, text)
+        self.assertIn(f"### {rids[1]}\n", text)
+        self.assertNotIn(old, text)
+        self.assertIn(t("reflect.rounds_left_out", n=1), text)
+        self.assertIn(t("reflect.owner_left_out", n=3, first="2030-02-01", last="2030-02-03"), text)
+        self.assertNotIn("act-", text)
+        self.assertIn(t("reflect.facts_stakes"), text)  # the open stakes stay
+        self.assertNotIn(t("bundle.cut_mark"), text)
+
+    def test_reflection_facts_old_rounds_go_before_new_and_owner_acts_before_rounds(self):
+        mains, rids = self.play_mains("main-0", "main-1", "main-2")
+        st = self.t.state
+        dec = owner_acts(5, 20)
+        whole = facts_text(st, "builder", [], dec, 10**6)
+        self.assertTrue(all(m in whole for m in mains) and "act-000 " in whole)
+        text = facts_text(st, "builder", [], dec, len(whole) - 1)  # one char over: an owner act goes, no round
+        self.assertTrue(all(m in text for m in mains))
+        kept = [i for i in range(5) if f"act-{i:03d} " in text]
+        left = 5 - len(kept)  # the line naming the left-out acts costs room, so the next may go too
+        self.assertEqual(kept, list(range(left, 5)))
+        self.assertTrue(0 < left < 5)
+        self.assertIn(t("reflect.owner_left_out", n=left, first="2030-02-01", last=f"2030-02-{left:02d}"), text)
+        cap = len(facts_text(st, "builder", [], [], 10**6)) - 1  # the rounds alone are one char over
+        text = facts_text(st, "builder", [], dec, cap)
+        self.assertLessEqual(len(text), cap)
+        self.assertNotIn(mains[0], text)  # the oldest round gave way, whole
+        self.assertNotIn(f"### {rids[0]}\n", text)
+        self.assertTrue(mains[1] in text and mains[2] in text)
+        self.assertIn(t("reflect.rounds_left_out", n=1), text)
+
+    def test_reflection_keeps_a_rebuttal_to_itself(self):
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")]),
+                ("builder", "r2"): {"points": [], "rebuttals": [{"to": "builder", "point": "B49", "text": "self-rb"}]},
+            }
+        )
+        rj = self.t.state.load(os.path.join(self.t.state.rounds_dir(), round_ids(self.t.state)[-1], "round.json"))
+        self.assertEqual(rj["rebuttals"], [{"from": "builder", "to": "builder", "point": "B49", "text": "self-rb"}])
+        b = "\n".join(rounds_since(self.t.state, "builder", None))
+        self.assertIn(t("reflect.rebuttal_self", gender="m", point="B49", text="self-rb"), b)
 
     def test_round1_system_prompt_is_shared(self):
         r, runner = self.play({})
@@ -250,12 +442,13 @@ class RoundTest(unittest.TestCase):
         self.assertTrue(any("и сразу возвращаются (auto_refund)" in l for l in lines))  # noqa: E741
         self.assertFalse(any("paid" in l or "level" in l for l in lines))  # noqa: E741
 
-    def test_thoughts_are_kept(self):
-        self.play({("chronicler", "r1"): ans(thought="каталог сверяют раз в год")})
+    def test_no_thought_channel(self):
+        self.play({})
         from depot2.persona import Persona
 
-        t = Persona(self.t.state, "chronicler").thoughts()
-        self.assertEqual(t[0]["thought"], "каталог сверяют раз в год")
+        self.assertFalse(hasattr(Persona, "thoughts"))
+        for cid in ("chronicler", "builder"):
+            self.assertIsNone(self.t.state.read_text(os.path.join(Persona(self.t.state, cid).dir, "thoughts.jsonl")))
 
 
 class ResumeTest(unittest.TestCase):
@@ -290,7 +483,7 @@ class ResumeTest(unittest.TestCase):
     def test_a_fatal_error_in_round_1_goes_on_with_the_missing_calls_only(self):
         rid, msg = self.abort(
             {
-                ("builder", "r1"): ans([("B49", "agree", 2, "x")], thought="одна мысль"),
+                ("builder", "r1"): ans([("B49", "agree", 2, "x")]),
                 ("painter", "r1"): FatalError("API error 400: the message was refused"),
             }
         )
@@ -311,15 +504,12 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual((rj["finals"]["builder"]["B49"]["stake"], rj["finals"]["painter"]["B50"]["stake"]), (2, 1))
         self.assertEqual(rj["calls"], 2 + 4 + 5)  # the aborted pass's two (one ok, the fatal one) count too
         self.assertIn("раунд продолжен после фатальной ошибки", r["report"])
-        # stakes debited once, when the round ended; the kept answer's thought kept once
+        # stakes debited once, when the round ended
         led = Ledger(self.t.state)
         self.assertEqual(
             [(e["character"], e["amount"]) for e in led.entries() if e["type"] == "stake"],
             [("builder", -2), ("painter", -1)],
         )
-        from depot2.persona import Persona
-
-        self.assertEqual([t["thought"] for t in Persona(self.t.state, "builder").thoughts()].count("одна мысль"), 1)
         with self.assertRaises(ValueError) as cm:  # done: nothing to go on with
             self.resume(rid)
         self.assertIn("— done", str(cm.exception))
@@ -439,7 +629,6 @@ class ResumeTest(unittest.TestCase):
         before = Ledger(self.t.state).balances()
         locked = {
             "lock": {"object": "st-0001", "condition": "тест зелёный", "why": "иначе двоится"},
-            "inner_thought": "-",
         }
         rid = self.die(
             {
@@ -503,7 +692,6 @@ class StakeReportTest(unittest.TestCase):
                 ("painter", "r2"): {
                     "points": [{"id": "B50", "position": "disagree", "stake": 1, "comment": "передумала"}],
                     "rebuttals": [],
-                    "inner_thought": "ок",
                 },
                 ("builder", "r1"): ans([("B50", "disagree", 1, "дорого")]),
                 ("keeper", "r1"): ans([("B49", "agree", 1, "дёшево")]),
@@ -792,7 +980,6 @@ class ReflectionGateTest(unittest.TestCase):
             "structured": {
                 "portrait": "Я {}, новая версия.".format(spec.call_id.split("/")[1]),
                 "what_changed": "учёл выплату",
-                "inner_thought": "хм",
             },
         }
 
@@ -899,7 +1086,6 @@ class ReviewRoundTest(unittest.TestCase):
             return {
                 "points": [],
                 "main_point": "главное",
-                "inner_thought": "мысль",
                 "verdict": verdict,
                 "proposals": [{"title": t, "question": q, "stake": s} for t, q, s in props],
             }
@@ -910,7 +1096,6 @@ class ReviewRoundTest(unittest.TestCase):
             ("keeper", "r2"): {
                 "points": [{"id": "N1", "position": "agree", "stake": 3, "comment": "да, срочно"}],
                 "rebuttals": [],
-                "inner_thought": "ок",
             },
         }
         runner = FakeRunner(self.t.state, script)
@@ -980,7 +1165,6 @@ class DiscussRoundTest(unittest.TestCase):
             return {
                 "points": [{"id": i, "position": p, "stake": s, "comment": c} for i, p, s, c in points],
                 "main_point": "главное",
-                "inner_thought": "мысль",
                 "proposals": [{"title": t, "question": q, "stake": s} for t, q, s in props],
             }
 
@@ -1004,6 +1188,80 @@ class DiscussRoundTest(unittest.TestCase):
         self.assertEqual(led.open_stakes(), [])  # a discussion returns its stakes too
         self.assertEqual(len(led.auto_refunds(r["id"])), 3)
         self.assertEqual(led.balances(), dict.fromkeys(characters.IDS, 6))
+
+    def test_reflection_gets_every_answer_of_the_character_whole(self):
+        """Everything a character said in a round reaches its reflection whole, each text as long as the answer's
+        schema lets it be: positions with stakes and comments (a free comment too), main point, new points,
+        brainstorm proposal and votes, orders, its lock and the rebuttals it wrote or got. Nobody else's answer.
+        """
+        from depot2.extras import ORDER_FIELDS
+        from depot2.stack import Stack
+
+        cfg = self.t.cfg
+        cfg["brainstorm"]["topics_dir"] = os.path.join(self.t.dir, "topics")
+        cfg["orders"]["results_dir"] = os.path.join(self.t.dir, "orders")
+        cfg["lock"]["price"] = 1
+        Stack(self.t.state, cfg).add("Поиск 3")
+        p1 = schema.round1("discuss", ["Q1", "Q2", "Q3"], cfg)["properties"]
+        p2 = schema.round2(["Q1", "Q2", "Q3", "N1"], cfg, characters.IDS, ["BR1"])["properties"]
+        lk = schema.lock_pass(["st-0001"])["properties"]["lock"]["properties"]
+        comment, order = p1["points"]["items"]["properties"]["comment"], p1["order"]["properties"]
+        prop, bs = p1["proposals"]["items"]["properties"], p1["brainstorm_proposal"]["properties"]
+        said = {
+            "staked": full("r1-staked", comment),
+            "free": full("r1-free", comment),  # no stake: still whole, as said
+            "main": full("main", p1["main_point"]),
+            "title": full("new-title", prop["title"]),
+            "question": full("new-question", prop["question"]),
+            "topic": full("bs-topic", bs["topic"]),
+            "why": full("bs-why", bs["why"]),
+            "r2": full("r2-comment", comment),
+            "vote": full("vote-line", p2["brainstorm_votes"]["items"]["properties"]["line"]),
+            "rebut": full("own-rebuttal", p2["rebuttals"]["items"]["properties"]["text"]),
+            "rebut_to": full("rebuttal-to-me", p2["rebuttals"]["items"]["properties"]["text"]),
+            "condition": full("lock-condition", lk["condition"]),
+            "lock_why": full("lock-why", lk["why"]),
+        }
+        questions = [
+            full("bs-q%d" % i, bs["questions"]["items"])  # noqa: UP031
+            for i in range(1, cfg["brainstorm"]["questions_min"] + 1)
+        ]
+        o1 = {k: full("o1-" + k, order[k]) for k in ORDER_FIELDS}
+        o2 = {k: full("o2-" + k, order[k]) for k in ORDER_FIELDS}
+        script = {
+            ("builder", "r1"): {
+                "points": [
+                    {"id": "Q1", "position": "agree", "stake": 1, "comment": said["staked"]},
+                    {"id": "Q2", "position": "none", "stake": 0, "comment": said["free"]},
+                ],
+                "main_point": said["main"],
+                "proposals": [{"title": said["title"], "question": said["question"], "stake": 1}],
+                "brainstorm_proposal": {"topic": said["topic"], "why": said["why"], "questions": questions},
+                "order": o1,
+            },
+            ("builder", "r2"): {
+                "points": [{"id": "Q1", "position": "disagree", "stake": 2, "comment": said["r2"]}],
+                "rebuttals": [{"to": "counter", "point": "Q1", "text": said["rebut"]}],
+                "brainstorm_votes": [{"proposal": "BR1", "vote": "yes", "line": said["vote"]}],
+                "order": o2,
+            },
+            ("builder", "r3"): {"lock": {"object": "st-0001", "condition": said["condition"], "why": said["lock_why"]}},
+            ("counter", "r1"): {"points": [], "main_point": "counter-main-point", "proposals": []},
+            ("counter", "r2"): {
+                "points": [],
+                "rebuttals": [{"to": "builder", "point": "Q1", "text": said["rebut_to"]}],
+                "brainstorm_votes": [{"proposal": "BR1", "vote": "no", "line": "counter-vote"}],
+            },
+        }
+        run_round(
+            self.t.state, cfg, "discuss", self.input, runner=FakeRunner(self.t.state, script), out=lambda *a: None
+        )
+        facts = facts_text(self.t.state, "builder", [], [], cfg["reflect"]["facts_max_chars"])
+        for what in [*said.values(), *questions, *o1.values(), *o2.values()]:
+            self.assertIn(what, facts)
+        self.assertNotIn(t("bundle.cut_mark"), facts)
+        self.assertNotIn("counter-main-point", facts)  # nobody else's answer
+        self.assertNotIn("counter-vote", facts)
 
 
 class SnapshotAndCostTest(unittest.TestCase):

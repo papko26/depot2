@@ -74,7 +74,7 @@ def managed(key):
         in (
             "meta.json",
             "portraits.jsonl",
-            "thoughts.jsonl",
+            "thoughts.jsonl",  # history only: the old thoughts are kept and exported, no longer written or read
         )
         and parts[1] not in ("", ".", "..")
     )

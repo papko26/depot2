@@ -143,6 +143,7 @@ STREAM_TABLES = {
     "brainstorms": "brainstorms",
     "orders": "orders",
 }
+# character_thoughts is history only: old rows stay (export, backup), nothing writes or reads them now
 DOMAIN_TABLES += (*tuple(STREAM_TABLES.values()), "portrait_versions", "character_thoughts")
 TABLE_COLUMNS = {
     "collection_heads": ("schema", "next", "next_lock", "reflected_ledger_seq", "reflected_decision_seq"),
