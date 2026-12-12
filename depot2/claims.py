@@ -43,8 +43,9 @@ def bugs_path(cfg):
 
 def read_bugs(state, cfg, meet=False):
     """{id: row} of the table of defects (repair.bugs), read from the database (storage/texts.py, kind `bugs`); meet:
-    the file enters the database first (or again, a new version, when it changed): a command of `repair` does, a report
-    does not open the file. {} when the settings name none or the database holds no text of it.
+    the file is met first the one way (textsrc.read: it enters, or enters again as a new version when it changed; one
+    that is no text now leaves the last version): a command of `repair` does, a report does not open the file. {} when
+    the settings name none or the database holds no text of it.
     """
     from . import textsrc
 
@@ -54,8 +55,8 @@ def read_bugs(state, cfg, meet=False):
         return out
     try:
         body = textsrc.read(state, cfg, path, textsrc.BUGS_KIND, "repair") if meet else textsrc.stored(state, cfg, path)
-    except ValueError:  # no longer a text: the version the database holds stays the table
-        body = textsrc.stored(state, cfg, path)
+    except ValueError:  # a file that is no text and no version kept: no table (repair add says why: not_imported)
+        body = None
     if body is None:
         return out
     for line in body.splitlines():
@@ -197,7 +198,7 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
     ref = canon(culprit) if culprit else None
     unmet = _on_prod(culprit, ref) if culprit else []
     from . import textsrc
-    from .storage.texts import settings
+    from .storage.texts import key_of, settings
 
     bugs = read_bugs(state, cfg, meet=True)
     if bug and bug not in bugs:
@@ -205,7 +206,8 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
         if textsrc.stored(state, cfg, path) is not None:
             unmet.append(t("claims.no_bug", bug=bug, path=path))
         else:  # why the database holds no table: none set, no file, a file that is no text (the one rule's words)
-            unmet.append(t("claims.no_bugs", why=textsrc.not_imported(path, settings(cfg)[0]) if path else "—"))
+            why = textsrc.not_imported(key_of(state.root, path), settings(cfg)[0]) if path else "—"
+            unmet.append(t("claims.no_bugs", why=why))
     # the gate's name is a shown word (it is kept in the forced history row as it is shown, in the run's language)
     forced = gates.check(
         {t("claims.gate"): unmet},

@@ -150,17 +150,18 @@ def _texts_given(ags):
                 out.append("⚠ " + t("agents.brief_refused", why=refused))
     items = [
         t("cli.agent_rule_item", cmd=briefs.show_command(key_of(root, p), v), version=v if v is not None else "—")
-        for p, v in ags.rules_given
+        for p, v, _ in ags.rules_given
     ]
     if items:
         out.append(t("cli.agent_rules", items=", ".join(items)))
+    out += ["⚠ " + t("cli.agent_rule_refused", path=p, why=w) for p, _, w in ags.rules_given if w]
     out += ["⚠ " + t("cli.agent_rule_not", path=p, why=why) for p, why in ags.rules_named[1]]
     return out
 
 
 def cmd_texts(state, cfg, a):
     """The depot's texts (storage/texts.py): list, show, log, put (a project's files in), sync (their sources again)."""
-    from .storage.texts import NotText, Texts
+    from .storage.texts import REFUSED, Texts, refusal
 
     if not state.is_sqlite:
         raise ValueError(t("cli.db_uninitialized"))
@@ -171,8 +172,8 @@ def cmd_texts(state, cfg, a):
         for path in a.paths:
             try:
                 r = texts.import_file(path, a.kind, a.owner, by="texts put", why=a.why)
-            except (NotText, OSError) as e:
-                refused.append((path, t("texts.missing", where=path) if isinstance(e, FileNotFoundError) else e))
+            except REFUSED as e:
+                refused.append((path, refusal(e, path)))
                 continue
             print(t("cli.texts_put_new" if r["changed"] else "cli.texts_put_same", text=r["key"], version=r["version"]))
             if r["changed"]:
@@ -232,7 +233,8 @@ def cmd_texts(state, cfg, a):
     if not heads:
         print(t("cli.texts_empty"))
     for h in heads:
-        mark = {"changed": t("cli.texts_changed"), "gone": t("cli.texts_gone")}.get(states.get(h["key"]), "")
+        mark = {"changed": t("cli.texts_changed"), "gone": t("cli.texts_gone"),
+                "unreadable": t("cli.texts_unreadable")}.get(states.get(h["key"]), "")  # fmt: skip
         print(t("cli.texts_line", text=h["key"], kind=h["kind"], owner=h["owner"] or "—", version=h["version"],
                 bytes=h["bytes"], at=h["at"], mark=mark))  # fmt: skip
     return 0

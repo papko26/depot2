@@ -729,19 +729,17 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
     from .storage import texts as texts_
 
     L, done = [], 0
+    tx = briefs.texts(state, cfg)
     with state.transaction():  # one write for all of them, and the mark with them
-        for path in paths:
-            try:
-                briefs.texts(state, cfg).import_file(path, briefs.KIND, by=by, why="migrate")
+        for key in paths:  # the records' keys, as they keep them: met the one way (Texts.meet, source_of)
+            if tx.meet(key, briefs.KIND, by=by, why="migrate")[0] is not None:
                 done += 1
-            except FileNotFoundError:
-                L.append(t("texts.missing", where=path))
-            except texts_.REFUSED as e:
-                L.append(t("migrate.texts_refused", path=path, why=e))
+            else:
+                L.append(t("migrate.texts_refused", path=key, why=textsrc.not_imported(key, tx.max_bytes)))
         # the other files the settings name (rules, documents, decisions, the table of defects, the cars' folders): met once
-        met = briefs.texts(state, cfg).sync(textsrc.sources(state, cfg), by=by)
+        met = tx.sync(textsrc.sources(state, cfg), by=by)
         done += len(met["changed"])
-        named = {texts_.key_of(state.root, p) for p in paths}  # said above
+        named = set(paths)  # said above
         L += [t("migrate.texts_refused", path=k, why=w) for k, w in met["refused"] if k not in named]
         with state.repository.connection(write=True) as db:
             texts_.mark_step(db, (texts_.STEP_TEXTS,))

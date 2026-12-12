@@ -96,8 +96,8 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         self.lines: list[str] = []  # what a command prints besides its table: the spend booked, the stack's lines
         self.files_made = (None, None)  # start: the run's folder for its files, or why it is not there (run_folder)
         self.worktree_made: list[str] = []  # start, role: what was done for the car's worktree (make_worktree)
-        self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules shown, and those not with why
-        self.rules_given: list = []  # start: the rules handed on, [(path, version in the database)]
+        self.rules_named: tuple[list, list] = ([], [])  # start: the builders' rules handed on, and those not with why
+        self.rules_given: list = []  # start: the rules handed on, [(path, version in the database, refusal's words)]
         self.brief_given = (
             None  # start: the car's brief handed on, (ref, path, version in the database, the refusal's words), or None
         )

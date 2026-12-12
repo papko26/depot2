@@ -278,14 +278,13 @@ class HandMixin:
         return (ref, path, *briefs.version_of(self.state, self.cfg, path, by)) if path else None
 
     def give_rules(self, by):
-        """The rules (rules.files) met again: each shown file enters, or enters again when it changed, as `self.rules_given`
-        ([(path, version)]); the ones the database refuses join `self.rules_named`'s «not shown».
+        """The rules (rules.files) met again the one way a brief is (rules.give: Texts.meet), as `self.rules_given`
+        ([(path, version, the refusal's words or None)]); the others are `self.rules_named`'s «not shown», with why.
         """
         from . import rules
 
-        shown, not_shown = rules.named(self.cfg)
-        self.rules_given, refused = rules.give(self.state, self.cfg, shown, by)
-        self.rules_named = (shown, [*not_shown, *refused])
+        self.rules_given, not_given = rules.give(self.state, self.cfg, by)
+        self.rules_named = ([p for p, _, _ in self.rules_given], not_given)
 
     def give_texts(self, ref, by="agents start"):
         """The one hand-over of texts, for every way a run is given a car (start, next, role, resume, the locomotive's tail,
@@ -294,16 +293,18 @@ class HandMixin:
         self.brief_given = self.meet_brief(ref, by)
         self.give_rules(by)
 
-    @staticmethod
-    def brief_words(given):
+    def brief_words(self, given):
         """The words that hand a brief on, from `meet_brief`'s answer: the command that reads it from the database, pinned
         to the version, and that version; what the meeting said against it; "" when the car has no brief.
         """
         if not given:
             return ""
         ref, path, version, refused = given
-        if version is None:
-            return " " + t("agents.brief_none", path=path)
+        if version is None:  # why, in the one set of words of a key with no text
+            from . import textsrc
+            from .storage.texts import settings
+
+            return " " + t("agents.brief_none", why=textsrc.not_imported(path, settings(self.cfg)[0]))
         out = t("agents.say_brief", cmd=briefs.show_command(ref, version), version=version)
         return out + (" " + t("agents.brief_refused", why=refused) if refused else "")
 
@@ -311,8 +312,9 @@ class HandMixin:
         """The words that hand the rules on: the commands that read them, pinned to their versions; "" when none."""
         if not self.rules_given:
             return ""
-        cmds = ", ".join(f"`{briefs.show_command(key_of(self.state.root, p), v)}`" for p, v in self.rules_given)
-        return " " + t("agents.say_rules", cmds=cmds)
+        cmds = ", ".join(f"`{briefs.show_command(key_of(self.state.root, p), v)}`" for p, v, _ in self.rules_given)
+        stale = "".join(" " + t("agents.rule_refused", path=p, why=w) for p, _, w in self.rules_given if w)
+        return " " + t("agents.say_rules", cmds=cmds) + stale
 
     def hand_text(self, old, nag, c, ref, handed):
         """«The hand-over»: what the run that takes a locomotive's rest is told — the locomotive, its brief, its branch

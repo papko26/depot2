@@ -1,10 +1,13 @@
 """A brief is a text of the database (storage/texts.py, kind `brief`): the one place the gates, the locomotive, the web
 view and the agents' hand-over read it from. The depot's records keep its key (`brief`: storage.texts.key_of, the one
-rule from a path to a key; a project's file is keyed by its own path).
+rule from a path to a key, taken as a command is given the path; a project's file is keyed by its own path). Everything
+here takes that key as it is, never as a path again (storage.texts.source_of: a brief born in the depot — a topic, a
+round's report, an order's result — has a relative key and no file).
 
 One rule imports: a file of the project enters the database when the depot meets it, and enters again, as a new
-version, when it meets it changed. It meets it in the command that names it (`--brief PATH`, `texts put`), in the one
-that hands it on (`agents start`, `next`, `role`, `hand`), in `texts sync`, and once in `migrate`. A reading never opens
+version, when it meets it changed (Texts.meet, the one way a rule and a round's input are met too). It meets it in the
+command that names it (`--brief PATH`, `texts put`), in the one that hands it on (`agents start`, `next`, `role`,
+`hand`), in `texts sync`, and once in `migrate`. A reading never opens
 the file: a brief whose path has no text yet is a gate's line why (textsrc.not_imported, the words of every path
 with no text), not a silent pass.
 """
@@ -16,11 +19,10 @@ from .storage.texts import (
     BRIEF_OWNERS,
     CAR_REF,
     CAR_REFS,
-    REFUSED,
     STEP_TEXTS,
     Texts,
-    full_path,
-    key_of,
+    refusal,
+    refused_words,
     steps_due,
 )
 
@@ -32,16 +34,18 @@ def texts(state, cfg=None):
     return Texts(state.repository, cfg) if state.is_sqlite and state.repository.available() else None
 
 
-def read(state, path):
-    """The brief's current body from the database, or None: no path, no database, or the file never imported."""
-    tx = texts(state) if path else None
-    return tx.read(key_of(state.root, path)) if tx is not None else None
+def read(state, key):
+    """The brief's current body from the database by the key its record keeps (as it is), or None: no key, no database,
+    or no text of it.
+    """
+    tx = texts(state) if key else None
+    return tx.read(key) if tx is not None else None
 
 
-def head(state, path):
-    """The brief's head (version, when, by whom, source...), or None when it is not imported."""
-    tx = texts(state) if path else None
-    return tx.head(key_of(state.root, path)) if tx is not None else None
+def head(state, key):
+    """The brief's head (version, when, by whom, source...) by its record's key, or None when there is no text of it."""
+    tx = texts(state) if key else None
+    return tx.head(key) if tx is not None else None
 
 
 def show_command(target, version=None):
@@ -51,49 +55,48 @@ def show_command(target, version=None):
     return i18n.command("texts show %s%s" % (target, " --version %s" % version if version else ""))  # noqa: UP031
 
 
-def note(state, cfg, path, by, lines):
-    """meet(), its line (the version) appended to the command's `lines`. A file that is no text is refused as a new
-    brief; one the database already holds keeps its last version, and the line says the file stopped being a text.
-    """
-    try:
-        line = meet(state, cfg, path, by)
-    except ValueError as e:
-        if head(state, path) is None:
-            raise
-        line = t("briefs.refused", path=full_path(path), why=e)
+def note(state, cfg, key, by, lines):
+    """meet(), its line (the version) appended to the command's `lines`."""
+    line = meet(state, cfg, key, by)
     if line:
         lines.append(line)
 
 
-def meet(state, cfg, path, by, why=None):
-    """The depot meets a brief's file: it enters the database, or enters again when its bytes differ → (the line that
-    names the version, or None), None too when there is no such file (the record keeps the path: the gate says it is
-    not imported) or no database. A file that is no text (binary, over texts.max_bytes) is refused: ValueError.
+def meet(state, cfg, key, by, why=None):
+    """The depot meets a brief by the key its record keeps (Texts.meet, the one way) → the line that names the version
+    the database holds, or None when there is no database: a file that enters (again) is a new version; no file there
+    leaves what the database holds (the record keeps the key: a gate says it when there is no text); a brief born in
+    the depot is the database's alone. A file that is no text (binary, over texts.max_bytes) is refused as a new brief
+    (ValueError); one the database already holds keeps its last version, and the line says the file stopped being a
+    text.
     """
     tx = texts(state, cfg)
-    if tx is None or not path:
+    if tx is None or not key:
         return None
-    try:
-        r = tx.import_file(path, KIND, by=by, why=why)
-    except FileNotFoundError:
-        return t("briefs.no_file", path=path)
-    except REFUSED as e:  # not a text, or unreadable: one rule for every importer (storage/texts.py)
-        raise ValueError(str(e)) from None
-    return t("briefs.imported" if r["changed"] else "briefs.same", path=full_path(path), version=r["version"])
+    old = tx.head(key)
+    h, err = tx.meet(key, KIND, by=by, why=why)
+    if isinstance(err, FileNotFoundError):
+        return t("briefs.no_file", path=key)
+    if err is not None:
+        if h is None:
+            raise ValueError(refusal(err, key))
+        return t("briefs.refused", path=key, why=refusal(err, key))
+    if h is None:
+        return t("texts.no_text", path=key)
+    changed = old is None or old["version"] != h["version"]
+    return t("briefs.imported" if changed else "briefs.same", path=key, version=h["version"])
 
 
-def version_of(state, cfg, path, by, why=None):
-    """The version of the brief the depot hands on, and what the meeting said against it: it meets the file first (a
-    changed file is a new version), then names what the database holds → (version or None when it holds none, the
-    refusal's words or None). A file that stopped being a text leaves the last version, and the words say so.
+def version_of(state, cfg, key, by, why=None):
+    """The version of the brief the depot hands on, and what the meeting said against it (Texts.meet, the one way the
+    rules are handed on too) → (version or None when the database holds none, the refusal's words or None). No file
+    there, or a file that stopped being a text, leaves the last version; the words say the second.
     """
-    refused = None
-    try:
-        meet(state, cfg, path, by, why)
-    except ValueError as e:
-        refused = str(e)
-    h = head(state, path)
-    return (h["version"] if h else None), refused
+    tx = texts(state, cfg)
+    if tx is None or not key:
+        return None, None
+    h, err = tx.meet(key, KIND, by=by, why=why)
+    return (h["version"] if h else None), refused_words(err, key)
 
 
 def brief_in(recs):

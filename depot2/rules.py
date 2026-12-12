@@ -4,10 +4,12 @@ named in the config's `rules.files` (each a path from / or ~), shown read only.
 depot2 keeps no rules of its own: a project says which of its files are the rules its builders follow, and the depot
 shows them. A rule is a text of the database (storage/texts.py, kind `rule`): it enters when `agents start` hands it on
 or `texts sync` meets it, again as a new version when it changed, and the list reads the database, never the file. A
-file is shown only as a brief is (webui.served_md): a .md document of web.docs.dirs by the one rule
-(textsrc.document: no dot-folder, no node_modules, no link out of the dirs), at most webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read. No request names a path:
-the list is the config's alone. `agents start` names the same files (`named`): the ones shown, for the orchestrator to
-hand to the run, and the others with the reason — by the same check.
+file is shown only as a brief is (webui.served_md): a document of web.docs.dirs the web view serves, by the one rule
+(textsrc.document and served_extensions: Markdown that texts.extensions take, no dot-folder, no node_modules, no link
+out of the dirs), at most webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read.
+No request names a path: the list is the config's alone. `agents start` names the same files by the same check of the
+path alone (`named`) and hands them on the one way a brief is (`give`: Texts.meet — what the database holds, the file
+met first); the others with the reason.
 """
 
 import os
@@ -16,7 +18,7 @@ import re
 from .artifacts import iso, size_text, when
 from .i18n import t
 from .stack import _cell
-from .storage.texts import RULE_KIND
+from .storage.texts import RULE_KIND, settings
 from .store import now_iso
 
 KIND = RULE_KIND  # a rule is a text of this kind (storage/texts.py KINDS)
@@ -29,22 +31,29 @@ def docs_of(cfg):
     return tuple(d.get("dirs") or ()), d.get("base")
 
 
-def why_not(path, dirs, on_disk=True):
-    """Why a rule's file is not shown (a catalog key), looked at before anything of it is read; None: it is. on_disk
-    False: the path alone (the database holds the file's text; the file may be gone).
+def why_not(path, dirs, extensions):
+    """Why a rule's file is not shown (a catalog key: words), by its path alone — the file is never looked at (the
+    database holds its text, or textsrc.not_imported says why); None: it is. `extensions`: texts.extensions.
     """
-    from .textsrc import document
+    from .textsrc import SERVED_EXTENSION, document, served_extensions
 
     p = os.path.expanduser(path)
-    if not p.endswith(".md"):
+    if not p.endswith(SERVED_EXTENSION):
         return "rules.not_md"
     if not dirs:
         return "rules.no_dirs"
-    if document(p, dirs, (".md",)) is None:  # the documents' one rule (the web view's and `texts sync`'s)
+    if not served_extensions(extensions):
+        return "rules.not_walked"
+    if document(p, dirs, served_extensions(extensions)) is None:  # the documents' one rule (the web's, `texts sync`'s)
         return "rules.outside"
-    if on_disk and not os.path.isfile(p):
-        return "rules.no_file"
     return None
+
+
+def words(key):
+    """The words of a why_not's catalog key."""
+    from .textsrc import SERVED_EXTENSION
+
+    return t(key, ext=SERVED_EXTENSION)
 
 
 def title_of(text, path):
@@ -56,13 +65,13 @@ def title_of(text, path):
     return os.path.basename(path)
 
 
-def check(path, dirs, base=None, on_disk=True):
-    """(its full path, None) when the file is shown, else (None, why not: a catalog key); nothing of it is read."""
+def check(path, dirs, base, extensions):
+    """(its full path, None) when the file is shown, else (None, why not: a catalog key); by the path alone."""
     from .webui import served_md
 
-    key = why_not(path, dirs, on_disk)
-    real = served_md(path, dirs, base) if key is None else None  # the briefs' own check, last
-    return (real, None) if real else (None, key or "rules.no_file")
+    key = why_not(path, dirs, extensions)
+    real = served_md(path, dirs, base, extensions) if key is None else None  # the briefs' own check, last
+    return (real, None) if real else (None, key or "rules.outside")
 
 
 def entry(tx, path, dirs, base=None):
@@ -70,6 +79,7 @@ def entry(tx, path, dirs, base=None):
     holds its text. A rule whose text is not there says why (textsrc.not_imported).
     """
     from .storage.texts import key_of
+    from .textsrc import not_imported
     from .webui import cut_md
 
     out = {
@@ -83,17 +93,15 @@ def entry(tx, path, dirs, base=None):
         "text": None,
         "cut": False,
     }
-    real, key = check(path, dirs, base, on_disk=False)
+    real, why = check(path, dirs, base, tx.extensions)
     if real is None:
-        out["why"] = t(key)
+        out["why"] = words(why)
         return out
-    head = tx.head(key_of(tx.root, path))
-    text = tx.read(head["key"]) if head is not None else None
-    if text is None:
-        from .textsrc import not_imported
-
-        # no text: the words say why (no file, a file that is no text, one not brought yet), asked only now
-        out["why"] = not_imported(path, tx.max_bytes)
+    key = key_of(tx.root, path)
+    head = tx.head(key)
+    text = tx.read(key) if head is not None else None
+    if text is None:  # the words say why (no file, a file that is no text, one not brought yet), asked only now
+        out["why"] = not_imported(key, tx.max_bytes)
         return out
     shown, cut = cut_md(text.encode("utf-8"))
     out.update(
@@ -120,42 +128,51 @@ def listing(state, cfg, dirs=None, base=None):
 
 
 def named(cfg):
-    """`agents start`'s line: the files of rules.files, as the config names them, in its order — ([those shown],
-    [(one not shown, why)]); the Rules tab's check (`check`), nothing of a file read.
+    """`agents start`'s line: the files of rules.files, as the config names them, in its order — ([those the Rules tab
+    may show], [(one it may not, why)]); the Rules tab's check (`check`), by the paths alone, nothing of a file read.
     """
     dirs, base = docs_of(cfg)
+    extensions = settings(cfg)[1]
     shown, not_shown = [], []
     for p in (cfg.get("rules") or {}).get("files") or []:
-        real, key = check(p, tuple(dirs), base)
+        real, key = check(p, tuple(dirs), base, extensions)
         if real:
             shown.append(p)
         else:
-            not_shown.append((p, t(key)))
+            not_shown.append((p, words(key)))
     return shown, not_shown
 
 
 def sources(cfg):
-    """[(path, kind, owner)] for `texts sync`: the files of rules.files the Rules tab may show (by their paths alone)."""
-    dirs, base = docs_of(cfg)
-    return [(p, KIND, None) for p in (cfg.get("rules") or {}).get("files") or [] if check(p, dirs, base, False)[0]]
+    """[(path, kind, owner)] for `texts sync`: the files of rules.files the Rules tab may show (named's check)."""
+    return [(p, KIND, None) for p in named(cfg)[0]]
 
 
-def give(state, cfg, shown, by="agents start"):
-    """The rules the run is handed: each shown file (named) enters the database, or as a new version when it changed
-    (storage/texts.py, kind `rule`), so the run reads it with `texts show`. → ([(path, version)], [(path, why)] for a
-    file the database refuses: a binary, one over texts.max_bytes); a state with no database gives the paths bare.
+def give(state, cfg, by="agents start"):
+    """The rules the run is handed, in rules.files' order: each the Rules tab may show (named) met the one way a brief
+    is (Texts.meet): its file enters, or enters again as a new version when it changed, and the run reads what the
+    database holds with `texts show`; no file there, or one that is no text now, leaves the last version (the words say
+    the second). → ([(path, version, the refusal's words or None)], [(path, why)] for a rule not handed: named's why,
+    or the words for no text in the database, textsrc.not_imported); a state with no database gives the paths bare.
     """
-    from .storage.texts import REFUSED, Texts
+    from .storage.texts import Texts, key_of, refused_words
+    from .textsrc import not_imported
 
+    shown, not_shown = named(cfg)
     if not (state.is_sqlite and state.repository.available()):
-        return [(p, None) for p in shown], []
-    tx, given, refused = Texts(state.repository, cfg), [], []
-    for p in shown:
-        try:
-            given.append((p, tx.import_file(p, KIND, by=by)["version"]))
-        except REFUSED as e:
-            refused.append((p, str(e)))
-    return given, refused
+        return [(p, None, None) for p in shown], not_shown
+    tx, why_not, given, not_given = Texts(state.repository, cfg), dict(not_shown), [], []
+    for p in (cfg.get("rules") or {}).get("files") or []:
+        if p in why_not:
+            not_given.append((p, why_not[p]))
+            continue
+        key = key_of(tx.root, p)
+        h, err = tx.meet(key, KIND, by=by)
+        if h is None:
+            not_given.append((p, not_imported(key, tx.max_bytes)))
+        else:
+            given.append((p, h["version"], refused_words(err, key)))
+    return given, not_given
 
 
 def listing_md(j):

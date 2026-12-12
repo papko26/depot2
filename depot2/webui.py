@@ -4,8 +4,10 @@ One page (`web/index.html`: HTML, CSS and JS in one file, no build, nothing from
 127.0.0.1 only. No authorization, so it never listens outside loopback, and it only shows: GET alone (any other
 method is 405), no handler writes to the depot or runs a command. The data are the `--json` functions, called in the
 process for every request. The Host header must name this computer (127.0.0.1, localhost, or `web.hosts`). Briefs and
-docs are served only as the .md documents of `web.docs.dirs` (textsrc.document, the rule `texts sync` walks by), and so
-are the project's rules for its builders (the config's `rules.files`; no request names a path). Of the cars' files (`artifacts.dir`) it shows the names, sizes and dates
+docs are served only as the .md documents of `web.docs.dirs` that texts.extensions take (textsrc.document and
+served_extensions, the rule `texts sync` walks by), or as texts born in the depot (a brief that is a topic, a round's
+report, an order's result: storage.texts.source_of), and so are the project's rules for its builders (the config's
+`rules.files`; no request names a path). Of the cars' files (`artifacts.dir`) it shows the names, sizes and dates
 alone, never a file, and a folder only as one its listing found there; it never makes a folder. A change of the code's
 files re-executes the server on its socket. The texts are the message catalogs': the server's own through i18n.t
 (`webui.` keys), the page's as the `web.` keys it is served with, in the run's language (page_html) or the one its
@@ -33,7 +35,7 @@ from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
 from .modules.railway.cars.service import CarService
-from .storage.texts import settings
+from .storage.texts import key_of, settings, source_of
 
 NAME = "depot2"
 HOST = "127.0.0.1"
@@ -390,14 +392,15 @@ def reexec(srv):
 # --- the files: only the Markdown documents of the read dirs --------------------------------------------------
 
 
-SERVED_EXTENSION = ".md"  # the web view serves Markdown only
+SERVED_EXTENSION = textsrc.SERVED_EXTENSION  # the web view serves Markdown only: textsrc.served_extensions
 
 
-def served_md(path, dirs, base=DOCS_BASE):
-    """The full path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
-    it): a document of the read dirs by the one rule `texts sync` walks by (textsrc.document), else None. Every body
-    it serves is a text of the database (a brief, a rule, a document: `texts sync` brings them), so the files are
-    never opened.
+def served_md(path, dirs, base=DOCS_BASE, extensions=None):
+    """The full path of a document the web view may serve, by the path alone (nothing is opened or stat-ed beyond
+    resolving it): a document of the read dirs by the one rule `texts sync` walks by (textsrc.document), of the
+    extensions it serves (textsrc.served_extensions of texts.extensions; None: the config's defaults), else None.
+    Every body it serves is a text of the database (a brief, a rule, a document: `texts sync` brings them), so the
+    files are never opened.
     """
     if not isinstance(path, str) or not path or "\0" in path or len(path) > MAX_PATH or not dirs:
         return None
@@ -406,12 +409,14 @@ def served_md(path, dirs, base=DOCS_BASE):
         if not base:
             return None
         p = os.path.join(os.path.expanduser(base), p)
-    return textsrc.document(p, dirs, (SERVED_EXTENSION,))
+    extensions = settings(None)[1] if extensions is None else extensions
+    return textsrc.document(p, dirs, textsrc.served_extensions(extensions))
 
 
-def url_doc(rel, dirs, base=DOC_BASE):
+def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
     """`/api/doc?path=`: the path of the document (below web.docs.base; its text's key: key_of): a relative path, never
-    absolute, never `..`, that is a document of the read dirs (web.docs.dirs: served_md); None when it is not one.
+    absolute, never `..`, that is a document of the read dirs the web view serves (served_md, `extensions` its); None
+    when it is not one.
     """
     if (
         not base
@@ -423,10 +428,10 @@ def url_doc(rel, dirs, base=DOC_BASE):
     ):
         return None
     parts = rel.split("/")
-    if any(x in ("", ".", "..") for x in parts) or not rel.endswith(".md"):
+    if any(x in ("", ".", "..") for x in parts) or not rel.endswith(SERVED_EXTENSION):
         return None
     joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)  # its text: textsrc.stored (key_of)
-    return joined if served_md(joined, dirs, base) else None
+    return joined if served_md(joined, dirs, base, extensions) else None
 
 
 def cut_md(data):
@@ -817,12 +822,13 @@ class Server(http.server.ThreadingHTTPServer):
 
     def brief(self, cfg, ref):
         j = car_of(self.state, cfg, ref).to_json()
-        path = j.get("brief")
+        path = j.get("brief")  # its key, as the record keeps it (briefs: never a path again)
         if not path:
             raise NotFound(i18n.t("webui.no_brief", ref=ref))
-        if served_md(path, self.read_dirs, self.docs_base) is None:  # by its path alone: the file is not opened
-            raise NotFound(i18n.t("webui.brief_not_served", path=path))
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
+        born = source_of(path, h) is None  # a text born in the depot (a topic, a report, a result): no file to guard
+        if not born and served_md(path, self.read_dirs, self.docs_base, settings(cfg)[1]) is None:  # by its path
+            raise NotFound(i18n.t("webui.brief_not_served", path=path))
         if text is None:
             raise NotFound(textsrc.not_imported(path, settings(cfg)[0]))
         shown, cut = cut_md(text.encode("utf-8"))
@@ -846,11 +852,12 @@ class Server(http.server.ThreadingHTTPServer):
 
     def doc(self, q):
         rel = (q.get("path") or [""])[-1]
-        path = url_doc(rel, self.read_dirs, self.doc_base)
+        cfg = self.cfg()
+        path = url_doc(rel, self.read_dirs, self.doc_base, settings(cfg)[1])
         if path is None:
             raise NotFound(i18n.t("webui.file_not_served", path=rel))
-        body = textsrc.stored(self.state, self.cfg(), path)
+        body = textsrc.stored(self.state, cfg, path)
         if body is None:
-            raise NotFound(textsrc.not_imported(path, settings(self.cfg())[0]))
+            raise NotFound(textsrc.not_imported(key_of(self.state.root, path), settings(cfg)[0]))
         text, cut = cut_md(body.encode("utf-8"))
         return {"path": rel, "text": text, "cut": cut}

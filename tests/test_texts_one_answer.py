@@ -1,0 +1,262 @@
+"""One answer per question of the texts: every caller of a question answers the same for the same input.
+
+- A key and its file: a brief born in the depot (a topic, a round's report, an order's result) is found by every
+  reader — the gates, the locomotive, the web view, `agents start`, `texts show`, `texts sync` — from a folder that is
+  not the depot's, and a file of the same name below that folder is never taken for it.
+- What is handed on: a rule with no file, or one that is no text now, is handed on as a brief is — the last version the
+  database holds, the words saying the second; the Rules tab shows the same version.
+- What is a document: Markdown left out of texts.extensions is no document for the web view, the rules or `texts sync`.
+- The words: a file that cannot be looked at is named and the rest go on; it is not called gone.
+
+Every name and text is made up.
+"""
+
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from test_agents import AgentsBase
+from test_texts import _Depot
+from test_web import Served
+
+from depot2 import briefs, bundle, extras, gates, locomotive, rules, textsrc, webui
+from depot2.characters import IDS
+from depot2.i18n import t
+from depot2.stack import Stack, round_title
+from depot2.storage.texts import RESULT_KIND, ROUND_KIND, Texts, key_of, source_of
+from depot2.tracks import Tracks
+
+BORN = "# Born in the depot\n\n## tr-0001:1\n\nWhat the car does.\n\n## Сверка с кодом\n\n## Проверка по принципам\n"
+
+
+class _Elsewhere:
+    """The test runs from a folder that is not the depot's, which holds files named as the depot's own texts are."""
+
+    def elsewhere(self):
+        self.cwd = tempfile.mkdtemp(prefix="depot2-elsewhere-")
+        self.addCleanup(shutil.rmtree, self.cwd, True)
+        back = os.getcwd()
+        os.chdir(self.cwd)
+        self.addCleanup(os.chdir, back)
+
+    def trap(self, key):
+        """A file below the current folder at the depot place `key`: never the text the key names."""
+        path = os.path.join(self.cwd, key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# WRONG\n")
+
+
+class BornBriefTest(_Elsewhere, AgentsBase):
+    def setUp(self):
+        super().setUp()
+        self.elsewhere()
+        self.docs = tempfile.mkdtemp(prefix="depot2-one-answer-docs-")
+        self.addCleanup(shutil.rmtree, self.docs, True)
+
+    def born(self, kind):
+        """The full path of a text the depot writes at its place, of `kind`, and its key (relative)."""
+        state, cfg = self.t.state, self.t.cfg
+        if kind == "topic":
+            cfg["brainstorm"]["topics_dir"] = os.path.join(self.t.dir, "topics")
+            entry = {"id": "bs-0001", "round": "r1", "initiator": IDS[0], "topic": "Born", "why": "w",
+                     "questions": ["a?", "b?", "c?"]}  # fmt: skip
+            path = extras.write_topic(state, cfg, entry, "f")
+            key = key_of(self.t.dir, path)
+            state.texts.write(key, BORN, "topic", by="test")  # its words, as the brief's
+        else:
+            key = "rounds/r-0001/report.md" if kind == "report" else "orders/ord-0001/result.md"
+            state.texts.write(key, BORN, ROUND_KIND if kind == "report" else RESULT_KIND, by="test")
+            path = os.path.join(self.t.dir, key)
+        self.assertFalse(os.path.isabs(key))
+        self.assertIsNone(source_of(key))
+        return path, key, state.texts.head(key)["version"]
+
+    def every_reader_finds(self, kind):
+        path, key, v = self.born(kind)
+        self.trap(key)
+        rc, out, err = self.team("tracks", "car", "set", "tr-0001:1", "--brief", path)
+        self.assertEqual(rc, 0, err)
+        self.assertIn(t("briefs.same", path=key, version=v), out)  # met: the database's alone, its version
+        c = self.car("tr-0001:1")
+        self.assertEqual(c["brief"], key)  # the record keeps the key
+        state = self.t.state
+        # the readers of the database: the same text, whatever the current folder holds
+        self.assertEqual(briefs.read(state, key), BORN)
+        self.assertEqual(briefs.head(state, key)["version"], v)
+        stack, tracks = Stack(state, self.t.cfg), Tracks(state, self.t.cfg)
+        self.assertEqual(gates.dor_unmet(stack, tracks, car=c, items=("brief",)), [])  # the gate
+        self.assertTrue(locomotive.section_named(state, key, ["tr-0001:1"]))  # the locomotive's reader
+        self.assertEqual(self.team("texts", "show", "tr-0001:1")[1].rstrip("\n"), BORN.rstrip("\n"))
+        web = Served(state, [], read_dirs=(self.docs,), doc_base=self.docs, docs_base=self.docs)
+        try:
+            code, j = web.json("/api/brief/tr-0001%3A1")
+        finally:
+            web.close()
+        self.assertEqual((code, j.get("text"), j.get("version")), (200, BORN, v), j)
+        # the hand-over meets it the one way (no file: the database's alone) and names its version
+        lines = self.team("agents", "start", "tr-0001:1", "--role", "build", "--usage", "0.5")[1].splitlines()
+        self.assertIn(t("cli.agent_brief", cmd=briefs.show_command("tr-0001:1", v), version=v), lines)
+        # `texts sync`: nothing to meet, nothing refused, the file below the current folder never taken
+        rc, _, err = self.team("texts", "sync")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(Texts(state.repository, self.t.cfg).head(key)["version"], v)
+        self.assertEqual([h["key"] for h in state.texts.listing() if h["key"].startswith(self.cwd)], [])
+        self.assertEqual(briefs.read(state, key), BORN)
+
+    def test_a_topic_as_a_brief(self):
+        self.every_reader_finds("topic")
+
+    def test_a_round_s_report_as_a_brief(self):
+        self.every_reader_finds("report")
+
+    def test_an_order_s_result_as_a_brief(self):
+        self.every_reader_finds("result")
+
+    def test_a_born_key_with_no_text_says_so_not_no_file(self):
+        self.trap("topics/none.md")
+        words = textsrc.not_imported("topics/none.md", 1000)
+        self.assertEqual(words, t("texts.no_text", path="topics/none.md"))
+        self.assertIsNone(briefs.read(self.t.state, "topics/none.md"))
+
+
+class RuleAsBriefTest(AgentsBase):
+    """A rule and a brief met the one way (Texts.meet) by `agents start`."""
+
+    def setUp(self):
+        super().setUp()
+        self.docs = tempfile.mkdtemp(prefix="depot2-one-answer-rules-")
+        self.addCleanup(shutil.rmtree, self.docs, True)
+        self.rule = os.path.join(self.docs, "builders.md")
+        with open(self.rule, "w", encoding="utf-8") as f:
+            f.write("# Builders\n\nrun the tests\n")
+        self.sets = [
+            "--set",
+            "rules.files=" + json.dumps([self.rule]),
+            "--set",
+            "web.docs.dirs=" + json.dumps([self.docs]),
+        ]
+        self.t.cfg["rules"] = {"files": [self.rule]}
+        self.t.cfg["web"]["docs"] = {"dirs": [self.docs], "base": self.docs}
+
+    def start(self, ref):
+        rc, out, err = self.team(*self.sets, "agents", "start", ref, "--role", "build", "--usage", "0.5")
+        self.assertEqual(rc, 0, err)
+        return out.splitlines()
+
+    def given(self, lines):
+        """(the brief's line, the rules' line) of a start."""
+        rule = t("cli.agent_rules", items=t("cli.agent_rule_item", cmd=briefs.show_command(self.rule, 1), version=1))
+        return (t("cli.agent_brief", cmd=briefs.show_command("tr-0001:2", 1), version=1) in lines, rule in lines)
+
+    def test_no_file_and_no_text_now_hand_on_the_last_version_as_a_brief_s(self):
+        self.assertIn(t("cli.agent_rules", items=t("cli.agent_rule_item", cmd=briefs.show_command(self.rule, 1),
+                                                   version=1)), self.start("tr-0001:1"))  # fmt: skip
+        os.unlink(self.rule)
+        os.unlink(self.brief)
+        lines = self.start("tr-0001:2")
+        self.assertEqual(self.given(lines), (True, True))  # no file: the last version, for both, no words
+        self.assertEqual([x for x in lines if x.startswith("⚠")], [])
+        shown = rules.listing(self.t.state, self.t.cfg)["files"][0]  # the Rules tab: the same version
+        self.assertEqual((shown["shown"], shown["text"]), (True, "# Builders\n\nrun the tests\n"))
+        self.assertEqual(self.agents().get("ag-0002")["rules"], [self.rule])
+        for path in (self.rule, self.brief):
+            with open(path, "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n\0\0")
+        self.assertEqual(self.team("agents", "stop", "ag-0002", "--why", "again")[0], 0)
+        lines = self.start("tr-0001:2")
+        self.assertEqual(self.given(lines), (True, True))  # no text now: the last version, for both, with the words
+        why = t("texts.not_utf8", where=self.rule)
+        self.assertIn("⚠ " + t("cli.agent_rule_refused", path=self.rule, why=why), lines)
+        self.assertIn("⚠ " + t("agents.brief_refused", why=t("texts.not_utf8", where=self.brief)), lines)
+        shown = rules.listing(self.t.state, self.t.cfg)["files"][0]
+        self.assertEqual((shown["shown"], shown["text"]), (True, "# Builders\n\nrun the tests\n"))
+
+    def test_a_rule_never_in_the_database_says_why_in_the_one_set_of_words(self):
+        os.unlink(self.rule)
+        lines = self.start("tr-0001:1")
+        why = textsrc.not_imported(self.rule, 1000)
+        self.assertEqual(why, t("texts.missing", where=self.rule))
+        self.assertIn("⚠ " + t("cli.agent_rule_not", path=self.rule, why=why), lines)
+        self.assertEqual(rules.listing(self.t.state, self.t.cfg)["files"][0]["why"], why)  # the Rules tab: the same
+
+
+class MarkdownLeftOutTest(_Depot):
+    """texts.extensions without .md: no document is Markdown, for the web view, the rules and `texts sync` alike."""
+
+    def setUp(self):
+        super().setUp()
+        self.docs = os.path.join(os.path.realpath(self.files), "docs")
+        self.rule = self.file("docs/rules.md", "# Rules\n")
+        self.file("docs/guide.md", "# Guide\n")
+        self.notes = self.file("docs/notes.txt", "notes\n")
+        self.cfg.update(rules={"files": [self.rule]}, web={"docs": {"dirs": [self.docs], "base": self.docs}},
+                        texts={"max_bytes": 1000, "extensions": [".txt"]})  # fmt: skip
+        self.docs_exts = (".txt",)
+
+    def test_no_markdown_is_a_document_anywhere(self):
+        self.assertEqual(textsrc.served_extensions(self.docs_exts), ())
+        self.assertEqual(textsrc.served_extensions((".md", ".txt")), (".md",))
+        self.assertEqual([p for p, *_ in textsrc.documents(self.cfg)], [os.path.join(self.docs, "notes.txt")])
+        self.assertIsNone(webui.url_doc("guide.md", (self.docs,), self.docs, self.docs_exts))
+        self.assertIsNone(webui.served_md(self.rule, (self.docs,), self.docs, self.docs_exts))
+        self.assertIsNotNone(webui.url_doc("guide.md", (self.docs,), self.docs, (".md",)))  # with .md: served
+        words = t("rules.not_walked", ext=".md")
+        self.assertEqual(rules.named(self.cfg), ([], [(self.rule, words)]))
+        self.assertEqual(rules.listing(self.state, self.cfg)["files"][0]["why"], words)
+        self.assertEqual(rules.sources(self.cfg), [])
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((r["refused"], [h["key"] for h in self.texts.listing()]), ([], [self.notes]))
+        sets = ["web.docs.dirs=" + json.dumps([self.docs]), "web.docs.base=" + self.docs, 'texts.extensions=[".txt"]']
+        web = Served(self.state, sets)
+        try:
+            code, j = web.json("/api/doc?path=guide.md")
+        finally:
+            web.close()
+        self.assertEqual((code, j["error"]), (404, t("webui.file_not_served", path="guide.md")))
+
+
+class UnreadableTest(_Depot):
+    @unittest.skipIf(os.geteuid() == 0, "root looks at every file")
+    def test_a_file_that_cannot_be_looked_at_is_named_the_rest_go_on_and_it_is_not_gone(self):
+        locked = self.file("locked/rule.md", "# locked\n")
+        other = self.file("open/rule.md", "# open\n")
+        self.texts.import_file(locked, "rule")
+        folder = os.path.dirname(locked)
+        os.chmod(folder, 0)
+        self.addCleanup(os.chmod, folder, 0o755)
+        r = self.texts.sync([(locked, "rule", None), (other, "rule", None)])
+        self.assertEqual([k for k, _ in r["refused"]], [locked])
+        self.assertTrue(r["refused"][0][1].startswith(locked + ": "), r["refused"])
+        self.assertEqual((r["changed"], r["gone"]), ([other], []))
+        self.assertEqual(self.texts.source_states(self.texts.listing()), {locked: "unreadable"})
+        out = self.cli("texts", "list")[0]
+        self.assertIn(t("cli.texts_unreadable"), out)
+        self.assertNotIn(t("cli.texts_gone"), out)
+
+
+class KeyAndFileTest(_Elsewhere, _Depot):
+    def test_a_key_is_never_a_path_again(self):
+        self.elsewhere()
+        project = self.file("brief.md", "# B\n")
+        key = key_of(self.dir, project)
+        self.assertEqual((key, source_of(key)), (project, project))  # a project's file: its path, both ways
+        born = key_of(self.dir, os.path.join(self.dir, "topics", "t.md"))
+        self.assertEqual((born, source_of(born)), ("topics/t.md", None))  # born in the depot: no file
+        self.texts.write(born, "# T\n", "topic")
+        self.trap(born)
+        self.assertEqual(self.texts.meet(born, "brief")[0]["version"], 1)  # met: the database's alone
+        self.assertEqual(self.texts.read(born), "# T\n")
+        self.assertEqual(self.texts.find(born), [born])
+        self.assertEqual(key_of(self.dir, born), born)  # a key met again gives itself back, from any folder
+        b = bundle.build("discuss", self.cfg, born, state=self.state)  # a round's input typed as the depot's place
+        self.assertEqual((b.sources[0], "# T" in b.text(1000)), (born, True))
+        self.assertEqual(round_title({"kind": "discuss", "input": born}, self.state), "T")  # the record keeps the key
+        outside = os.path.join(self.files, "topics", "o.md")  # born in a folder set elsewhere: no source, no file
+        self.texts.write(outside, "# O\n", "topic")
+        self.assertIsNone(source_of(outside, self.texts.head(outside)))
+        self.file("topics/o.md", "# WRONG\n")
+        self.assertEqual(self.texts.sync([(outside, "brief", None)])["checked"], 0)  # never met from a file
+        self.assertEqual(self.texts.read(outside), "# O\n")

@@ -190,7 +190,7 @@ class StartRulesTest(AgentsBase):
                 "правила, из базы: `depot2 texts show %s --version 1` (версия 1), `depot2 texts show %s --version 1` (версия 1)"  # noqa: UP031
                 % (self.builders, self.review),
                 "⚠ правило %s не передано прогону: не файл .md" % notes,  # noqa: UP031
-                "⚠ правило %s не передано прогону: нет файла" % gone,  # noqa: UP031
+                "⚠ правило %s не передано прогону: %s: нет такого файла" % (gone, gone),  # noqa: UP031 (textsrc.not_imported)
                 "⚠ правило %s не передано прогону: не документ web.docs.dirs" % secret,  # noqa: UP031
             ],
         )
@@ -240,6 +240,6 @@ class StartRulesTest(AgentsBase):
                 "the run's files: %s/tr-0001-1/" % self.art,  # noqa: UP031
                 "brief, read from the database: `depot2 texts show tr-0001:1 --version 1` (version 1)",
                 "rules, read from the database: `depot2 texts show %s --version 1` (version 1)" % self.builders,  # noqa: UP031
-                "⚠ rule %s not handed to the run: no file" % os.path.join(self.docs, "gone.md"),  # noqa: UP031
+                "⚠ rule {0} not handed to the run: {0}: no such file".format(os.path.join(self.docs, "gone.md")),
             ],
         )

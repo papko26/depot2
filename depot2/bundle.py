@@ -14,6 +14,7 @@ import subprocess
 
 from . import i18n, textsrc
 from .i18n import t
+from .storage.texts import key_of
 
 # A point heading: up to three letters (latin or Cyrillic, U+0410-U+044F) and a number, as in "### B12." or "## Q3)".
 HEADING = re.compile(r"^(#{2,4})\s+([A-Za-z\u0410-\u044f]{0,3}\d+[a-z]?)[.:)]\s*(.*)$")
@@ -272,10 +273,10 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
     if kind in ("ballot", "discuss", "brainstorm") and not input_path:
         raise ValueError(t("bundle.input_needed", kind=kind))
     if input_path:
-        text = textsrc.read(state, cfg, input_path, textsrc.INPUT_KIND, "round")
+        text = textsrc.read(state, cfg, input_path, textsrc.INPUT_KIND, "round", lines=b.cuts)
         if text is None:
             raise ValueError(t("bundle.no_input", path=input_path))
-        b.sources.append(os.path.abspath(os.path.expanduser(input_path)))
+        b.sources.append(key_of(state.root, input_path))  # the key it was read by
         b.points = parse_points(text)
         if kind == "ballot" and not b.points:
             raise ValueError(t("bundle.ballot_no_points"))
@@ -323,17 +324,17 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
         text = "\n".join(_pr_block(p, bc["open_pr_body_max_chars"]) for p in opened) or t("prompts.none")
         b.add(t("bundle.open", n=len(opened)), text, bc["max_chars"] // 4, t("bundle.open_what"))
     for c in contexts or ():
-        text = textsrc.read(state, cfg, c, textsrc.INPUT_KIND, "round")
+        text = textsrc.read(state, cfg, c, textsrc.INPUT_KIND, "round", lines=b.cuts)
         if text is None:
             raise ValueError(t("bundle.no_context", path=c))
-        b.sources.append(os.path.abspath(os.path.expanduser(c)))
+        b.sources.append(key_of(state.root, c))
         b.add(t("bundle.context", name=os.path.basename(c)), text, bc["context_max_chars"], os.path.basename(c))
     dec = latest_decisions(cfg)
     if dec:
         b.sources.append(dec)
         b.add(
             t("bundle.decisions", name=os.path.basename(dec)),
-            textsrc.read(state, cfg, dec, textsrc.DECISIONS_KIND, "round") or "",
+            textsrc.read(state, cfg, dec, textsrc.DECISIONS_KIND, "round", lines=b.cuts) or "",
             bc["decisions_max_chars"],
             os.path.basename(dec),
         )

@@ -155,6 +155,9 @@ MESSAGES = {
     "texts.not_a_file": "{where}: не обычный файл",
     "texts.not_imported": "{path}: ещё не в базе; её приносит `{cmd}`",
     "texts.missing": "{where}: нет такого файла",
+    "texts.unreadable": "{where}: не читается ({why})",
+    "texts.last_version": "{why}: читается последняя версия из базы",
+    "texts.no_text": "{path}: его текста нет в базе (рождён в депо, файла у него нет)",
     "texts.bad_key": "ключ текста — нормализованный путь (от / или относительный, без . и ..): {text}",
     "texts.kind": "вид текста — один из {kinds}, а не {kind}",
     "texts.folder_clash": (
@@ -673,7 +676,8 @@ MESSAGES = {
     "agents.moved_why": "переставлен к {id}",
     "agents.say_brief": " Бриф: прочитай командой `{cmd}` (версия {version}).",
     "agents.brief_refused": "Его файл теперь не текст ({why}): это последняя версия, что была.",
-    "agents.brief_none": "Брифа ({path}) ещё нет в базе: не продолжай без него, скажи оркестратору.",
+    "agents.brief_none": "Брифа нет в базе ({why}): не продолжай без него, скажи оркестратору.",
+    "agents.rule_refused": "Правило {path}: его файл теперь не текст ({why}): это последняя версия, что была.",
     "agents.say_rules": "Правила: прочитай каждое командой {cmds}.",
     "agents.say_next": (
         "Следующий вагон: {ref} «{title}» ({role}).{brief} Когда готов — сдай короткий отчёт по нему; "
@@ -839,6 +843,7 @@ MESSAGES = {
     "cli.agent_brief": "бриф, из базы: `{cmd}` (версия {version})",
     "cli.agent_brief_none": "⚠ бриф: {why}",
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
+    "cli.agent_rule_refused": "правило {path}: его файл теперь не текст ({why}); передана последняя версия",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
     "cli.agent_stopped": "{id} остановлен ({why}): процесс останавливает оркестратор",
     "cli.agents_settled_none": "сводить нечего: все закончившие прогоны записаны",
@@ -1613,6 +1618,7 @@ MESSAGES = {
     "cli.texts_empty": "в базе пока нет текстов",
     "cli.texts_changed": " · источник изменился",
     "cli.texts_gone": " · источник пропал",
+    "cli.texts_unreadable": " · источник не читается",
     "cli.texts_line": "{text}  [{kind}] {owner}  v{version}  {bytes} Б  {at}{mark}",
     "cli.cmd.texts": "тексты депо в его базе: список, показ, версии, импорт, сверка",
     "cli.cmd.texts.list": "тексты: ключ, вид, хозяин, версия, размер, когда; изменённый или пропавший источник отмечен",
@@ -2718,7 +2724,7 @@ MESSAGES = {
     "rules.not_md": "не файл .md",
     "rules.no_dirs": "web.docs.dirs пуст: ни один файл не показывается",
     "rules.outside": "не документ web.docs.dirs",
-    "rules.no_file": "нет файла",
+    "rules.not_walked": "texts.extensions не берут {ext}: документы web.docs.dirs не показываются",
     "queues.ov.heading": "## Очереди ({ts})",
     "queues.ov.header": "| Очередь | Открыто | Приоритет | Сверху | Команда |",
     "queues.ov.priority_legend": (

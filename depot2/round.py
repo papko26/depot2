@@ -593,8 +593,8 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             "kind": kind,
             "created": now_iso(),
             "status": "running",
-            "input": os.path.abspath(os.path.expanduser(input_path)) if input_path else None,
-            "contexts": [os.path.abspath(os.path.expanduser(c)) for c in contexts or ()],
+            "input": key_of(state.root, input_path) if input_path else None,  # its text's key, as the round read it
+            "contexts": [key_of(state.root, c) for c in contexts or ()],
             "since": since_utc,
             "pr": pr,
             "pr_title": (b.pr or {}).get("title"),

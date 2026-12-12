@@ -5,16 +5,16 @@ of briefs.py it enters the database when met and again, as a new version, when m
 files, besides the briefs the records name: `rules.files` (kind `rule`), `web.docs.dirs` (its documents: `document`,
 the one rule the web view asks too; kind `doc`), the newest file `bundle.decisions_glob` names (kind `decisions`) and
 `repair.bugs` (kind `bugs`); the folders of the cars' files (artifacts.py, kind `file`) are the last. `sources` lists
-them all, once, for `texts sync`; a command that takes one file takes it with `read`; a path whose text the database
-does not hold says why with `not_imported`, the one set of words. Nothing here decides what is a text: the one rule
-(`file_text`) does; nor what a path's key is: the one rule (`key_of`) does.
+them all, once, for `texts sync`; a command that takes one file takes it with `read` (the one way: Texts.meet, the
+way a run's brief and rules are handed on too); a key whose text the database does not hold says why with
+`not_imported`, the one set of words. Nothing here decides what is a text: the one rule (`file_text`) does; nor what a
+path's key is: the one rule (`key_of`) does, and its way back (`source_of`): a key the records keep is never a path.
 """
 
 import os
 
 from . import briefs, i18n
 from .i18n import t
-from .storage import depot_text
 from .storage.texts import (
     BUGS_KIND,
     DECISIONS_KIND,
@@ -26,29 +26,40 @@ from .storage.texts import (
     file_text,
     full_path,
     key_of,
+    refusal,
+    refused_words,
     settings,
+    source_of,
     walked_file,
     walked_folder,
 )
 
+SERVED_EXTENSION = ".md"  # the web view shows Markdown only (a brief, a rule, /api/doc): served_extensions
 
-def read(state, cfg, path, kind, by, why=None):
-    """The body of the text a path names, for a command that takes it: a file of the project enters the database first
-    (or enters again when its bytes differ); a text born in the depot at its place is the database's alone. None: no
-    file and no text of it (a text whose file went, or the depot wrote with none — a topic —, stays). A file that is no
-    text (binary, over texts.max_bytes) is a ValueError. The database is there: a command runs after the migration
-    that makes it (cli._migrate_first), never on a migration's work folder.
+
+def served_extensions(extensions):
+    """The extensions of the documents the web view shows, from texts.extensions (settings): Markdown, and only when
+    they take it — a document `texts sync` walks (document), never one it leaves; () when they do not.
+    """
+    return tuple(e for e in extensions if e == SERVED_EXTENSION)
+
+
+def read(state, cfg, path, kind, by, why=None, lines=None):
+    """The body of the text a path names (its key: key_of), for a command that takes it: met the one way (Texts.meet:
+    a project's file enters, or enters again when its bytes differ; a text born in the depot is the database's alone),
+    then what the database holds. None: no text of it (no file and none kept; a text whose file went stays). A file that
+    is no text now leaves the last version, its words appended to `lines` when given; with no version kept, they are a
+    ValueError. The database is there: a command runs after the migration that makes it (cli._migrate_first).
     """
     tx = Texts(state.repository, cfg)
     key = key_of(state.root, path)
-    if not depot_text(key):
-        try:
-            tx.import_file(path, kind, by=by, why=why)
-        except FileNotFoundError:
-            pass
-        except REFUSED as e:
-            raise ValueError(str(e)) from None
-    return tx.read(key)
+    head, err = tx.meet(key, kind, by=by, why=why)
+    words = refused_words(err, key)
+    if words and head is None:
+        raise ValueError(words)
+    if words and lines is not None:
+        lines.append(t("texts.last_version", why=words))
+    return tx.read(key) if head is not None else None
 
 
 def stored(state, cfg, path):
@@ -88,7 +99,7 @@ def _file(path, name, extensions, rdirs, link):
 
 def document(path, dirs, extensions):
     """The full path (its key's: key_of) of a document of the depot, else None: the one rule of what below
-    web.docs.dirs is a document, for the web view (webui.served_md: the Markdown among them) and for `texts sync`
+    web.docs.dirs is a document, for the web view (webui.served_md: served_extensions) and for `texts sync`
     (documents: the walk takes exactly these). A file below one of the dirs by the path as it is named there: no
     folder or file whose name starts with a dot, no node_modules (the rule of every walk: walked_folder, walked_file),
     one of the extensions; a symbolic link (a folder's or the file's) only to a place inside the dirs, and never back
@@ -183,7 +194,7 @@ def sources(state, cfg):
             for (key,) in db.execute("SELECT key FROM texts WHERE kind NOT IN (?,?)", WALKED_KINDS).fetchall():
                 listed.pop(key, None)
     for src in (
-        *((p, briefs.KIND, None) for p in briefs.named(state)),
+        *((key, briefs.KIND, None) for key in briefs.named(state) if source_of(key)),  # a key, its own file
         *rules.sources(cfg),
         *decisions(cfg),
         *bugs(cfg),
@@ -192,16 +203,17 @@ def sources(state, cfg):
     return list(listed.values())
 
 
-def not_imported(path, max_bytes):
-    """The words for a path whose text the database does not hold — a brief the records name, a rule, a document, the
-    table of defects: the one set of words, by the one rule (file_text, asked only now, when there is no text): no
-    file there; a file that is no text (the rule's words: it stays a file); else `texts sync`, which brings each of
-    them (sources).
+def not_imported(key, max_bytes):
+    """The words for a key (key_of's; a record's brief as it keeps it) whose text the database does not hold — a brief,
+    a rule, a document, the table of defects: the one set of words. A text born in the depot has no file to bring
+    (source_of); else by the one rule (file_text, asked only now, when there is no text): no file there, one that cannot
+    be read, a file that is no text (it stays a file: refusal); else `texts sync`, which brings each of them (sources).
     """
+    source = source_of(key)
+    if source is None:
+        return t("texts.no_text", path=key)
     try:
-        file_text(os.path.expanduser(path), max_bytes)
-    except FileNotFoundError:
-        return t("texts.missing", where=path)
+        file_text(source, max_bytes)
     except REFUSED as e:
-        return str(e)
-    return t("texts.not_imported", path=path, cmd=i18n.command("texts sync"))
+        return refusal(e, source)
+    return t("texts.not_imported", path=key, cmd=i18n.command("texts sync"))

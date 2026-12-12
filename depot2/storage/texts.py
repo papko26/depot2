@@ -100,6 +100,27 @@ class NotText(ValueError):
 # put|sync`): not a text by the rule, or a file that cannot be read (permission, a directory...). A file that is not
 # there at all is a FileNotFoundError, which an importer may say apart.
 REFUSED = (NotText, OSError)
+
+
+def refusal(e, where):
+    """The words for what a file met (one of REFUSED): the one set of words of every importer and reader — no file
+    there; a file that cannot be read (its name and the system's words: permission, a loop of links...); a file that is
+    no text (the rule's own words, which name it: it stays a file).
+    """
+    if isinstance(e, FileNotFoundError):
+        return t("texts.missing", where=where)
+    if isinstance(e, OSError):
+        return t("texts.unreadable", where=where, why=e.strerror or e)
+    return str(e)
+
+
+def refused_words(err, where):
+    """The words of what a meeting met (Texts.meet's error) when the last version stays because of it: a file that is
+    no text now or cannot be read (refusal); None for none and for no file there (the text stays as it was).
+    """
+    return None if err is None or isinstance(err, FileNotFoundError) else refusal(err, where)
+
+
 # The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
 # has run: a depot born at this storage schema has it from its start (sqlite.py, remote.py), one moved from schema 3
 # gets it from the step.
@@ -202,17 +223,35 @@ def key_of(root, path):
     depot `root` at a place of the depot's own texts (storage.depot_text: `rounds/<id>/report.md`, `topics/<name>.md`,
     `orders/<id>/<name>`) is keyed by that place, so a depot moved or restored elsewhere keeps its keys; every other
     path by itself (full_path: a project's file, as a record keeps a brief's; a folder the settings set anywhere else,
-    inside the depot or not). root None: a database of no depot (a copy of one), whose every path is its own key.
+    inside the depot or not). A key is its own key: a relative path that is such a place (a key a record keeps, handed
+    from one record to another — a car's brief to its stack object —, or typed as one) is that place, never a path
+    from the current folder; so a key met again gives itself back. root None: a database of no depot (a copy of one),
+    whose every other path is its own key.
     """
     from .repository import depot_text  # repository imports this module: taken when called
 
-    full = full_path(path)
+    name = os.fspath(path)
+    if not os.path.isabs(os.path.expanduser(name)) and depot_text(name.replace(os.sep, "/")):
+        return name.replace(os.sep, "/")
+    full = full_path(name)
     top = os.path.join(root, "") if root else None
     if top and full.startswith(top):
         place = full[len(top) :].replace(os.sep, "/")
         if depot_text(place):
             return place
     return full
+
+
+def source_of(key, head=None):
+    """The file a text is met from, by its key — the one rule back from a key (key_of's way back), for every command
+    that meets a key the records keep (a brief) or one key_of gave it: a project's file is keyed by its full path,
+    which is its file; a text born in the depot — at its place (a relative key: storage.depot_text) or in a folder set
+    elsewhere (its head has no source) — has none: it is the database's alone, never read from a file. key_of gives a
+    key back as it is, so a key and the path it came from lead to the same text and the same file.
+    """
+    if not key.startswith("/") or (head is not None and not head.get("source")):
+        return None
+    return key
 
 
 def name_of(key):
@@ -544,6 +583,24 @@ class Texts:
         return self.write(key_of(self.root, source), body, kind, owner, source=source, by=by, why=why,
                           mtime=st.st_mtime_ns)  # fmt: skip
 
+    def meet(self, key, kind, owner=None, by="depot2", why=None):
+        """The depot meets the text a key names as a command takes it or hands it on — the one way for a run's brief
+        and rules, a round's input, context and decisions, the table of defects: its file (source_of) enters, or enters
+        again as a new version when its bytes differ; a text born in the depot is the database's alone. What the
+        database holds then is the answer, the file or no file → (its head or None, what the file met or None: one of
+        REFUSED — FileNotFoundError, no file there: the text stays as it was; a file that is no text now or cannot be
+        read: the last version stays). Words for it: refusal.
+        """
+        head = self.head(key)
+        source = source_of(key, head)
+        if source is None:
+            return head, None
+        try:
+            self.import_file(source, kind, owner, by=by, why=why)
+        except REFUSED as e:
+            return head, e
+        return self.head(key), None
+
     def sync(self, sources=(), dry_run=False, by="depot2", all_known=True):
         """Every text read from a source, and the sources given ([(path, kind, owner)]: a project's files by their
         key), met again: a source whose size and mtime are as last read is not read; a changed one becomes a new
@@ -551,19 +608,30 @@ class Texts:
         text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has
         one (a run's folder at its end). A copy of a text (the same bytes at another path) is a text of its own like
         any, over the one body (write). A path no key may be (a line break in its name: check_key) or one whose key a
-        folder of another text's holds is refused, named, and the others go on. → {"checked", "changed", "gone",
-        "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a walked folder (WALKED_KINDS) that are
-        no text, counted and not refused.
+        folder of another text's holds is refused, named, and the others go on; so is a file that cannot be read (its
+        words: refusal). A text born in the depot is never met from a file (source_of), whatever a source names. →
+        {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a walked
+        folder (WALKED_KINDS) that are no text or cannot be read, counted and not refused.
         """
         with self.repo.connection() as db:
             query = "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
             known_rows = {r[0]: r[1:] for r in db.execute(query).fetchall()}
-        todo = {key: (r[0], r[1], r[2]) for key, r in known_rows.items()} if all_known else {}
+            born = {r[0] for r in db.execute("SELECT key FROM texts WHERE source IS NULL AND key LIKE '/%'")}
+        todo = {key: (r[0], r[1], r[2]) for key, r in known_rows.items() if source_of(key)} if all_known else {}
         known = known_rows
         for path, kind, owner in sources:
             source = full_path(path)
-            todo[key_of(self.root, source)] = (source, kind, owner)
+            key = key_of(self.root, source)
+            if source_of(key, {"source": None} if key in born else None) is not None:
+                todo[key] = (source, kind, owner)
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
+
+        def refused(key, path, kind, e):
+            if kind in WALKED_KINDS:
+                out["kept"] += 1  # a walked folder's file that is no text or cannot be read: it stays a file
+            else:
+                out["refused"].append((key, refusal(e, path)))
+
         for key, (path, kind, owner) in sorted(todo.items()):
             out["checked"] += 1
             try:
@@ -574,13 +642,18 @@ class Texts:
             head = known.get(key)  # (source, kind, owner, bytes, mtime, gone, sha256)
             try:
                 st = os.stat(path)
-            except FileNotFoundError:
+            except FileNotFoundError as e:
                 if head is None:
-                    out["refused"].append((key, t("texts.missing", where=path)))
+                    out["refused"].append((key, refusal(e, path)))
                 elif not head[5]:
                     out["gone"].append(key)
                     if not dry_run:
                         self._mark_gone(key)
+                continue
+            except (
+                OSError
+            ) as e:  # permission, a loop of links, a folder on the way that is a file: named, the rest go on
+                refused(key, path, kind, e)
                 continue
             if head is not None and source_state(st, head[3], head[4], head[5]) == "same":
                 out["same"] += 1
@@ -588,10 +661,7 @@ class Texts:
             try:
                 body, st = self.read_file(path)
             except REFUSED as e:
-                if kind in WALKED_KINDS:
-                    out["kept"] += 1  # a walked folder's file that is no text: it stays a file
-                else:
-                    out["refused"].append((key, str(e)))
+                refused(key, path, kind, e)
                 continue
             same = head is not None and head[6] == hashlib.sha256(body.encode("utf-8")).hexdigest()
             if not dry_run:
@@ -705,8 +775,9 @@ class Texts:
         return [h["key"] for h in self.listing(owner=word)]
 
     def source_states(self, heads):
-        """{key: «changed» or «gone»} of the heads whose source is not as it was last read (size and mtime only, no
-        read); the others are not named.
+        """{key: «changed», «gone» or «unreadable»} of the heads whose source is not as it was last read (size and
+        mtime only, no read): «gone» only when there is no file (as `texts sync` marks it), «unreadable» when the file
+        cannot be looked at (permission...); the others are not named.
         """
         out = {}
         for h in heads:
@@ -714,8 +785,11 @@ class Texts:
                 continue
             try:
                 st = os.stat(h["source"])
-            except OSError:
+            except FileNotFoundError:
                 out[h["key"]] = "gone"
+                continue
+            except OSError:
+                out[h["key"]] = "unreadable"
                 continue
             if source_state(st, h["bytes"], h.get("mtime"), h.get("gone")) == "changed":
                 out[h["key"]] = "changed"

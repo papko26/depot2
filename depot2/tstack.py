@@ -13,6 +13,7 @@ from . import characters, effort, i18n
 from . import priority as pri
 from .i18n import is_word, t
 from .stack import WHERE, Stack, StackError, _cell
+from .storage.texts import key_of
 
 KINDS = ("review", "review-10", "discuss", "ballot", "brainstorm", "solo", "question", "reflect", "export", "other")
 KIND_LABELS = i18n.Labels("tstack.kind", KINDS)
@@ -63,7 +64,7 @@ class TeamStack(Stack):
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         who = _who(who)
         effort.check_size(size, self.cfg)
-        path = os.path.abspath(os.path.expanduser(input_path)) if input_path else None
+        path = key_of(self.state.root, input_path) if input_path else None  # its text's key: the one rule
         if not (title or "").strip():
             title = KIND_LABELS[kind] + (": " + os.path.basename(path) if path else "")
         obj = {
@@ -96,7 +97,7 @@ class TeamStack(Stack):
         if fields.get("who") is not None:
             fields["who"] = _who(fields["who"])
         if fields.get("input"):
-            fields["input"] = os.path.abspath(os.path.expanduser(fields["input"]))
+            fields["input"] = key_of(self.state.root, fields["input"])
         return super().set(oid, **fields)
 
     def record_round(self, oid, rid, costs):
