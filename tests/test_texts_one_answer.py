@@ -103,7 +103,8 @@ class BornBriefTest(_Elsewhere, AgentsBase):
         rc, _, err = self.team("texts", "sync")
         self.assertEqual(rc, 0, err)
         self.assertEqual(Texts(state.repository, self.t.cfg).head(key)["version"], v)
-        self.assertEqual([h["key"] for h in state.texts.listing() if h["key"].startswith(self.cwd)], [])
+        here = (self.cwd, os.path.realpath(self.cwd))  # macOS: /var is /private/var
+        self.assertEqual([h["key"] for h in state.texts.listing() if h["key"].startswith(here)], [])
         self.assertEqual(briefs.read(state, key), BORN)
 
     def test_a_topic_as_a_brief(self):
@@ -191,7 +192,8 @@ class MarkdownLeftOutTest(_Depot):
         self.docs = os.path.join(os.path.realpath(self.files), "docs")
         self.rule = self.file("docs/rules.md", "# Rules\n")
         self.file("docs/guide.md", "# Guide\n")
-        self.notes = self.file("docs/notes.txt", "notes\n")
+        self.file("docs/notes.txt", "notes\n")
+        self.notes = os.path.join(self.docs, "notes.txt")  # its key: the walk's real path (macOS: /private/var)
         self.cfg.update(rules={"files": [self.rule]}, web={"docs": {"dirs": [self.docs], "base": self.docs}},
                         texts={"max_bytes": 1000, "extensions": [".txt"]})  # fmt: skip
         self.docs_exts = (".txt",)
