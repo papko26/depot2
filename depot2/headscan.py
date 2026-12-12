@@ -211,6 +211,7 @@ def gate(state, cfg, ref, pr, by, repo=None, head=None, now=None):
     cref = car.car_ref or ref
     branch = next((r.get("branch") for r in recs if r.get("branch")), None)
     pr = pr or next((r.get("pr") for r in recs if r.get("pr")), None)
+    repo = repo or marks.kept_repo(recs, pr)  # where a record keeps it open: read there, never guessed
     filed, stale, error, wrote = rec.get("scan"), None, None, False
     if not pr:
         error = t("checks.no_pr", ref=cref)
@@ -220,7 +221,7 @@ def gate(state, cfg, ref, pr, by, repo=None, head=None, now=None):
         try:
             if now is None or "changes" not in now:
                 if repo is None or head is None:
-                    repo, head = checks.pr_head(state, cfg, pr, branch)
+                    repo, head = checks.pr_head(state, cfg, pr, branch, repo)
                 now = checks.changes_now(state, cfg, pr, branch, repo, head)
         except marks.MarksError as e:
             error = str(e)

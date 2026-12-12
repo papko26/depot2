@@ -859,7 +859,8 @@ MESSAGES = {
     "cli.agent_next": "{id}: {was} сдан; в руках {car} ({role}); в очереди {left}",
     "cli.agent_role": "{id}: {car} — теперь {role} (было: {was})",
     "cli.agent_carried": "{id}: {ref} ({role}) в очереди, {n} из {total}",
-    "cli.pr_or_none": "номер PR или none, а не «{value}»",
+    "cli.pr_or_none": "номер PR, его URL (https://github.com/OWNER/NAME/pull/N) или none, а не «{value}»",
+    "cli.pr_arg": "номер PR или его URL (https://github.com/OWNER/NAME/pull/N), а не «{value}»",
     "cli.agent_moved": "{ref} ушёл из очереди {other} к {id}",
     "cli.agent_uncarried": "{id}: {ref} убран из очереди ({why}); осталось {left}",
     "cli.agent_say": "сообщение запуску {to} (SendMessage):",
@@ -2468,6 +2469,7 @@ MESSAGES = {
     ),
     "in.stack.yes": r"да",
     "in.stack.no": r"нет",
+    "stack.pr_repo_unknown": "репо PR {repo} — не репо проекта (repo) и не из pr_repos: {repos}",
     "stack.queue_full": (
         "очередь полна ({n}): место освобождает {depot2} stack done ID --reason «…» (что уже не нужно) "
         "или stack start ID (голова очереди — на путь)"
@@ -5129,7 +5131,14 @@ MESSAGES = {
         "с --branch и --why: своя ветка прицепного вагона, не ветка его локомотива (мягкие ворота, записывается как "
         "forced)"
     ),
-    "cli.help.car_pr": "его PR (и его живого объекта стека); none очищает, прежний хранится в pr_was",
+    "cli.help.car_pr": (
+        "его PR (и его живого объекта стека): N или его URL — репо, где он открыт, хранится (pr_repo); none "
+        "очищает, прежний хранится в pr_was"
+    ),
+    "cli.help.pr_arg": (
+        "его PR: N или его URL https://github.com/OWNER/NAME/pull/N — репо, где он открыт, хранится (pr_repo); "
+        "голый номер ищется, где открыт, как раньше"
+    ),
     "cli.help.car_carry": (
         "прицепить вагоны к локомотиву: он тянет их в одной ветке, на одном пути и в одном PR; ответ «тянет» или «не "
         "потянет: почему» (подходит ли, DoR вагона, вместимость), мягкие ворота"

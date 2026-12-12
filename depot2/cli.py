@@ -659,7 +659,8 @@ def cmd_stack(state, cfg, a):
             branch=a.branch,
             depends=a.depends or (),
             at=a.at,
-            pr=a.pr,
+            pr=_pr_n(a.pr),
+            pr_repo=_pr_repo(a.pr),
             status=a.status,
             size=a.size,
             est_mtok=_est(cfg, a),
@@ -751,7 +752,8 @@ def cmd_stack(state, cfg, a):
         o = stk.set(
             a.id,
             status=a.status,
-            pr=a.pr,
+            pr=_pr_n(a.pr),
+            pr_repo=_pr_repo(a.pr),
             branch=a.branch,
             title=a.title,
             brief=a.brief,
@@ -770,7 +772,13 @@ def cmd_stack(state, cfg, a):
             print(t("cli.note_added", id=a.id, n=len(o["notes"]), note=o["notes"][-1]))
         if a.pr or spent is not None or a.priority is not None or a.branch:
             link = Tracks(state, cfg).on_stack(
-                "set", a.id, pr=a.pr, spent_mtok=spent, priority=a.priority, branch=a.branch
+                "set",
+                a.id,
+                pr=_pr_n(a.pr),
+                pr_repo=o.get("pr_repo") if a.pr else None,  # as put_pr kept it (the config's spelling)
+                spent_mtok=spent,
+                priority=a.priority,
+                branch=a.branch,
             )
     elif act == "move":
         stk.move(a.id, a.at)
@@ -804,12 +812,13 @@ def cmd_stack(state, cfg, a):
         tr = Tracks(state, cfg)
         trk, c = tr.car_by_stack(a.id)
         if c is not None:
-            pr = stk.get(a.id).get("pr") or c.get("pr")
+            has = stk.get(a.id) if stk.get(a.id).get("pr") else c  # the record whose PR it is: its repo goes with it
+            pr = has.get("pr")
             if not pr:
                 raise ValueError(t("cli.stack_park_no_pr", id=a.id, car=f"{trk['id']}:{c['n']}"))
             stk.park(a.id, a.reason, leave=True)
             print(t("cli.stack_parked_free", id=a.id, used=len(stk.in_slots()), slots=stk.slots_n))
-            link = tr.on_stack("park", a.id, reason=a.reason, pr=pr)
+            link = tr.on_stack("park", a.id, reason=a.reason, pr=pr, pr_repo=has.get("pr_repo"))
         else:
             stk.park(a.id, a.reason)
             print(t("cli.stack_parked_queue", id=a.id, used=len(stk.in_slots()), slots=stk.slots_n))
@@ -1770,7 +1779,8 @@ def _cmd_car(state, cfg, tr, a):
             est_mtok=_est(cfg, a),
             brief=a.brief,
             branch=a.branch,
-            pr=a.pr,
+            pr=_pr_n(a.pr),
+            pr_repo=_pr_repo(a.pr),
             status=a.status or "waiting",
             spent_mtok=a.spent_mtok,
             at=a.at,
@@ -1795,7 +1805,8 @@ def _cmd_car(state, cfg, tr, a):
             spent_mtok=_spent(a, cfg),
             brief=a.brief,
             branch=a.branch,
-            pr=None if a.pr == "none" else a.pr,
+            pr=None if a.pr == "none" else _pr_n(a.pr),
+            pr_repo=None if a.pr == "none" else _pr_repo(a.pr),
             status=a.status,
             st=a.st,
             note=a.note,
@@ -2335,13 +2346,41 @@ def _unrecognized(argv, extra):
     return t("cli.unrecognized_quote", msg=msg, value=" ".join(argv[i:k]), opt=opt, words=" ".join(words))
 
 
+# A PR named by its URL: where it is open is in the words (stack.put_pr keeps it), never guessed.
+RE_PR_URL = re.compile(r"^https://github\.com/([A-Za-z0-9][\w.-]*/[\w.-]+)/pull/(\d+)/?(?:[?#].*)?$")
+
+
+def pr_arg(text):
+    """`--pr N`, or the PR's URL (https://github.com/OWNER/NAME/pull/N) → (N, OWNER/NAME or None: a bare number, found
+    where it is open as before, marks.pr_where). The one form of every `--pr` that sets a record's PR.
+    """
+    s = str(text).strip()
+    m = RE_PR_URL.match(s)
+    if m:
+        return int(m.group(2)), m.group(1)
+    try:
+        return int(s), None
+    except ValueError:
+        raise argparse.ArgumentTypeError(t("cli.pr_arg", value=text)) from None
+
+
+def _pr_n(pr):
+    """pr_arg's number (None: no --pr)."""
+    return pr[0] if pr else None
+
+
+def _pr_repo(pr):
+    """pr_arg's repo (None: no --pr, or a bare number)."""
+    return pr[1] if pr else None
+
+
 def _pr_or_none(text):
-    """`--pr N`, or `--pr none`: no PR (the one it had is kept, `pr_was`)."""
+    """`--pr N` or its URL (pr_arg), or `--pr none`: no PR (the one it had is kept, `pr_was`)."""
     if str(text).strip().lower() == "none":
         return "none"
     try:
-        return int(text)
-    except ValueError:
+        return pr_arg(text)
+    except argparse.ArgumentTypeError:
         raise argparse.ArgumentTypeError(t("cli.pr_or_none", value=text)) from None
 
 
@@ -2674,7 +2713,7 @@ def build_parser():
     q.add_argument("--title", required=True)
     q.add_argument("--brief")
     q.add_argument("--branch")
-    q.add_argument("--pr", type=int)
+    q.add_argument("--pr", type=pr_arg, metavar="N|URL", help=t("cli.help.pr_arg"))
     q.add_argument("--status")
     q.add_argument("--depends", action="append", metavar="ST_ID")
     q.add_argument("--at", type=int, help=t("cli.arg.stack.add.at"))
@@ -2707,7 +2746,7 @@ def build_parser():
     q.add_argument("id")
     for f in ("--status", "--branch", "--title", "--brief"):
         q.add_argument(f)
-    q.add_argument("--pr", type=int)
+    q.add_argument("--pr", type=pr_arg, metavar="N|URL", help=t("cli.help.pr_arg"))
     q.add_argument("--ci", help=t("cli.arg.stack.set.ci"))
     _dod_args(q)
     q.add_argument("--autostart", metavar="yes|no")
@@ -2859,7 +2898,7 @@ def build_parser():
     c.add_argument("--spent-mtok", type=float, help=t("cli.arg.tracks.car.add.spent-mtok"))
     for f in ("--brief", "--branch"):
         c.add_argument(f)
-    c.add_argument("--pr", type=int)
+    c.add_argument("--pr", type=pr_arg, metavar="N|URL", help=t("cli.help.pr_arg"))
     c.add_argument(
         "--status",
         choices=("waiting", "ready", "running", "pr", "merged", "dropped"),
@@ -2880,7 +2919,7 @@ def build_parser():
         c.add_argument(f)
     c.add_argument("--note", help=t("cli.arg.tracks.car.set.note"))
     c.add_argument("--note-replace", metavar="TEXT", help=t("cli.arg.tracks.car.set.note-replace"))
-    c.add_argument("--pr", type=_pr_or_none, metavar="N|none", help=t("cli.help.car_pr"))
+    c.add_argument("--pr", type=_pr_or_none, metavar="N|URL|none", help=t("cli.help.car_pr"))
     c.add_argument(
         "--status",
         choices=("waiting", "ready", "running", "pr", "merged", "dropped"),

@@ -111,11 +111,13 @@ def changes_id(diff):
     return "%040x" % total if files else None  # noqa: UP031
 
 
-def pr_head(state, cfg, n, branch=None):
-    """(the repo PR N is open in, its head SHA): marks.pr_view. MarksError when it cannot be read."""
+def pr_head(state, cfg, n, branch=None, repo=None):
+    """(the repo PR N is open in, its head SHA): marks.pr_view (repo: where a record keeps it). MarksError when it
+    cannot be read.
+    """
     from .marks import pr_view
 
-    repo, d = pr_view(state, cfg, n, branch)
+    repo, d = pr_view(state, cfg, n, branch, repo)
     return repo, d.get("headRefOid")
 
 
@@ -131,9 +133,11 @@ def pr_diff(state, cfg, n, repo):
 
 
 def changes_now(state, cfg, n, branch=None, repo=None, head=None):
-    """{repo, head, changes} of PR N as it is now (head and repo: what the caller read already)."""
+    """{repo, head, changes} of PR N as it is now (head and repo: what the caller read already; repo alone: where a
+    record keeps it, marks.kept_repo — the head is read there).
+    """
     if repo is None or head is None:
-        repo, head = pr_head(state, cfg, n, branch)
+        repo, head = pr_head(state, cfg, n, branch, repo)
     return {"repo": repo, "head": head, "changes": changes_id(pr_diff(state, cfg, n, repo))}
 
 
@@ -159,7 +163,7 @@ def staleness(state, cfg, n, filed, branch=None, repo=None, head=None, now=None)
         return stale_of(filed, now), now, None
     try:
         if repo is None or head is None:
-            repo, head = pr_head(state, cfg, n, branch)
+            repo, head = pr_head(state, cfg, n, branch, repo)
         if head and head == filed.get("head"):
             return False, {"repo": repo, "head": head, "changes": filed.get("changes")}, None
         now = changes_now(state, cfg, n, branch, repo, head)
@@ -223,14 +227,15 @@ def start_check(state, cfg, c, ref):
     the changes when filed).
     """
     from .locomotive import branch_of
-    from .marks import MarksError, pr_view
+    from .marks import MarksError, kept_repo, pr_view
     from .modules.railway.cars.service import CarService
     from .tracks import Tracks
 
     branch, pr = branch_of(Tracks(state, cfg), c)
-    n = rounds(CarService(state, cfg, ref).recs())
+    recs = CarService(state, cfg, ref).recs()
+    n = rounds(recs)
     try:
-        repo, d = pr_view(state, cfg, pr, branch)
+        repo, d = pr_view(state, cfg, pr, branch, kept_repo(recs, pr))
         now = changes_now(state, cfg, pr, branch, repo, d.get("headRefOid"))
     except MarksError as e:
         return {"pr": pr, "round": n}, None, [t("checks.start_unread", pr=pr, error=str(e))]
@@ -335,18 +340,19 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
     if not mine["found"]:
         raise marks.MarksError(t("checks.no_section", section=marks.section(), format=marks.format_line()))
     branch = next((r.get("branch") for r in car.recs() if r.get("branch")), None)
+    kept = marks.kept_repo(car.recs(), pr)  # where a record keeps the PR open: read there, never guessed
     given = ag.get("check") or {}
     lines = []
     if given.get("changes") and str(given.get("pr")) == str(pr):
         bound = {k: given.get(k) for k in ("repo", "head", "changes")}
-        stale, _, error = staleness(state, cfg, pr, bound, branch)
+        stale, _, error = staleness(state, cfg, pr, bound, branch, kept)
         if stale:
             lines.append(t("checks.stale_already", id=aid, head=str(bound["head"] or "")[:7]))
         elif error:
             lines.append(t("checks.stale_unread", error=error))
     else:
         try:
-            bound = changes_now(state, cfg, pr, branch)
+            bound = changes_now(state, cfg, pr, branch, kept)
         except marks.MarksError as e:
             raise marks.MarksError(t("checks.bind_unread", pr=pr, error=str(e)))  # noqa: B904
     at = now_iso()

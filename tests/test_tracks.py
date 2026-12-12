@@ -406,7 +406,7 @@ class ClearPrTest(TracksBase):
         self.assertEqual((c.get("pr"), c["pr_was"], c["notes"][-1][12:]), (None, 7, "старый PR закрыт"))
         rc, err = self.refused_by_argparse("tracks", "car", "set", "tr-0001:1", "--pr", "seven")
         self.assertEqual(rc, 2)
-        self.assertIn("номер PR или none, а не «seven»", err)
+        self.assertIn("номер PR, его URL (https://github.com/OWNER/NAME/pull/N) или none, а не «seven»", err)
         self.assertEqual(self.team("tracks", "car", "set", "tr-0001:1", "--pr", "8")[0], 0)  # a number, as before
         self.assertEqual(self.tracks().car("tr-0001:1")[1]["pr"], 8)
 

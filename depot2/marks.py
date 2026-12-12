@@ -624,9 +624,17 @@ def pr_branches(state, cfg, n):
     return list(dict.fromkeys(r["branch"] for r in recs if r.get("branch") and str(r.get("pr")) == str(n)))
 
 
-def pr_view(state, cfg, n, branch=None):
-    """(the repo, the view) of PR N where it is open (pr_where, by the car's `branch`): its body, head branch and head
-    SHA. MarksError when the project's cannot be read and no other fits.
+def kept_repo(recs, n):
+    """Where PR N is open when a record keeps it (`pr_repo`, set with that number from the PR's URL: stack.put_pr), or
+    None: found as before (pr_where). recs: the car's records (CarService.recs), its locomotive's after them.
+    """
+    return next((r["pr_repo"] for r in recs if r and r.get("pr_repo") and str(r.get("pr")) == str(n)), None)
+
+
+def pr_view(state, cfg, n, branch=None, repo=None):
+    """(the repo, the view) of PR N where it is open: in `repo` when a record keeps it (kept_repo), else pr_where, by
+    the car's `branch`: its body, head branch and head SHA. MarksError when it cannot be read there (a kept repo), or
+    the project's cannot be read and no other fits.
     """
     from .merge import MergeError, Rider
 
@@ -638,7 +646,10 @@ def pr_view(state, cfg, n, branch=None):
         except MergeError as e:
             return None, e
 
-    repo, d, error = pr_where(cfg, view, [branch])
+    if repo is not None:
+        d, error = view(repo)
+    else:
+        repo, d, error = pr_where(cfg, view, [branch])
     if d is None:
         raise MarksError(t("marks.pr_unread", n=n, error=error))
     return repo, d
@@ -702,10 +713,12 @@ class Reading:
         self.carried: list = []  # a locomotive's: [{ref, old, new, own, verdict}] for every car it pulls (locomotive.py)
         self.at = now_iso()
         self.repo, self.head = repo, head  # where the PR is open and its head, when read (checks.staleness)
+        if self.repo is None and ref and pr:
+            self.repo = self.kept_repo()  # a record keeps it: read there, never guessed
         if fetch and self.plist and pr:
             if body is None:
                 try:
-                    self.repo, d = pr_view(state, cfg, pr, self.branch())
+                    self.repo, d = pr_view(state, cfg, pr, self.branch(), self.repo)
                     body, self.head = str(d.get("body") or ""), d.get("headRefOid")
                 except MarksError as e:
                     self.error = str(e)
@@ -740,6 +753,12 @@ class Reading:
             )
             side.update(stale=stale, now=now, error=error)
         return side
+
+    def kept_repo(self):
+        """Where the car's PR is open when a record keeps it (kept_repo): its own records', else its locomotive's."""
+        car = holder(self.state, self.cfg, self.ref)[0]
+        lead = car.tracks.lead_of(car.car)[1] if car.car is not None and car.car.get("in") else None
+        return kept_repo([*car.recs(), lead], self.pr)
 
     def branch(self):
         """The car's branch (its record's, else its stack object's): the head its PR has, wherever it is open."""

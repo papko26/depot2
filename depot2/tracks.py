@@ -29,7 +29,7 @@ from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import records as car_records
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
-from .stack import Stack, _cell
+from .stack import Stack, _cell, put_pr
 from .storage.texts import kept_key, shown_key, typed_key
 from .store import now_iso
 
@@ -84,6 +84,7 @@ CAR_KEYS = {
     "brief",
     "branch",
     "pr",
+    "pr_repo",
     "st",
     "note",
     "priority",
@@ -720,7 +721,12 @@ class Tracks:
         src=None,
         priority=None,
         area=None,
+        pr_repo=None,
+        pr_check=True,
     ):
+        """A new car's record; `pr` with `pr_repo`, where it is open (stack.put_pr; pr_check=False: copied from its
+        stack object, checked when it was set there).
+        """
         if not (title or "").strip():
             raise TrackError(i18n.t("tracks.car_needs_title"))
         if self.closed(t):
@@ -752,6 +758,8 @@ class Tracks:
             "finished": None,
             "priority": pri.DEFAULT if priority is None else pri.parse(priority),
         }
+        if pr is not None:
+            put_pr(self.cfg, c, pr, pr_repo, check=pr_check)
         if (area or "").strip():
             c["area"] = area.strip()
         if src:
@@ -864,6 +872,8 @@ class Tracks:
             brief=o.get("brief"),
             branch=o.get("branch"),
             pr=o.get("pr"),
+            pr_repo=o.get("pr_repo"),
+            pr_check=False,
             spent_mtok=o.get("spent_mtok"),
             status=status,
             st=oid,
@@ -921,6 +931,7 @@ class Tracks:
         why=None,
         force=False,
         clear_pr=False,
+        pr_repo=None,
     ):
         """A car's fields by hand. A locomotive's new branch goes to the cars it pulls and to those only in its live
         run's queue (locomotive.py `rebranch`); a
@@ -976,9 +987,9 @@ class Tracks:
                     )
                 )
         if pr is not None:
-            c["pr"] = changed["pr"] = int(pr)
+            changed.update(put_pr(self.cfg, c, pr, pr_repo))
         if (pr is not None or branch is not None) and c.get("st") and self.stack._dep_open(c["st"]):
-            self.stack.set(c["st"], pr=int(pr) if pr is not None else None, branch=branch)
+            self.stack.set(c["st"], pr=int(pr) if pr is not None else None, branch=branch, pr_repo=pr_repo)
         if clear_pr:
             self._clear_pr(t, c, changed)
         if (
@@ -1059,6 +1070,7 @@ class Tracks:
         """
         was = self.pr_now(c)
         c["pr"] = None
+        c.pop("pr_repo", None)
         c["pr_was"] = changed["pr_was"] = was
         changed["pr_cleared"] = True
         obj = c.get("st") if c.get("st") and self.stack._dep_open(c["st"]) else None
@@ -1348,6 +1360,7 @@ class Tracks:
                     brief=c.get("brief"),
                     branch=c.get("branch"),
                     pr=c.get("pr"),
+                    extra={"pr_repo": c["pr_repo"]} if c.get("pr_repo") else None,  # checked when it was set
                     depends=deps,
                     check_queue=not start,
                     size=c.get("size"),
@@ -1430,6 +1443,7 @@ class Tracks:
         why=None,
         priority=None,
         branch=None,
+        pr_repo=None,
     ):
         """The stack link: what a stack command means for the car whose object it is. Returns lines
         to print; nothing when the object is no track's car. The car's stage follows its object's (the
@@ -1451,7 +1465,7 @@ class Tracks:
             if pr is None and spent_mtok is None and priority is None and not branch:
                 return []
             if pr is not None:
-                c["pr"] = int(pr)
+                put_pr(self.cfg, c, pr, pr_repo, check=False)  # the object's, as `stack set` gave it
                 if c["status"] in (*CAR_OPEN, "running"):
                     self._car_status(c, "pr")
                 out.append("%s → PR #%d" % (ref, int(pr)))  # noqa: UP031
@@ -1463,7 +1477,7 @@ class Tracks:
                 out.append(i18n.t("tracks.on_priority", ref=ref, p=c["priority"], oid=oid))
         elif event == "park":  # the object left the stack; the car waits in its track with its PR
             if pr is not None:
-                c["pr"] = int(pr)
+                put_pr(self.cfg, c, pr, pr_repo, check=False)
             self._car_status(c, "pr")
             c["parked"] = {"ts": now_iso(), "st": oid, "reason": reason}
             out.append(i18n.t("tracks.on_park", ref=ref, pr=c.get("pr"), oid=oid))

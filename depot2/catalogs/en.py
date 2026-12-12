@@ -877,7 +877,8 @@ MESSAGES = {
     "cli.agent_next": "{id}: {was} handed in; in its hands {car} ({role}); {left} in its queue",
     "cli.agent_role": "{id}: {car} — now {role} (was {was})",
     "cli.agent_carried": "{id}: {ref} ({role}) in its queue, {n} of {total}",
-    "cli.pr_or_none": "a PR number or none, not «{value}»",
+    "cli.pr_or_none": "a PR number, its URL (https://github.com/OWNER/NAME/pull/N) or none, not «{value}»",
+    "cli.pr_arg": "a PR number or its URL (https://github.com/OWNER/NAME/pull/N), not «{value}»",
     "cli.agent_moved": "{ref} left the queue of {other} for {id}",
     "cli.agent_uncarried": "{id}: {ref} out of its queue ({why}); {left} left",
     "cli.agent_say": "the message to the run {to} (SendMessage):",
@@ -2515,6 +2516,7 @@ MESSAGES = {
     ),
     "in.stack.yes": r"yes|y|true|1|on",
     "in.stack.no": r"no|n|false|0|off",
+    "stack.pr_repo_unknown": "the PR's repo {repo} is neither the project's (repo) nor one of pr_repos: {repos}",
     "stack.queue_full": (
         'the queue is full ({n}): make room with {depot2} stack done ID --reason "…" (what is no longer '
         "needed) or stack start ID (the head of the queue onto a line)"
@@ -5201,7 +5203,14 @@ MESSAGES = {
         "with --branch and --why: a pulled car's own branch, other than its locomotive's "
         "(a soft gate, recorded as forced)"
     ),
-    "cli.help.car_pr": "its PR (its live stack object's too); none clears it, the old one kept in pr_was",
+    "cli.help.car_pr": (
+        "its PR (its live stack object's too): N, or its URL — the repo it is open in is kept (pr_repo); none clears "
+        "it, the old one kept in pr_was"
+    ),
+    "cli.help.pr_arg": (
+        "its PR: N, or its URL https://github.com/OWNER/NAME/pull/N — the repo it is open in is kept (pr_repo), "
+        "a bare number is found where it is open as before"
+    ),
     "cli.help.car_carry": (
         "couple cars to a locomotive: it pulls them in one branch, one line and one PR; the answer "
         "«pulls» or «won't pull: why» (the fit, the pulled car's DoR, the capacity), soft gates"

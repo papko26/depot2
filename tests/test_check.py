@@ -194,6 +194,26 @@ class CheckBase(DepotBase):
 
 
 class StageRoleTest(CheckBase):
+    def test_a_pr_kept_with_its_repo_is_the_one_the_checker_is_given(self):
+        """A car with PR 301 named by its URL and no branch: the check reads the PR in the repo kept with it, never
+        the project's PR 301 (another car's).
+        """
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "поиск", "--brief", self.brief)
+        self.ok("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
+        self.ok("agents", "attach", "ag-0001", DONE)
+        tool = ("--set", 'pr_repos=["example-org/tool"]')
+        self.ok(*tool, "stack", "set", "st-0001", "--pr", "https://github.com/example-org/tool/pull/301")
+        self.pr(body=MISSING, head=HEAD_B, branch="another-car")  # the project's PR 301: another car's
+        d = read_json(self.gh)
+        d["repos"] = {"example-org/tool": {"prs": {"301": dict(d["prs"]["301"], body=GOOD, headRefOid=HEAD_A)}}}
+        write_json(self.gh, d)
+        self.ok(*tool, "car", "stage", "tr-0001:0", "check")
+        out = self.ok(*tool, "agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertIn("Проверить PR #301 (example-org/tool), голова aaaaaaaaaaaa", out)
+        self.assertIn("Изменения: `gh pr diff 301 -R example-org/tool`", out)
+        self.assertNotIn("example-org/example-project", out)
+
     def test_the_stage_the_role_and_what_the_checker_is_given(self):
         self.ok("tracks", "add", "--title", "Поиск")
         self.ok("tracks", "car", "add", "tr-0001", "--title", "поиск", "--brief", self.brief)

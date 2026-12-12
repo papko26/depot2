@@ -64,6 +64,28 @@ class StackError(ValueError):
     pass
 
 
+def put_pr(cfg, rec, n, repo=None, check=True):
+    """A record's PR, the one rule for every `--pr` (cli.pr_arg: N, or the PR's URL): its number, and where it is open
+    when its URL named it (`pr_repo`: the project's `repo` or one of `pr_repos`, marks.pr_repos) — kept, so the PR is
+    read there and never guessed (marks.kept_repo); a bare number keeps no repo of before: such a PR is found as before
+    (marks.pr_where). check=False: a record's PR copied to its car or object, its repo checked when it was set.
+    → the fields set, for the history row.
+    """
+    if repo is not None and check:
+        from .marks import pr_repos
+
+        known = {r.lower(): r for r in pr_repos(cfg)}
+        if repo.lower() not in known:
+            raise StackError(t("stack.pr_repo_unknown", repo=repo, repos=", ".join(known.values())))
+        repo = known[repo.lower()]
+    rec["pr"] = int(n)
+    if repo:
+        rec["pr_repo"] = repo
+    else:
+        rec.pop("pr_repo", None)
+    return {"pr": int(n), "pr_repo": repo}
+
+
 class Stack:
     # The team stack (tstack.py) reuses this class with its own file, ids and config key.
     FILE = "stack.json"
@@ -369,6 +391,7 @@ class Stack:
         extra=None,
         forced=None,
         priority=None,
+        pr_repo=None,
     ):
         if not (title or "").strip():
             raise StackError(t("stack.needs_title"))
@@ -401,6 +424,8 @@ class Stack:
             "autostart": bool(autostart),
             "priority": pri.DEFAULT if priority is None else pri.parse(priority),
         }
+        if pr is not None:
+            put_pr(self.cfg, obj, pr, pr_repo)
         obj.update(extra or {})
         if self.STAGES:
             car_transitions.initialize_stage(
@@ -531,7 +556,8 @@ class Stack:
             )
         return o
 
-    def set(self, oid, clear_est=False, dod=None, note=None, **fields):
+    def set(self, oid, clear_est=False, dod=None, note=None, pr_repo=None, **fields):
+        """The object's fields given (None: not given); `pr` with `pr_repo`, where it is open (put_pr)."""
         o = self.get(oid)
         changed = {k: v for k, v in fields.items() if v is not None}
         if note is not None:
@@ -557,7 +583,9 @@ class Stack:
             changed["est_mtok"] = None
         if not changed:
             raise StackError(t("trains.nothing_to_set"))
+        put = put_pr(self.cfg, o, changed.pop("pr"), pr_repo) if "pr" in changed else {}
         o.update(changed)
+        changed.update(put)  # the history row: the number and where it is open (None: found as before)
         if note is not None:  # the history row keeps the line added, not the whole list again
             changed.pop("notes")
         self._save(
@@ -572,6 +600,7 @@ class Stack:
         o = self.get(oid)
         was = o.get("pr")
         o["pr"] = None
+        o.pop("pr_repo", None)
         self._save("set", oid, pr_cleared=True, pr_was=was, by=by)
         return was
 

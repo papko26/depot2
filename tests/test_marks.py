@@ -1,5 +1,6 @@
 """No network: gh is tests/fake_gh.py ($FAKE_GH_STATE)."""
 
+import argparse
 import json
 import os
 import shutil
@@ -405,6 +406,61 @@ class PostTest(DepotBase):
             "принципы: PR #301 не прочитан: gh pr view: exit 1: no pull requests found for 301; отметки — как были", out
         )
         self.assertEqual({k: v["by"] for k, v in self.car()["marks"].items()}, {"5": "вручную", "26": "вручную"})
+
+    def test_a_pr_named_by_its_url_is_kept_and_read_there_alone(self):
+        """A car with PR 301 and no branch: by its number alone the project's PR 301 (another car's) is read, as
+        before; named by its URL, the repo is kept on the object and the car, and the PR is read there alone. A bare
+        number again keeps no repo; `--pr none` clears it.
+        """
+        self.ok("tracks", "add", "--title", "Поиск")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "поиск", "--brief", self.brief)
+        self.ok("tracks", "car", "stack", "tr-0001:0", "--start")
+        tool, url = ("--set", 'pr_repos=["example-org/tool"]'), "https://github.com/Example-Org/tool/pull/301"
+
+        def kept():
+            return (self.car().get("pr_repo"), Stack(self.t.state, self.t.cfg).get("st-0001").get("pr_repo"))
+
+        rc, _, err = self.team("stack", "set", "st-0001", "--pr", url)  # a repo the config does not name
+        self.assertEqual(rc, 1)
+        self.assertIn(
+            "репо PR Example-Org/tool — не репо проекта (repo) и не из pr_repos: example-org/example-project", err
+        )
+        self.ok(*tool, "tracks", "car", "set", "tr-0001:0", "--pr", url)
+        self.assertEqual(kept(), ("example-org/tool", "example-org/tool"))  # the config's spelling, the object too
+        self.ok(*tool, "tracks", "car", "set", "tr-0001:0", "--pr", "301")
+        self.assertEqual(kept(), (None, None))
+        self.ok(*tool, "stack", "set", "st-0001", "--pr", url)
+        self.assertEqual(kept(), ("example-org/tool", "example-org/tool"))
+        self.ok("tracks", "car", "set", "tr-0001:0", "--pr", "none")
+        self.assertEqual(kept(), (None, None))
+        self.ok(*tool, "stack", "set", "st-0001", "--pr", "301")  # a bare number, no branch
+        self.prs({301: MISSING}, branch="another-car")
+        d = read_json(self.gh)
+        d["repos"] = {"example-org/tool": {"prs": {"301": dict(d["prs"]["301"], headRefName="feat", body=GOOD)}}}
+        write_json(self.gh, d)
+        rc, out, err = self.team(*tool, "stack", "post", "st-0001", *self.handed("st-0001"))
+        self.assertEqual(rc, 1)  # the project's PR 301: nothing tells it is not the car's
+        self.assertIn("принципы, ворота: нет строки — 26", err)
+        self.ok(*tool, "stack", "set", "st-0001", "--pr", url)
+        log = os.path.join(self.files, "gh.log")
+        os.environ["FAKE_GH_LOG"] = log
+        self.addCleanup(os.environ.pop, "FAKE_GH_LOG", None)
+        rc, out, err = self.team(*tool, "stack", "post", "st-0001", *self.handed("st-0001"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("st-0001: ворота пройдены · балл 0 из 3", out)
+        views = [x[4] for x in map(json.loads, slurp(log).splitlines()) if x[:2] == ["pr", "view"]]
+        self.assertEqual(set(views), {"example-org/tool"})  # never the project's
+
+    def test_the_pr_argument(self):
+        from depot2 import cli
+
+        self.assertEqual(cli.pr_arg("301"), (301, None))
+        self.assertEqual(cli.pr_arg(" https://github.com/o/n.x/pull/7/ "), (7, "o/n.x"))
+        self.assertEqual(cli.pr_arg("https://github.com/o/n/pull/7#issuecomment-1"), (7, "o/n"))
+        self.assertEqual(cli._pr_or_none("none"), "none")
+        for bad in ("https://example.com/o/n/pull/7", "https://github.com/o/n/issues/7", "o/n#7", "seven"):
+            with self.assertRaises(argparse.ArgumentTypeError, msg=bad):
+                cli.pr_arg(bad)
 
     def test_a_pr_is_read_in_the_repo_where_it_is_open(self):
         """The project's PR 301 is another car's (another branch); the tool's PR 301 (a repo of `pr_repos`) has the
