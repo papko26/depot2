@@ -823,6 +823,9 @@ written in the same transaction as the rows, so a read is one query: a derived c
 to a resource's rows, through depot2 or plain SQL, drops its snapshot (triggers), and the resource is read from its rows
 until it is written again or `depot2 search --rebuild` makes the snapshots anew; `depot2 db check` compares each
 snapshot with its rows. A command or a web request reads each resource once and hands every reader its own copy.
+A command that writes runs in one transaction under the state's lock, and prints only after it: what it says is
+held until the transaction commits, so a reader that goes away early (`depot2 tracks car add … | head -1`) never rolls
+the write back, and the command still ends with 0.
 A database of an earlier storage schema (4, before each text's body was kept once; 3, before the [texts](#texts); 2,
 before the snapshots) is read but never written: `depot2 migrate`, or the first command that writes, moves it through its export into a new database and keeps
 the old one beside it.

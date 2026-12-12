@@ -5,6 +5,7 @@ every command), or any command's --help.
 
 import argparse
 import contextlib
+import io
 import json
 import os
 import re
@@ -3526,6 +3527,38 @@ def _depot_language(argv):
         config.load(root if os.path.isdir(root) else "/nonexistent", known.set, warn=None)
 
 
+def said_after(write):
+    """The one place every write command passes (main): `write()` runs with its stdout held, and what it said is
+    printed once it is done — its transaction committed, the lock let go. A print error then (the reader gone: `| head
+    -1` closed the pipe) never rolls the write back: the rest of the output goes nowhere. A write that fails (nothing
+    written) still prints what it said before the error, as it always did.
+    """
+    held, out = io.StringIO(), sys.stdout
+    try:
+        with contextlib.redirect_stdout(held):
+            return write()
+    finally:
+        print_held(held.getvalue(), out)
+
+
+def print_held(text, out):
+    """`text` on `out`, after the write; an error printing it is the reader's, never the write's: swallowed, and the
+    stream pointed at /dev/null so that the exit's own flush says nothing either.
+    """
+    if not text:
+        return
+    try:
+        out.write(text)
+        out.flush()
+    except OSError:  # BrokenPipeError, a full disk: the write is in already
+        with contextlib.suppress(OSError, ValueError, AttributeError):  # a stream with no descriptor: nothing to point
+            null = os.open(os.devnull, os.O_WRONLY)
+            try:
+                os.dup2(null, out.fileno())
+            finally:
+                os.close(null)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     _depot_language(argv)
@@ -3561,11 +3594,15 @@ def main(argv=None):
             return waits
         _typed_keys(state, a)
         if a.mutates and not getattr(a, "dry_run", False):
-            with state.lock(database=False):
-                if a.cmd in ("init", "seed"):
-                    state.repository.initialize()
-                with state.transaction():
-                    return a.fn(state, cfg, a)
+
+            def write():
+                with state.lock(database=False):
+                    if a.cmd in ("init", "seed"):
+                        state.repository.initialize()
+                    with state.transaction():
+                        return a.fn(state, cfg, a)
+
+            return said_after(write)
         if a.cmd in (
             "board",
             "tracks",

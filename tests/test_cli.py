@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shutil
@@ -10,6 +11,7 @@ import unittest
 import helpers
 from helpers import FAKE, HERE, slurp
 
+from depot2 import cli
 from depot2.i18n import t
 from depot2.round import round_ids
 from depot2.store import State
@@ -84,6 +86,31 @@ class CliTest(unittest.TestCase):
     def audit_log(self):
         with sqlite3.connect(os.path.join(self.state, "depot.sqlite3")) as db:
             return "\n".join(row[0] for row in db.execute("SELECT message FROM command_log ORDER BY id"))
+
+    def test_a_write_is_kept_when_its_reader_is_gone(self):
+        """`… | head -1` closes the pipe: the write commits first and prints after (cli.said_after), and the closed
+        pipe neither rolls it back nor fails the command.
+        """
+        self.team("init")
+        self.team("tracks", "add", "--title", "Demo")
+        argv = [sys.executable, TEAM, "--state", self.state, "tracks", "car", "add", "tr-0001", "--title", "kept"]
+        env = dict(os.environ, PYTHONUNBUFFERED="1")  # each line written at once, as a long output's are
+        p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        p.stdout.close()  # the reader gone before the first line
+        err = p.stderr.read().decode("utf-8")
+        p.stderr.close()
+        self.assertEqual(p.wait(), 0, err)
+        self.assertNotIn("Broken pipe", err)
+        self.assertNotIn("Exception ignored", err)
+        self.assertIn("kept", self.team("car", "show", "tr-0001:0").stdout)
+
+    def test_a_print_error_after_the_write_is_swallowed(self):
+        class Gone(io.StringIO):
+            def write(self, text):
+                raise BrokenPipeError(32, "Broken pipe")
+
+        cli.print_held("tr-0001:0 added\n", Gone())  # no descriptor to point at /dev/null: nothing raised
+        cli.print_held("", Gone())  # nothing said, nothing written
 
     def test_unusable_state_directory(self):
         self.state = os.path.join(self.dir, "x" * 256)
