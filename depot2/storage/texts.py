@@ -4,16 +4,16 @@ One rule says what is a text: bytes that decode as strict UTF-8, hold no NUL and
 Everything else stays a file (a picture, an archive, a binary, a file over the limit). The content decides; a file's
 extension decides only which files a walk over a folder the depot does not own takes (`texts.extensions`, walk()).
 
-A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/report.md`); a text of the project, its
-path as a record or a setting holds it (absolute, as a car's brief). No key is a folder of another's (the export
-writes each key as a file). Its head (`texts`) says what it is and which version is current; its versions
+A text has a key, by one rule from its path (key_of): at a place of the depot's own texts, that place
+(`rounds/<id>/report.md`); any other path, itself (absolute, as a car's brief). No key is a folder of another's (the
+export writes each key as a file). Its head (`texts`) says what it is and which version is current; its versions
 (`text_versions`, append-only) name their bodies by sha256; a new version is written only when the bytes differ. One
 rule keeps the bodies: the same bytes are kept once (`text_bodies`, by sha256), whichever paths hold them — a copy of a
 text at another path is a head of its own over the same body, found by its path and by the search, costing a head and
 a version row. Each body some head shows now is cut into chunks at its headings (`text_chunks`: byte offsets into that
 body, derived) and the one search index reads them beside the records' entities through the view `search_rows`
-(storage/sqlite.py), by the owner and name of the first head that shows it: a copy changes nothing there, and a hit
-(a body) names every head that shows it. The depot's records keep keys or paths,
+(storage/sqlite.py), by the owner and name of every head that shows it: a copy is found by its owner and its name as
+the text it copies is, and a hit (a body) names every head that shows it. The depot's records keep keys or paths,
 never a body: a body is read lazily, by its key, once per unit of work.
 """
 
@@ -56,7 +56,11 @@ TOPIC_KIND = "topic"  # a brainstorm's topic, written by the depot as the team's
 # Of the project, each by its path: a car's file in the folder of its run (the one kind a git export leaves out: a run's
 # own notes and logs, not the depot's data; the database's snapshot keeps them).
 FILE_KIND = "file"
-DOC_KIND = "doc"  # a Markdown file below web.docs.dirs (textsrc.docs)
+DOC_KIND = "doc"  # a file below web.docs.dirs (textsrc.docs)
+DECISIONS_KIND = "decisions"  # the newest file bundle.decisions_glob names (textsrc.decisions)
+INPUT_KIND = "input"  # a round's --input and --context
+BUGS_KIND = "bugs"  # the table of defects (repair.bugs)
+RESULT_KIND = "result"  # an order's result that is a text, written by the depot (`order done`)
 # The kinds of the folders a walk meets: a file there that is not a text (binary, over the limit, unreadable) stays a file,
 # `sync` counts it (`kept`), it is no refusal; a source the settings name by its file is refused.
 WALKED_KINDS = (DOC_KIND, FILE_KIND)
@@ -64,12 +68,12 @@ EXPORT_SKIP_KINDS = (FILE_KIND,)  # the kinds `push`'s export into the depot's g
 KINDS = (
     BRIEF_KIND,
     RULE_KIND,
-    "doc",
-    "decisions",
-    "input",
+    DOC_KIND,
+    DECISIONS_KIND,
+    INPUT_KIND,
     TOPIC_KIND,
-    "result",
-    "bugs",
+    RESULT_KIND,
+    BUGS_KIND,
     FILE_KIND,
     ROUND_KIND,
     REFLECTION_KIND,
@@ -187,9 +191,28 @@ def check_key(key):
     return key
 
 
-def key_of(path):
-    """The key of a project's file named by a path: as a record keeps a brief's (absolute, `~` expanded)."""
-    return os.path.abspath(os.path.expanduser(path))
+def full_path(path):
+    """A path as the depot names a file: absolute, `~` expanded (a record's brief, a text's source)."""
+    return os.path.abspath(os.path.expanduser(os.fspath(path)))
+
+
+def key_of(root, path):
+    """The key of the text a path names: the one rule from a path to a key, for every command that writes a text, reads
+    one or names one (a text the depot writes, a project's file it meets, a path a person types). A path below the
+    depot `root` at a place of the depot's own texts (storage.depot_text: `rounds/<id>/report.md`, `topics/<name>.md`,
+    `orders/<id>/<name>`) is keyed by that place, so a depot moved or restored elsewhere keeps its keys; every other
+    path by itself (full_path: a project's file, as a record keeps a brief's; a folder the settings set anywhere else,
+    inside the depot or not). root None: a database of no depot (a copy of one), whose every path is its own key.
+    """
+    from .repository import depot_text  # repository imports this module: taken when called
+
+    full = full_path(path)
+    top = os.path.join(root, "") if root else None
+    if top and full.startswith(top):
+        place = full[len(top) :].replace(os.sep, "/")
+        if depot_text(place):
+            return place
+    return full
 
 
 def name_of(key):
@@ -319,8 +342,8 @@ def _head(row):
 
 def _index(db, body_id, insert):
     """The body's chunks into the search index (insert) or out of it, by what the view gives for them now: the same SQL
-    both ways, so a removal names exactly the tokens its insertion put in (a chunk's ref names the first head that
-    shows its body: a change of it is a removal before and an insertion after).
+    both ways, so a removal names exactly the tokens its insertion put in (a chunk's ref names every head that shows
+    its body: a change of them is a removal before and an insertion after).
     """
     db.execute(
         "INSERT INTO search_fts(" + ("" if insert else "search_fts,") + "rowid,ref,title,body) "
@@ -369,11 +392,9 @@ def _chunked(db, body_id):
     return db.execute("SELECT 1 FROM text_chunks WHERE body_id=? LIMIT 1", (body_id,)).fetchone() is not None
 
 
-def _first(db, digest):
-    """The id of the first head (the oldest) that shows the body with these bytes as its current version, None when
-    none does: the body's chunks are indexed by its owner and name (the view's ref).
-    """
-    return db.execute("SELECT min(id) FROM texts WHERE sha256=?", (digest,)).fetchone()[0]
+def _shown(db, digest):
+    """Whether some head shows the body with these bytes as its current version (its chunks stay while one does)."""
+    return db.execute("SELECT 1 FROM texts WHERE sha256=? LIMIT 1", (digest,)).fetchone() is not None
 
 
 def _shown_bodies(db):
@@ -405,11 +426,14 @@ def _folder_clash(db, key):
 
 
 class Texts:
-    """The texts of a repository (storage/sqlite.py, also libSQL), with the config's `texts` (max_bytes)."""
+    """The texts of a repository (storage/sqlite.py, also libSQL), with the config's `texts` (max_bytes) and the
+    depot's folder the State names to its repository (`state_root`: a path's key, key_of).
+    """
 
     def __init__(self, repo, cfg=None) -> None:
         self.repo = repo
         self.max_bytes, self.extensions = settings(cfg)
+        self.root = getattr(repo, "state_root", None)
 
     # --- writing -----------------------------------------------------------------------------------------------
 
@@ -417,9 +441,10 @@ class Texts:
         """The text's body as its key's current version → {key, version, changed}. Bytes the same as the current
         version's write no version (its head takes the kind, owner and source given); else a new version over the body
         those bytes have (kept once: a copy of another text's bytes adds no body and no chunk). A body's chunks are
-        indexed by its first head: a body whose first head the write changes leaves the index with what it holds for it
-        and comes back as the view now gives it; a body no head shows any more loses its chunks, one shown for the
-        first time gets them. One transaction with the command.
+        indexed by the owner and name of every head that shows it: a body whose heads the write changes (the one this
+        head leaves, the one it takes, an owner changed) leaves the index with what it holds and comes back as the view
+        now gives it; a body no head shows any more loses its chunks, one shown for the first time gets them. One
+        transaction with the command.
         """
         check_key(key)
         if kind not in KINDS:
@@ -443,8 +468,8 @@ class Texts:
                     raise ValueError(t("texts.folder_clash", text=key, other=clash))
             elif row[2] == digest:
                 text_id, version, _, old_owner = row
-                body_id = _body_id(db, digest) if old_owner != owner and _first(db, digest) == text_id else None
-                renamed = body_id is not None and _chunked(db, body_id)  # its chunks' ref names this owner
+                body_id = _body_id(db, digest) if old_owner != owner else None
+                renamed = body_id is not None and _chunked(db, body_id)  # its chunks' ref names this head's owner
                 if renamed:
                     _index(db, body_id, False)
                 db.execute(
@@ -457,14 +482,9 @@ class Texts:
                 return {"key": key, "version": version, "changed": False}
             old_id = _body_id(db, row[2]) if row is not None else None
             new_id = _store_body(db, digest, body)
-            first = _first(db, digest)  # None: no head shows the body yet
-            # Out of the index with what it holds: the old body when this head is its first, the new one when this head
-            # comes before its first (an older text that takes a newer one's bytes). A new head (a copy) moves none.
-            out = []
-            if old_id is not None and _first(db, row[2]) == row[0] and _chunked(db, old_id):
-                out.append(old_id)
-            if first is not None and row is not None and row[0] < first and _chunked(db, new_id):
-                out.append(new_id)
+            # Out of the index with what it holds: each body whose heads change (the one left, the one taken) and that
+            # has chunks (a body no head showed has none: it gets them below).
+            out = [b for b in (old_id, new_id) if b is not None and _chunked(db, b)]
             for b in out:
                 _index(db, b, False)
             if row is None:
@@ -484,15 +504,13 @@ class Texts:
                 )  # fmt: skip
             self._version(db, text_id, version, digest, len(data), at, by, why)
             if old_id in out:
-                if _first(db, row[2]) is None:
-                    db.execute("DELETE FROM text_chunks WHERE body_id=?", (old_id,))  # no head shows it now
+                if _shown(db, row[2]):
+                    _index(db, old_id, True)  # by the heads that still show it
                 else:
-                    _index(db, old_id, True)  # by the next head that shows it
-            if first is None:
+                    db.execute("DELETE FROM text_chunks WHERE body_id=?", (old_id,))  # no head shows it now
+            if new_id not in out:
                 _chunk(db, new_id, body)  # shown for the first time
-                _index(db, new_id, True)
-            elif new_id in out:
-                _index(db, new_id, True)
+            _index(db, new_id, True)
             return {"key": key, "version": version, "changed": True}
 
     @staticmethod
@@ -508,10 +526,11 @@ class Texts:
         return file_text(path, self.max_bytes)
 
     def import_file(self, path, kind, owner=None, by="depot2", why=None):
-        """A project's file into its text (its key: the path as a record keeps it; its source: the same) → write's."""
-        key = key_of(path)
-        body, st = self.read_file(key)
-        return self.write(key, body, kind, owner, source=key, by=by, why=why, mtime=st.st_mtime_ns)
+        """A project's file into its text (its key: key_of; its source: the file) → write's."""
+        source = full_path(path)
+        body, st = self.read_file(source)
+        return self.write(key_of(self.root, source), body, kind, owner, source=source, by=by, why=why,
+                          mtime=st.st_mtime_ns)  # fmt: skip
 
     def sync(self, sources=(), dry_run=False, by="depot2", all_known=True):
         """Every text read from a source, and the sources given ([(path, kind, owner)]: a project's files by their
@@ -528,7 +547,8 @@ class Texts:
         todo = {key: (r[0], r[1], r[2]) for key, r in known_rows.items()} if all_known else {}
         known = known_rows
         for path, kind, owner in sources:
-            todo[key_of(path)] = (key_of(path), kind, owner)
+            source = full_path(path)
+            todo[key_of(self.root, source)] = (source, kind, owner)
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
         for key, (path, kind, owner) in sorted(todo.items()):
             out["checked"] += 1
@@ -650,11 +670,13 @@ class Texts:
             return [_head(r) for r in db.execute(sql + " ORDER BY key", args).fetchall()]
 
     def find(self, word):
-        """The keys a person's word names: a key, a project's path (`~` expanded), else the texts an owner has."""
+        """The keys a person's word names: a key; a path, by its key (key_of: the one rule, so the path a command printed
+        finds the text it wrote); else the texts an owner has.
+        """
         if self.head(word) is not None:
             return [word]
-        if not word.startswith("/") and ("/" in word or word.startswith("~")):
-            key = key_of(word)
+        if "/" in word or word.startswith("~"):
+            key = key_of(self.root, word)
             if self.head(key) is not None:
                 return [key]
         return [h["key"] for h in self.listing(owner=word)]

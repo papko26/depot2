@@ -15,7 +15,7 @@ from helpers import TempState, to_files
 from test_extras import Base
 from test_queues import at_schema, entry, old_queue
 
-from depot2 import migrate
+from depot2 import config, migrate
 from depot2.stack import Stack
 from depot2.storage.sqlite import SCHEMA_VERSION as STORAGE
 from depot2.storage.texts import NotText, file_text
@@ -449,11 +449,14 @@ class DepotTextTest(Base):
         self.assertEqual(depot_text("wishes-history-v5.jsonl"), ("archive", None))
         self.assertIsNone(depot_text("config.json"))
         self.assertIsNone(depot_text("../elsewhere/x.md"))
+        self.assertEqual(depot_text("orders/ord-0001/shot.png"), ("result", "ord-0001"))  # the content decides
+        self.assertIsNone(depot_text("orders/ord-0001"))
+        self.assertIsNone(depot_text("orders.jsonl"))  # the orders' stream: a record
 
     def test_the_walk_and_the_export_come_from_the_texts_folders(self):
         from depot2 import merge, push
         from depot2.storage import depot_text
-        from depot2.storage.repository import RESOLUTION_DIR, TEXT_DIRS, text_walk
+        from depot2.storage.repository import RESOLUTION_DIR, RESULT_DIR, TEXT_DIRS, TOPIC_DIR, text_walk
 
         blob = "a" * 40
         samples = {
@@ -461,7 +464,8 @@ class DepotTextTest(Base):
             "reflections": f"reflections/{RID}/a/x.md",
             "characters": "characters/painter/spec.md",
             RESOLUTION_DIR: f"{RESOLUTION_DIR}/{blob}-{blob}",
-            "topics": "topics/2026-01-01-brainstorm-x.md",
+            TOPIC_DIR: "topics/2026-01-01-brainstorm-x.md",
+            RESULT_DIR: "orders/ord-0001/run.json",
             "exports": "exports/x.md",
             "seed": "seed/x.json",
         }
@@ -473,11 +477,21 @@ class DepotTextTest(Base):
             os.makedirs(os.path.dirname(st.path(*key.split("/"))), exist_ok=True)
             with open(st.path(*key.split("/")), "w", encoding="utf-8") as f:
                 f.write("x\n")
+        with open(st.path("orders", "ord-0001", "shot.png"), "wb") as f:
+            f.write(b"\x89PNG\0")  # a result that is no text: a file there by design, no refusal
         self.assertEqual(
-            set(migrate.tree_files(st)), {*samples.values(), "characters/painter/history/v0001.md", "todo-v5.json"}
-        )
+            migrate.tree_scan(st),
+            ({k: st.path(*k.split("/")) for k in (*samples.values(), "characters/painter/history/v0001.md",
+                                                   "todo-v5.json")}, []),
+        )  # fmt: skip
         self.assertFalse(text_walk("rounds", 1, "raw"))
         self.assertFalse(text_walk("characters", 2, "other"))
+        self.assertFalse(text_walk(RESULT_DIR, 2, "deeper"))
+        cfg = config.load(st.root)  # the settings' folders by default are the depot's own
+        self.assertEqual(
+            (cfg["brainstorm"]["topics_dir"], cfg["orders"]["results_dir"]),
+            (st.path(TOPIC_DIR), st.path(RESULT_DIR)),
+        )
         self.assertTrue(set(TEXT_DIRS) <= set(push.EXPORT_TAKEN))
         self.assertEqual(merge.RES_DIR, RESOLUTION_DIR)
         self.assertTrue(merge.BLOB_RE.match(blob) and merge.BLOB_RE.match("b" * 64))

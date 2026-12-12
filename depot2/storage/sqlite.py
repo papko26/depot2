@@ -32,8 +32,8 @@ def _uri(path, mode):
 # the body from its start for each chunk — rebuilt by `search --rebuild`). Their ids lie at and above 2^40, as they are
 # (never an expression over another id), so the one search index (`search_fts`) reads its rows through the view
 # `search_rows` by a key lookup: the records' entities below, the chunks above. A chunk's ref is the owner and the name
-# of the first head (the oldest) that shows its body (texts_sha256 finds it): a copy changes nothing in the index, and a
-# write that changes a body's first head takes its chunks out before and puts them back after (storage/texts.py write).
+# of every head that shows its body (texts_sha256 finds them, in their order): a copy is found by its owner and name,
+# and a write that changes a body's heads takes its chunks out before and puts them back after (storage/texts.py write).
 SCHEMA = (
     DATA_SCHEMA
     + f"""
@@ -84,8 +84,8 @@ CREATE TABLE text_chunks (
 CREATE VIEW search_rows AS
     SELECT id AS rid, ref, title, body FROM entities
     UNION ALL
-    SELECT c.id, (SELECT coalesce(t.owner || ' ', '') || substr(t.key, length(rtrim(t.key, replace(t.key, '/', ''))) + 1)
-            FROM texts t WHERE t.sha256 = b.sha256 ORDER BY t.id LIMIT 1),
+    SELECT c.id, (SELECT group_concat(coalesce(t.owner || ' ', '') || substr(t.key,
+            length(rtrim(t.key, replace(t.key, '/', ''))) + 1), ' ') FROM texts t WHERE t.sha256 = b.sha256),
         c.title, CAST(substr(CAST(b.body AS BLOB), c.start + 1, c.length) AS TEXT)
     FROM text_chunks c JOIN text_bodies b ON b.id = c.body_id;
 CREATE VIRTUAL TABLE search_fts USING fts5(ref, title, body, content='search_rows', content_rowid='rid', tokenize='unicode61');

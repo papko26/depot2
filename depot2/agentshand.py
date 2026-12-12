@@ -311,7 +311,7 @@ class HandMixin:
         """The words that hand the rules on: the commands that read them, pinned to their versions; "" when none."""
         if not self.rules_given:
             return ""
-        cmds = ", ".join(f"`{briefs.show_command(key_of(p), v)}`" for p, v in self.rules_given)
+        cmds = ", ".join(f"`{briefs.show_command(key_of(self.state.root, p), v)}`" for p, v in self.rules_given)
         return " " + t("agents.say_rules", cmds=cmds)
 
     def hand_text(self, old, nag, c, ref, handed):

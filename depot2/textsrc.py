@@ -6,63 +6,65 @@ files, besides the briefs the records name: `rules.files` (kind `rule`), `web.do
 takes by `texts.extensions`, kind `doc`), the newest file `bundle.decisions_glob` names (kind `decisions`) and
 `repair.bugs` (kind `bugs`); the folders of the cars' files (artifacts.py, kind `file`) are the last. `sources` lists
 them all, once, for `texts sync`; a command that takes one file takes it with `read`. Nothing here decides what is a
-text: the one rule (`file_text`) does.
+text: the one rule (`file_text`) does; nor what a path's key is: the one rule (`key_of`) does.
 """
 
 import os
 
 from . import briefs, i18n
 from .i18n import t
-from .storage.texts import DOC_KIND, REFUSED, WALKED_KINDS, key_of, settings, walk
-
-DECISIONS_KIND = "decisions"
-BUGS_KIND = "bugs"
-INPUT_KIND = "input"  # a round's --input and --context
+from .storage import depot_text
+from .storage.texts import (
+    BUGS_KIND,
+    DECISIONS_KIND,
+    DOC_KIND,
+    INPUT_KIND,  # noqa: F401  (textsrc.INPUT_KIND: the kind of a round's --input and --context, bundle.py)
+    REFUSED,
+    WALKED_KINDS,
+    file_text,
+    key_of,
+    settings,
+    walk,
+)
 
 
 def read(state, cfg, path, kind, by, why=None):
-    """The body of a project's file for a command that takes it: the file enters the database (or enters again when its
-    bytes differ), then the body is read from the database. None: no such file and no text of it. A file that is no text
-    (binary, over texts.max_bytes) is a ValueError. A state with no database (a migration's work folder) reads the file.
+    """The body of the text a path names, for a command that takes it: a file of the project enters the database first
+    (or enters again when its bytes differ); a text born in the depot at its place is the database's alone. None: no
+    file and no text of it (a text whose file went, or the depot wrote with none — a topic —, stays). A file that is no
+    text (binary, over texts.max_bytes) is a ValueError. A state with no database (a migration's work folder) reads the
+    file.
     """
     tx = briefs.texts(state, cfg)
     if tx is None:
         from .store import read_text
 
         return read_text(os.path.expanduser(path))
-    found = state.text_key(path)  # a text born in the depot: the database alone (its file is gone, or never was)
-    if found:
-        return tx.read(found[0])
-    try:
-        tx.import_file(path, kind, by=by, why=why)
-    except FileNotFoundError:
-        return tx.read(key_of(path))  # a text from before its file went stays
-    except REFUSED as e:
-        raise ValueError(str(e)) from None
-    return tx.read(key_of(path))
+    key = key_of(state.root, path)
+    if not depot_text(key):
+        try:
+            tx.import_file(path, kind, by=by, why=why)
+        except FileNotFoundError:
+            pass
+        except REFUSED as e:
+            raise ValueError(str(e)) from None
+    return tx.read(key)
 
 
 def stored(state, cfg, path):
-    """The body of a project's file as the database holds it, no file opened; None when it is not there."""
+    """The body of the text a path names as the database holds it, no file opened; None when it is not there."""
     tx = briefs.texts(state, cfg)
-    if tx is None:
-        return None
-    found = state.text_key(path)
-    return tx.read(found[0] if found else key_of(path))
-
-
-def doc_dirs(cfg):
-    """(web.docs.dirs, as given)."""
-    return tuple((((cfg.get("web") or {}).get("docs") or {}).get("dirs")) or ())
+    return tx.read(key_of(state.root, path)) if tx is not None else None
 
 
 def docs(cfg):
     """[(path, kind, owner)]: the files below web.docs.dirs a walk takes (texts.extensions, as every walk over a folder
     the depot does not own); the web view serves the Markdown among them (webui.served_md).
     """
+    from .rules import docs_of
     from .webui import inside
 
-    dirs, extensions, out = doc_dirs(cfg), settings(cfg)[1], []
+    dirs, extensions, out = docs_of(cfg)[0], settings(cfg)[1], []
     for d in dirs:
         top = os.path.abspath(os.path.expanduser(d))  # the key is the path as the settings give it, as a rule's is
         for p in walk(top, extensions):
@@ -97,7 +99,7 @@ def sources(state, cfg):
 
     listed: dict = {}
     for src in (*docs(cfg), *artifacts.text_sources(cfg)):
-        listed[key_of(src[0])] = src
+        listed[key_of(state.root, src[0])] = src
     tx = briefs.texts(state, cfg)
     if tx is not None and listed:
         with tx.repo.connection() as db:
@@ -109,18 +111,19 @@ def sources(state, cfg):
         *decisions(cfg),
         *bugs(cfg),
     ):
-        listed[key_of(src[0])] = src
+        listed[key_of(state.root, src[0])] = src
     return list(listed.values())
 
 
 def not_imported(path, max_bytes):
-    """The words for a file the settings name that the database does not hold: one over max_bytes (texts.max_bytes,
-    told by its size, the file not opened) stays a file; else the command that brings it when it is a text.
+    """The words for a path the settings name whose text the database does not hold, by the one rule (file_text, asked
+    only now, when there is no text): no file there; a file that is no text (the rule's words: it stays a file); else
+    the command that brings it.
     """
     try:
-        size = os.stat(os.path.expanduser(path)).st_size
-    except OSError:
-        size = None
-    if size is not None and size > max_bytes:
-        return t("texts.stays_file", path=path, size=size, max=max_bytes)
+        file_text(os.path.expanduser(path), max_bytes)
+    except FileNotFoundError:
+        return t("texts.missing", where=path)
+    except REFUSED as e:
+        return str(e)
     return t("texts.not_imported", path=path, cmd=i18n.command("texts sync"))

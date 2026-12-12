@@ -15,6 +15,7 @@ from depot2.executors import CallFailed, FatalError
 from depot2.ledger import Ledger, LedgerError
 from depot2.reflect import changes_since
 from depot2.round import RoundAborted, run_round
+from depot2.storage.texts import key_of
 
 TOPIC = """# Тема
 
@@ -187,7 +188,7 @@ class BrainstormTest(Base):
         # The topic, in the discuss format, signed: a text of the database by its path (its folder is set outside the
         # depot here: no file there either); its questions become the next round's points.
         self.assertFalse(os.path.exists(b["topic_file"]))
-        topic = self.t.state.texts.read(self.t.state.born_key(b["topic_file"]))
+        topic = self.t.state.texts.read(key_of(self.t.state.root, b["topic_file"]))
         self.assertTrue(os.path.basename(b["topic_file"]).endswith("-brainstorm-poisk-i-filtry.md"))
         self.assertIn("Созвал: Счетовод (bs-0001", topic)
         self.assertIn("## Вопросы для раунда\n\n1. Вопрос 1?\n2. Вопрос 2?\n3. Вопрос 3?", topic)
@@ -282,6 +283,36 @@ class BrainstormTest(Base):
             self.play({}, "brainstorm", brainstorm="bs-0001")
         with self.assertRaises(ValueError):
             self.play({}, "discuss", brainstorm="bs-0001")
+
+    def topic_round(self, folder):
+        """bs-0001 approved with its topics in `folder`, then its round run → (its topic's path, the key of its text)."""
+        self.t.cfg["brainstorm"]["topics_dir"] = folder
+        self.unanimous()
+        path = extras.Brainstorms(self.t.state).get("bs-0001")["topic_file"]
+        self.assertFalse(os.path.exists(path))  # a text of the database, no file
+        r, _ = self.play(
+            {("builder", "r1"): dict(ans([("Q2", "none", 3, "мой ответ")]), proposals=[])},
+            "brainstorm",
+            brainstorm="bs-0001",
+        )
+        self.assertEqual(
+            [p["id"] for p in json.loads(slurp(os.path.join(r["dir"], "round.json")))["points"]],
+            ["Q1", "Q2", "Q3", "X1", "X2"],
+        )
+        return path, key_of(self.t.state.root, path)
+
+    def test_a_topic_in_another_folder_of_the_depot_is_read_by_its_round(self):
+        """The topic is written and read by the one rule from a path to a key (storage.texts.key_of): a folder of the
+        depot that is not its own topics/ keys it by the path itself, for the write and for the round's read alike.
+        """
+        path, key = self.topic_round(os.path.join(self.t.dir, "ideas"))
+        self.assertEqual(key, path)
+        self.assertEqual(self.t.state.texts.head(key)["kind"], "topic")
+
+    def test_a_topic_in_the_depots_own_folder_is_keyed_by_its_place(self):
+        path, key = self.topic_round(os.path.join(self.t.dir, "topics"))  # the default
+        self.assertEqual(key, "topics/" + os.path.basename(path))
+        self.assertEqual(self.t.state.texts.head(key)["kind"], "topic")
 
     def test_the_fee_comes_back_only_on_a_fatal_error(self):
         self.unanimous()
@@ -419,6 +450,26 @@ class OrdersTest(Base):
             extras.check_order(order(hardware="tpu"), None, self.t.cfg)[1],
             "нет снимка репозитория: скрипт не проверить",
         )
+
+    def test_the_path_order_done_prints_finds_its_text(self):
+        """The default results folder is the depot's own (orders/<id>/): a result that is a text is keyed by its place
+        there (storage.texts.key_of, the one rule), and the path `order done` prints finds it, as its place does.
+        """
+        self.t.cfg["orders"]["results_dir"] = os.path.join(self.t.dir, "orders")  # the default
+        self.play({("builder", "r1"): dict(ans(), order=order())})
+        res = os.path.join(self.out, "run.json")
+        with open(res, "w") as f:
+            f.write('{"p90": 6.2}\n')
+        rc, out, err = self.team("order", "done", "ord-0001", "--result", res)
+        self.assertEqual(rc, 0, err)
+        printed = out.strip().split(": ", 1)[1]
+        self.assertEqual(printed, os.path.join(self.t.dir, "orders", "ord-0001", "run.json"))
+        self.assertFalse(os.path.exists(os.path.dirname(printed)))  # a text alone: no folder made for it
+        for word in (printed, "orders/ord-0001/run.json"):
+            rc, said, err = self.team("texts", "show", word)
+            self.assertEqual((rc, said), (0, '{"p90": 6.2}\n'), err)
+        head = self.t.state.texts.head("orders/ord-0001/run.json")
+        self.assertEqual((head["kind"], head["owner"], head["source"]), ("result", "ord-0001", None))
 
     def test_done_settle_and_the_results_in_the_next_bundle(self):
         r, _ = self.play(

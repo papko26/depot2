@@ -221,8 +221,9 @@ class SearchTest(_Depot):
 
     def test_a_copy_is_a_text_of_its_own_over_the_one_body_and_one_hit_names_every_path(self):
         """The same bytes at another path: a head of its own (found by its path), no second body and no second chunk;
-        the hit is the body's and names both paths. An edit of one leaves the other's words in the index; the body no
-        head shows any more leaves the index, and stays in the history.
+        the hit is the body's and names both paths, and the search finds it by the copy's owner and name as by the
+        first's. An edit of one leaves the other's words in the index; the body no head shows any more leaves the
+        index, and stays in the history.
         """
         body = "# Заметки\n\nхризолит у обоих\n\n## Ещё\nи здесь\n"
         self.texts.write("/p/a/notes.md", body, "file", owner="tr-0001-1")
@@ -237,7 +238,16 @@ class SearchTest(_Depot):
         hit = search(self.state.repository, "хризолит")["results"]
         self.assertEqual([(x["key"], x.get("keys")) for x in hit], [("/p/a/notes.md", ["/p/a/notes.md",
                          "/p/b/notes.md"])])  # fmt: skip
-        self.assertFalse(search(self.state.repository, '"tr-0002-1"')["results"])  # indexed by its first path's
+        both = ["/p/a/notes.md", "/p/b/notes.md"]
+        for word in ('"tr-0001-1"', '"tr-0002-1"', "notes"):  # by either owner, by the name
+            hits = {x["key"]: x.get("keys") for x in search(self.state.repository, word)["results"]}
+            self.assertEqual(hits.get("/p/a/notes.md"), both, word)
+        self.texts.write("/p/d/kopiya.md", body, "file", owner="tr-0004-1")  # a third, by another name
+        self.assertEqual(search(self.state.repository, "kopiya")["results"][0]["keys"], [*both, "/p/d/kopiya.md"])
+        fts_ok(self.state.repository)
+        self.texts.write("/p/d/kopiya.md", "# Другое\n", "file", owner="tr-0004-1")  # it leaves the body
+        self.assertFalse(search(self.state.repository, "kopiya хризолит")["results"])
+        self.assertEqual(search(self.state.repository, "хризолит")["results"][0]["keys"], both)
         fts_ok(self.state.repository)
         self.texts.write("/p/a/notes.md", body.replace("хризолит", "аметист"), "file", owner="tr-0001-1")
         self.assertEqual([(x["key"], x.get("keys")) for x in search(self.state.repository, "хризолит")["results"]],
@@ -252,9 +262,9 @@ class SearchTest(_Depot):
         fts_ok(self.state.repository)
         self.texts.write("/p/c/new.md", "# Новое\n\nтопаз\n", "file", owner="tr-0003-1")
         self.texts.write("/p/a/notes.md", "# Новое\n\nтопаз\n", "file", owner="tr-0001-1")  # an older text takes it
-        self.assertEqual(search(self.state.repository, '"tr-0001-1"')["results"][0]["keys"], ["/p/a/notes.md",
-                         "/p/c/new.md"])  # now indexed by the older one  # fmt: skip
-        self.assertFalse(search(self.state.repository, '"tr-0003-1"')["results"])
+        for owner in ('"tr-0001-1"', '"tr-0003-1"'):  # the body is found by both its heads' owners
+            hits = {x["key"]: x.get("keys") for x in search(self.state.repository, owner)["results"]}
+            self.assertEqual(hits.get("/p/a/notes.md"), ["/p/a/notes.md", "/p/c/new.md"], owner)
         fts_ok(self.state.repository)
         self.assertEqual(self.state.repository.check(), "ok")
 

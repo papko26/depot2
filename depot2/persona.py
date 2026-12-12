@@ -13,6 +13,7 @@ The CODE replaces a portrait; the model only proposes the text.
 import os
 
 from . import i18n
+from .storage.texts import key_of
 from .store import (
     WriteCheckError,
     now_iso,
@@ -103,8 +104,8 @@ class Persona:
         if not versions:
             return 0
         texts = self.state.texts
-        kept = {v["sha256"] for v in texts.versions(self.state.depot_key(self.portrait_path))}
-        kept_en = {v["sha256"] for v in texts.versions(self.state.depot_key(self.summary_path))}
+        kept = {v["sha256"] for v in texts.versions(key_of(self.state.root, self.portrait_path))}
+        kept_en = {v["sha256"] for v in texts.versions(key_of(self.state.root, self.summary_path))}
         for v in versions:
             if v["sha256"] not in kept:
                 raise WriteCheckError(i18n.t("persona.sha", id=self.cid, v=f"{v['version']:04d}"))

@@ -70,7 +70,7 @@ def check(path, dirs, base=None, on_disk=True):
 
 def entry(tx, path, dirs, base=None):
     """One rule as the list shows it: from the database (tx: the texts, None for a state with none); the file is not
-    opened. A rule whose text is not there yet says which command brings it.
+    opened while the database holds its text. A rule whose text is not there says why (textsrc.not_imported).
     """
     from .storage.texts import key_of
     from .webui import cut_md
@@ -90,18 +90,14 @@ def entry(tx, path, dirs, base=None):
     if real is None:
         out["why"] = t(key)
         return out
-    head = tx.head(key_of(path)) if tx is not None else None
-    text = tx.read(key_of(path)) if head is not None else None
+    head = tx.head(key_of(tx.root, path)) if tx is not None else None
+    text = tx.read(head["key"]) if head is not None else None
     if text is None:
         from .storage.texts import settings
         from .textsrc import not_imported
 
-        # the file is only looked for (not opened), to tell a rule not brought yet from a path with nothing at it
-        out["why"] = (
-            not_imported(path, tx.max_bytes if tx is not None else settings(None)[0])
-            if os.path.isfile(os.path.expanduser(path))
-            else t("rules.no_file")
-        )
+        # no text: the words say why (no file, a file that is no text, one not brought yet), asked only now
+        out["why"] = not_imported(path, tx.max_bytes if tx is not None else settings(None)[0])
         return out
     shown, cut = cut_md(text.encode("utf-8"))
     out.update(

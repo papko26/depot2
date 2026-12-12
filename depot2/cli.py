@@ -137,6 +137,7 @@ def _texts_given(ags):
     from . import briefs
     from .storage.texts import key_of
 
+    root = ags.state.root
     out = []
     if ags.brief_given:
         ref, path, version, refused = ags.brief_given
@@ -148,7 +149,7 @@ def _texts_given(ags):
         if refused:
             out.append("⚠ " + t("agents.brief_refused", why=refused))
     items = [
-        t("cli.agent_rule_item", cmd=briefs.show_command(key_of(p), v), version=v if v is not None else "—")
+        t("cli.agent_rule_item", cmd=briefs.show_command(key_of(root, p), v), version=v if v is not None else "—")
         for p, v in ags.rules_given
     ]
     if items:
@@ -514,7 +515,7 @@ def cmd_order(state, cfg, a):
     import shutil
 
     from .extras import Orders
-    from .storage.texts import REFUSED, Texts
+    from .storage.texts import REFUSED, RESULT_KIND, Texts, key_of
 
     log = Orders(state)
     o = log.get(a.id)
@@ -529,21 +530,21 @@ def cmd_order(state, cfg, a):
         todo = []  # (the result's place in the results folder, its body when it is a text by the one rule)
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
-            if os.path.exists(to) or (texts is not None and texts.head(state.born_key(to)) is not None):
+            if os.path.exists(to) or (texts is not None and texts.head(key_of(state.root, to)) is not None):
                 raise ValueError(t("cli.order_result_exists", path=to))
             try:
                 body = texts.read_file(f)[0] if texts is not None else None
             except REFUSED:  # a picture, a binary, a file over the limit: a file, copied as it is
                 body = None
             todo.append((f, to, body))
-        os.makedirs(d, exist_ok=True)
         dest = []
         with state.transaction():
             for f, to, body in todo:
                 if body is None:
+                    os.makedirs(d, exist_ok=True)
                     shutil.copy2(f, to)
-                else:  # a text: in the database, at the place its file would have (no copy, so no source)
-                    texts.write(state.born_key(to), body, "result", owner=a.id, by="order done", why=a.note)
+                else:  # a text: in the database, keyed by its path (no copy, so no source)
+                    texts.write(key_of(state.root, to), body, RESULT_KIND, owner=a.id, by="order done", why=a.note)
                 dest.append(to)
         log.add(a.id, "done", results=dest, note=a.note)
         print(t("cli.order_done", id=a.id, files=", ".join(dest)))

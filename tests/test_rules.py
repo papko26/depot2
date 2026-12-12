@@ -98,7 +98,7 @@ class RulesTest(Base):
                 (False, "вне web.docs.dirs"),
                 (False, "вне web.docs.dirs"),
                 (False, "не файл .md"),
-                (False, "нет файла"),
+                (False, files[3] + ": нет такого файла"),  # no text and no file (textsrc.not_imported)
                 (False, "вне web.docs.dirs"),
                 (True, None),
             ],

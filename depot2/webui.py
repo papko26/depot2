@@ -417,8 +417,8 @@ def served_md(path, dirs, base=DOCS_BASE):
 
 
 def url_doc(rel, dirs, base=DOC_BASE):
-    """`/api/doc?path=`: the key of the document (its path, below web.docs.base): a relative path, never absolute, never
-    `..`, whose real path is inside the read dirs (web.docs.dirs); None when it is not one.
+    """`/api/doc?path=`: the path of the document (below web.docs.base; its text's key: key_of): a relative path, never
+    absolute, never `..`, whose real path is inside the read dirs (web.docs.dirs); None when it is not one.
     """
     if (
         not base
@@ -432,7 +432,7 @@ def url_doc(rel, dirs, base=DOC_BASE):
     parts = rel.split("/")
     if any(x in ("", ".", "..") for x in parts) or not rel.endswith(".md"):
         return None
-    joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)  # the key as `texts sync` names it
+    joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)  # its text: textsrc.stored (key_of)
     return joined if served_md(joined, dirs, base) else None
 
 
@@ -796,7 +796,7 @@ class Server(http.server.ThreadingHTTPServer):
         from . import migrate
 
         try:
-            waits = name.split("/", 1)[0] not in ("meta", "doc") and migrate.pending(self.state)
+            waits = name.split("/", 1)[0] != "meta" and migrate.pending(self.state)  # all else reads the database
         except Exception:  # a database it cannot read: the reading below says why  # noqa: BLE001
             waits = False
         if waits:
@@ -855,11 +855,11 @@ class Server(http.server.ThreadingHTTPServer):
         from .storage.texts import settings
 
         rel = (q.get("path") or [""])[-1]
-        key = url_doc(rel, self.read_dirs, self.doc_base)
-        if key is None:
+        path = url_doc(rel, self.read_dirs, self.doc_base)
+        if path is None:
             raise NotFound(i18n.t("webui.file_not_served", path=rel))
-        body = textsrc.stored(self.state, self.cfg(), key)
+        body = textsrc.stored(self.state, self.cfg(), path)
         if body is None:
-            raise NotFound(textsrc.not_imported(key, settings(self.cfg())[0]))
+            raise NotFound(textsrc.not_imported(path, settings(self.cfg())[0]))
         text, cut = cut_md(body.encode("utf-8"))
         return {"path": rel, "text": text, "cut": cut}

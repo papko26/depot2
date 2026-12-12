@@ -556,8 +556,10 @@ def load(state_root, sets=None, warn=_warn_once):
     i18n.configure(cfg.get("language"))  # first: the checks speak the depot's language
     check(cfg)
     i18n.set_command(cfg["command"])
-    for sect, key, sub in (("brainstorm", "topics_dir", "topics"), ("orders", "results_dir", "orders")):
-        if not cfg[sect].get(key):  # null: a folder of the depot itself
+    from .storage.repository import RESULT_DIR, TOPIC_DIR
+
+    for sect, key, sub in (("brainstorm", "topics_dir", TOPIC_DIR), ("orders", "results_dir", RESULT_DIR)):
+        if not cfg[sect].get(key):  # null: the depot's own folder (its texts keyed by their place there)
             cfg[sect][key] = os.path.join(state_root, sub)
     from . import characters
 

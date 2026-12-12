@@ -25,6 +25,7 @@ import time
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .stack import _cell
+from .storage.texts import key_of
 from .store import now_iso
 
 # A listing walks at most this many entries in all; past it the counts are «at least» (`cut`).
@@ -198,18 +199,18 @@ def import_folder(state, cfg, name):
     return tx.sync(sources, by="agents", all_known=False) if sources else None
 
 
-def _in_database(state, cfg, top, name):
-    """{key} of the texts of the folder `name` the database holds (a range of keys, one query), for the listing's mark."""
+def _in_database(state, cfg, name):
+    """{key} of the texts of the folder `name` the database holds (kind `file`, owner the folder, as _counts counts
+    them; one query), for the listing's mark.
+    """
     from . import briefs
+    from .storage.texts import FILE_KIND
 
     tx = briefs.texts(state, cfg)
     if tx is None:
         return set()
-    prefix = os.path.join(top, name) + "/"
     with tx.repo.connection() as db:
-        if not tx.repo.keeps_texts():
-            return set()
-        return {r[0] for r in db.execute("SELECT key FROM texts WHERE key>? AND key<?", (prefix, prefix[:-1] + "0"))}
+        return {r[0] for r in db.execute("SELECT key FROM texts WHERE kind=? AND owner=?", (FILE_KIND, name))}
 
 
 def _counts(state, cfg):
@@ -221,8 +222,6 @@ def _counts(state, cfg):
     if tx is None:
         return {}
     with tx.repo.connection() as db:
-        if not tx.repo.keeps_texts():
-            return {}
         return dict(db.execute("SELECT owner,count(*) FROM texts WHERE kind=? GROUP BY owner", (FILE_KIND,)).fetchall())
 
 
@@ -374,7 +373,7 @@ def files(state, cfg, ask, folder_only=False):
     budget = [MAX_WALK]
     for name in picked:
         found, cut = _walk(os.path.join(out["path"], name), budget)
-        keys = _in_database(state, cfg, out["path"], name)
+        keys = _in_database(state, cfg, name)
         f = _folder(name, cars.of(name), found, cut, len(keys))
         found.sort(key=lambda x: (x[2], x[0]), reverse=True)
         f["entries"] = [
@@ -383,7 +382,7 @@ def files(state, cfg, ask, folder_only=False):
                 "bytes": b,
                 "size": size_text(b),
                 "mtime": iso(m),
-                "text": os.path.join(out["path"], name, n) in keys,  # the database holds it as a text
+                "text": key_of(state.root, os.path.join(out["path"], name, n)) in keys,  # a text of the database
             }
             for n, b, m in found[:MAX_FILES]
         ]

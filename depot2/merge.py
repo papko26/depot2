@@ -50,6 +50,7 @@ from .mergetrials import TrialsMixin, trial_brief, trial_cell
 from .mergewt import WorktreesMixin, size_text, wt_text
 from .modules.railway.cars import views as car_views
 from .storage.repository import BLOB, RESOLUTION_DIR
+from .storage.texts import key_of
 from .store import LockBusy
 from .worktree import link_dirs
 
@@ -362,7 +363,7 @@ class Resolutions:
         if text is not None:  # a text: a new version of merge-resolutions/<key> when its bytes differ
             self.state.atomic_write(dest, text)
             if self.body(it) != body:
-                raise MergeError(i18n.t("merge.res_read_back", path=self.state.depot_key(dest)))
+                raise MergeError(i18n.t("merge.res_read_back", path=key_of(self.state.root, dest)))
             if os.path.exists(dest):  # a picture it replaces: the text is the body now
                 os.remove(dest)
                 self.state.touch(dest)

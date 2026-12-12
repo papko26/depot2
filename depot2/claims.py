@@ -197,14 +197,15 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
     ref = canon(culprit) if culprit else None
     unmet = _on_prod(culprit, ref) if culprit else []
     from . import textsrc
+    from .storage.texts import settings
 
     bugs = read_bugs(state, cfg, meet=True)
     if bug and bug not in bugs:
-        unmet.append(
-            t("claims.no_bug", bug=bug, path=bugs_path(cfg))
-            if textsrc.stored(state, cfg, bugs_path(cfg)) is not None
-            else t("claims.no_bugs_file", path=bugs_path(cfg))
-        )
+        path = bugs_path(cfg)
+        if textsrc.stored(state, cfg, path) is not None:
+            unmet.append(t("claims.no_bug", bug=bug, path=path))
+        else:  # why the database holds no table: none set, no file, a file that is no text (the one rule's words)
+            unmet.append(t("claims.no_bugs", why=textsrc.not_imported(path, settings(cfg)[0]) if path else "—"))
     # the gate's name is a shown word (it is kept in the forced history row as it is shown, in the run's language)
     forced = gates.check(
         {t("claims.gate"): unmet},

@@ -830,6 +830,39 @@ class WebTest(WebBase):
             self.assertNotIn("the note outside", json.dumps(j))
         self.assertEqual(self.web.json("/api/doc?path=briefs/search.md")[0], 200)
 
+    def test_a_doc_without_its_text_says_why_and_waits_for_the_migration(self):
+        """/api/doc reads the database alone; with no text there it says why by the one rule (file_text, asked only
+        then): no file (no promise of `texts sync`), a file no sync brought yet (the command), a file that is no text (it
+        stays a file). A database of storage schema 4 (each version its own body) waits for migrate: 503, as every
+        reading, never an error of a table it lacks.
+        """
+        design = os.path.join(self.scratch, "design")
+        with open(os.path.join(design, "new.md"), "w", encoding="utf-8") as f:
+            f.write("# Новое\n")
+        with open(os.path.join(design, "pic.md"), "wb") as f:
+            f.write(b"\xff\xfe\0")
+        for name, said in (("gone.md", "нет такого файла"), ("new.md", "texts sync"), ("pic.md", "остаётся файлом")):
+            code, j = self.web.json("/api/doc?path=design/" + name)
+            self.assertEqual(code, 404, name)
+            self.assertIn(said, j["error"], name)
+            if name != "new.md":
+                self.assertNotIn("texts sync", j["error"], name)
+        import contextlib
+        import sqlite3
+
+        with contextlib.closing(sqlite3.connect(self.t.state.database_path)) as db, db:
+            db.executescript(
+                "DROP VIEW search_rows; DROP TABLE text_chunks; DROP TABLE text_versions; DROP TABLE text_bodies; "
+                "CREATE TABLE text_versions (text_id INTEGER NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL, "
+                "bytes INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, why TEXT, body TEXT NOT NULL, "
+                "PRIMARY KEY(text_id, version)); PRAGMA user_version=4;"
+            )
+        for path in ("/api/doc?path=design/sketch.md", "/api/doc?path=design/gone.md", "/api/tracks"):
+            code, j = self.web.json(path)
+            self.assertEqual(code, 503, path)
+            self.assertTrue(j["migrate"] and j["retry"], path)
+        self.assertEqual(self.web.json("/api/meta")[0], 200)
+
     def test_loopback_only(self):
         self.assertEqual(self.web.srv.server_address[0], "127.0.0.1")
         for host in ("0.0.0.0", "", "192.168.1.10", "::"):

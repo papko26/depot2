@@ -3,14 +3,23 @@
 Domain records live in typed tables. Paths are logical resource names, never a
 filesystem state backend. Configuration and external API inputs use ordinary IO.
 
-The texts born in the depot (a round's, a reflection's, a character's, a merge resolution, an archive of before) are
-texts of the database too (storage/texts.py), keyed by their path in the depot: depot_text() names them.
+The texts born in the depot (a round's, a reflection's, a character's, a merge resolution, an archive of before, a
+brainstorm's topic, an order's result) are texts of the database too (storage/texts.py), keyed by their path in the
+depot: depot_text() names them.
 """
 
 import re
 from typing import Protocol
 
-from .texts import ARCHIVE_KIND, CHARACTER_KIND, REFLECTION_KIND, RESOLUTION_KIND, ROUND_KIND, TOPIC_KIND
+from .texts import (
+    ARCHIVE_KIND,
+    CHARACTER_KIND,
+    REFLECTION_KIND,
+    RESOLUTION_KIND,
+    RESULT_KIND,
+    ROUND_KIND,
+    TOPIC_KIND,
+)
 
 DATABASE = "depot.sqlite3"
 DOCUMENTS = frozenset(
@@ -80,9 +89,10 @@ ARCHIVES = frozenset(
 # The folders of the depot whose every file is an archive text (a person's or an old command's, read by no command):
 # the characters' export of before, a seed's input.
 ARCHIVE_DIRS = ("exports", "seed")
-TOPIC_DIR = (
-    "topics"  # a brainstorm's topics, one Markdown file each (the config's brainstorm.topics_dir, when in the depot)
-)
+# The depot's own folders of the texts it writes by the settings' paths: a brainstorm's topics (brainstorm.topics_dir
+# by default, config.load), an order's results (orders.results_dir by default; orders/<id>/<name>).
+TOPIC_DIR = "topics"
+RESULT_DIR = "orders"
 RESOLUTION_DIR = "merge-resolutions"  # a resolution's body, by the two sides' blobs (merge.RES_DIR is this)
 BLOB = "[0-9a-f]{40}(?:[0-9a-f]{24})?"  # a git blob id, sha1 or sha256 (merge.BLOB_RE is this)
 RE_RESOLUTION = re.compile(rf"^{BLOB}-{BLOB}$")
@@ -92,7 +102,10 @@ CHARACTER_TEXTS = ("spec.md", "portrait.md", "portrait.en.md")  # characters/<id
 
 # The top folders of the depot's tree that hold texts born in the depot (depot_text, below): the one list that
 # migrate's walk of the tree and the export's taken names (push.EXPORT_TAKEN) are made of.
-TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, TOPIC_DIR, *ARCHIVE_DIRS)
+TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, TOPIC_DIR, RESULT_DIR, *ARCHIVE_DIRS)
+# The kinds whose place does not make a file a text: the content decides, and one that is not a text is a file there by
+# design (a picture), not a refusal (migrate's walk of the tree).
+CONTENT_KINDS = (RESOLUTION_KIND, RESULT_KIND)
 
 
 def text_walk(top, depth, name):
@@ -104,7 +117,7 @@ def text_walk(top, depth, name):
         return name != "raw"
     if top == "characters":
         return depth == 1 or (depth == 2 and name == "history")
-    return False
+    return top == RESULT_DIR and depth == 1
 
 
 def _plain(name):
@@ -115,8 +128,9 @@ def depot_text(key):
     """(kind, owner) of a text born in the depot, which its database keeps by its path in the depot (the key), or None:
     a round's or a reflection's Markdown (rounds/<id>/…/*.md, reflections/<id>/…/*.md, never below raw/: the raw
     streams stay files), a character's spec, portrait and the portrait's English summary, a merge resolution's body
-    (merge-resolutions/<ours>-<theirs>: the content decides, a picture stays a file), an archive of before (ARCHIVES,
-    ARCHIVE_DIRS).
+    (merge-resolutions/<ours>-<theirs>: the content decides, a picture stays a file), a brainstorm's topic
+    (topics/<name>.md), an order's result (orders/<id>/<name>: the content decides, as a resolution's), an archive of
+    before (ARCHIVES, ARCHIVE_DIRS).
     """
     parts = key.split("/")
     if not all(_plain(p) for p in parts):
@@ -130,6 +144,8 @@ def depot_text(key):
         return RESOLUTION_KIND, parts[1]
     if top == TOPIC_DIR and len(parts) == 2 and key.endswith(".md"):
         return TOPIC_KIND, None
+    if top == RESULT_DIR and len(parts) == 3:
+        return RESULT_KIND, parts[1]
     if (len(parts) == 1 and key in ARCHIVES) or (top in ARCHIVE_DIRS and len(parts) == 2):
         return ARCHIVE_KIND, None
     return None

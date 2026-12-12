@@ -1,5 +1,6 @@
 """A brief is a text of the database (storage/texts.py, kind `brief`): the one place the gates, the locomotive, the web
-view and the agents' hand-over read it from. The depot's records keep its path (`brief`), which is also the text's key.
+view and the agents' hand-over read it from. The depot's records keep its key (`brief`: storage.texts.key_of, the one
+rule from a path to a key; a project's file is keyed by its own path).
 
 One rule imports: a file of the project enters the database when the depot meets it, and enters again, as a new
 version, when it meets it changed. It meets it in the command that names it (`--brief PATH`, `texts put`), in the one
@@ -11,7 +12,18 @@ import os
 
 from . import i18n
 from .i18n import t
-from .storage.texts import BRIEF_KIND, BRIEF_OWNERS, CAR_REF, CAR_REFS, REFUSED, STEP_TEXTS, Texts, key_of, steps_due
+from .storage.texts import (
+    BRIEF_KIND,
+    BRIEF_OWNERS,
+    CAR_REF,
+    CAR_REFS,
+    REFUSED,
+    STEP_TEXTS,
+    Texts,
+    full_path,
+    key_of,
+    steps_due,
+)
 
 KIND = BRIEF_KIND
 
@@ -24,18 +36,18 @@ def texts(state, cfg=None):
 def read(state, path):
     """The brief's current body from the database, or None: no path, no database, or the file never imported."""
     tx = texts(state) if path else None
-    return tx.read(key_of(path)) if tx is not None else None
+    return tx.read(key_of(state.root, path)) if tx is not None else None
 
 
 def head(state, path):
     """The brief's head (version, when, by whom, source...), or None when it is not imported."""
     tx = texts(state) if path else None
-    return tx.head(key_of(path)) if tx is not None else None
+    return tx.head(key_of(state.root, path)) if tx is not None else None
 
 
 def import_command(path):
     """The command that imports (or re-imports) the brief at `path`, as it is typed here."""
-    return i18n.command("texts put %s --kind %s" % (key_of(path), KIND))  # noqa: UP031
+    return i18n.command("texts put %s --kind %s" % (full_path(path), KIND))  # noqa: UP031
 
 
 def show_command(target, version=None):
@@ -63,7 +75,7 @@ def note(state, cfg, path, by, lines):
     except ValueError as e:
         if head(state, path) is None:
             raise
-        line = t("briefs.refused", path=key_of(path), why=e)
+        line = t("briefs.refused", path=full_path(path), why=e)
     if line:
         lines.append(line)
 
@@ -82,7 +94,7 @@ def meet(state, cfg, path, by, why=None):
         return t("briefs.no_file", path=path)
     except REFUSED as e:  # not a text, or unreadable: one rule for every importer (storage/texts.py)
         raise ValueError(str(e)) from None
-    return t("briefs.imported" if r["changed"] else "briefs.same", path=key_of(path), version=r["version"])
+    return t("briefs.imported" if r["changed"] else "briefs.same", path=full_path(path), version=r["version"])
 
 
 def version_of(state, cfg, path, by, why=None):

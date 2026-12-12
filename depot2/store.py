@@ -173,7 +173,7 @@ class State:
             self._repository = RemoteRepository(url, signature[3], timeout)
         else:
             self._repository = SQLiteRepository(self.database_path, timeout)
-            self._repository.state_root = self.root  # type: ignore[attr-defined]
+        self._repository.state_root = self.root  # type: ignore[attr-defined]
 
     @property
     def is_sqlite(self):
@@ -184,26 +184,20 @@ class State:
         return self._repository
 
     def depot_key(self, path):
-        """The path's place in the depot, as its key names it ('rounds/<id>/report.md'; '../…' outside it)."""
+        """The path's place in the depot, as a record's key names it ('tracks.json'; '../…' outside it)."""
         return os.path.relpath(os.path.abspath(os.fspath(path)), self.root).replace(os.sep, "/")
 
     def storage_key(self, path):
         key = self.depot_key(path)
         return key if managed(key) else None
 
-    def born_key(self, path):
-        """The key of a text the depot writes at a path (an order's result, a brainstorm's topic): its place below the
-        depot ('topics/…'), else the path itself, from / (a folder the settings set outside the depot). No file is left
-        at it and the text has no source: nothing on the disk to meet again.
+    def text_key(self, path):
+        """(key, kind, owner) of a text born in the depot that the database keeps at its place (the path's key by the
+        one rule, storage.texts.key_of, is that place: storage.depot_text), else None.
         """
         from .storage.texts import key_of
 
-        key = self.depot_key(path)
-        return key_of(path) if key.startswith("../") else key
-
-    def text_key(self, path):
-        """(key, kind, owner) of a text born in the depot that the database keeps (storage.depot_text), else None."""
-        key = self.depot_key(path)
+        key = key_of(self.root, path)
         found = depot_text(key)
         return (key, *found) if found else None
 

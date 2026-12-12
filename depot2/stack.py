@@ -21,6 +21,7 @@ from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import records as car_records
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
+from .storage.texts import key_of
 from .store import now_iso
 
 
@@ -379,7 +380,7 @@ class Stack:
         if bad:
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         effort.check_size(size, self.cfg)
-        briefs.note(self.state, self.cfg, briefs.key_of(brief) if brief else None, by, self.notes)
+        briefs.note(self.state, self.cfg, key_of(self.state.root, brief) if brief else None, by, self.notes)
         oid = self._new_id()
         obj = {
             "id": oid,
@@ -387,7 +388,7 @@ class Stack:
             "where": "queue",
             "branch": branch,
             "pr": pr,
-            "brief": briefs.key_of(brief) if brief else None,
+            "brief": key_of(self.state.root, brief) if brief else None,
             "depends_on": list(depends or ()),
             "status": status or t("stack.waiting"),
             "added": now_iso(),
@@ -542,7 +543,7 @@ class Stack:
         if handed:
             changed["dod"] = dict(o.get("dod") or {}, **handed)
         if "brief" in changed:
-            changed["brief"] = briefs.key_of(changed["brief"])
+            changed["brief"] = key_of(self.state.root, changed["brief"])
             briefs.note(self.state, self.cfg, changed["brief"], "stack set", self.notes)
         if "autostart" in changed:
             changed["autostart"] = bool(changed["autostart"])
@@ -1068,7 +1069,7 @@ class Ballots:
             "title": title,
             "kind": rec["kind"],
             # the report's text by its key (`texts show rounds/<id>/report.md`), not a file
-            "report": self.state.depot_key(os.path.join(self.state.rounds_dir(), rec["id"], "report.md")),
+            "report": key_of(self.state.root, os.path.join(self.state.rounds_dir(), rec["id"], "report.md")),
             "created": rec.get("finished") or rec.get("created"),
             "status": "waiting",
             "at_point": None,

@@ -253,12 +253,12 @@ def tree_scan(state, cfg=None):
     """({key: path}, [(key, why)]): the texts born in the depot that its tree holds as files (storage.depot_text, and a
     portrait's versions in history/: storage.portrait_version) whose bytes are texts by the one rule (storage.texts.
     file_text), and the files at such a path that are not (the reason: the rule's own words). A merge resolution
-    that is not a text is a picture, a file by design, and is neither. Only the data step `tree` walks the tree for
+    or an order's result that is not a text is a picture, a file by design, and is neither (CONTENT_KINDS). Only the data step `tree` walks the tree for
     them (pending reads its mark); the folders are those of storage.repository (TEXT_DIRS, text_walk).
     """
     from .storage import depot_text, portrait_version
-    from .storage.repository import TEXT_DIRS, text_walk
-    from .storage.texts import REFUSED, RESOLUTION_KIND, file_text, settings
+    from .storage.repository import CONTENT_KINDS, TEXT_DIRS, text_walk
+    from .storage.texts import REFUSED, file_text, settings
 
     root = state.root
     out, refused = {}, []
@@ -273,7 +273,7 @@ def tree_scan(state, cfg=None):
         try:
             file_text(p, max_bytes)
         except REFUSED as e:
-            if not (found and found[0] == RESOLUTION_KIND):
+            if not (found and found[0] in CONTENT_KINDS):
                 refused.append((key, str(e)))
         else:
             out[key] = p
@@ -741,11 +741,8 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
         # the other files the settings name (rules, documents, decisions, the table of defects, the cars' folders): met once
         met = briefs.texts(state, cfg).sync(textsrc.sources(state, cfg), by=by)
         done += len(met["changed"])
-        L += [
-            t("migrate.texts_refused", path=k, why=w)
-            for k, w in met["refused"]
-            if k not in {texts_.key_of(p) for p in paths}
-        ]
+        named = {texts_.key_of(state.root, p) for p in paths}  # said above
+        L += [t("migrate.texts_refused", path=k, why=w) for k, w in met["refused"] if k not in named]
         with state.repository.connection(write=True) as db:
             texts_.mark_step(db, (texts_.STEP_TEXTS,))
     return [t("migrate.texts_done", n=done), *L], True

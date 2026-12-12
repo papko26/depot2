@@ -204,6 +204,21 @@ class RepairTest(ClaimBase):
             self.assertEqual(rc, 1, argv)
             self.assertIn(text, err)
 
+    def test_a_table_of_defects_that_is_no_text_is_said_so(self):
+        """`repair add` with no table in the database says why by the one rule (textsrc.not_imported): a file that is
+        no text stays a file (never «no file» while it is there); no file at all is said as such.
+        """
+        with open(self.bugs, "wb") as f:
+            f.write(b"\xff\xfe\0| id |")
+        rc, _, err = self.team("repair", "add", "--of", "t1_q1")
+        self.assertEqual(rc, 1)
+        self.assertIn("нет таблицы багов (repair.bugs): %s: не текст UTF-8: остаётся файлом" % self.bugs, err)  # noqa: UP031
+        self.assertNotIn("нет такого файла", err)
+        os.unlink(self.bugs)
+        rc, _, err = self.team("repair", "add", "--of", "t1_q1")
+        self.assertEqual(rc, 1)
+        self.assertIn("нет таблицы багов (repair.bugs): %s: нет такого файла" % self.bugs, err)  # noqa: UP031
+
     def test_a_bug_with_no_culprit_then_repair_link(self):
         culprit = self.arrived()
         out = self.ok("repair", "add", "--of", "t1_q1")

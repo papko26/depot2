@@ -29,6 +29,7 @@ from .ledger import AUTO_REASON, Ledger
 from .persona import Persona
 from .persona import genders as personas_genders
 from .report import render as render_report
+from .storage.texts import key_of
 from .store import (
     atomic_write,
     now_iso,
@@ -1000,7 +1001,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             s=f"{summary['duration_s']:.0f}",
             spend=effort.fmt(summary["mtok"], cfg),
             window=_window(summary["utilization"]),
-            report=state.depot_key(os.path.join(rdir, "report.md")),
+            report=key_of(state.root, os.path.join(rdir, "report.md")),
         )
     )
     return {"id": rid, "dir": rdir, "report": report, "costs": summary, "fatal": fatal}

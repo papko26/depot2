@@ -150,8 +150,7 @@ MESSAGES = {
     "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
     "texts.not_a_file": "{where}: not a regular file",
     "texts.missing": "{where}: no such file",
-    "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it when it is a text (else it stays a file)",
-    "texts.stays_file": "{path}: {size} bytes, over texts.max_bytes ({max}): it stays a file, not in the database",
+    "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it",
     "texts.bad_key": "a text's key is a normalized path (from /, or relative, without . and ..): {text}",
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
@@ -482,7 +481,7 @@ MESSAGES = {
     "claims.of_and_bug": "--of {of} is not a car (st-NNNN, tr-NNNN:N, #PR), and --bug {bug}: one bug only",
     "claims.of_needed": "--of: the culprit (st-NNNN, tr-NNNN:N, #PR) or a bug's id from BUGS.md",
     "claims.no_bug": "no bug {bug} in {path}",
-    "claims.no_bugs_file": "no file {path} (repair.bugs)",
+    "claims.no_bugs": "no table of defects (repair.bugs): {why}",
     "claims.gate": "claim",
     "claims.target": "repair",
     "claims.title_bug_what": "repair: {bug} — {what}",

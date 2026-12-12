@@ -248,23 +248,21 @@ def topic_text(entry, gender):
 
 
 def write_topic(state, cfg, entry, gender):
-    """The topic's text: born in the depot, so a text of its database, never a file. Its key is its place
-    (State.born_key): its path below the depot (`topics/<date>-brainstorm-<slug>.md`, storage.depot_text), else, for a
-    topics_dir outside the depot, the path itself, as an order's result outside it. The round that takes it reads it by
-    that path (textsrc.read: no file there, its text). A state with no database (a migration's work folder) writes it.
+    """The topic's text: born in the depot, so a text of its database, never a file, keyed by its path (the one rule,
+    storage.texts.key_of: `topics/<date>-brainstorm-<slug>.md` in the depot's own folder, else the path itself). The
+    round that takes it reads it by that path (textsrc.read: no file there, its text). A state with no database (a
+    migration's work folder) writes it.
     """
-    from .storage.texts import TOPIC_KIND
+    from .storage.texts import TOPIC_KIND, key_of
 
     tx = state.texts if state.is_sqlite and state.repository.available() else None
     d = os.path.expanduser(cfg["brainstorm"]["topics_dir"])
     base = os.path.join(d, "{}-brainstorm-{}".format(today(), slugify(entry["topic"])))
     path, n = base + ".md", 2
-    while state.path_exists(path) or (tx is not None and tx.head(state.born_key(path)) is not None):
+    while os.path.exists(path) or (tx is not None and tx.head(key_of(state.root, path)) is not None):
         path, n = "%s-%d.md" % (base, n), n + 1  # noqa: UP031
-    if state.text_key(path):
-        state.atomic_write(path, topic_text(entry, gender))
-    elif tx is not None:
-        tx.write(state.born_key(path), topic_text(entry, gender), TOPIC_KIND, by=state.by)
+    if tx is not None:
+        tx.write(key_of(state.root, path), topic_text(entry, gender), TOPIC_KIND, by=state.by)
     else:
         write_new(path, topic_text(entry, gender))
     return path

@@ -967,8 +967,9 @@ kept by its path as before. The content decides; the extension (`texts.extension
 `.txt`) only says which files a walk over a folder the depot does not own takes (never inside `node_modules` or a
 folder whose name starts with a dot).
 
-A text has a key: a text born in the depot, its path in the depot (`rounds/<id>/report.md`); a text of the project,
-its path as a record holds it (from `/`, as a car's brief). No key is a folder of another's. Its head says its kind
+A text has a key, by one rule from its path, for every command that writes, reads or names one: a path at a place of
+the depot's own texts (below) is keyed by that place (`rounds/<id>/report.md`), so a depot moved elsewhere keeps its
+keys; any other path by itself (from `/`, as a car's brief and as the record keeps it). No key is a folder of another's. Its head says its kind
 (`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
 `resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
 from), its current version, size, lines and title (its first heading, else its name), when and by what that version
@@ -983,9 +984,10 @@ The texts born in the depot live only in its database, written and read by their
 Markdown (`rounds/<id>/bundle.md`, `report.md`, `prompts/*.md`), a reflection's prompts (`reflections/<id>/*.md`), a
 character's `spec.md`, `portrait.md` (each portrait a version of it; `portraits.jsonl` indexes them by sha256) and
 `portrait.en.md` (the English summaries), a merge resolution's body (`merge-resolutions/<ours>-<theirs>`, when it is
-UTF-8), and the archives of before (`trains-v1.json`, `<queue>-v5.json` and their histories, `exports/*`, `seed/*`).
+UTF-8), a brainstorm's topic (`topics/<name>.md`), an order's result (`orders/<id>/<name>`, when it is a text), and
+the archives of before (`trains-v1.json`, `<queue>-v5.json` and their histories, `exports/*`, `seed/*`).
 The executors' raw streams (`rounds/<id>/raw/`, `reflections/<id>/raw/`) are machine output and stay files, as does a
-resolution that is no text (a picture); an executor that reads its system prompt from a file gets a copy of the text
+resolution or a result that is no text (a picture); an executor that reads its system prompt from a file gets a copy of the text
 for the call, removed when the round ends. Such texts a depot2 of before left in the tree as files come in once, in
 `depot2 migrate` (the data step `tree`, before the step `texts`): each becomes its text (a portrait's
 `history/vNNNN.md` the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and
@@ -1012,11 +1014,13 @@ leaves its text as it is, marked gone. Its size and mtime as last read are kept 
 serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
 (`bugs`) and the text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a
 run ends; never node_modules or a dot-folder; the `artifacts --car` listing marks them). A round's `--input` and
-`--context` come in when the round takes them (`input`); an order's text results are texts at the place their file
-would have (`result`: a picture or a file over the limit is copied as before); a brainstorm's topic is a text born in
-the depot (`topics/…`, `topic`). Both are born in the database wherever their folder is set: outside the depot their
-key is the path itself, with no file there and no source, so `texts sync` has nothing to miss. A file the settings name
-that is over `texts.max_bytes` stays a file: the rules' list and `/api/doc` say so instead of naming `texts sync`; the backup's git export leaves the cars' files out
+`--context` come in when the round takes them (`input`). An order's text results (`result`: a picture or a file over
+the limit is copied as before) and a brainstorm's topic (`topic`) are born in the database wherever their folder is
+set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
+same rule, with no file there and no source, so `texts sync` has nothing to miss: the path `order done` prints is the
+one `texts show` takes, and the round reads its topic by its path. A path the settings name whose text the database
+does not hold says why, by the one rule (the rules' list, `/api/doc`, `repair add`): no file there, a file that is no
+text (it stays a file), or the command that brings it. The backup's git export leaves the cars' files out
 (the database's snapshot keeps them). A file `texts put` or `texts sync` could not take (not a text, not
 there) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
 text, read only: its head, its versions' data and the body.
@@ -1024,9 +1028,9 @@ text, read only: its head, its versions' data and the body.
 The current version is cut into chunks at its markdown headings (a section longer than 2000 characters again at a
 blank line), and the one FTS5 index reads the records' entries and the texts' chunks together, through a view (no body
 is stored twice: a chunk is a byte range of a body some text shows, cut once however many paths hold it; the chunks'
-rows lie at 2^40 and above). A chunk is indexed with the name and owner of the first (oldest) text that shows its body
-and the title «the body's title › its section», so a copy adds nothing to the index; a hit is a body, and names every
-path that holds it (`keys`). `search --rebuild` makes the
+rows lie at 2^40 and above). A chunk is indexed with the name and owner of every text that shows its body and the title
+«the body's title › its section», so a copy is found by its owner and its name as the text it copies is; a hit is a
+body, and names every path that holds it (`keys`). `search --rebuild` makes the
 chunks anew, and `db check` compares them with the current versions. The export (`db export`, `backup.git.export`) writes `texts.json` (the heads and each version's
 data, no body), `texts/<key>` (each current body) and `texts-versions/<key>/<NNNN>` (each earlier one), as their
 bytes; a key from `/` lies below the folder `%2F`. Restoring from the export (its files in the depot's top, then
