@@ -21,6 +21,12 @@
 - The paths the records name (textsrc.named): `texts sync` and `migrate` take each by its record's kind; a topic or an
   order's result left as a file by a depot2 of before is born in the depot — one kind, no source, whoever meets it.
 - Why a path is not shown: one set of words (rules.not_shown) for the Rules tab, /api/doc and /api/brief.
+- A round's decisions file: a field of its record (`decisions`), never a line of its `sources` taken by its form (a
+  command typed from `/`); a record of before gets it once, in migrate's step `tree`.
+- The topics folder: one source, whole; a topic no record names comes in, born in the depot.
+- A text's title: one rule (title_of, on its head) for the Rules tab and a ballot's title.
+- The command that shows a text: one (briefs.show_command), an order's result's too.
+- A word typed: the one rule (key_of) says which text it names, a path with no slash too.
 
 Every name and text is made up.
 """
@@ -33,24 +39,31 @@ import shutil
 import tempfile
 import unittest
 
+from helpers import BALLOT, TempState
 from test_agents import AgentsBase
+from test_round import FakeRunner
 from test_texts import _Depot
 from test_web import Served
 
-from depot2 import briefs, bundle, extras, gates, locomotive, migrate, rules, textsrc, webui
+from depot2 import briefs, bundle, config, extras, gates, i18n, locomotive, migrate, rules, textsrc, webui
 from depot2.catalogs import en
 from depot2.characters import IDS
 from depot2.cli import main
 from depot2.i18n import t
+from depot2.principles import Principles
+from depot2.prompts import KIND_LABELS
+from depot2.round import round_ids, run_round
 from depot2.stack import Stack, round_title
 from depot2.storage.search import search
 from depot2.storage.texts import (
     BORN_KINDS,
+    DECISIONS_KIND,
     EXPORT_SKIP_KINDS,
     FILE_KIND,
     RESULT_KIND,
     ROUND_KIND,
     STEP_TEXTS,
+    STEP_TREE,
     Texts,
     _key_of_body,
     copies,
@@ -554,7 +567,8 @@ class RecordsPathsTest(_Depot):
         extras.Orders(self.state).add("ord-0001", "done", results=[self.result, shot])
         rid = "2026-01-02-ballot"
         sources = [self.ballot, self.context, "gh pr list -R o/r --state open", self.decided]
-        rec = {"id": rid, "kind": "ballot", "input": self.ballot, "contexts": [self.context], "sources": sources}
+        rec = {"id": rid, "kind": "ballot", "input": self.ballot, "contexts": [self.context], "decisions": self.decided,
+               "sources": sources}  # fmt: skip
         self.state.save(os.path.join(self.state.rounds_dir(), rid, "round.json"), rec)
         TeamStack(self.state, self.cfg).add("discuss", input_path=self.asked)
         self.texts = Texts(self.state.repository, self.cfg)
@@ -614,6 +628,144 @@ class RecordsPathsTest(_Depot):
         head = {"key": "topics/a.md", "source": os.path.join(self.files, "nowhere.md"), "bytes": 1, "mtime": 1}
         self.assertEqual(self.texts.source_states([head]), {})
         self.assertEqual(self.texts.source_states([dict(head, key=head["source"])]), {head["source"]: "gone"})
+
+
+class DecisionsFieldTest(unittest.TestCase):
+    """A round's decisions file is a field of its record (`decisions`, as `input` and `contexts`): textsrc.named reads
+    it, and no line of its `sources` is taken for a path by its form — a command typed from `/` (the config's
+    `command`) included. A record of before gets the field once, in migrate's step `tree`: the one of its sources the
+    decisions' setting names.
+    """
+
+    CMD = "/opt/tools/depot2"
+
+    def setUp(self):
+        self.t = TempState()
+        self.addCleanup(self.t.close)
+        self.addCleanup(i18n.set_command, None)
+        self.files = os.path.realpath(tempfile.mkdtemp(prefix="depot-decisions-"))
+        self.addCleanup(shutil.rmtree, self.files, True)
+        os.makedirs(os.path.join(self.files, "ballot"))
+        self.decided, self.input = (os.path.join(self.files, "ballot", n) for n in ("decisions-1.md", "ballot-1.md"))
+        for path, body in ((self.decided, "# Decided\n"), (self.input, BALLOT)):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+        glob_ = os.path.join(self.files, "ballot", "decisions-*.md")
+        conf = {"command": self.CMD, "bundle": {"decisions_glob": glob_}, "deep_repo": {"clone": ""}, "read_dirs": []}
+        with open(os.path.join(self.t.dir, "config.json"), "w", encoding="utf-8") as f:
+            json.dump(conf, f)
+        self.cfg = config.load(self.t.dir)
+        Principles(self.t.state, self.cfg).add("core", title="One", text="A rule.")  # its bundle line: the command
+
+    def cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = main(["--state", self.t.dir, *argv])
+        return rc, out.getvalue() + err.getvalue()
+
+    def record(self, rid):
+        return self.t.state.load(os.path.join(self.t.state.rounds_dir(), rid, "round.json"))
+
+    def decisions_named(self):
+        return [p for p, kind, _ in textsrc.named(self.t.state) if kind == DECISIONS_KIND]
+
+    def test_a_round_keeps_its_decisions_file_in_a_field_of_its_own(self):
+        run_round(self.t.state, self.cfg, "ballot", self.input, runner=FakeRunner(self.t.state, {}), out=lambda *a: 0)
+        rec = self.record(round_ids(self.t.state)[-1])
+        self.assertEqual(rec["decisions"], self.decided)
+        self.assertTrue(any(s.startswith(self.CMD + " ") for s in rec["sources"]))  # a line typed from /: words
+        self.assertEqual(self.decisions_named(), [self.decided])
+        rc, said = self.cli("texts", "sync")
+        self.assertEqual(rc, 0, said)
+        self.assertEqual(Texts(self.t.state.repository, self.cfg).head(self.decided)["kind"], DECISIONS_KIND)
+
+    def test_a_record_of_before_gets_it_once_in_migrate(self):
+        rid = "2026-01-02-ballot"
+        line = "{} principles render ({})".format(self.CMD, self.t.state.path("principles.json"))
+        rec = {"id": rid, "kind": "ballot", "status": "done", "input": self.input, "contexts": [],
+               "sources": [self.input, self.decided, line]}  # fmt: skip
+        self.t.state.save(os.path.join(self.t.state.rounds_dir(), rid, "round.json"), rec)
+        with self.t.state.repository.connection(write=True) as db:  # a depot before the data steps
+            db.execute("DELETE FROM metadata WHERE key IN (?, ?)", (STEP_TREE, STEP_TEXTS))
+        rc, said = self.cli("migrate")
+        self.assertEqual(rc, 0, said)
+        self.assertNotIn(self.CMD + " principles render", said)  # no refusal of a line of words
+        rc, synced = self.cli("texts", "sync")
+        self.assertEqual(rc, 0, synced)
+        self.assertEqual(self.record(rid)["decisions"], self.decided)
+        self.assertEqual(self.decisions_named(), [self.decided])
+        self.assertIn(t("migrate.round_decisions", n=1), said)
+        self.assertEqual(migrate.round_decisions(self.t.state, self.cfg), 0)  # once: a record that has it keeps it
+
+
+class TopicsFolderTest(_Depot):
+    """The brainstorms' topics folder is one source, whole (textsrc.topics): a topic no record names comes in as every
+    topic does — born in the depot, read once, no source — and its file is never met again.
+    """
+
+    def test_a_topic_no_record_names_comes_in(self):
+        self.files = os.path.realpath(self.files)  # the keys are the paths as written (macOS: /private/var)
+        cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=os.path.join(self.files, "topics")))
+        lone = self.file("topics/2026-11-06-lone.md", "# Lone\n\nsardonyx\n")
+        self.assertEqual(textsrc.named(self.state), [])
+        r = self.texts.sync(textsrc.sources(self.state, cfg))
+        self.assertEqual((r["refused"], r["changed"]), ([], [lone]))
+        head = self.texts.head(lone)
+        self.assertEqual((head["kind"], head["source"]), ("topic", None))
+        self.assertEqual(search(self.state.repository, "sardonyx")["results"][0]["key"], lone)
+        with open(lone, "w", encoding="utf-8") as f:
+            f.write("# Edited\n")
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, cfg))["changed"], [])
+        self.assertEqual(self.texts.read(lone), "# Lone\n\nsardonyx\n")
+
+
+class TitleTest(_Depot):
+    """A text's title is one rule (storage.texts.title_of, kept on its head): the Rules tab and a ballot's title say
+    the head's.
+    """
+
+    def test_the_rules_tab_and_a_ballot_say_the_head_s_title(self):
+        docs = os.path.join(os.path.realpath(self.files), "docs")
+        cases = {"lead.md": "Before the heading\n\n## Second level\n", "bare.md": "no heading at all\n"}
+        cfg = dict(self.cfg, rules={"files": [os.path.join(docs, n) for n in cases]},
+                   web={"docs": {"dirs": [docs], "base": docs}})  # fmt: skip
+        for name, body in cases.items():
+            path = self.file("docs/" + name, body)
+            path = os.path.join(docs, name)
+            self.texts.import_file(path, "rule")
+            title = self.texts.head(path)["title"]
+            self.assertEqual(title, {"lead.md": "Second level", "bare.md": "bare.md"}[name])
+            tab = {f["path"]: f["title"] for f in rules.listing(self.state, cfg)["files"]}
+            self.assertEqual(tab[path], title)
+            self.assertEqual(round_title({"kind": "discuss", "input": path}, self.state), title)
+        self.assertEqual(round_title({"kind": "discuss", "input": os.path.join(docs, "none.md")}, self.state),
+                         KIND_LABELS["discuss"])  # fmt: skip
+
+
+class ShowCommandTest(_Depot):
+    """The command that shows a text is built once (briefs.show_command): an order's result names it too."""
+
+    def test_an_order_s_result_names_the_one_command(self):
+        key = "orders/ord-0001/out.md"
+        self.texts.write(key, "# Out\n", RESULT_KIND, owner="ord-0001")
+        self.assertEqual(extras.result_shown(self.state, key),
+                         t("orders.result_text", text=key, cmd=briefs.show_command(key)))  # fmt: skip
+
+
+class FindTest(_Depot):
+    """A word a person types names a text by the one rule (key_of), whatever its form: a path from the current folder
+    with no slash in it too; else an owner's texts.
+    """
+
+    def test_a_path_with_no_slash(self):
+        path = self.file("plain.md", "# Plain\n")
+        self.texts.import_file(path, "doc")
+        here = os.getcwd()
+        os.chdir(self.files)
+        self.addCleanup(os.chdir, here)
+        self.assertEqual(self.texts.find("plain.md"), [os.path.join(os.getcwd(), "plain.md")])
+        self.texts.write("rounds/r1/report.md", "# R\n", ROUND_KIND, owner="r1")
+        self.assertEqual(self.texts.find("r1"), ["rounds/r1/report.md"])
 
 
 class NotShownWordsTest(_Depot):

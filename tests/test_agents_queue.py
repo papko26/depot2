@@ -6,6 +6,8 @@ from a stopped record of the same car (`agents attach`). The depot's clock is fi
 import datetime
 import json
 import os
+import shutil
+import tempfile
 from unittest import mock
 
 from helpers import GATES_ALL
@@ -16,6 +18,7 @@ from test_agents import DONE, SUB, AgentsBase
 
 from depot2 import effort
 from depot2.agents import read_transcript, windows_of
+from depot2.storage.texts import Texts
 from depot2.tracks import Tracks
 
 RUN = "d4e5f6a7b8c9d0e1f"
@@ -362,6 +365,32 @@ class RoleTest(QueueBase):
         a2 = self.start("tr-0001:2", "sketch")
         self.ok("agents", "stop", a2, "--why", "хватит")
         self.assertIn("ag-0002 остановлен: его прогон берёт новая запись", self.refused("agents", "role", a2, "build"))
+
+
+class RoleFolderTest(QueueBase):
+    """`agents role` gives the run the folder of its new role: the one it leaves is taken in first (Agents._files_in),
+    as a run's end takes its folder.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.art = os.path.realpath(tempfile.mkdtemp(prefix="depot2-runs-"))
+        self.addCleanup(shutil.rmtree, self.art, True)
+
+    def team(self, *argv):
+        return super().team("--set", "artifacts.dir=" + self.art, *argv)
+
+    def test_the_folder_it_leaves_comes_in(self):
+        aid = self.start("tr-0001:1", "sketch")
+        self.turns([(0, 30), (1, 0)], finished=True)
+        self.ok("agents", "attach", aid, RUN)  # the sketch handed in: its folder taken in at its end
+        notes = os.path.join(self.art, "sketch-tr-0001-1", "notes.md")
+        with open(notes, "w", encoding="utf-8") as f:  # written after that
+            f.write("# Notes\n")
+        self.clock.m = 5
+        self.ok("agents", "role", aid, "build", "--usage", "0.5")
+        self.assertEqual(self.agents().get(aid)["files"], "tr-0001-1")
+        self.assertIsNotNone(Texts(self.t.state.repository).head(notes))
 
 
 class TakeTest(QueueBase):

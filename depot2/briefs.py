@@ -23,6 +23,7 @@ from .storage.texts import (
     Texts,
     refusal,
     refused_words,
+    source_of,
     steps_due,
 )
 
@@ -133,7 +134,8 @@ def rekey(state, db):
     from .storage.texts import key_of
 
     kept = [r[0] for r in db.execute(f"SELECT DISTINCT brief FROM ({BRIEF_OWNERS})").fetchall()]
-    renamed = [(key, b) for b in kept if b.startswith("/") and (key := key_of(state.root, b)) != b]
+    # a brief that names a file (source_of, the one way back from a key: a key of a place names none), keyed anew
+    renamed = [(key, b) for b in kept if source_of(b) is not None and (key := key_of(state.root, b)) != b]
     for table in ("cars", "stack_objects"):
         db.executemany(f"UPDATE {table} SET brief=? WHERE brief=?", renamed)
     return len(renamed)

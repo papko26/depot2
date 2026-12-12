@@ -264,6 +264,7 @@ class QueueMixin:
         w = self._open(ag, w0["car"], role, "role", usage, passed, why)
         if lead:  # its stack object (a build's slot), its run's folder and worktree, as a start of that role gives them
             ag["st"] = c.get("st")
+            self._files_in(ag)  # the folder it leaves: its texts in, as a run's end takes them
             self.files_made = self.run_folder(ag, c)
             self.worktree_made = self.make_worktree(ag, c, role)
         reopened = self._reopen(ag)

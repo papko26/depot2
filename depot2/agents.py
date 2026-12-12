@@ -431,8 +431,9 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
         return ag["windows"]
 
     def _files_in(self, ag):
-        """The run is over: the text files of its folder (artifacts.py) enter the database, or enter again when they
-        changed. A file that cannot be taken is left as it is (`texts sync` says it); the run's end never waits for it.
+        """The run leaves its folder — it is over (`finish`, `agents stop`), or a new role gives it another (`agents
+        role`): the text files of the folder (artifacts.py) enter the database, or enter again when they changed. A file
+        that cannot be taken is left as it is (`texts sync` says it); the run never waits for it.
         """
         if ag.get("files") and self.state.is_sqlite:
             with contextlib.suppress(OSError):

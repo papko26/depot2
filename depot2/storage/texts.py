@@ -638,15 +638,14 @@ class Texts:
         place, from that place in the depot (State.text_key's: the place gives its kind and owner, as the depot's own
         writes do).
         """
+        from .repository import depot_text  # repository imports this module: taken when called
+
         key = key_of(self.root, path)
         source = source_of(key, self.head(key))
-        file = source
-        if source is None:
-            file = key
-            if not key.startswith("/"):  # a place of the depot's own texts (key_of gives no other relative key)
-                from .repository import depot_text  # repository imports this module: taken when called
-
-                file, (kind, owner) = os.path.join(self.root or os.curdir, key), depot_text(key)
+        file = key if source is None else source  # born in the depot: the file at its key
+        place = depot_text(key) if source is None else None  # a place of the depot's own texts: the one rule says
+        if place is not None:
+            file, (kind, owner) = os.path.join(self.root or os.curdir, key), place
         return self._take(key, file, source, kind, owner, by, why)
 
     def _take(self, key, file, source, kind, owner, by, why):
@@ -866,10 +865,9 @@ class Texts:
         """
         if self.head(word) is not None:
             return [word]
-        if "/" in word or word.startswith("~"):
-            key = key_of(self.root, word)
-            if self.head(key) is not None:
-                return [key]
+        key = key_of(self.root, word)  # whatever its form: the one rule says which text a path names
+        if key != word and self.head(key) is not None:
+            return [key]
         return [h["key"] for h in self.listing(owner=word)]
 
     def source_states(self, heads):

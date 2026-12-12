@@ -110,7 +110,7 @@ def result_shown(state, result):
     key = key_of(state.root, result)
     if tx is None or tx.head(key) is None:
         return result
-    return t("orders.result_text", text=key, cmd=i18n.command("texts show " + key))
+    return t("orders.result_text", text=key, cmd=briefs.show_command(key))
 
 
 # --- the brainstorm --------------------------------------------------------------------------

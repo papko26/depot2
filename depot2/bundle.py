@@ -32,7 +32,8 @@ class Bundle:
         self.parts: list[tuple[str, str]] = []  # (title, text)
         self.cuts: list[str] = []  # human-readable notes of what was cut
         self.points: list[dict[str, str]] = []  # [{"id", "title", "question", "recommendation", "source"}]
-        self.sources: list[str] = []  # paths and commands read
+        self.sources: list[str] = []  # what was read, in words: the texts' keys, the commands — shown, never parsed
+        self.decisions = None  # the key of the decisions file it read (latest_decisions): the round's record keeps it
         self.pr = None  # `--pr`: the PR's gh view
         self.pr_repo = None  # the repo it is open in (marks.pr_where)
 
@@ -168,10 +169,18 @@ def _heading_points(text):
     return points
 
 
+def decisions_files(cfg):
+    """The files bundle.decisions_glob names (`~` expanded), sorted by name; [] when the settings set none. The one
+    listing of the decisions files: a round reads the newest (latest_decisions), and migrate's step `tree` finds the
+    one a round's record of before read among its sources (migrate.round_decisions).
+    """
+    pattern = cfg["bundle"].get("decisions_glob")
+    return sorted(glob.glob(os.path.expanduser(pattern))) if pattern else []
+
+
 def latest_decisions(cfg):
-    if not cfg["bundle"].get("decisions_glob"):
-        return None
-    paths = sorted(glob.glob(os.path.expanduser(cfg["bundle"]["decisions_glob"])))
+    """The file a round reads as the decisions: the newest of decisions_files, None when there is none."""
+    paths = decisions_files(cfg)
     return paths[-1] if paths else None
 
 
@@ -333,7 +342,8 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
         b.add(t("bundle.context", name=os.path.basename(c)), text, bc["context_max_chars"], os.path.basename(c))
     dec = latest_decisions(cfg)
     if dec:
-        b.sources.append(dec)
+        b.decisions = key_of(state.root, dec)  # its text's key, as the round reads it: the record's own field
+        b.sources.append(b.decisions)
         b.add(
             t("bundle.decisions", name=os.path.basename(dec)),
             textsrc.read(state, cfg, dec, textsrc.DECISIONS_KIND, "round", lines=b.cuts) or "",

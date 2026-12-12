@@ -12,7 +12,7 @@ ballots.json        the ballot queue: the rounds' points waiting for the owner, 
 import datetime
 import os
 
-from . import briefs, characters, effort, i18n, textsrc
+from . import briefs, characters, effort, i18n
 from . import priority as pri
 from .i18n import is_word, t
 from .modules.railway.cars import labels as stage_labels
@@ -1146,7 +1146,9 @@ class Ballots:
 
 
 def round_title(rec, state=None):
-    """A ballot's title: the input's first heading (from the database: the round took it in), the PR, or the kind."""
+    """A ballot's title: its input's title (the text's, as its head keeps it — storage.texts.title_of, the one rule:
+    its first heading, else its name; the round took it in), the PR, or the kind.
+    """
     from .prompts import KIND_LABELS
 
     if rec.get("only"):
@@ -1157,9 +1159,6 @@ def round_title(rec, state=None):
         return t("stack.title_brainstorm", id=rec["brainstorm_of"]["id"])
     if rec.get("pr"):
         return "PR #{} {}".format(rec["pr"], rec.get("pr_title") or "")
-    path = rec.get("input")
-    body = textsrc.stored(state, None, path) if path and state is not None else None
-    for line in (body or "").splitlines():
-        if line.startswith("# "):
-            return line[2:].strip()
-    return KIND_LABELS.get(rec["kind"], rec["kind"])
+    tx = briefs.texts(state) if rec.get("input") and state is not None else None
+    head = tx.head(key_of(state.root, rec["input"])) if tx is not None else None
+    return head["title"] if head is not None else KIND_LABELS.get(rec["kind"], rec["kind"])

@@ -13,7 +13,6 @@ met first); the others with the reason.
 """
 
 import os
-import re
 
 from .artifacts import iso, size_text, when
 from .i18n import t
@@ -22,7 +21,6 @@ from .storage.texts import RULE_KIND, settings
 from .store import now_iso
 
 KIND = RULE_KIND  # a rule is a text of this kind (storage/texts.py KINDS)
-RE_TITLE = re.compile(r"^#\s+(.+?)(?:\s+#+)?\s*$")
 
 
 def docs_of(cfg):
@@ -66,15 +64,6 @@ def not_shown(path, dirs, extensions):
     return words(why_not(path, dirs, extensions) or "rules.outside")
 
 
-def title_of(text, path):
-    """The first line when it is a `# heading`, else the file's name."""
-    for line in text.split("\n"):
-        if line.strip():
-            m = RE_TITLE.match(line.strip())
-            return m.group(1) if m else os.path.basename(path)
-    return os.path.basename(path)
-
-
 def check(path, dirs, base, extensions):
     """(its full path, None) when the file is shown, else (None, why not: not_shown's words); by the path alone."""
     from .webui import served_md
@@ -114,7 +103,7 @@ def entry(tx, path, dirs, base=None):
         return out
     shown, cut = cut_md(text.encode("utf-8"))
     out.update(
-        title=title_of(shown, path),
+        title=head["title"],  # the text's title, as its head keeps it (storage.texts.title_of: the one rule)
         shown=True,
         bytes=head["bytes"],
         size=size_text(head["bytes"]),

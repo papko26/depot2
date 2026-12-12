@@ -595,6 +595,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             "status": "running",
             "input": key_of(state.root, input_path) if input_path else None,  # its text's key, as the round read it
             "contexts": [key_of(state.root, c) for c in contexts or ()],
+            "decisions": b.decisions,  # the decisions file's key, as the round read it (None: none)
             "since": since_utc,
             "pr": pr,
             "pr_title": (b.pr or {}).get("title"),

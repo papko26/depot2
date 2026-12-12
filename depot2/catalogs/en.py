@@ -280,6 +280,7 @@ MESSAGES = {
     "migrate.storage_3": "each document's JSON snapshot and each event's body beside its rows",
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
     "migrate.storage_5": "each text's body kept once by its bytes, a copy at another path a text of its own over it",
+    "migrate.round_decisions": "the rounds of before name the decisions file they read in a field of their own: {n}",
     "migrate.tree_left": "the texts of the depot's tree the database holds already: {n} files left the tree",
     "migrate.tree_texts": (
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "

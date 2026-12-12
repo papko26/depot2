@@ -506,7 +506,7 @@ rebuilt from the lockfile), unless another live run holds the worktree; its fini
 
 depot2 keeps no rules of its own: a project names the Markdown files its builders follow in the config's
 `rules.files` (a list of paths from `/` or `~`), and the depot shows them. `depot2 rules` lists them — each one's
-title (its first line when that is a `# heading`, else the file's name), path, size and date — and `rules --json`
+title (its text's title: its first heading, else the file's name), path, size and date — and `rules --json`
 carries their texts; the web view shows them on its Rules tab, a fold per file, drawn as a brief is. A file is shown
 only as a brief is: a `.md` document of `web.docs.dirs`, at most 2 MB of it. A rule is a text of the database (kind
 `rule`): it comes in when `agents start` hands it on or `texts sync` meets it, and the list and the Rules tab read the
@@ -1012,9 +1012,11 @@ leaves its text as it is, marked gone. Its size and mtime as last read are kept 
 `texts sync` reads its source and keeps its mtime. `texts sync` (and `migrate`, once) meets every path the records
 name, by the kind the record gives it: a car's and a stack object's brief (`brief`), the rules a run was handed
 (`rule`), a round's `--input` and `--context` and a team-stack item's input (`input`; also when a round takes them),
-the decisions file a round read (`decisions`), a brainstorm's topic (`topic`) and an order's results (`result`).
-Beside them it meets `rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc` serves the
-Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs` (`bugs`) and the
+the decisions file a round read (`decisions`: the round's record keeps it in a field of its own, as its input and
+contexts; a record of before gets it once from `migrate`), a brainstorm's topic (`topic`) and an order's results
+(`result`). Beside them it meets `rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc`
+serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), the whole folder
+`brainstorm.topics_dir` (`topic`: a topic no record names comes in too), `repair.bugs` (`bugs`) and the
 text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a run ends; never
 node_modules or a dot-folder; the `artifacts --car` listing marks them). A file two of them name keeps the stronger kind, whoever
 meets it last: born in the depot, then `brief`, `rule`, `bugs`, `decisions`, `doc`, `input`, `file` (a brief kept in
@@ -1023,7 +1025,7 @@ the limit is copied as before) and a brainstorm's topic (`topic`) are born in th
 set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
 same rule, with no file there and no source, so `texts sync` has nothing to miss: `order done`, `orders` and the next round name such a result
 by its key and the `texts show` command (no file is there), and the round reads its topic by its path. One a depot2
-of before left as a file, which its record names, is read once — by `migrate`, `texts sync` or the brainstorm's
+of before left as a file (a topic in its folder, a result its order names) is read once — by `migrate`, `texts sync` or the brainstorm's
 round, whichever meets it first — and kept as a new one is: the same kind, no source; a result that is no text stays
 a file and is counted, not refused. A path the settings name whose text the database
 does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agents start`, the rules' list, `/api/doc`,

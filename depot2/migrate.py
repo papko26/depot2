@@ -664,9 +664,9 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     """The data step `tree` (storage.texts.STEP_TREE), once: the texts a depot2 of before left in the depot's tree as
     files (tree_files) come into the database, read back and compared (load_tree) in the transaction that leaves the
     step's mark, and a record's brief kept by a full path of such a place (a brief of before) names its key, by the one
-    rule asked of every brief the records keep (briefs.rekey: key_of; a text the database already holds too); only
-    then do they leave the tree, one commit in the depot's git, which keeps them. `pending` reads the
-    mark, never the disk. Once it has run, a file of the tree that is back (a move cut short after its commit, git)
+    rule asked of every brief the records keep (briefs.rekey: key_of; a text the database already holds too), as a
+    round's record of before names its decisions file in a field of its own (round_decisions); only then do the files
+    leave the tree, one commit in the depot's git, which keeps them. `pending` reads the mark, never the disk. Once it has run, a file of the tree that is back (a move cut short after its commit, git)
     goes when its text holds its bytes, else is refused (_tree_held). planned: the schema steps above are not on the
     disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
     """
@@ -697,12 +697,39 @@ def step_tree(state, cfg, dry_run=False, planned=False):
         return [said], False
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
         load_tree(repo, cfg, files)
+        named = round_decisions(state, cfg)  # a round's decisions file: its record's own field
         with repo.connection(write=True) as conn:
             briefs.rekey(state, conn)  # a brief kept by a full path of a place of the depot: now by its key (key_of)
             texts_.mark_step(conn, (texts_.STEP_TREE,))
     if files:
         _leave_tree(state, files, "team: migrate: the depot's texts left the tree for the database")
-    return [said], True
+    return [said, *([t("migrate.round_decisions", n=named)] if named else [])], True
+
+
+def round_decisions(state, cfg):
+    """A round's record of before names the decisions file it read in a field of its own (`decisions`, as `input` and
+    `contexts`; textsrc.named reads it): a depot2 of before kept it only among its `sources`, the words that also name
+    the commands it read. It is the one of them the decisions' setting names (bundle.decisions_files, the listing the
+    round chose it from; the round put it after its input and contexts: the last such), by its key; None when none is.
+    Once, in migrate's step `tree`, in its transaction; a record that has the field keeps it. → how many name one.
+    """
+    from .bundle import decisions_files
+    from .round import round_ids
+    from .storage.texts import key_of
+
+    files = {key_of(state.root, p) for p in decisions_files(cfg)}
+    named = 0
+    for rid in round_ids(state):
+        path = os.path.join(state.rounds_dir(), rid, "round.json")
+        rec = state.load(path)
+        if not isinstance(rec, dict) or "decisions" in rec:
+            continue
+        keys = [key_of(state.root, s) for s in rec.get("sources") or [] if isinstance(s, str) and s]
+        found = [k for k in keys if k in files]
+        rec["decisions"] = found[-1] if found else None
+        state.save(path, rec)
+        named += bool(found)
+    return named
 
 
 def _leave_tree(state, files, message):

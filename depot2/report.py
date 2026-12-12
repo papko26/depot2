@@ -246,9 +246,8 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
         )
     elif kind == "review":
         src.append(t("report.src_since", since=rec["since"]) if rec.get("since") else t("report.src_last10"))
-    for s in rec.get("sources") or []:
-        if "decisions" in s:
-            src.append(t("report.src_decisions", path=s))
+    if rec.get("decisions"):  # the record's own field (a record of before gets it once: migrate.round_decisions)
+        src.append(t("report.src_decisions", path=rec["decisions"]))
     L.append(t("report.sources", list="; ".join(src)))
     if rec.get("cuts"):
         L.append(t("report.cuts", list="; ".join(rec["cuts"])))
