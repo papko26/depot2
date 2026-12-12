@@ -454,13 +454,22 @@ queues of before while they are still there; `migrate` names the file it went by
 
 A depot from before SQLite keeps its state in files: JSON documents (`tracks.json`, `stack.json`, …) and JSONL
 histories beside them. `depot2 migrate` (or the first command that writes) moves them into `depot.sqlite3`: the
-schema steps above run on a copy in a work folder, the whole is loaded into a new database, every document and history
-is read back and compared, and only then does the new database take its place and the files leave the depot's tree
-(one commit in the depot's git, which keeps them; the archives of before become [texts](#texts) too, by the data step
-`tree`). A database of an older schema goes the same way through its export, and the database of before is kept beside
-the new one as `depot.sqlite3-schema-N`. Cut short anywhere, the depot is as it was; no command makes an empty database beside a
-depot's files. `depot2 db export DIR` writes everything the database holds back out as those files (the way back, or
-a text copy for a backup).
+schema steps above run on a copy in a work folder, the whole is loaded into a new database (the archives the steps
+write become its [texts](#texts), never files of the tree), every document and history is read back and compared, and
+only then does the new database take its place. A database of an older schema goes the same way through its export,
+and the database of before is kept beside the new one as `depot.sqlite3-schema-N`. Cut short anywhere, the depot is as
+it was; no command makes an empty database beside a depot's files. `depot2 db export DIR` writes everything the
+database holds back out as those files (the way back, or a text copy for a backup).
+
+One rule decides which file a move takes off the disk, for every move of `migrate` (this one, and the data step `tree`
+below): only a file the depot wrote itself, whose very bytes a commit of its own wrote at its path. The depot makes
+each commit in its git as itself, `depot2 <depot2@localhost>` (author and committer, whatever the caller's git settings
+say), so a person's commit, even of a file at the depot's place, is never one of them. Such files leave in one commit,
+and the line says the depot's git keeps them. Any other file stays where it is, its data in the database, named in one
+line with why: a person's file, one changed since the depot's commit, and every file of a depot with no git — a depot
+with no git keeps every file it had. Once the database is there, a file of before beside it is a copy: nothing waits
+for it, no command reads or takes it, nothing removes it, and `migrate` names one that differs from the database in one
+line (one the same says nothing). To have files of before taken in, lay them in a depot with no database yet.
 
 `migrate.auto: false` keeps every such move a person's: a command that writes then refuses (nothing written, the
 message names `depot2 migrate --dry-run` and `depot2 migrate`) while a migration waits, as a reading waits; only
@@ -1019,10 +1028,10 @@ resolution or a result that is no text (a picture); an executor that reads its s
 for the call, removed when the round ends. Such texts a depot2 of before left in the tree as files come in once, in
 `depot2 migrate` (the data step `tree`, before the step `texts`): each becomes its text (a portrait's `history/vNNNN.md`
 the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and compared byte for
-byte in the transaction that leaves the step's mark. Only then does a file the depot wrote itself leave the tree: one
-whose very bytes the last commit of the depot's git holds (the depot commits exactly the files it writes), in one
-commit, so its git keeps it. Any other file (a person's, never committed; one changed since its commit; every file of a
-depot with no git) stays where it is, its text in the database the same, named in one line. Each data step leaves its
+byte in the transaction that leaves the step's mark. Only then do the files leave the tree, by the one rule of a move
+(above): a file a commit of the depot's own wrote as it is goes, in one commit; any other (a person's, committed by the
+person or never; one changed since; every file of a depot with no git) stays where it is, its text in the database the
+same, named in one line. Each data step leaves its
 mark in the database, and `migrate` counts as pending by the marks alone, never by the disk; a depot born with this
 depot2 has every mark from its start. Once the step has run, a file of the tree at such a place (a person's, one git
 brought back, a move cut short after its commit) is met by `migrate` and `texts sync` alike, by one rule, over one walk
@@ -1131,7 +1140,8 @@ so each export commit is the diff of the writes since the last one; the database
 state's lock, which only the commit takes. The writes to the database since the last export (a resource's revision, a
 text's version) count toward `backup.git.every_commits` beside the commits. The folder holds a `README` that marks it as the
 export's; a folder without one is never written into. To restore from the remote alone: clone it, copy the export's
-files (all but its `README`) to the depot's top, and run `depot2 migrate`, which imports them into a new database.
+files (all but its `README`) to the top of a depot with no database yet, and run `depot2 migrate`, which imports them
+into a new database (the copied files stay, as the rule of a move says).
 
 The depot can push its own git to any remote you add by name (`git -C <state> remote add backup <url>`;
 `backup.git.remote`): after a command, when the remote lacks `backup.git.every_commits` commits, a detached

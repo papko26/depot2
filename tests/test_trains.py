@@ -11,7 +11,7 @@ from helpers import read_state as read_json
 from helpers import write_state as write_json
 from test_tracks import FUTURE, PAST, TracksBase
 
-from depot2 import config, merge, migrate
+from depot2 import config, i18n, merge, migrate
 from depot2.stack import Stack
 from depot2.tracks import Tracks
 from depot2.trains import TrainError, Trains, check_name, parse_slots
@@ -647,14 +647,20 @@ class MigrateTest(TracksBase):
         self.assertEqual(st.read_text(st.path(migrate.ARCHIVE_TRAINS)).encode(), before["trains.json"])
         self.assertEqual(st.read_text(st.path(migrate.ARCHIVE_HISTORY)).encode(), before["trains-history.jsonl"])
         self.assertEqual([h["train"] for h in Trains(self.t.state, self.t.cfg).history()], ["akkaunty", "chitatelskiy"])
-        # a second run changes nothing
-        snap = files_of(self.t.dir)
+        # no git: every file of before stays as it was; a second run changes nothing, and names the copies whose data
+        # the steps changed (beside the database: never read again)
+        self.assertEqual(files_of(self.t.dir), before)
         lines, n = migrate.run(self.t.state, self.t.cfg)
         self.assertEqual(
-            (n, lines),
-            (0, ["миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA]),  # noqa: UP031
+            (n, lines[0]),
+            (0, "миграция данных депо: нечего переносить (схема %d, по trains.json)" % migrate.SCHEMA),  # noqa: UP031
         )
-        self.assertEqual(files_of(self.t.dir), snap)
+        cmd = i18n.command("db export DIR")
+        self.assertIn(i18n.t("migrate.copy_differs", where=st.path("trains.json"), cmd=cmd), lines)
+        self.assertEqual(
+            lines[1:], [i18n.t("migrate.copy_differs", where=ln.split(": ", 1)[0], cmd=cmd) for ln in lines[1:]]
+        )
+        self.assertEqual(files_of(self.t.dir), before)
 
     def test_a_run_cut_short_runs_again_and_the_tool_migrates_first(self):
         old_depot(self.t.state)

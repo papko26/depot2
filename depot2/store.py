@@ -32,12 +32,28 @@ class LockBusy(RuntimeError):
 FSYNC = os.environ.get("DEPOT2_FSYNC", "1") != "0"
 # How long a command waits for the state's lock before it fails.
 LOCK_WAIT_S = 10.0
+# The author and committer of every commit the depot makes in its own git (a command's, migrate's, the backup's
+# export), as depot2 has named them from its start: how its own commits are told from a person's
+# (migrate.depot_written). Set in the commit's environment (depot_env), which no git setting and no GIT_AUTHOR_* or
+# GIT_COMMITTER_* of the caller's overrides.
+DEPOT_EMAIL = "depot2@localhost"
+DEPOT_IDENT = {
+    "GIT_AUTHOR_NAME": "depot2",
+    "GIT_AUTHOR_EMAIL": DEPOT_EMAIL,
+    "GIT_COMMITTER_NAME": "depot2",
+    "GIT_COMMITTER_EMAIL": DEPOT_EMAIL,
+}
 
 
 def _sync(f):
     f.flush()
     if FSYNC:
         os.fsync(f.fileno())
+
+
+def depot_env():
+    """The environment of a commit the depot makes itself: its own name and address (DEPOT_IDENT)."""
+    return {**os.environ, **DEPOT_IDENT}
 
 
 def now_iso():
@@ -358,8 +374,10 @@ class State:
     def is_git(self):
         return os.path.isdir(self.path(".git"))
 
-    def git(self, *args, check=True):
-        return subprocess.run(["git", "-C", self.root, *list(args)], check=check, capture_output=True, text=True)
+    def git(self, *args, check=True, env=None):
+        return subprocess.run(
+            ["git", "-C", self.root, *list(args)], check=check, capture_output=True, text=True, env=env
+        )
 
     def init_git(self):
         os.makedirs(self.root, exist_ok=True)
@@ -401,7 +419,7 @@ class State:
         if not staged:
             self.touched.clear()
             return None
-        self.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
+        self.git("commit", "-q", "-m", message, env=depot_env())
         left = self.git("status", "--porcelain", "--", *rel).stdout.strip()
         if left:
             raise WriteCheckError(t("store.commit_left", left=left))
@@ -471,5 +489,5 @@ class FileState(State):
         self.git("add", "--", *rel)
         if not self.git("diff", "--cached", "--name-only").stdout.strip():
             return None
-        self.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
+        self.git("commit", "-q", "-m", message, env=depot_env())
         return self.git("rev-parse", "HEAD").stdout.strip()

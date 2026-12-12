@@ -1397,14 +1397,13 @@ class ConflictTest(MergeBase):
         self.assertIn("ни его текст, ни его файл не хранят байты, с которыми его добавили", out)
         self.assertEqual(self.entry(301)["status"], "stopped")
 
-    def test_a_resolution_written_before_waits_for_its_pr_across_the_move(self):
-        """A resolution an earlier depot2 left as a file while its PR waits in the queue: migrate makes it a text, and
-        the ride applies the very bytes it was added with.
+    def resolution_of_before(self, git=False):
+        """A resolution an earlier depot2 left as a file while its PR waits in the queue, in a depot whose step `tree`
+        has not run; with git, the depot's own commit of it. → (its index entry, its body).
         """
         import hashlib
 
-        from depot2 import migrate
-        from depot2.store import State
+        from helpers import depot_commit
 
         body = "\ufeffbranch\r\nand main\r\n".encode()
         st = self.t.state
@@ -1413,26 +1412,70 @@ class ConflictTest(MergeBase):
               "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body), "from": "/x", "note": None,
               "added": "2026-12-01T00:00"}  # fmt: skip
         os.makedirs(res.dir, exist_ok=True)
-        with open(res.file_of(it), "wb") as fh:  # the body as an earlier depot2 wrote it: a file, in its git
+        with open(res.file_of(it), "wb") as fh:  # the body as an earlier depot2 wrote it: a file
             fh.write(body)
-        st.init_git()
-        st.git("add", "--", res.file_of(it))
-        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "resolution")
+        if git:
+            depot_commit(st, "resolution")
         with st.transaction():
             res.data["items"].append(it)
             res._save()
         with st.repository.connection(write=True) as db:  # a depot of before: the step `tree` has not run
             db.execute("DELETE FROM metadata WHERE key=?", ("data_step.tree",))
-        self.assertTrue(migrate.pending(State(self.t.dir)))
-        rc, out, err = self.team("migrate")
-        self.assertEqual(rc, 0, out + err)
-        self.assertFalse(os.path.exists(res.file_of(it)))
-        self.assertFalse(os.path.exists(res.dir))  # emptied, taken away
-        self.assertEqual(State(self.t.dir).texts.read(f"{merge.RES_DIR}/{it['key']}").encode(), body)
+        return it, body
+
+    def ride_applies(self, body):
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("a.txt разрешён по готовому разрешению", out)
         self.assertEqual(self.blob("main:a.txt"), body)
+        return err
+
+    def test_a_resolution_written_before_waits_for_its_pr_across_the_move(self):
+        """A depot with no git: migrate makes the file a text and leaves it where it is, named in one line (nothing
+        leaves a disk no git keeps); the ride applies the very bytes it was added with, from the database.
+        """
+        from depot2 import migrate
+        from depot2.i18n import t
+        from depot2.store import State
+
+        it, body = self.resolution_of_before()
+        path = merge.Resolutions(self.t.state).file_of(it)
+        self.assertTrue(migrate.pending(State(self.t.dir)))
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn(t("migrate.stays", where=path, why=t("migrate.stays_no_git")), out)
+        self.assertNotIn(t("migrate.files_left", n=1), out)
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(), body)  # never removed, never changed
+        self.assertEqual(State(self.t.dir).texts.read(f"{merge.RES_DIR}/{it['key']}").encode(), body)
+        self.ride_applies(body)
+        self.assertTrue(os.path.exists(path))
+
+    def test_a_resolution_written_before_the_ride_moves_first(self):
+        """The other order: the ride is the first command that writes, so it migrates first, by the same rule."""
+        from depot2.i18n import t
+
+        it, body = self.resolution_of_before()
+        path = merge.Resolutions(self.t.state).file_of(it)
+        err = self.ride_applies(body)
+        self.assertIn(t("migrate.stays", where=path, why=t("migrate.stays_no_git")), err)
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(), body)
+
+    def test_a_resolution_the_depot_committed_leaves_the_tree_in_the_move(self):
+        """In the depot's git, the depot's own commit of the file: it leaves the tree (that git keeps its bytes)."""
+        from depot2.i18n import t
+        from depot2.store import State
+
+        it, body = self.resolution_of_before(git=True)
+        res = merge.Resolutions(self.t.state)
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn(t("migrate.files_left", n=1), out)
+        self.assertFalse(os.path.exists(res.file_of(it)))
+        self.assertFalse(os.path.exists(res.dir))  # emptied, taken away
+        self.assertEqual(State(self.t.dir).texts.read(f"{merge.RES_DIR}/{it['key']}").encode(), body)
+        self.ride_applies(body)
 
     def test_a_resolutions_path_is_the_repos(self):
         f = os.path.join(self.tmp, "ci.resolved")

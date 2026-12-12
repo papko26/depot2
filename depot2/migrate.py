@@ -1,16 +1,19 @@
 """The depot's data, brought to today's form once: the schema migrations (1 → 6) and the move of a depot's files of
 before into its SQLite database, run by `migrate` or before the first command that writes (cli._migrate_first).
 
-The steps of the schemas read and write the files of before (FileState): a depot of files runs them in place, then its
-files go into the database, each read back and compared before they leave the tree (its git keeps them); a database of
-an older schema is exported to files, brought to today's form there and loaded into a new database that replaces it.
+The steps of the schemas read and write the files of before (FileState), on a copy in a work folder: a depot's files of
+before, or its database's export (an older schema), brought to today's form there and loaded into a new database that
+takes its place, each read back and compared first. A file migrate moved leaves the disk by one rule (take_off): only
+one the depot wrote itself, whose very bytes a commit of its own holds there; any other stays, named in one line, and a
+depot with no git keeps every one. Once the database is there, a file of before beside it is a copy (held), never read
+or taken again.
 
 Then the data steps, each once, each leaving its mark in the database (storage.texts.DATA_STEPS), which `pending` reads
 and never the disk: `tree`, the texts a depot2 of before left in the depot's tree as files (storage.depot_text: a
 round's and a reflection's Markdown, a character's spec and portrait with the versions of its history/, a merge
 resolution that is UTF-8, the archives of before), each becoming its text (storage/texts.py), read back and compared
-byte for byte, before it leaves the tree (the raw streams and a resolution that is not a text stay files); `texts`, the
-files the records and the settings name (textsrc.sources, as `texts sync` takes them).
+byte for byte, before it leaves the tree by the same rule (the raw streams and a resolution that is not a text stay
+files); `texts`, the files the records and the settings name (textsrc.sources, as `texts sync` takes them).
 
 Each step reads the data of one schema and writes the next, with a history row that keeps what it moved; a step that
 has nothing to move says so. A reading never migrates: the web view answers 503 and a reading command says «the depot
@@ -33,10 +36,12 @@ from .modules.railway.cars import transitions as car_transitions
 from .storage.sqlite import READABLE as STORAGE_READABLE
 from .storage.sqlite import SCHEMA_VERSION as STORAGE_SCHEMA
 from .store import (
+    DEPOT_EMAIL,
     FileState,
     append_jsonl,
     atomic_write,
     atomic_write_bytes,
+    depot_env,
     dumps_line,
     json_text,
     now_iso,
@@ -136,7 +141,7 @@ def version_text(state):
     «6, in a database of storage schema 2» while its database is of an older storage schema.
     """
     v = version(state)
-    if legacy(state):
+    if files_to_move(state):
         return t("migrate.in_files", v=v)
     old = db_behind(state)
     if old:
@@ -170,7 +175,7 @@ def steps_due(state):
 
 def pending_schema(state):
     """The schema steps or the move into the database are due (not the data steps: steps_due)."""
-    if legacy(state) or db_behind(state):
+    if files_to_move(state) or db_behind(state):
         return True
     v = version(state)
     return v is not None and v < SCHEMA
@@ -182,18 +187,20 @@ def pending(state):
 
 
 def _exists(state, name):
-    """A document of the state: a file of before in the depot's directory, or in its database."""
+    """A document of the state: in its database once there is one (held: a file of before beside it is a copy), else
+    a file of before in the depot's directory (or a FileState's).
+    """
+    if held(state):
+        return state.path_exists(state.path(name))
     return os.path.isfile(state.path(name)) or state.path_exists(state.path(name))
 
 
 def _head(state, name):
-    """A document's head fields (its `schema`), without reading its records: a file of before (still in the depot's
-    directory, or a FileState's) read whole; the database's from the document's head row.
+    """A document's head fields (its `schema`), without reading its records: the database's from the document's head
+    row once there is one (held); before that, a file of before (in the depot's directory, or a FileState's) read whole.
     """
-    if isinstance(state, FileState) or not state.is_sqlite or os.path.isfile(state.path(name)):
+    if not held(state):
         return read_json(state.path(name))
-    if not state.repository.available():
-        return None
     with state.repository.connection() as db:
         row = db.execute(
             "SELECT c.schema, EXISTS(SELECT 1 FROM record_fields f WHERE f.record_id=r.root_id AND f.name='schema') "
@@ -210,9 +217,23 @@ def _head(state, name):
 STATE_DIRS = ("rounds", "reflections", ".backup", "characters")
 
 
+def held(state):
+    """The depot's state is in its database (a SQLite file is there, of any schema). The files of before still beside it
+    are copies — the move left them (a depot with no git, a person's file), or a person laid them there: never read,
+    taken or removed again (copies_differ names one that differs).
+    """
+    return not isinstance(state, FileState) and state.is_sqlite and state.repository.available()
+
+
+def files_to_move(state):
+    """legacy's files while the depot has no database yet; none once it has one (held)."""
+    return {} if held(state) else legacy(state)
+
+
 def legacy(state):
-    """{key: path}: the state's files of before SQLite still in the depot's directory (the keys the database keeps,
-    storage.managed). A depot that has none is read from its database alone.
+    """{key: path}: the state's files of before SQLite in the depot's directory (the keys the database keeps,
+    storage.managed). A depot that has none is read from its database alone; one with its database reads them never
+    (held).
     """
     from .storage import managed
 
@@ -295,10 +316,10 @@ def _counts(items):
     return {"docs": len(items) - len(streams), "streams": len(streams), "rows": sum(len(v) for v in streams)}
 
 
-def _load_checked(items, db_path, texts_from=None):
-    """A new database at db_path with the items in it, each read back and compared, and the texts of an export in the
-    folder texts_from, written out again and compared byte for byte with its files; on any difference it is removed
-    and the move refused.
+def _load_checked(items, db_path, texts_from=None, tree=None, cfg=None):
+    """A new database at db_path with the items in it, each read back and compared, the texts of an export in the
+    folder texts_from, written out again and compared byte for byte with its files, and the texts of tree ({key: path},
+    the archives the steps wrote) by load_tree; on any difference it is removed and the move refused.
     """
     from .storage import SQLiteRepository
     from .storage import texts as texts_
@@ -327,6 +348,8 @@ def _load_checked(items, db_path, texts_from=None):
                             same = f.read() == data
                     if not same:
                         raise MigrateError(t("migrate.err.read_back", name=rel))
+        if tree:
+            load_tree(repo, cfg, tree)
         repo.check()
         repo.enable_wal()
     except BaseException:
@@ -617,16 +640,15 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     files (tree_files) come into the database, read back and compared (load_tree) in the transaction that leaves the
     step's mark, and a record's brief kept by a full path of such a place (a brief of before) names its key, by the one
     rule asked of every brief the records keep (briefs.rekey: key_of; a text the database already holds too), as a
-    round's record of before names its decisions file in a field of its own (round_decisions); only then does a file
-    the depot wrote itself leave the tree (depot_written: its git's last commit holds those very bytes), one commit in
-    that git. Any other file stays, its text in the database the same, named in one line. `pending` reads the mark,
-    never the disk. Once it has run, a file of the tree where a text of the depot is kept (a person's, one git brought
-    back, a move cut short after its commit) is met as `texts sync` meets it (_tree_met), and stays. planned: the
-    schema steps above are not on the disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
+    round's record of before names its decisions file in a field of its own (round_decisions); only then do the files
+    leave the tree by the one rule (take_off): one the depot wrote itself goes, one commit in its git; any other stays,
+    its text in the database the same, named in one line. `pending` reads the mark, never the disk. Once it has run, a
+    file of the tree where a text of the depot is kept (a person's, one git brought back, a move cut short after its
+    commit) is met as `texts sync` meets it (_tree_met), and stays. planned: the schema steps above are not on the disk
+    yet (a dry run): it only counts. Returns (lines, whether it wrote).
     """
     from .storage import portrait_version
     from .storage import texts as texts_
-    from .storage.repository import tree_order
 
     repo = state.repository
     ready = not planned and state.is_sqlite and repo.available()  # no database: nothing to hold them yet
@@ -645,8 +667,7 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     if not ready:
         return [], False
     _queue_idle(state)
-    leave = depot_written(state, files)  # the one rule of what migrate takes off the disk
-    stay = [t("migrate.tree_stays", where=files[k]) for k in sorted(files, key=tree_order) if k not in leave]
+    leave, stay = take_off(state, files)
     if dry_run:
         return [said, *stay], False
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
@@ -780,41 +801,63 @@ def record_keys(state):
 
 
 def depot_written(state, files):
-    """{key: path} of the files (files: {key: path}) the depot wrote itself, checked with its record of them: the last
-    commit of the depot's git holds each one's very bytes (State.commit commits exactly what the depot writes, never
-    a person's file). The one rule of a text's file migrate may take off the disk: git keeps what leaves. A file with
-    no such record stays — a person's (never committed), one changed since its commit, a link, any file of a depot
-    with no git or no commit yet.
+    """{key: path} of the files (files: {key: path}) the depot wrote itself: a commit of its own (its author, store.
+    DEPOT_EMAIL) in its git's history wrote each one's very bytes at its path. Any other file is not — a person's, even
+    one the person committed; one changed since; a link; every file of a depot with no git.
     """
     if not files or not state.is_git():
-        return {}
-    tree = state.git("ls-tree", "-r", "-z", "--full-tree", "HEAD", check=False)
-    if tree.returncode:
         return {}
     form = state.git("rev-parse", "--show-object-format", check=False).stdout.strip() or "sha1"
     if form not in ("sha1", "sha256"):
         return {}
-    blobs = {}
-    for row in tree.stdout.split("\0"):
-        meta, _, rel = row.partition("\t")
-        mode, kind, oid = [*meta.split(), "", "", ""][:3]
-        if kind == "blob" and mode != "120000":  # a link's blob is its target's name, not the bytes read through it
-            blobs[rel] = oid
+    rels = {k: os.path.relpath(p, state.root).replace(os.sep, "/") for k, p in files.items()}
+    tops = sorted({r.split("/", 1)[0] for r in rels.values()})  # the walk of the log: the folders asked of it alone
+    log = state.git(
+        "--literal-pathspecs", "log", "-z", "--raw", "--no-renames", "--no-abbrev", "-F", f"--author=<{DEPOT_EMAIL}>",
+        "--format=%x01%ae", "HEAD", "--", *tops, check=False,
+    )  # fmt: skip
+    if log.returncode:  # no commit yet
+        return {}
+    wrote = {}  # path → the blobs the depot's commits wrote there
+    for commit in log.stdout.split("\x01")[1:]:
+        email, _, raw = commit.partition("\0")
+        if email != DEPOT_EMAIL:
+            continue
+        parts = raw.split("\0")
+        for meta, rel in zip(parts[::2], parts[1::2], strict=False):
+            fields = meta.strip().lstrip(":").split()  # src mode, dst mode, src blob, dst blob, status
+            if len(fields) == 5 and fields[1] != "120000":  # a link's blob is its target's name, not the bytes read
+                wrote.setdefault(rel, set()).add(fields[3])
     out = {}
     for key, p in files.items():
-        oid = blobs.get(os.path.relpath(p, state.root).replace(os.sep, "/"))
-        if oid is None or os.path.islink(p):
+        blobs = wrote.get(rels[key])
+        if not blobs or os.path.islink(p):
             continue
         with open(p, "rb") as f:
             data = f.read()
-        if hashlib.new(form, b"blob %d\0" % len(data) + data).hexdigest() == oid:
+        if hashlib.new(form, b"blob %d\0" % len(data) + data).hexdigest() in blobs:
             out[key] = p
     return out
 
 
+def take_off(state, files):
+    """The one rule of a file migrate takes off the disk, for each step that moves files into the database (the move of
+    the files of before, the step `tree`); files: {key: path}, every one the database now holds, read back and
+    compared. Only a file the depot wrote itself goes (depot_written): its git keeps those very bytes. Any other stays
+    where it is, named in one line with why (no git; no commit of the depot's holds it so). → ({key: path} that go,
+    the lines).
+    """
+    from .storage.repository import tree_order
+
+    leave = depot_written(state, files)
+    why = t("migrate.stays_not_depot") if state.is_git() else t("migrate.stays_no_git")
+    stay = [t("migrate.stays", where=files[k], why=why) for k in sorted(files, key=tree_order) if k not in leave]
+    return leave, ([t("migrate.files_left", n=len(leave))] if leave else []) + stay
+
+
 def _leave_tree(state, files, message):
-    """The tree's files the database holds and the depot's git keeps (files: {key: path}, depot_written's) leave it:
-    unlinked, the folders they leave empty taken away, one commit in the depot's git.
+    """The files take_off lets go (files: {key: path}) leave the tree: unlinked, the folders they leave empty taken
+    away, one commit in the depot's git (with what the move touched).
     """
     for p in files.values():
         os.unlink(p)
@@ -868,43 +911,24 @@ def _queue_idle(state):
 def _run_schemas(state, cfg, dry_run=False, names=None):
     """The schemas' steps and the move into the database (`run`'s first part).
 
-    One way for every depot: its database (if any) exported to a work folder, its files of before laid beside them,
-    the steps run there, the whole loaded into a new database, read back and compared, which then takes the old one's
-    place (kept beside it as depot.sqlite3-schema-N); only then do the files leave the depot's tree (its git keeps
-    them). Cut short anywhere, the depot is as it was; a file the database already holds the same is a leftover of
-    such a cut and simply goes.
+    One way for every depot: its database (if any) exported to a work folder, or, with none yet, its files of before
+    laid there; the steps run there, the whole loaded into a new database (the archives the steps write as its texts),
+    read back and compared, which then takes the old one's place (kept beside it as depot.sqlite3-schema-N). Only then
+    do the files of before leave the tree, by the one rule (take_off): a file the depot wrote itself goes; any other
+    stays, named. Cut short anywhere, the depot is as it was. Once the database is there, a file of before beside it is
+    a copy (held): never laid over its export, read or taken again; one that differs from it is named (copies_differ).
     """
-    files = legacy(state)
+    found = legacy(state)
+    has_db = held(state)
+    files, copies = ({}, found) if has_db else (found, {})
     v, by = version_of(state)
     behind = db_behind(state)
+    differ = copies_differ(state, copies)
     if not files and (v is None or v >= SCHEMA) and not behind:
-        return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data")], 0
+        return [t("migrate.nothing", v=v, file=by) if v is not None else t("migrate.nothing_no_data"), *differ], 0
     if not state.is_sqlite:
         raise MigrateError(t("migrate.err.not_sqlite"))
     _queue_idle(state)
-    has_db = state.repository.available()
-    if has_db and files:
-        left = _texts_held(state, files)
-        for key, path in files.items():
-            if key in left or not state.repository.exists(key):
-                continue
-            mine = read_jsonl(path) if key.endswith(".jsonl") else read_json(path)
-            theirs = state.repository.records(key) if key.endswith(".jsonl") else state.repository.read(key)
-            from .storage.rows import equivalent
-
-            if not equivalent(mine, theirs):
-                raise MigrateError(t("migrate.err.both_differ", name=key))
-            left[key] = path
-        if left and not dry_run:  # a move cut short after the database took its place: the files only go
-            for p in left.values():
-                os.unlink(p)
-            _prune_texts(state)
-            _commit_files(state, sorted(left.values()), "team: migrate: the files the database holds left the tree")
-        files = {k: p for k, p in files.items() if k not in left}
-        v, by = version_of(state)
-        if not files and (v is None or v >= SCHEMA) and not behind:
-            return [t("migrate.nothing", v=v, file=by)], 1 if left else 0
-    v_db = version_of(_DatabaseOnly(state))[0] if has_db else None
     work = tempfile.mkdtemp(prefix="depot2-migrate-")
     try:
         if has_db:
@@ -916,107 +940,90 @@ def _run_schemas(state, cfg, dry_run=False, names=None):
         db_name = os.path.basename(state.database_path)
         for name in os.listdir(state.root):  # the files beside the state the steps read too (the archives of before)
             p = os.path.join(state.root, name)
-            skip = name.startswith((db_name, ".sqlite-import-", ".lock")) or os.path.exists(os.path.join(work, name))
-            if os.path.isfile(p) and not skip:
+            skip = name.startswith((db_name, ".sqlite-import-", ".lock")) or name in copies
+            if os.path.isfile(p) and not skip and not os.path.exists(os.path.join(work, name)):
                 shutil.copy2(p, os.path.join(work, name))
         fs = FileState(work)
         L, _n = steps(fs, cfg, dry_run, names)
-        items = _items(legacy(fs))
+        moved = legacy(fs)
+        items = _items(moved)
         db = os.path.relpath(state.database_path, state.root)
         if files:
             L.append(t("migrate.import_head", db=db, **_counts(items)))
         if behind:
             what = ", ".join(t(f"migrate.storage_{n}") for n in range(behind + 1, STORAGE_SCHEMA + 1))
             L.append(t("migrate.db_schema", db=db, old=behind, new=STORAGE_SCHEMA, what=what, **_counts(items)))
+        from .storage import depot_text
         from .storage.texts import counts as text_counts
 
         n_texts, n_versions = text_counts(work)
         if n_texts:
             L.append(t("migrate.texts", db=db, n=n_texts, versions=n_versions))
+        leave, stay = take_off(state, files)
         if dry_run:
-            return [t("migrate.dry_run"), *L], 1
-        tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
-        _load_checked(items, tmp, work)
-        moved = set(legacy(fs))
-        for d, _dirs, names_ in os.walk(work):  # what the steps wrote beside the state (the archives): files in git
+            return [t("migrate.dry_run"), *L, *stay, *differ], 1
+        wrote = {}  # what the steps wrote beside the state: the archives, texts of the new database, never the tree's
+        for d, _dirs, names_ in os.walk(work):
             for name in names_:
-                p = os.path.join(d, name)
-                rel = os.path.relpath(p, work)
-                if rel.replace(os.sep, "/") in moved or os.path.exists(state.path(rel)):
-                    continue
-                os.makedirs(os.path.dirname(state.path(rel)), exist_ok=True)
-                shutil.copy2(p, state.path(rel))
-                state.touch(state.path(rel))
+                rel = os.path.relpath(os.path.join(d, name), work).replace(os.sep, "/")
+                if rel not in moved and not os.path.exists(state.path(*rel.split("/"))):
+                    wrote[rel] = os.path.join(d, name)
+        archives = {k: p for k, p in wrote.items() if depot_text(k)}
+        tmp = os.path.join(os.path.dirname(state.database_path), ".sqlite-import-%d" % os.getpid())  # noqa: UP031
+        _load_checked(items, tmp, work, archives, cfg)
+        for rel in sorted(set(wrote) - set(archives)):  # none a step writes today; kept a file, as it was written
+            os.makedirs(os.path.dirname(state.path(rel)), exist_ok=True)
+            shutil.copy2(wrote[rel], state.path(rel))
+            state.touch(state.path(rel))
         if has_db:
-            kept = state.database_path + "-schema-%s" % (v_db or 0) + ("-storage-%d" % behind if behind else "")  # noqa: UP031
+            kept = state.database_path + "-schema-%s" % (v or 0) + ("-storage-%d" % behind if behind else "")  # noqa: UP031
             _quiet(state.database_path)
             os.replace(state.database_path, kept)
             L.append(t("migrate.db_kept", kept=os.path.basename(kept)))
         os.replace(tmp, state.database_path)
-        gone = sorted(files.values())
-        for p in gone:
-            os.unlink(p)
-        _prune_texts(state)
         if files:
             L.append(t("migrate.import_checked"))
-        for p in gone:
-            state.touch(p)
-        _commit_files(state, gone, f"team: migrate the depot to schema {SCHEMA}, its state in {db}")
-        return L, 1
+        _leave_tree(state, leave, f"team: migrate the depot to schema {SCHEMA}, its state in {db}")
+        return [*L, *stay, *differ], 1
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _prune_texts(state):
-    """The texts' export folders in the depot's top, emptied by the move, taken away."""
-    from .storage.texts import EXPORT_BODIES, EXPORT_VERSIONS
-
-    for top in (EXPORT_BODIES, EXPORT_VERSIONS):
-        for d, _dirs, _names in os.walk(state.path(top), topdown=False):
-            with contextlib.suppress(OSError):  # a folder something else still holds stays
-                os.rmdir(d)
-
-
-def _texts_held(state, files):
-    """{key: path} of the texts' export files laid in the depot's top that its database holds the same (a restore cut
-    short after the database took its place: they only go); none when the database keeps no text (they are what it
-    takes). Any other difference is refused: two truths, a person chooses.
+def copies_differ(state, copies):
+    """The lines of the files of before beside the database (copies: {key: path}; held: never read, taken or removed)
+    that differ from what it holds at their key, or that it holds nothing at — a person's file, an older copy, one a
+    step of migrate changed. One the same says nothing.
     """
-    from .storage.texts import export_items, is_export_key
+    if not copies:
+        return []
+    from .storage import texts as texts_
+    from .storage.rows import equivalent
 
-    mine = {k: p for k, p in files.items() if is_export_key(k)}
-    if not mine:
-        return {}
-    with state.repository.snapshot():
-        theirs = {k: (v.encode("utf-8") if isinstance(v, str) else v) for k, v in export_items(state.repository)}
-    if not theirs:
-        return {}
-    for key, path in sorted(mine.items()):
-        with open(path, "rb") as f:
-            if f.read() != theirs.get(key):
-                raise MigrateError(t("migrate.err.both_differ", name=key))
-    return mine
-
-
-class _DatabaseOnly:
-    """A state seen through its database alone (the files of before beside it left out): its schema."""
-
-    is_sqlite = True
-
-    def __init__(self, state) -> None:
-        self._state = state
-        self.repository = state.repository
-
-    def path(self, *parts):
-        return os.path.join(self._state.root, ".database-only", *parts)
-
-    def path_exists(self, path):
-        return self._state.path_exists(self._state.path(os.path.basename(path)))
+    repo, out, exported = state.repository, [], None
+    with repo.snapshot():
+        for key, path in sorted(copies.items()):
+            try:
+                if texts_.is_export_key(key):
+                    if exported is None:
+                        exported = {
+                            k: v.encode("utf-8") if isinstance(v, str) else v for k, v in texts_.export_items(repo)
+                        }
+                    with open(path, "rb") as f:
+                        same = f.read() == exported.get(key)
+                elif key.endswith(".jsonl"):
+                    same = repo.exists(key) and equivalent(read_jsonl(path), repo.records(key))
+                else:
+                    same = repo.exists(key) and equivalent(read_json(path), repo.read(key))
+            except (OSError, ValueError):  # unreadable, or no JSON: not what the database holds
+                same = False
+            if not same:
+                out.append(t("migrate.copy_differs", where=path, cmd=i18n.command("db export DIR")))
+    return out
 
 
 def _commit_files(state, gone, message):
-    """The depot's git: the files that left staged as removed, the archives the steps wrote added, the database's
-    names in .gitignore; one commit.
+    """The depot's git: the files that left staged as removed, what the move touched added, the database's names in
+    .gitignore; one commit, the depot's own (store.depot_env).
     """
     if not state.is_git():
         state.touched.clear()
@@ -1031,7 +1038,7 @@ def _commit_files(state, gone, message):
         state.git("rm", "-q", "--cached", "--ignore-unmatch", "--", *tracked_gone)
     state.touched.clear()
     if state.git("diff", "--cached", "--name-only").stdout.strip():
-        state.git("-c", "user.name=depot2", "-c", "user.email=depot2@localhost", "commit", "-q", "-m", message)
+        state.git("commit", "-q", "-m", message, env=depot_env())
 
 
 def steps(state, cfg, dry_run=False, names=None):

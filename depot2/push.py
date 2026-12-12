@@ -158,10 +158,10 @@ def scan_argv(state, g, key="scan_args", d=""):
 # --- git, read-only ---------------------------------------------------------------------------
 
 
-def _git(state, *args):
+def _git(state, *args, env=None):
     try:
         return subprocess.run(  # noqa: PLW1510
-            ["git", "-C", state.root, *list(args)], stdin=subprocess.DEVNULL, capture_output=True, text=True
+            ["git", "-C", state.root, *list(args)], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env
         )
     except FileNotFoundError:
         raise PushError(t("push.no_git"), "git")  # noqa: B904
@@ -302,10 +302,9 @@ def commit_export(state, folder, message, wait_s):
     """The export's folder committed, alone (`git commit -- <folder>`: whatever else is staged stays out), under the
     state's lock, as a command's commit is. → the new commit, or None: the folder is as HEAD holds it.
     """
-    from .store import LockBusy
+    from .store import LockBusy, depot_env
 
     rel = os.path.relpath(folder, state.root)
-    author = ("-c", "user.name=depot2", "-c", "user.email=depot2@localhost")
     try:
         with state.lock(wait_s=wait_s, database=False):
             p = _git(state, "add", "-A", "--", rel)
@@ -313,7 +312,7 @@ def commit_export(state, folder, message, wait_s):
                 raise PushError(t("push.export_git", step="add", code=p.returncode), "export", p.stderr[-500:])
             if _git(state, "diff", "--cached", "--quiet", "--", rel).returncode == 0:
                 return None
-            p = _git(state, *author, "commit", "-q", "-m", message, "--", rel)
+            p = _git(state, "commit", "-q", "-m", message, "--", rel, env=depot_env())
             if p.returncode != 0:
                 _git(state, "reset", "-q", "--", rel)  # nothing of it stays staged for a command's commit to take
                 raise PushError(t("push.export_git", step="commit", code=p.returncode), "export", p.stderr[-500:])

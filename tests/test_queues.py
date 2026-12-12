@@ -4,9 +4,10 @@ todo — that the data migration makes tracks of the same name (schema 5 → 6, 
 
 import json
 import os
+from pathlib import Path
 from unittest import mock
 
-from helpers import TempState, append_history, remove_state, slurp, to_files
+from helpers import TempState, append_history, depot_commit, remove_state, slurp, to_files
 from helpers import read_history as read_jsonl
 from helpers import read_state as read_json
 from helpers import write_state as write_json
@@ -15,6 +16,7 @@ from test_extras import Base
 from depot2 import migrate, queues
 from depot2.queues import ROWS
 from depot2.stack import Stack, StackError
+from depot2.store import State
 from depot2.tracks import SCHEMA, Tracks
 from depot2.trains import Trains
 from depot2.tstack import TeamStack
@@ -562,7 +564,8 @@ class QueuesToTracksTest(QBase):
         }
         self.assertEqual(self.team("agents", "settle")[0], 0)  # a command that writes migrates first
         cars = slurp(self.t.state.path("tracks.json"))
-        for f, text in keep.items():  # the cars are written, the files of before are back: the run was cut short
+        to_files(self.t.state)  # a depot of files whose run was cut short: the cars written, the files of before back
+        for f, text in keep.items():
             write(self.t.dir, f, text)
         at_schema(self.t.state, 5)
         rc, out, err = self.team("migrate")
@@ -594,20 +597,62 @@ class QueuesToTracksTest(QBase):
 
 class QueuesOnlyTest(QBase):
     def test_a_depot_that_kept_only_the_queues_migrates_too(self):
-        """No trains.json (no track, no train ever written): the queue files alone make the step due. The depot's git
-        keeps the archive the step writes, so it leaves the tree for the database.
+        """No trains.json (no track, no train ever written): the queue files alone make the step due, in a depot with
+        no git, whichever command meets them first. The archive the step writes is a text of the database, never a
+        file of the tree: nothing of the move stays there to name.
         """
-        self.t.state.init_git()
-        old_queue(self.t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
-        self.assertFalse(self.t.state.path_exists(self.t.state.path("trains.json")))
-        self.assertTrue(migrate.pending(self.t.state))
-        rc, _out, err = self.team("agents", "settle")  # a command that writes migrates first
-        self.assertEqual(rc, 0, err)
-        self.assertIn("todo: записей 1 — открытые 1 → вагоны нового трека «todo»", err)
-        self.assertEqual(Tracks(self.t.state, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
-        self.assertFalse(migrate.pending(self.t.state))
-        self.assertTrue(self.t.state.path_exists(self.t.state.path("todo-v5.json")))  # a text of the database
-        self.assertFalse(os.path.exists(self.t.state.path("todo-v5.json")))
+        from depot2.i18n import t
+
+        for first, then in ((("agents", "settle"), ("migrate",)), (("migrate",), ("agents", "settle"))):
+            with self.subTest(first=first):
+                self.t.close()
+                self.t = TempState()
+                st = self.t.state
+                old_queue(st, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
+                self.assertFalse(st.path_exists(st.path("trains.json")))
+                self.assertTrue(migrate.pending(st))
+                rc, out, err = self.team(*first)  # `agents settle` writes: it migrates first
+                self.assertEqual(rc, 0, err)
+                self.assertIn("todo: записей 1 — открытые 1 → вагоны нового трека «todo»", out + err)
+                self.assertEqual(Tracks(st, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
+                self.assertFalse(migrate.pending(st))
+                self.assertTrue(st.path_exists(st.path("todo-v5.json")))  # a text of the database
+                for f in ("todo.json", "todo-history.jsonl", "todo-v5.json", "todo-history-v5.jsonl"):
+                    self.assertFalse(os.path.exists(st.path(f)), f)  # the database's queue: no file, then or now
+                self.assertNotIn(t("migrate.stays_no_git"), out + err)  # nothing of the move in the tree to name
+                rc, out, err = self.team(*then)
+                self.assertEqual(rc, 0, err)
+                self.assertNotIn("todo", out + err)  # nothing waits, nothing to say
+
+    def test_a_depot_of_files_with_only_the_queues_keeps_them_with_no_git(self):
+        """The queues of before as files, in a depot with no git: they come into the database, and stay where they are,
+        each named in one line; the archive is a text of the database. One rule for both: nothing leaves a disk no git
+        keeps, and nothing of the move lands in the tree. Whichever command meets them first.
+        """
+        from depot2.i18n import t
+
+        for first, then in ((("agents", "settle"), ("migrate",)), (("migrate",), ("agents", "settle"))):
+            with self.subTest(first=first):
+                self.t.close()
+                self.t = TempState()
+                st = self.t.state
+                old_queue(st, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
+                to_files(st)
+                before = {f: Path(st.path(f)).read_bytes() for f in ("todo.json", "todo-history.jsonl")}
+                rc, out, err = self.team(*first)
+                self.assertEqual(rc, 0, err)
+                why = t("migrate.stays_no_git")
+                for f, text in before.items():
+                    self.assertIn(t("migrate.stays", where=st.path(f), why=why), out + err)
+                    self.assertEqual(Path(st.path(f)).read_bytes(), text)  # never removed, never changed
+                self.assertTrue(st.path_exists(st.path("todo-v5.json")))
+                self.assertFalse(os.path.exists(st.path("todo-v5.json")))
+                self.assertFalse(migrate.pending(st))
+                self.assertEqual(Tracks(st, self.t.cfg).car("tr-0001:1")[1]["from"], ["td-0001"])
+                rc, out, err = self.team(*then)
+                self.assertEqual(rc, 0, err)
+                self.assertNotIn(t("migrate.stays_no_git"), out + err)  # said once, by the move
+                self.assertEqual(len(Tracks(State(self.t.dir), self.t.cfg).tracks()), 1)  # never taken twice
 
 
 class SchemaByFileTest(QBase):
@@ -701,8 +746,7 @@ class QueuesToTracksGitTest(QBase):
         old_queue(st, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         at_schema(st, 5)
         to_files(st)  # a depot of before: its state in files, in its git
-        st.git("add", "--", ".")
-        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "schema 5")
+        depot_commit(st, "schema 5")
         head = st.git("rev-parse", "HEAD").stdout
 
         def files():
@@ -751,8 +795,7 @@ class QueuesToTracksGitTest(QBase):
         old_queue(t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         at_schema(t.state, 5)
         to_files(t.state)
-        t.state.git("add", "--", ".")
-        t.state.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "schema 5")
+        depot_commit(t.state, "schema 5")
         _lines, n = migrate.run(t.state, t.cfg)
         t.state.commit("team: migrate the depot to schema 6")
         self.assertEqual(n, 1)

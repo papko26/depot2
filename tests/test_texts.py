@@ -16,8 +16,9 @@ from pathlib import Path
 
 import helpers  # noqa: F401  (the test environment: no fsync, no backup, the Russian catalog)
 
-from depot2 import config, migrate, push
+from depot2 import config, i18n, migrate, push
 from depot2.cli import main
+from depot2.i18n import t
 from depot2.storage import texts as texts_
 from depot2.storage.index import rebuild
 from depot2.storage.remote import RemoteRepository
@@ -363,8 +364,11 @@ class ExportTest(_Filled):
         self.assertIn("4", said)
         st = State(other)
         self.assertFalse(migrate.pending(st))
-        self.assertFalse(os.path.exists(os.path.join(other, "texts.json")))
-        self.assertFalse(os.path.exists(os.path.join(other, "texts")))
+        heads = os.path.join(other, "texts.json")  # no git: the export's files stay where they were laid, named
+        self.assertIn(t("migrate.stays", where=heads, why=t("migrate.stays_no_git")), said)
+        self.assertTrue(os.path.exists(heads) and os.path.isdir(os.path.join(other, "texts")))
+        said, _ = self.cli("migrate", root=other)
+        self.assertNotIn(heads, said)  # copies the database holds the same: nothing to say
         self.assertEqual(self.all_versions(st.repository), before)
         self.assertEqual(st.repository.check(), "ok")
         fts_ok(st.repository)
@@ -404,7 +408,10 @@ class ExportTest(_Filled):
         self.assertEqual(texts_.export_path("rounds/r1/x.md", 3, False), "texts-versions/rounds/r1/x.md/0003")
         self.assertEqual(len(texts_.export_path("a.md", 1, False).rsplit("/", 1)[1]), texts_.EXPORT_VERSION_DIGITS)
 
-    def test_a_restore_that_differs_from_the_database_is_refused(self):
+    def test_a_restore_laid_beside_a_database_is_a_copy_named_and_never_read(self):
+        """The export's files laid beside a database that holds other texts: copies, never read or taken over the
+        database's; migrate names each that differs in one line, and leaves it.
+        """
         self.fill()
         out = os.path.join(self.files, "export")
         self.cli("db", "export", out)
@@ -412,9 +419,14 @@ class ExportTest(_Filled):
         for name in ("texts.json", "texts", "texts-versions"):
             src = os.path.join(out, name)
             (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(self.dir, name))
-        with self.state.lock(database=False), self.assertRaisesRegex(migrate.MigrateError, "texts"):
-            migrate.run(self.state, self.cfg)
+        report = os.path.join(self.dir, "texts", "rounds", "r1", "report.md")
+        with self.state.lock(database=False):
+            lines, n = migrate.run(self.state, self.cfg)
+        self.assertEqual(n, 0)
+        self.assertIn(t("migrate.copy_differs", where=report, cmd=i18n.command("db export DIR")), lines)
+        self.assertTrue(os.path.exists(report))
         self.assertEqual(self.texts.read("rounds/r1/report.md"), "# Отчёт\n\nдругое\n")
+        self.assertFalse(migrate.pending(self.state))
 
     def test_the_push_export_writes_the_bodies_as_bytes_and_counts_the_versions(self):
         self.fill()

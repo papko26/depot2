@@ -78,6 +78,17 @@ def to_files(state):
         os.remove(p)
 
 
+def depot_commit(state, message):
+    """Everything in the depot's tree committed as the depot commits what it writes, as itself (store.depot_env): the
+    git of a depot2 of before.
+    """
+    from depot2.store import depot_env
+
+    state.init_git()
+    state.git("add", "--", ".")
+    state.git("commit", "-q", "-m", message, env=depot_env())
+
+
 def read_history(path):
     state = state_for(path)
     if state and state.text_key(path):  # an archive's history of before: a text of the database

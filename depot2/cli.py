@@ -1995,7 +1995,7 @@ def cmd_migrate(state, cfg, a):
             lines = [t("migrate.dry_run"), *lines]
         if n and not a.dry_run:
             state.commit("team: migrate the depot to schema %d" % migrate.SCHEMA)  # noqa: UP031
-    if a.dry_run and migrate.legacy(state):  # the spend reads the files' data only once they are in the database
+    if a.dry_run and migrate.files_to_move(state):  # the spend reads the files' data only once they are in the database
         print("\n".join(lines))
         return 0
     with state.lock() if not a.dry_run else contextlib.nullcontext():

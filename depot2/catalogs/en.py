@@ -292,7 +292,7 @@ MESSAGES = {
     "migrate.nothing": "depot data migration: nothing to move (schema {v}, by {file})",
     "migrate.nothing_no_data": "depot data migration: nothing to move (no trains.json, tracks.json or queue of before: no data with a schema yet)",
     "migrate.import_head": "the state's files → the database ({db}): {docs} documents, {streams} histories ({rows} rows)",
-    "migrate.import_checked": "each read back from the database and compared: the same; the files left the depot's tree (its git keeps them)",
+    "migrate.import_checked": "each read back from the database and compared: the same",
     "migrate.in_tree": "{v}, its texts still files in the depot's tree",
     "migrate.in_files": "{v}, in files (before SQLite)",
     "migrate.db_kept": "the database of before is kept beside the new one as {kept} (out of git)",
@@ -309,9 +309,16 @@ MESSAGES = {
     "migrate.tree_met": (
         "files of the depot's tree where its texts are kept, met as `texts sync` meets them: {n} came in"
     ),
-    "migrate.tree_stays": (
-        "the file {where} stays in the tree, its text in the database the same: the depot's git does not hold it so "
-        "(a person's, changed since its commit, or no git), and only a file the depot wrote leaves"
+    "migrate.stays": "the file {where} stays where it is, its data in the database: {why}",
+    "migrate.stays_no_git": "the depot has no git, and nothing leaves its disk",
+    "migrate.stays_not_depot": (
+        "no commit the depot made itself holds these bytes there (a person's file, or one changed since), and only "
+        "such a file leaves"
+    ),
+    "migrate.files_left": "files the depot wrote itself leave its tree, one commit (its git keeps their bytes): {n}",
+    "migrate.copy_differs": (
+        "{where}: a file of before beside the database, which holds other data there or none: the database is read, "
+        "the file stays and nothing reads it; `{cmd}` writes out what the database holds"
     ),
     "migrate.tree_texts": (
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "
@@ -418,9 +425,6 @@ MESSAGES = {
     "migrate.err.not_text": (
         "{name} is not a text ({why}), yet it lies where the database keeps one: no command would read it ({n} such); "
         "move it out of the depot, or make it a text; nothing written"
-    ),
-    "migrate.err.both_differ": (
-        "both the database and the file {name} hold it, and not the same: move one away by hand; nothing written"
     ),
     # --- the board (board.py) ---
     "migrate.spend_head": (

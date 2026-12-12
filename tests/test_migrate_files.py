@@ -12,11 +12,12 @@ import sqlite3
 import tempfile
 from unittest import mock
 
-from helpers import TempState, to_files
+from helpers import TempState, depot_commit, to_files
 from test_extras import Base
 from test_queues import at_schema, entry, old_queue
 
-from depot2 import config, migrate
+from depot2 import config, i18n, migrate
+from depot2.i18n import t
 from depot2.stack import Stack
 from depot2.storage.sqlite import SCHEMA_VERSION as STORAGE
 from depot2.storage.texts import NotText, file_text
@@ -57,9 +58,7 @@ class MoveTest(FilesBase):
         self.assertIn("tracks.json", self.files)
         self.assertIn("ledger.jsonl", self.files)
         self.assertTrue(migrate.pending(st))
-        st.init_git()
-        st.git("add", "--", ".")
-        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "files")
+        depot_commit(st, "files")
         # a reading waits and makes nothing; a dry run says what would move and writes nothing
         self.assertEqual(self.team("tracks")[0], 1)
         rc, out, err = self.team("migrate", "--dry-run")
@@ -97,7 +96,11 @@ class MoveTest(FilesBase):
         rc, _out, err = self.team("tracks", "add", "--title", "вторая тема")
         self.assertEqual(rc, 0, err)
         self.assertIn("depot.sqlite3", err)  # migrated first, then written
-        self.assertEqual(migrate.legacy(st), {})
+        self.assertEqual(migrate.files_to_move(st), {})  # the database holds them: nothing waits
+        self.assertEqual(values_of(migrate.legacy(st)), self.values)  # no git: every file stays as it was, named
+        for p in self.files.values():
+            self.assertIn(t("migrate.stays", where=p, why=t("migrate.stays_no_git")), err)
+        self.assertNotIn(t("migrate.files_left", n=len(self.files)).rsplit(":", 1)[0], err)
         titles = [t["title"] for t in State(self.t.dir).repository.read("tracks")["tracks"]]
         self.assertEqual(titles, ["одна тема", "вторая тема"])
 
@@ -113,31 +116,40 @@ class MoveTest(FilesBase):
         self.assertEqual(rc, 1)  # a reading waits, as without the switch
         rc, _out, err = self.team("--set", "migrate.auto=false", "migrate")
         self.assertEqual(rc, 0, err)
-        self.assertEqual(migrate.legacy(st), {})
+        self.assertEqual(migrate.files_to_move(st), {})
         rc, _out, err = self.team("--set", "migrate.auto=false", "tracks", "add", "--title", "вторая тема")
         self.assertEqual(rc, 0, err)
         titles = [t["title"] for t in State(self.t.dir).repository.read("tracks")["tracks"]]
         self.assertEqual(titles, ["одна тема", "вторая тема"])
 
-    def test_a_file_the_database_holds_the_same_goes_and_another_is_refused(self):
+    def test_a_file_of_before_beside_the_database_is_a_copy_never_read_taken_or_removed(self):
+        """Once the database holds the state, a file of before beside it is a copy (one the move left in a depot with
+        no git, a person's): nothing waits for it and no command reads it; migrate says nothing of one the same, names
+        one that differs in one line, and never removes either.
+        """
         st = self.t.state
         self.assertEqual(self.team("migrate")[0], 0)
         p = st.path("tracks.json")
-        # a move cut short after the database took its place: the file it holds the same simply goes
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(self.values["tracks.json"], f)
-        rc, _out, err = self.team("migrate")
+        self.assertTrue(os.path.exists(p))  # no git: it stayed
+        line = t("migrate.copy_differs", where=p, cmd=i18n.command("db export DIR"))
+        rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
-        self.assertFalse(os.path.exists(p))
-        # a file that says otherwise: nothing is written, the owner moves one away
+        self.assertNotIn(line, out)  # the same: nothing to say
         other = dict(self.values["tracks.json"], next=99)
         with open(p, "w", encoding="utf-8") as f:
             json.dump(other, f)
-        rc, _out, err = self.team("migrate")
-        self.assertEqual(rc, 1)
-        self.assertIn("tracks.json", err)
-        self.assertTrue(os.path.exists(p))
-        self.assertEqual(self.db_values(["tracks.json"])["tracks.json"], self.values["tracks.json"])
+        self.assertFalse(migrate.pending(State(self.t.dir)))  # a copy: nothing waits for it
+        rc, _out, err = self.team("tracks", "add", "--title", "вторая тема")  # the database's tracks, never the file
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("tracks.json", err)
+        for args in (("migrate", "--dry-run"), ("migrate",)):
+            rc, out, err = self.team(*args)
+            self.assertEqual(rc, 0, err)
+            self.assertIn(line, out)
+        with open(p, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), other)  # never changed, never removed
+        titles = [t["title"] for t in State(self.t.dir).repository.read("tracks")["tracks"]]
+        self.assertEqual(titles, ["одна тема", "вторая тема"])
 
     def test_a_check_that_fails_moves_nothing(self):
         st = self.t.state
@@ -274,9 +286,7 @@ def old_tree(st):
 
 def committed(st):
     """The depot's git with the tree as a depot2 of before left it: it committed every file it wrote (State.commit)."""
-    st.init_git()
-    st.git("add", "--", ".")
-    st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
+    depot_commit(st, "tree")
 
 
 class TreeTextsTest(Base):
@@ -447,8 +457,6 @@ class TreeTextsTest(Base):
         self.moved(st)
 
     def test_once_the_step_has_run_a_tree_file_is_met_as_sync_meets_it_and_stays(self):
-        from depot2 import i18n
-        from depot2.i18n import t
         from depot2.storage.texts import shown_key
 
         st = self.t.state
@@ -516,8 +524,6 @@ class TreeTextsTest(Base):
         git's record of them; a person's topic it never committed, and a file changed since its commit, stay, each
         named in one line, and are the same text for every meeting after.
         """
-        from depot2.i18n import t
-
         st = self.t.state
         at_schema(st, SCHEMA)
         old_tree(st)
@@ -532,11 +538,12 @@ class TreeTextsTest(Base):
         rc, out, err = self.team("migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
         for p in (mine, bundle):
-            self.assertIn(t("migrate.tree_stays", where=p), out)
+            self.assertIn(t("migrate.stays", where=p, why=t("migrate.stays_not_depot")), out)
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
+        self.assertIn(t("migrate.files_left", n=len(OLD_TREE) - 1), out)
         for p in (mine, bundle):
-            self.assertIn(t("migrate.tree_stays", where=p), out)
+            self.assertIn(t("migrate.stays", where=p, why=t("migrate.stays_not_depot")), out)
             self.assertTrue(os.path.exists(p), p)
         self.assertFalse(os.path.exists(st.path("rounds", RID, "report.md")))  # git keeps it: it leaves
         st = State(self.t.dir)
@@ -581,9 +588,6 @@ class TreeTextsTest(Base):
                     )  # the depot's own file: gone when its git keeps it
 
     def test_a_portrait_s_version_with_no_portrait_names_the_command_that_takes_it(self):
-        from depot2 import i18n
-        from depot2.i18n import t
-
         st = self.t.state
         v1 = st.path("characters", "painter", "history", "v0001.md")
         os.makedirs(os.path.dirname(v1))
@@ -631,6 +635,125 @@ class TreeTextsTest(Base):
         self.assertIsNone(State(self.t.dir).texts.head(f"rounds/{RID}/report.md"))  # nothing written, no mark
         self.assertIn("data_step.tree", migrate.steps_due(State(self.t.dir)))
         self.assertEqual(glob.glob(os.path.join(self.t.dir, ".sqlite-import-*")), [])
+
+
+ORDERS = (  # a test's two orders of commands: migrate first, or a command that writes (it migrates first)
+    (("migrate",), ("tracks", "add", "--title", "одна тема")),
+    (("tracks", "add", "--title", "одна тема"), ("migrate",)),
+)
+
+
+def person_env():
+    """A person's own identity for a commit (beats whatever a test's process set)."""
+    return {**os.environ, **dict.fromkeys(("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"), "person"),
+            **dict.fromkeys(("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"), "person@example.org")}  # fmt: skip
+
+
+class OneRuleTest(Base):
+    """One rule for every file migrate could take off the disk: only one the depot wrote itself, whose bytes a commit of
+    its own (its author) holds there, goes; any other stays, named in one line; a depot with no git keeps every one.
+    """
+
+    def team(self, *argv):
+        return super().team("--set", "deep_repo.clone=", "--set", "executor_bin=/nonexistent", *argv)
+
+    def fresh(self, git):
+        self.t.close()
+        self.t = TempState(git=git)
+        return self.t.state
+
+    def test_a_file_a_person_committed_stays_whichever_command_meets_it_first(self):
+        """An old depot's tree in its git, and a person's own commit of a file at a text's place: a commit in the
+        depot's git, but not the depot's, so the file stays (named once), the database holds its text, and no commit
+        of its removal is made; the depot's own files leave.
+        """
+        for first, then in ((("migrate",), ("texts", "sync")), (("texts", "sync"), ("migrate",))):
+            with self.subTest(first=first):
+                st = self.fresh(git=True)
+                at_schema(st, SCHEMA)
+                old_tree(st)
+                committed(st)
+                mine = st.path("topics", "person.md")
+                os.makedirs(os.path.dirname(mine))
+                with open(mine, "w", encoding="utf-8") as f:
+                    f.write("# a person's own note, committed by the person\n")
+                st.git("add", "--", mine)
+                st.git("commit", "-q", "-m", "my note", env=person_env())
+                rc, out, err = self.team(*first)
+                self.assertEqual(rc, 0, err)
+                self.assertIn(t("migrate.stays", where=mine, why=t("migrate.stays_not_depot")), out + err)
+                self.assertIn(t("migrate.files_left", n=len(OLD_TREE)), out + err)
+                for cmd in (then, ("migrate",)):
+                    rc, out, err = self.team(*cmd)
+                    self.assertEqual(rc, 0, (cmd, err))
+                    self.assertNotIn("person.md", out + err)  # the same text: nothing to say
+                self.assertTrue(os.path.exists(mine))
+                self.assertEqual(st.git("log", "--format=%an %s", "--", "topics/person.md").stdout, "person my note\n")
+                self.assertEqual(
+                    State(self.t.dir).texts.read("topics/person.md"), "# a person's own note, committed by the person\n"
+                )
+                self.assertFalse(os.path.exists(st.path("rounds", RID, "report.md")))  # the depot's own: it left
+                self.assertEqual(st.git("status", "--porcelain").stdout, "")
+
+    def test_a_person_s_json_in_a_round_s_folder_of_today_s_depot_is_never_taken_or_removed(self):
+        """A depot of today (its database, every mark), with git or without: a person's JSON where a round's records of
+        before were kept is no file of before to move. Nothing waits for it, a command that writes never reads it, and
+        migrate names it in one line, never saying any git keeps it; the database never holds it.
+        """
+        body = b'{"b": 1,   "a": [1, 2]}\n'
+        for git in (False, True):
+            for first, then in ORDERS:
+                with self.subTest(git=git, first=first[0]):
+                    st = self.fresh(git)
+                    if git:
+                        depot_commit(st, "the depot")
+                    p = st.path("rounds", RID, "notes.json")
+                    os.makedirs(os.path.dirname(p))
+                    with open(p, "wb") as f:
+                        f.write(body)
+                    self.assertFalse(migrate.pending(State(self.t.dir)))
+                    line = t("migrate.copy_differs", where=p, cmd=i18n.command("db export DIR"))
+                    for cmd in (first, then):
+                        rc, out, err = self.team(*cmd)
+                        self.assertEqual(rc, 0, (cmd, err))
+                        self.assertEqual(line in out + err, cmd == ("migrate",), cmd)
+                        self.assertNotIn(t("migrate.import_checked"), out + err)
+                        self.assertNotIn("git", (out + err).replace("`", ""))
+                    with open(p, "rb") as f:
+                        self.assertEqual(f.read(), body)
+                    self.assertFalse(State(self.t.dir).repository.exists(f"rounds/{RID}/notes.json"))
+                    if git:
+                        self.assertIn("?? rounds/", st.git("status", "--porcelain").stdout)  # never committed
+
+    def test_a_person_s_json_among_the_files_of_before_stays_in_the_move(self):
+        """A depot of files in the depot's own git, and a person's JSON among them (never committed): the move takes it
+        in with the rest; the depot's files leave, one commit, and the line says its git keeps them; the person's stays,
+        named. Whichever command moves them.
+        """
+        for first, then in ORDERS:
+            with self.subTest(first=first[0]):
+                st = self.fresh(git=True)
+                Tracks(st, self.t.cfg).add("тема до")
+                at_schema(st, SCHEMA)
+                to_files(st)
+                files = migrate.legacy(st)
+                depot_commit(st, "files")
+                p = st.path("rounds", RID, "notes.json")
+                os.makedirs(os.path.dirname(p))
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write('{"mine": true}\n')
+                rc, out, err = self.team(*first)
+                self.assertEqual(rc, 0, err)
+                self.assertIn(t("migrate.files_left", n=len(files)), out + err)
+                self.assertIn(t("migrate.stays", where=p, why=t("migrate.stays_not_depot")), out + err)
+                self.assertTrue(os.path.exists(p))
+                self.assertFalse(any(os.path.exists(q) for q in files.values()))
+                self.assertEqual(State(self.t.dir).repository.read(f"rounds/{RID}/notes"), {"mine": True})
+                rc, out, err = self.team(*then)
+                self.assertEqual(rc, 0, err)
+                self.assertNotIn(t("migrate.stays_not_depot"), out + err)  # said once, by the move
+                self.assertTrue(os.path.exists(p))
+                self.assertIn("?? rounds/", st.git("status", "--porcelain").stdout)
 
 
 class DepotTextTest(Base):
