@@ -60,7 +60,9 @@ class RulesTest(Base):
         rc, out, err = self.team("rules")
         self.assertEqual(rc, 0, err)
         self.assertIn("Правил нет: rules.files в конфиге не называет ни одного файла", out)
-        self.assertEqual(json.loads(self.team("rules", "--json")[1]), {"v": 1, "files": [], "n": 0, "shown": 0})
+        self.assertEqual(
+            json.loads(self.team("rules", "--json")[1]), {"v": 1, "files": [], "n": 0, "shown": 0, "own": []}
+        )
 
     def test_a_file_its_title_text_and_date(self):
         p, plain = os.path.join(self.docs, "builders.md"), os.path.join(self.docs, "plain.md")
@@ -125,6 +127,43 @@ class RulesTest(Base):
             self.assertEqual(rc, 1, bad)
             self.assertIn("rules.files — список Markdown-файлов правил, каждый — путь от / или ~", err)
         self.assertEqual(self.team("--set", "rules.files=[]", "rules")[0], 0)
+        for bad in ('{"nobody": []}', '{"check": "/r.md"}', '{"check": ["r.md"]}', '{"check": [""]}', "[]"):
+            rc, _, err = self.team("--set", "rules.roles=" + bad, "rules")
+            self.assertEqual(rc, 1, bad)
+            self.assertIn("rules.roles — {роль: список Markdown-файлов правил", err)
+            self.assertIn("для ролей sketch, plan, build, docs, mergefix, check", err)
+        self.assertEqual(self.team("--set", 'rules.roles={"check": null, "docs": []}', "rules")[0], 0)
+
+    def test_a_roles_own_list_is_listed_with_its_role(self):
+        builders, plain = os.path.join(self.docs, "builders.md"), os.path.join(self.docs, "plain.md")
+        sets = ["--set", "rules.roles=" + json.dumps({"check": [plain, builders], "docs": [plain]})]
+        self.team(*sets, "--set", "web.docs.dirs=" + json.dumps([self.docs]), "texts", "sync")
+        rc, out, err = self.team(
+            *sets,
+            "--set",
+            "rules.files=" + json.dumps([builders]),
+            "--set",
+            "web.docs.dirs=" + json.dumps([self.docs]),
+            "rules",
+            "--json",
+        )
+        self.assertEqual(rc, 0, err)
+        j = json.loads(out)
+        self.assertEqual(j["own"], ["docs", "check"])  # the roles' order of the config
+        self.assertEqual(  # every file once: rules.files, then the roles' own lists; `texts sync` took them all
+            [(f["path"], f["shown"], f["common"], f["roles"]) for f in j["files"]],
+            [(builders, True, True, ["check"]), (plain, True, False, ["docs", "check"])],
+        )
+        out = self.team(
+            *sets,
+            "--set",
+            "rules.files=" + json.dumps([builders]),
+            "--set",
+            "web.docs.dirs=" + json.dumps([self.docs]),
+            "rules",
+        )[1]
+        self.assertIn("Роли со своим списком (rules.roles): docs, check; остальным ролям выдаётся rules.files.", out)
+        self.assertIn("| plain.md | `%s` (rules.roles.docs, rules.roles.check) |" % plain, out)  # noqa: UP031
 
 
 class StartRulesTest(AgentsBase):
@@ -145,15 +184,17 @@ class StartRulesTest(AgentsBase):
         shutil.rmtree(self.top, ignore_errors=True)
         super().tearDown()
 
-    def started(self, files, ref="tr-0001:1", dirs=None, art=True):
+    def sets(self, files, dirs=None, art=True):
         sets = [
             "--set",
             "rules.files=" + json.dumps(files),
             "--set",
             "web.docs.dirs=" + json.dumps([self.docs] if dirs is None else dirs),
         ]
-        if art:
-            sets += ["--set", "artifacts.dir=" + self.art]
+        return [*sets, "--set", "artifacts.dir=" + self.art] if art else sets
+
+    def started(self, files, ref="tr-0001:1", dirs=None, art=True, more=()):
+        sets = [*more, *self.sets(files, dirs, art)]
         rc, out, err = self.team(*([*sets, "agents", "start", ref, "--role", "build", "--usage", "0.5"]))
         self.assertEqual(rc, 0, err)
         return out.splitlines()
@@ -198,7 +239,7 @@ class StartRulesTest(AgentsBase):
         self.assertEqual(self.agents().get("ag-0001")["rules"], [self.builders, self.review])
         self.assertEqual(self.history("ag-0001")["rules"], [self.builders, self.review])
         self.assertIn(
-            "- правила: %s, %s (rules.files)" % (self.builders, self.review),  # noqa: UP031
+            "- правила: %s, %s (rules.files или свой список роли, rules.roles)" % (self.builders, self.review),  # noqa: UP031
             self.team("agents", "show", "ag-0001")[1],
         )
         self.assertEqual(
@@ -214,6 +255,30 @@ class StartRulesTest(AgentsBase):
         self.assertNotIn("файлы прогона", "\n".join(out))
         # the run's record keeps the key it was handed by (`~` expanded once), never the word: no place `~/…`
         self.assertEqual(self.agents().get("ag-0001")["rules"], [shown])
+
+    def test_a_role_with_its_own_list_is_handed_it_any_other_role_rules_files(self):
+        sets = ["--set", "rules.roles=" + json.dumps({"sketch": [self.review]})]
+
+        def line(p):
+            return f"правила, из базы: `depot2 texts show {p} --version 1` (версия 1)"
+
+        out = self.started([self.builders], ref="tr-0001:1", more=sets)  # a build: rules.files
+        self.assertEqual(out[-1], line(self.builders))
+        start = ["agents", "start", "tr-0001:0", "--role", "sketch", "--usage", "0.5"]
+        rc, out, err = self.team(*sets, *self.sets([self.builders]), *start)
+        self.assertEqual(rc, 0, err)  # a sketch: its own list, in place of rules.files
+        self.assertEqual(out.splitlines()[-1], line(self.review))
+        self.assertEqual(self.agents().get("ag-0002")["rules"], [self.review])
+        self.assertIn(
+            f"- правила: {self.review} (rules.files или свой список роли, rules.roles)",
+            self.team("agents", "show", "ag-0002")[1],
+        )
+        self.team("agents", "attach", "ag-0002", "run-sketch")
+        role = ["agents", "role", "ag-0002", "build", "--usage", "0.5", "--force", "--why", "the same run builds"]
+        rc, out, err = self.team(*sets, *self.sets([self.builders]), *role)
+        self.assertEqual(rc, 0, err)  # the same run in another role: that role's rules (here rules.files)
+        self.assertIn(f"`depot2 texts show {self.builders} --version 1`", out)
+        self.assertNotIn(self.review, out)
 
     def test_none_prints_nothing_and_records_nothing(self):
         out = self.started([])

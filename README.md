@@ -522,6 +522,20 @@ agent (`rules`, in `agents show` and `agents --json`) and in its start's history
 database refuses (a binary, over `texts.max_bytes`), gets its own line, `⚠ rule <path> not handed to the run: <why>`;
 when `rules.files` names no file, the answer says nothing of rules.
 
+**A role's own list.** `rules.roles.<role>` (as `models.<role>`) names the files a run of that role is handed in place
+of `rules.files` — a checker its own rules, say — and a role not named (null) takes `rules.files`. The one rule holds
+for every hand-over (`agents start`, `next`, `role`, `resume`, `hand`): the role the run is given the car in picks the
+list. `depot2 rules`, the Rules tab and `texts sync` take every file of both, each once; a file of a role's own list
+carries its roles (`roles` in `rules --json`, `(rules.roles.<role>)` after its path), and `own` names the roles with
+a list of their own.
+
+```json
+"rules": {
+  "files": ["~/project/docs/build-rules.md", "~/project/docs/reading.md"],
+  "roles": {"check": ["~/project/docs/check-rules.md", "~/project/docs/reading.md"]}
+}
+```
+
 ## Connecting your project
 
 The config is read in layers, each deep-merged over the one before:
@@ -573,6 +587,7 @@ The config is read in layers, each deep-merged over the one before:
 | `backup.git.*`, `backup.*` | push off until a remote exists | the depot's own backup (below) |
 | `artifacts.dir` | null (off) | the cars' files: a folder per car, named by its branch ([The cars' files](#the-cars-files)) |
 | `rules.files` | `[]` | the project's rules for its builders, Markdown files ([Rules for builders](#rules-for-builders)) |
+| `rules.roles.sketch`, `.plan`, `.build`, `.docs`, `.mergefix`, `.check` | null (each: `rules.files`) | a role's own rules, handed to a run of that role in place of `rules.files` |
 | `tracks.archive` | null (off) | the archive track, `tr-NNNN`: the one track an arrived car moves to ([Tracks and trains](#tracks-and-trains)) |
 
 **The effort unit.** Spend is stored in MTok: millions of price-weighted input-equivalent tokens (input x1, cache

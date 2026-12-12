@@ -678,7 +678,7 @@ MESSAGES = {
     "agents.show_stack": "- stack: {slot}",
     "agents.show_files": "- the run's files: {folder} (in artifacts.dir)",
     "agents.show_worktree": "- its worktree: {path}",
-    "agents.show_rules": "- rules: {paths} (rules.files)",
+    "agents.show_rules": "- rules: {paths} (rules.files, or the role's own rules.roles)",
     "agents.show_actions": "Last actions ({n} of {total}):",
     "agents.cell": "agent {id} ({role}): {state}",
     "agents.cell_last": "agent {id} ({role}): {state}; last — {action} ({at})",
@@ -1887,6 +1887,10 @@ MESSAGES = {
     "config.pr_repos": "pr_repos must be a list of repos on GitHub, owner/name (the project's is `repo`)",
     "config.artifacts_dir": "artifacts.dir must be a folder's path from / or ~, or null (off)",
     "config.rules_files": "rules.files must be a list of the rules' Markdown files, each a path from / or ~",
+    "config.rules_roles": (
+        "rules.roles is {{role: a list of the rules' Markdown files, each a path from / or ~, or null: rules.files}} "
+        "for the roles {roles}"
+    ),
     "config.texts_max_bytes": "texts.max_bytes must be a whole number of bytes, at least 1",
     "config.texts_extensions": 'texts.extensions must be a list of file extensions, each starting with a dot (".md")',
     "config.search_prefix_min": "search.prefix_min must be a whole number, 0 or more (0: every word as it is)",
@@ -2783,6 +2787,7 @@ MESSAGES = {
         "Files: {n} (rules.files), shown {shown}. Only read; their texts: `{depot2} rules --json` and "
         "the web view's Rules tab."
     ),
+    "rules.own": "Roles with a list of their own (rules.roles): {roles}; any other role is handed rules.files.",
     "rules.header": "| Title | File | Size | Date |",
     "rules.cut_mark": " (the first 2 MB)",
     "rules.not_md": "not a .md file",
@@ -4843,7 +4848,7 @@ MESSAGES = {
     "web.agent.files_k": "The run's files",
     "web.agent.files": "(in artifacts.dir; listed on the {go} tab)",
     "web.agent.rules_k": "Rules",
-    "web.agent.rules": "(rules.files; their texts on the {go} tab)",
+    "web.agent.rules": "(rules.files, or the role's own rules.roles; their texts on the {go} tab)",
     "web.agent.in_run_of": "in the run of the locomotive {lead}",
     "web.agent.paused": "paused ({why})",
     "web.agent.paused_k": "Paused",
@@ -4910,6 +4915,7 @@ MESSAGES = {
     "web.art.files_more": "files not listed: {n} (the newest {shown} are)",
     "web.rules.line": "files {n} · shown {shown} · read only: the rules are the project's files (rules.files)",
     "web.rules.none": "no rules: the config's rules.files names no file",
+    "web.rules.own": "a list of their own (rules.roles): {roles}; any other role: rules.files",
     "web.rules.not_shown": "not shown: {why}",
     "web.rules.cut": "only the first 2 MB are shown",
     "web.rules.in_text": "in the text",

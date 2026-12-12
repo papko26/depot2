@@ -187,7 +187,7 @@ class HandMixin:
         else:
             with contextlib.suppress(ValueError):
                 self.files_made = self.run_folder(nag, self.tracks.car(ag["car"])[1])
-        self.give_texts(ag["car"], "agents hand")
+        self.give_texts(ag["car"], give["role"], "agents hand")
         if self.rules_named[0]:
             nag["rules"] = list(self.rules_named[0])
         n = None
@@ -277,23 +277,25 @@ class HandMixin:
         path = briefs.of_ref(self.state, ref)[1]
         return (ref, path, *briefs.version_of(self.state, self.cfg, path, by)) if path else None
 
-    def give_rules(self, by):
-        """The rules (rules.files) met again the one way a brief is (rules.give: Texts.meet), as `self.rules_given`
+    def give_rules(self, by, role):
+        """The rules of a run of `role` (rules.files, or the role's own rules.roles.<role>: rules.files_for) met again the
+        one way a brief is (rules.give: Texts.meet), as `self.rules_given`
         ([(path, version, the refusal's words or None)]); `self.rules_named`: the keys they were met by (key_of, the
         one rule: a `~/…` of the settings expanded once — the run's record keeps them, `agents.rules`) and the others,
         «not shown», with why.
         """
         from . import rules
 
-        self.rules_given, not_given = rules.give(self.state, self.cfg, by)
+        self.rules_given, not_given = rules.give(self.state, self.cfg, role, by)
         self.rules_named = ([key_of(self.state.root, p) for p, _, _ in self.rules_given], not_given)
 
-    def give_texts(self, ref, by="agents start"):
+    def give_texts(self, ref, role, by="agents start"):
         """The one hand-over of texts, for every way a run is given a car (start, next, role, resume, the locomotive's tail,
-        hand): the car's brief and the rules met again, their versions named: `self.brief_given` and `self.rules_given`.
+        hand): the car's brief and the rules of the role it is given the car in met again, their versions named:
+        `self.brief_given` and `self.rules_given`.
         """
         self.brief_given = self.meet_brief(ref, by)
-        self.give_rules(by)
+        self.give_rules(by, role)
 
     def brief_words(self, given):
         """The words that hand a brief on, from `meet_brief`'s answer: the command that reads it from the database, pinned
@@ -379,7 +381,7 @@ class HandMixin:
         """What the orchestrator sends the run (its message, SendMessage): the car given, its brief, what to do at its
         end. kind: next (a car of its queue), tail (its locomotive again), role (the same car, a new role).
         """
-        self.give_texts(ref, "agents " + kind)
+        self.give_texts(ref, role, "agents " + kind)
         brief = self.brief_words(self.brief_given) + self.rules_words()
         left = len(ag.get("queue") or [])
         return t(

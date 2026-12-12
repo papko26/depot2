@@ -2394,10 +2394,12 @@ function renderArtifacts() {
   return { html: '<section class="arts-s" aria-label="' + esc(T("art.h")) + '"><h2 class="sec-h hh">' + esc(T("art.h")) + cnt + hh +
     '<span class="r">' + esc(T("art.by_train")) + "</span></h2>" + body + "</section>", found };
 }
-// the project's rules for its builders (`depot2 rules --json`): its Markdown files of rules.files, each folded under
-// its title, path and date, its text drawn as a brief's (md: everything escaped); one not shown says why
+// the project's rules for its builders (`depot2 rules --json`): its Markdown files of rules.files and of the roles' own
+// lists (rules.roles), each folded under its title, path (and the roles of its own list) and date, its text drawn as a
+// brief's (md: everything escaped); one not shown says why
 function ruleCard(f, i, h) {
-  const meta = '<span class="rpath">' + hl(f.path) + "</span>" + (f.shown ? '<span class="rwhen">' + esc(when(f.mtime)) + " · " + esc(f.size) + "</span>" : "");
+  const own = f.roles && f.roles.length ? '<span class="rwhen">' + esc(f.roles.map((k) => "rules.roles." + k).join(", ")) + "</span>" : "";
+  const meta = '<span class="rpath">' + hl(f.path) + "</span>" + own + (f.shown ? '<span class="rwhen">' + esc(when(f.mtime)) + " · " + esc(f.size) + "</span>" : "");
   if (!f.shown) {
     return '<article class="train rule off"><div class="rh"><span class="tnum">' + i + '</span><span class="ttitle">' + hl(f.title) + "</span>" + meta +
       '<span class="tstat w">⚠ ' + esc(T("rules.not_shown", { why: f.why })) + "</span></div></article>";
@@ -2415,7 +2417,8 @@ function renderRules() {
   const kept = find.on ? rows.filter((x) => x.h.ok) : rows;
   const sorted = arrange(kept.map((x) => Object.assign(x, { s: x.h.s })), sortOf("rules"));
   find.n.rules = find.on ? kept.length : 0;
-  const head = '<div class="summary hh"><span>' + esc(T("rules.line", { n: r.n, shown: r.shown })) + "</span>" + foundLine(find.n.rules) +
+  const head = '<div class="summary hh"><span>' + esc(T("rules.line", { n: r.n, shown: r.shown })) +
+    (r.own && r.own.length ? " · " + esc(T("rules.own", { roles: r.own.join(", ") })) : "") + "</span>" + foundLine(find.n.rules) +
     help("rules", cmds(CMD + " rules")) + "</div>";
   if (!rows.length) return head + '<p class="muted">' + esc(T("rules.none")) + "</p>";
   return head + '<div class="rules">' + sorted.map((x) => ruleCard(x.f, x.i, x.h)).join("") + "</div>" + (find.on && !kept.length ? nothing() : "");

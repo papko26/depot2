@@ -1009,7 +1009,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             ag["queue"] = self.lead_queue(ag, c)
         self.files_made = self.run_folder(ag, c)
         self.worktree_made = self.make_worktree(ag, c, role)
-        self.give_texts(ref)
+        self.give_texts(ref, role)
         if self.rules_named[0]:
             ag["rules"] = list(self.rules_named[0])
         self.data["next"] = int(self.data["next"]) + 1

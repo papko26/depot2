@@ -666,7 +666,7 @@ MESSAGES = {
     "agents.show_stack": "- стек: {slot}",
     "agents.show_files": "- файлы прогона: {folder} (в artifacts.dir)",
     "agents.show_worktree": "- рабочая копия: {path}",
-    "agents.show_rules": "- правила: {paths} (rules.files)",
+    "agents.show_rules": "- правила: {paths} (rules.files или свой список роли, rules.roles)",
     "agents.show_actions": "Последние действия ({n} из {total}):",
     "agents.cell": "агент {id} ({role}): {state}",
     "agents.cell_last": "агент {id} ({role}): {state}; последнее — {action} ({at})",
@@ -1856,6 +1856,10 @@ MESSAGES = {
     "config.pr_repos": "pr_repos — список реп на GitHub, owner/name (репа проекта — `repo`)",
     "config.artifacts_dir": "artifacts.dir — путь папки от / или ~, или null (выключено)",
     "config.rules_files": "rules.files — список Markdown-файлов правил, каждый — путь от / или ~",
+    "config.rules_roles": (
+        "rules.roles — {{роль: список Markdown-файлов правил, каждый — путь от / или ~, или null: rules.files}} "
+        "для ролей {roles}"
+    ),
     "config.texts_max_bytes": "texts.max_bytes — целое число байт, не меньше 1",
     "config.texts_extensions": 'texts.extensions — список расширений файлов, каждое с точкой (".md")',
     "config.search_prefix_min": "search.prefix_min — целое число, 0 или больше (0: каждое слово точно)",
@@ -2732,6 +2736,7 @@ MESSAGES = {
         "Файлов {n} (rules.files), показано {shown}. Только чтение; тексты — `{depot2} rules --json` и "
         "вкладка «Правила» веб-вида."
     ),
+    "rules.own": "Роли со своим списком (rules.roles): {roles}; остальным ролям выдаётся rules.files.",
     "rules.header": "| Заголовок | Файл | Размер | Дата |",
     "rules.cut_mark": " (первые 2 МБ)",
     "rules.not_md": "не файл .md",
@@ -4771,7 +4776,7 @@ MESSAGES = {
     "web.agent.files_k": "Файлы прогона",
     "web.agent.files": "(в artifacts.dir; список — на вкладке {go})",
     "web.agent.rules_k": "Правила",
-    "web.agent.rules": "(rules.files; тексты — на вкладке {go})",
+    "web.agent.rules": "(rules.files или свой список роли, rules.roles; тексты — на вкладке {go})",
     "web.agent.in_run_of": "в прогоне локомотива {lead}",
     "web.agent.paused": "пауза ({why})",
     "web.agent.paused_k": "Пауза",
@@ -4837,6 +4842,7 @@ MESSAGES = {
     "web.art.files_more": "ещё файлов: {n}, не показаны (показаны {shown} самых новых)",
     "web.rules.line": "файлов {n} · показано {shown} · только чтение: правила — файлы проекта (rules.files)",
     "web.rules.none": "правил нет: rules.files в конфиге не называет ни одного файла",
+    "web.rules.own": "свой список (rules.roles): {roles}; остальным ролям — rules.files",
     "web.rules.not_shown": "не показан: {why}",
     "web.rules.cut": "показаны только первые 2 МБ",
     "web.rules.in_text": "в тексте",

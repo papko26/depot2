@@ -234,7 +234,11 @@ DEFAULTS = {
     "artifacts": {"dir": None},
     # The project's rules for its builders (rules.py): its Markdown files, each from / or ~; `depot2 rules` and the web
     # view's Rules tab show them, read only, and only a .md document of web.docs.dirs (as the briefs: textsrc.document).
-    "rules": {"files": []},
+    # roles: a role's own list (as models): a run of that role is handed it in place of files; null takes files.
+    "rules": {
+        "files": [],
+        "roles": {"sketch": None, "plan": None, "build": None, "docs": None, "mergefix": None, "check": None},
+    },
     "web": {"hosts": []},
     # The data's move to today's form (migrate.py) when a depot2 brings a new schema or the depot is still in files:
     # auto, the first command that writes runs it before itself; false, only `depot2 migrate` runs it and a command
@@ -692,11 +696,21 @@ def check(cfg):
     if isinstance(pm, bool) or not isinstance(pm, int) or pm < 0:
         raise ValueError(t("config.search_prefix_min"))
     r = cfg.get("rules")
-    fs = r.get("files") if isinstance(r, dict) else None
-    if not isinstance(fs, list) or not all(
-        isinstance(f, str) and f and "\0" not in f and os.path.isabs(os.path.expanduser(f)) for f in fs
-    ):
+
+    def paths(fs):  # rules.files and a role's own list: the one check
+        return isinstance(fs, list) and all(
+            isinstance(f, str) and f and "\0" not in f and os.path.isabs(os.path.expanduser(f)) for f in fs
+        )
+
+    if not paths(r.get("files") if isinstance(r, dict) else None):
         raise ValueError(t("config.rules_files"))
+    rr = r.get("roles")
+    if (
+        not isinstance(rr, dict)
+        or set(rr) - set(DEFAULTS["rules"]["roles"])
+        or not all(v is None or paths(v) for v in rr.values())
+    ):
+        raise ValueError(t("config.rules_roles", roles=", ".join(DEFAULTS["rules"]["roles"])))
     if not isinstance(cfg["backup"].get("drive"), bool):
         raise ValueError(t("config.backup_drive"))  # noqa: TRY004
     if int(cfg["lock"]["price"]) < 1:
