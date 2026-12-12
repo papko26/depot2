@@ -125,8 +125,9 @@ def _texts_refused(refused):
     """The files a texts command could not take, one line each on stderr ((path, why)): the one exit rule of
     `texts put` and `texts sync`, 1 when any was refused, else 0.
     """
-    for path, why in refused:
-        print(t("cli.texts_refused", path=path, why=why), file=sys.stderr)
+    for path, why in refused:  # a line break in a name is shown escaped: one line per file
+        line = t("cli.texts_refused", path=path, why=why)
+        print(line.replace("\r", "\\r").replace("\n", "\\n"), file=sys.stderr)
     return 1 if refused else 0
 
 
@@ -134,20 +135,19 @@ def _texts_given(ags):
     """The lines of a start or a hand-over that name what the run reads from the database (the brief, the rules): the
     command to type and the version of each, then the rules not handed on, with why.
     """
-    from . import briefs
-    from .storage.texts import key_of
+    from . import briefs, textsrc
+    from .storage.texts import key_of, settings
 
     root = ags.state.root
     out = []
     if ags.brief_given:
         ref, path, version, refused = ags.brief_given
-        out.append(
-            t("cli.agent_brief", cmd=briefs.show_command(ref, version), version=version)
-            if version is not None
-            else t("cli.agent_brief_none", path=path, cmd=briefs.import_command(path))
-        )
-        if refused:
-            out.append("⚠ " + t("agents.brief_refused", why=refused))
+        if version is None:  # met just now and still no text: why, in the one set of words
+            out.append(t("cli.agent_brief_none", why=textsrc.not_imported(path, settings(ags.cfg)[0])))
+        else:
+            out.append(t("cli.agent_brief", cmd=briefs.show_command(ref, version), version=version))
+            if refused:
+                out.append("⚠ " + t("agents.brief_refused", why=refused))
     items = [
         t("cli.agent_rule_item", cmd=briefs.show_command(key_of(root, p), v), version=v if v is not None else "—")
         for p, v in ags.rules_given
@@ -526,14 +526,14 @@ def cmd_order(state, cfg, a):
         if missing:
             raise ValueError(t("cli.order_no_result", files=", ".join(missing)))
         d = os.path.join(os.path.expanduser(cfg["orders"]["results_dir"]), a.id)
-        texts = Texts(state.repository, cfg) if state.is_sqlite and state.repository.available() else None
+        texts = Texts(state.repository, cfg)  # a command runs after the migration that makes the database
         todo = []  # (the result's place in the results folder, its body when it is a text by the one rule)
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
-            if os.path.exists(to) or (texts is not None and texts.head(key_of(state.root, to)) is not None):
+            if os.path.exists(to) or texts.head(key_of(state.root, to)) is not None:
                 raise ValueError(t("cli.order_result_exists", path=to))
             try:
-                body = texts.read_file(f)[0] if texts is not None else None
+                body = texts.read_file(f)[0]
             except REFUSED:  # a picture, a binary, a file over the limit: a file, copied as it is
                 body = None
             todo.append((f, to, body))

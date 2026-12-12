@@ -17,6 +17,7 @@ from test_agents import AgentsBase
 from test_extras import Base
 
 from depot2 import artifacts
+from depot2.storage.texts import Texts
 
 T0 = 1447322400  # 2015-11-12 10:00 UTC
 NOW = "2015-11-12T10:00:00+00:00"  # the listing's clock, held: its heading is to the minute
@@ -304,6 +305,16 @@ class RunFolderTest(AgentsBase):
         self.assertIn("файлы прогона: %s/tr-0001-1/" % self.art, self.started("tr-0001:1", "build"))  # noqa: UP031
         self.assertEqual(tree(self.top), before)  # the second start: the same folder, its mode, dates and files
         self.assertEqual(self.agents().get("ag-0002")["files"], "tr-0001-1")
+
+    def test_a_file_whose_name_no_key_may_hold_does_not_stop_the_run_s_end(self):
+        self.started("tr-0001:1", "build")
+        folder = os.path.join(self.art, "tr-0001-1")
+        for name in ("notes.md", "two\nlines.md"):
+            with open(os.path.join(folder, name), "w") as f:
+                f.write("# notes\n")
+        rc, _, err = self.team("agents", "stop", "ag-0001", "--why", "проба")
+        self.assertEqual(rc, 0, err)
+        self.assertIsNotNone(Texts(self.t.state.repository).head(os.path.join(os.path.realpath(folder), "notes.md")))
 
     def test_a_sketch_a_plan_and_a_branch_name_their_folders(self):
         self.assertIn("файлы прогона: %s/sketch-tr-0001-2/" % self.art, self.started("tr-0001:2", "sketch"))  # noqa: UP031

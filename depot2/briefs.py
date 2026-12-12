@@ -5,10 +5,9 @@ rule from a path to a key; a project's file is keyed by its own path).
 One rule imports: a file of the project enters the database when the depot meets it, and enters again, as a new
 version, when it meets it changed. It meets it in the command that names it (`--brief PATH`, `texts put`), in the one
 that hands it on (`agents start`, `next`, `role`, `hand`), in `texts sync`, and once in `migrate`. A reading never opens
-the file: a brief whose path has no text yet is a gate's «brief not imported: <command>», not a silent pass.
+the file: a brief whose path has no text yet is a gate's line why (textsrc.not_imported, the words of every path
+with no text), not a silent pass.
 """
-
-import os
 
 from . import i18n
 from .i18n import t
@@ -45,25 +44,11 @@ def head(state, path):
     return tx.head(key_of(state.root, path)) if tx is not None else None
 
 
-def import_command(path):
-    """The command that imports (or re-imports) the brief at `path`, as it is typed here."""
-    return i18n.command("texts put %s --kind %s" % (full_path(path), KIND))  # noqa: UP031
-
-
 def show_command(target, version=None):
     """The command a run types to read a text from the database: `target` is a car's or an object's ref (its brief) or
     a path (a rule); `version` pins the version named to the run.
     """
     return i18n.command("texts show %s%s" % (target, " --version %s" % version if version else ""))  # noqa: UP031
-
-
-def not_imported(path):
-    """A gate's words for a brief that is named but has no text: no such file (looked at only now, when there is no
-    text), or a file the depot has not met yet, with the command that imports it.
-    """
-    if not os.path.isfile(os.path.expanduser(path)):
-        return t("gates.brief_not_found", path=path)
-    return t("gates.brief_not_imported", path=path, cmd=import_command(path))
 
 
 def note(state, cfg, path, by, lines):

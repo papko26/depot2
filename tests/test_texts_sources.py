@@ -172,6 +172,35 @@ class SourcesTest(_Depot):
             {x["folder"]: x["texts"] for x in artifacts.listing(self.state, self.cfg)["folders"]}["tr-0002-1"], 1
         )
 
+    def test_the_folders_listing_marks_a_text_of_any_kind_as_in_the_database(self):
+        brief = self.file("cars/tr-0001-1/brief.md", "# brief\n")
+        self.texts.import_file(brief, "brief")  # a stronger kind: the walk keeps it a brief
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual(self.texts.head(brief)["kind"], "brief")
+        f = artifacts.files(self.state, self.cfg, "tr-0001-1", folder_only=True)["folders"][0]
+        self.assertEqual((f["texts"], {e["name"]: e["text"] for e in f["entries"]}["brief.md"]), (3, True))
+        self.assertEqual(
+            {x["folder"]: x["texts"] for x in artifacts.listing(self.state, self.cfg)["folders"]}["tr-0001-1"], 3
+        )
+
+    def test_a_file_whose_name_no_key_may_hold_is_named_and_the_others_go_on(self):
+        bad = self.file("cars/tr-0002-1/two\nlines.md", "# bad\n")
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual([k for k, _ in r["refused"]], [bad])
+        self.assertIn("cars/tr-0002-1/other.md", self.keys())  # the folder's other file is taken
+        self.assertEqual(artifacts.import_folder(self.state, self.cfg, "tr-0002-1")["refused"][0][0], bad)
+        self.write_config()
+        _, err = self.cli("texts", "sync", rc=1)
+        self.assertIn("two\\nlines.md", err)  # named on one line
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        os.unlink(bad)
+        was = self.file("cars/tr-0002-1/s.md", "# a file\n")
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        os.unlink(was)
+        below = self.file("cars/tr-0002-1/s.md/n.md", "# now a folder\n")  # its key: below another text's
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual([k for k, _ in r["refused"]], [below])
+
     def test_the_git_export_leaves_the_cars_files_out_and_the_snapshot_export_keeps_them(self):
         self.texts.sync(textsrc.sources(self.state, self.cfg))
         every = {p for p, _ in export_items(self.state.repository)}

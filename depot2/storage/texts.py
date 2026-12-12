@@ -56,7 +56,7 @@ TOPIC_KIND = "topic"  # a brainstorm's topic, written by the depot as the team's
 # Of the project, each by its path: a car's file in the folder of its run (the one kind a git export leaves out: a run's
 # own notes and logs, not the depot's data; the database's snapshot keeps them).
 FILE_KIND = "file"
-DOC_KIND = "doc"  # a file below web.docs.dirs (textsrc.docs)
+DOC_KIND = "doc"  # a document of web.docs.dirs (textsrc.document, textsrc.documents)
 DECISIONS_KIND = "decisions"  # the newest file bundle.decisions_glob names (textsrc.decisions)
 INPUT_KIND = "input"  # a round's --input and --context
 BUGS_KIND = "bugs"  # the table of defects (repair.bugs)
@@ -302,16 +302,28 @@ def is_export_key(key):
     return key == EXPORT_HEADS or key.startswith((EXPORT_BODIES + "/", EXPORT_VERSIONS + "/"))
 
 
+def walked_folder(name):
+    """Whether a walk over a folder the depot does not own goes into the folder `name`: never node_modules, never one
+    whose name starts with a dot. The one rule of every such walk (walk; textsrc.document, the web view's too).
+    """
+    return name != "node_modules" and not name.startswith(".")
+
+
+def walked_file(name, extensions):
+    """Whether such a walk takes the file `name`: one of the extensions, never a name that starts with a dot."""
+    return not name.startswith(".") and name.lower().endswith(tuple(extensions))
+
+
 def walk(top, extensions=None):
     """The files a walk over a folder the depot does not own takes as texts to read: by their extension (the config's
-    `texts.extensions` by default), never inside node_modules or a folder whose name starts with a dot; sorted. The
-    content still decides (as_text).
+    `texts.extensions` by default), never inside node_modules or a folder whose name starts with a dot (walked_folder,
+    walked_file); sorted. The content still decides (as_text).
     """
     extensions = settings(None)[1] if extensions is None else extensions
     for d, dirs, names in os.walk(top):
-        dirs[:] = sorted(x for x in dirs if x != "node_modules" and not x.startswith("."))
+        dirs[:] = sorted(x for x in dirs if walked_folder(x))
         for n in sorted(names):
-            if not n.startswith(".") and n.lower().endswith(tuple(extensions)):
+            if walked_file(n, extensions):
                 yield os.path.join(d, n)
 
 
@@ -538,8 +550,10 @@ class Texts:
         version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
         text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has
         one (a run's folder at its end). A copy of a text (the same bytes at another path) is a text of its own like
-        any, over the one body (write). → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same",
-        "kept"}; "kept": the files of a walked folder (WALKED_KINDS) that are no text, counted and not refused.
+        any, over the one body (write). A path no key may be (a line break in its name: check_key) or one whose key a
+        folder of another text's holds is refused, named, and the others go on. → {"checked", "changed", "gone",
+        "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a walked folder (WALKED_KINDS) that are
+        no text, counted and not refused.
         """
         with self.repo.connection() as db:
             query = "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
@@ -552,6 +566,11 @@ class Texts:
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
         for key, (path, kind, owner) in sorted(todo.items()):
             out["checked"] += 1
+            try:
+                check_key(key)  # a name no key may hold (a line break in it): said and left, the others go on
+            except ValueError as e:
+                out["refused"].append((key, str(e)))
+                continue
             head = known.get(key)  # (source, kind, owner, bytes, mtime, gone, sha256)
             try:
                 st = os.stat(path)
@@ -576,7 +595,11 @@ class Texts:
                 continue
             same = head is not None and head[6] == hashlib.sha256(body.encode("utf-8")).hexdigest()
             if not dry_run:
-                self.write(key, body, kind, owner, source=path, by=by, why="sync", mtime=st.st_mtime_ns)
+                try:
+                    self.write(key, body, kind, owner, source=path, by=by, why="sync", mtime=st.st_mtime_ns)
+                except ValueError as e:  # a key a folder of another's holds (write): said and left
+                    out["refused"].append((key, str(e)))
+                    continue
             if not same:
                 out["changed"].append(key)
             elif head[5]:

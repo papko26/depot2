@@ -18,8 +18,9 @@ from helpers import HERE
 from test_board import ALL, GateBase
 
 from depot2 import board as board_mod
-from depot2 import characters, i18n, webui
+from depot2 import characters, gates, i18n, rules, textsrc, webui
 from depot2 import principles as principles_mod
+from depot2.storage.texts import Texts, settings
 
 NOW = "2015-11-12T12:00:00+02:00"
 CYRILLIC = re.compile("[\u0400-\u04ff]")
@@ -863,6 +864,73 @@ class WebTest(WebBase):
             self.assertTrue(j["migrate"] and j["retry"], path)
         self.assertEqual(self.web.json("/api/meta")[0], 200)
 
+    def sync(self):
+        sets = [x for kv in self.sets for x in ("--set", kv)]
+        return self.team(*sets, "--set", "web.docs.dirs=" + json.dumps(list(self.dirs)), "texts", "sync")
+
+    def test_the_web_and_the_sync_take_the_same_documents(self):
+        """One rule of what below web.docs.dirs is a document (textsrc.document): `texts sync` brings exactly what
+        /api/doc serves. Behind a link to a folder inside the dirs: both (a link back up its own way is a loop: neither);
+        a dot-folder, node_modules, a dot-name, a link out of the dirs: neither, and no promise of `texts sync`.
+        """
+        design = os.path.join(self.scratch, "design")
+        for rel in ("sub/c.md", ".hidden/a.md", "node_modules/b.md", ".d.md"):
+            os.makedirs(os.path.dirname(os.path.join(design, rel)), exist_ok=True)
+            with open(os.path.join(design, rel), "w", encoding="utf-8") as f:
+                f.write("# %s\n" % rel)  # noqa: UP031
+        os.symlink(os.path.join(design, "sub"), os.path.join(design, "linked"))
+        os.symlink(design, os.path.join(design, "loop"))
+        os.symlink(os.path.join(self.scratch, "notes"), os.path.join(design, "out"))
+        self.sync()
+        keys = {h["key"] for h in Texts(self.t.state.repository).listing("doc")}
+        for rel, doc in (
+            ("sub/c.md", True),
+            ("linked/c.md", True),
+            (".hidden/a.md", False),
+            ("node_modules/b.md", False),
+            (".d.md", False),
+            ("loop/sub/c.md", False),
+            ("out/secret.md", False),
+        ):
+            code, j = self.web.json("/api/doc?path=design/" + rel)
+            self.assertEqual((code, os.path.join(design, rel) in keys), (200 if doc else 404, doc), rel)
+            self.assertNotIn("texts sync", json.dumps(j, ensure_ascii=False), rel)
+        self.assertEqual(self.web.json("/api/doc?path=design/linked/c.md")[1]["text"], "# sub/c.md\n")
+
+    def test_a_path_with_no_text_says_why_in_the_same_words_everywhere(self):
+        """A brief, a rule, a document and the table of defects whose text the database does not hold say why in one
+        set of words (textsrc.not_imported): no file; a file that is no text; a file no sync brought yet.
+        """
+        design = os.path.join(self.scratch, "design")
+        names = {"gone.md": None, "pic.md": b"\xff\xfe\0", "new.md": b"# new\n"}
+        refs = {}
+        for name in names:  # the records name them before there is a file: nothing is brought
+            path = os.path.join(design, name)
+            self.team("stack", "add", "--title", name, "--brief", path)
+            refs[name] = self.stk().objects()[-1]["id"]
+        for name, data in names.items():
+            if data is not None:
+                with open(os.path.join(design, name), "wb") as f:
+                    f.write(data)
+        cfg = self.web.srv.cfg()
+        for name in names:
+            path = os.path.join(design, name)
+            words = textsrc.not_imported(path, settings(cfg)[0])
+            said = {
+                "doc": self.web.json("/api/doc?path=design/" + name)[1]["error"],
+                "brief": self.web.json("/api/brief/" + refs[name])[1]["error"],
+                "gate": gates.dor_unmet(self.stk(), None, obj={"id": "x", "brief": path})[0],
+                "rule": rules.listing(self.t.state, dict(cfg, rules={"files": [path]}), self.dirs, self.scratch)[
+                    "files"
+                ][0]["why"],
+            }
+            self.assertEqual(said, dict.fromkeys(said, words), name)
+            self.assertEqual("texts sync" in words, name == "new.md", name)
+            if name != "new.md":  # `repair add` meets the table first: a file that is a text is taken
+                rc, _, err = self.team("--set", "repair.bugs=" + path, "repair", "add", "--of", "t1_q1")
+                self.assertEqual(rc, 1)
+                self.assertIn(i18n.t("claims.no_bugs", why=words), err)
+
     def test_loopback_only(self):
         self.assertEqual(self.web.srv.server_address[0], "127.0.0.1")
         for host in ("0.0.0.0", "", "192.168.1.10", "::"):
@@ -968,7 +1036,7 @@ class WebTest(WebBase):
         _, r = web.json("/api/rules")
         self.assertEqual(
             [(f["title"], f["shown"], f["why"]) for f in r["files"]],
-            [("Поиск", True, None), ("secret.md", False, "вне web.docs.dirs"), ("Эскиз", True, None)],
+            [("Поиск", True, None), ("secret.md", False, "не документ web.docs.dirs"), ("Эскиз", True, None)],
         )
         self.assertIn("<script>alert(1)</script>", r["files"][0]["text"])  # as text: the page escapes it
         for path in (

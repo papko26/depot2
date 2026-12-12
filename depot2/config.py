@@ -233,7 +233,7 @@ DEFAULTS = {
     # depot2 deletes or rewrites anything in it: `depot2 artifacts` and the web view's Queues tab only list it.
     "artifacts": {"dir": None},
     # The project's rules for its builders (rules.py): its Markdown files, each from / or ~; `depot2 rules` and the web
-    # view's Rules tab show them, read only, and only a .md file inside web.docs.dirs (as the briefs).
+    # view's Rules tab show them, read only, and only a .md document of web.docs.dirs (as the briefs: textsrc.document).
     "rules": {"files": []},
     "web": {"hosts": []},
     # The data's move to today's form (migrate.py) when a depot2 brings a new schema or the depot is still in files:

@@ -4,8 +4,8 @@ One page (`web/index.html`: HTML, CSS and JS in one file, no build, nothing from
 127.0.0.1 only. No authorization, so it never listens outside loopback, and it only shows: GET alone (any other
 method is 405), no handler writes to the depot or runs a command. The data are the `--json` functions, called in the
 process for every request. The Host header must name this computer (127.0.0.1, localhost, or `web.hosts`). Briefs and
-docs are served only as .md files inside `web.docs.dirs`, and so are the project's rules for its builders (the config's
-`rules.files`; no request names a path). Of the cars' files (`artifacts.dir`) it shows the names, sizes and dates
+docs are served only as the .md documents of `web.docs.dirs` (textsrc.document, the rule `texts sync` walks by), and so
+are the project's rules for its builders (the config's `rules.files`; no request names a path). Of the cars' files (`artifacts.dir`) it shows the names, sizes and dates
 alone, never a file, and a folder only as one its listing found there; it never makes a folder. A change of the code's
 files re-executes the server on its socket. The texts are the message catalogs': the server's own through i18n.t
 (`webui.` keys), the page's as the `web.` keys it is served with, in the run's language (page_html) or the one its
@@ -33,6 +33,7 @@ from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
 from .modules.railway.cars.service import CarService
+from .storage.texts import settings
 
 NAME = "depot2"
 HOST = "127.0.0.1"
@@ -386,24 +387,17 @@ def reexec(srv):
     os.execve(sys.executable, [sys.executable, *sys.argv], env)
 
 
-# --- the files: only .md under the read dirs ---------------------------------------------------------------
-
-
-def inside(real, dirs):
-    for d in dirs:
-        rd = os.path.realpath(os.path.expanduser(d))
-        if real.startswith(rd + os.sep):
-            return True
-    return False
+# --- the files: only the Markdown documents of the read dirs --------------------------------------------------
 
 
 SERVED_EXTENSION = ".md"  # the web view serves Markdown only
 
 
 def served_md(path, dirs, base=DOCS_BASE):
-    """The real path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
-    it): inside the read dirs, else None. Every body it serves is a text of the database (a brief, a rule, a document:
-    `texts sync` brings them), so the files are never opened.
+    """The full path of a .md the web view may serve, by the path alone (nothing is opened or stat-ed beyond resolving
+    it): a document of the read dirs by the one rule `texts sync` walks by (textsrc.document), else None. Every body
+    it serves is a text of the database (a brief, a rule, a document: `texts sync` brings them), so the files are
+    never opened.
     """
     if not isinstance(path, str) or not path or "\0" in path or len(path) > MAX_PATH or not dirs:
         return None
@@ -412,13 +406,12 @@ def served_md(path, dirs, base=DOCS_BASE):
         if not base:
             return None
         p = os.path.join(os.path.expanduser(base), p)
-    real = os.path.realpath(p)
-    return real if real.endswith(SERVED_EXTENSION) and inside(real, dirs) else None
+    return textsrc.document(p, dirs, (SERVED_EXTENSION,))
 
 
 def url_doc(rel, dirs, base=DOC_BASE):
     """`/api/doc?path=`: the path of the document (below web.docs.base; its text's key: key_of): a relative path, never
-    absolute, never `..`, whose real path is inside the read dirs (web.docs.dirs); None when it is not one.
+    absolute, never `..`, that is a document of the read dirs (web.docs.dirs: served_md); None when it is not one.
     """
     if (
         not base
@@ -831,7 +824,7 @@ class Server(http.server.ThreadingHTTPServer):
             raise NotFound(i18n.t("webui.brief_not_served", path=path))
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
         if text is None:
-            raise NotFound(i18n.t("webui.brief_not_imported", ref=ref, cmd=briefs.import_command(path)))
+            raise NotFound(textsrc.not_imported(path, settings(cfg)[0]))
         shown, cut = cut_md(text.encode("utf-8"))
         return {
             "ref": ref,
@@ -852,8 +845,6 @@ class Server(http.server.ThreadingHTTPServer):
         return rules.listing(self.state, cfg, self.read_dirs, self.docs_base)
 
     def doc(self, q):
-        from .storage.texts import settings
-
         rel = (q.get("path") or [""])[-1]
         path = url_doc(rel, self.read_dirs, self.doc_base)
         if path is None:

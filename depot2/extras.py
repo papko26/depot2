@@ -15,7 +15,7 @@ import shlex
 
 from . import characters, i18n
 from .i18n import t
-from .store import now_iso, today, write_new
+from .store import now_iso, today
 
 YES, NO = "yes", "no"
 
@@ -250,21 +250,18 @@ def topic_text(entry, gender):
 def write_topic(state, cfg, entry, gender):
     """The topic's text: born in the depot, so a text of its database, never a file, keyed by its path (the one rule,
     storage.texts.key_of: `topics/<date>-brainstorm-<slug>.md` in the depot's own folder, else the path itself). The
-    round that takes it reads it by that path (textsrc.read: no file there, its text). A state with no database (a
-    migration's work folder) writes it.
+    round that takes it reads it by that path (textsrc.read: no file there, its text). The database is there: a
+    command runs after the migration that makes it (cli._migrate_first).
     """
-    from .storage.texts import TOPIC_KIND, key_of
+    from .storage.texts import TOPIC_KIND, Texts, key_of
 
-    tx = state.texts if state.is_sqlite and state.repository.available() else None
+    tx = Texts(state.repository, cfg)
     d = os.path.expanduser(cfg["brainstorm"]["topics_dir"])
     base = os.path.join(d, "{}-brainstorm-{}".format(today(), slugify(entry["topic"])))
     path, n = base + ".md", 2
-    while os.path.exists(path) or (tx is not None and tx.head(key_of(state.root, path)) is not None):
+    while os.path.exists(path) or tx.head(key_of(state.root, path)) is not None:
         path, n = "%s-%d.md" % (base, n), n + 1  # noqa: UP031
-    if tx is not None:
-        tx.write(key_of(state.root, path), topic_text(entry, gender), TOPIC_KIND, by=state.by)
-    else:
-        write_new(path, topic_text(entry, gender))
+    tx.write(key_of(state.root, path), topic_text(entry, gender), TOPIC_KIND, by=state.by)
     return path
 
 

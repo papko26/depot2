@@ -95,11 +95,11 @@ class RulesTest(Base):
         self.assertEqual(
             [(f["shown"], f["why"]) for f in j["files"]],
             [
-                (False, "вне web.docs.dirs"),
-                (False, "вне web.docs.dirs"),
+                (False, "не документ web.docs.dirs"),
+                (False, "не документ web.docs.dirs"),
                 (False, "не файл .md"),
                 (False, files[3] + ": нет такого файла"),  # no text and no file (textsrc.not_imported)
-                (False, "вне web.docs.dirs"),
+                (False, "не документ web.docs.dirs"),
                 (True, None),
             ],
         )
@@ -107,7 +107,7 @@ class RulesTest(Base):
         for f in j["files"][:5]:
             self.assertEqual((f["text"], f["bytes"], f["mtime"]), (None, None, None))
         _rc, out, _ = self.rules(files)
-        self.assertIn("| — | `%s` | ⚠ вне web.docs.dirs | — |" % files[0], out)  # noqa: UP031
+        self.assertIn("| — | `%s` | ⚠ не документ web.docs.dirs | — |" % files[0], out)  # noqa: UP031
         for text in (json.dumps(j), out):
             self.assertNotIn("private", text)
         j = self.got([os.path.join(self.docs, "builders.md")], dirs=[])
@@ -191,7 +191,7 @@ class StartRulesTest(AgentsBase):
                 % (self.builders, self.review),
                 "⚠ правило %s не передано прогону: не файл .md" % notes,  # noqa: UP031
                 "⚠ правило %s не передано прогону: нет файла" % gone,  # noqa: UP031
-                "⚠ правило %s не передано прогону: вне web.docs.dirs" % secret,  # noqa: UP031
+                "⚠ правило %s не передано прогону: не документ web.docs.dirs" % secret,  # noqa: UP031
             ],
         )
         self.assertNotIn("private", "\n".join(out))

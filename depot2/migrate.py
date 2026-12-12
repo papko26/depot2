@@ -735,7 +735,7 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
                 briefs.texts(state, cfg).import_file(path, briefs.KIND, by=by, why="migrate")
                 done += 1
             except FileNotFoundError:
-                L.append(t("gates.brief_not_found", path=path))
+                L.append(t("texts.missing", where=path))
             except texts_.REFUSED as e:
                 L.append(t("migrate.texts_refused", path=path, why=e))
         # the other files the settings name (rules, documents, decisions, the table of defects, the cars' folders): met once

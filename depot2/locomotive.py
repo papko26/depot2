@@ -21,11 +21,12 @@ the pulled cars as its queue, in order.
 
 import re
 
-from . import briefs, gates, i18n
+from . import briefs, gates, i18n, textsrc
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars import views as car_views
+from .storage.texts import settings
 from .store import now_iso
 
 # What `car show`, `train` and the JSON say of a pulled car: handed in, in the run's hands now, waiting.
@@ -377,7 +378,7 @@ class Coupling:
             if not brief:
                 out.append(t("loco.no_brief", lead=lref))
             elif briefs.read(self.tracks.state, brief) is None:
-                out.append(briefs.not_imported(brief))
+                out.append(textsrc.not_imported(brief, settings(self.cfg)[0]))
             elif not section_named(
                 self.tracks.state, brief, [xref] + [m.get("from") for m in x.get("moved_from") or ()]
             ):

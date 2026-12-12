@@ -8,8 +8,8 @@ there, and only the owner's word clears a folder. Nothing in depot2 ever deletes
 that is there is left as it is. A file there that is a text by the one rule of storage/texts.py (a Markdown or plain text
 file, strict UTF-8, at most texts.max_bytes: `texts.extensions` name which the walk takes) is also a text of the database,
 kind `file`, key its path (`text_sources`): it enters when its run closes (`agents` finish or stop) and in `texts sync`,
-as a new version when it changed; the files stay where they are, and the listing says which are in the database. The
-listing reads names, sizes and dates, never a file's content, and never makes a
+as a new version when it changed; the files stay where they are, and the listing says which are in the database (a
+text of any kind: a brief kept there is one too). The listing reads names, sizes and dates, never a file's content, and never makes a
 folder. A symbolic link is never followed nor listed, a name that starts with a dot is left out, and a folder is
 named only as one the listing found, so no path from a command or a request is ever opened.
 
@@ -25,7 +25,6 @@ import time
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .stack import _cell
-from .storage.texts import key_of
 from .store import now_iso
 
 # A listing walks at most this many entries in all; past it the counts are «at least» (`cut`).
@@ -199,30 +198,37 @@ def import_folder(state, cfg, name):
     return tx.sync(sources, by="agents", all_known=False) if sources else None
 
 
-def _in_database(state, cfg, name):
-    """{key} of the texts of the folder `name` the database holds (kind `file`, owner the folder, as _counts counts
-    them; one query), for the listing's mark.
+def _sources_below(state, top):
+    """[source] of the texts the database holds whose file lies below the folder `top`, of any kind (a car's file, a
+    brief or a document kept there: a stronger kind keeps its kind, the file is in the database all the same) and not
+    gone; one query by the sources' range.
     """
     from . import briefs
-    from .storage.texts import FILE_KIND
 
-    tx = briefs.texts(state, cfg)
+    tx = briefs.texts(state)
     if tx is None:
-        return set()
+        return []
     with tx.repo.connection() as db:
-        return {r[0] for r in db.execute("SELECT key FROM texts WHERE kind=? AND owner=?", (FILE_KIND, name))}
+        rows = db.execute(
+            "SELECT source FROM texts WHERE source > ? AND source < ? AND gone IS NULL", (top + os.sep, top + "0")
+        ).fetchall()  # "0" follows "/": every path below top, and no other
+    return [r[0] for r in rows]
+
+
+def _in_database(state, cfg, name):
+    """{path} of the files of the folder `name` the database holds as texts (_sources_below), for the listing's mark."""
+    _, top = root(cfg)
+    return set(_sources_below(state, os.path.join(top, name))) if top else set()
 
 
 def _counts(state, cfg):
-    """{folder name: its texts in the database} of the cars' files (kind `file`, owner the folder), in one query."""
-    from . import briefs
-    from .storage.texts import FILE_KIND
-
-    tx = briefs.texts(state, cfg)
-    if tx is None:
-        return {}
-    with tx.repo.connection() as db:
-        return dict(db.execute("SELECT owner,count(*) FROM texts WHERE kind=? GROUP BY owner", (FILE_KIND,)).fetchall())
+    """{folder name: its files the database holds as texts} of the cars' folders (_sources_below), in one query."""
+    _, top = root(cfg)
+    out: dict = {}
+    for source in _sources_below(state, top) if top else ():
+        name = source[len(top) + 1 :].split(os.sep, 1)[0]
+        out[name] = out.get(name, 0) + 1
+    return out
 
 
 class Cars:
@@ -311,7 +317,7 @@ def _folder(name, car, files, cut, texts=0):
         "stage": None,
         "stage_ru": None,
         "files": len(files),
-        "texts": texts,  # of them, the files the database holds as texts (text_sources)
+        "texts": texts,  # of them, the files the database holds as texts, of any kind (_sources_below)
         "bytes": n,
         "size": size_text(n),
         "newest": iso(newest) if newest is not None else None,
@@ -382,7 +388,7 @@ def files(state, cfg, ask, folder_only=False):
                 "bytes": b,
                 "size": size_text(b),
                 "mtime": iso(m),
-                "text": key_of(state.root, os.path.join(out["path"], name, n)) in keys,  # a text of the database
+                "text": os.path.join(out["path"], name, n) in keys,  # a text of the database, of any kind
             }
             for n, b, m in found[:MAX_FILES]
         ]

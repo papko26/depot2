@@ -4,8 +4,8 @@ named in the config's `rules.files` (each a path from / or ~), shown read only.
 depot2 keeps no rules of its own: a project says which of its files are the rules its builders follow, and the depot
 shows them. A rule is a text of the database (storage/texts.py, kind `rule`): it enters when `agents start` hands it on
 or `texts sync` meets it, again as a new version when it changed, and the list reads the database, never the file. A
-file is shown only as a brief is (webui.served_md): a .md file whose real path is inside web.docs.dirs, at most
-webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read. No request names a path:
+file is shown only as a brief is (webui.served_md): a .md document of web.docs.dirs by the one rule
+(textsrc.document: no dot-folder, no node_modules, no link out of the dirs), at most webui.MAX_DOC of it (`cut`). Any other is listed with the reason, and nothing of it is read. No request names a path:
 the list is the config's alone. `agents start` names the same files (`named`): the ones shown, for the orchestrator to
 hand to the run, and the others with the reason — by the same check.
 """
@@ -33,19 +33,16 @@ def why_not(path, dirs, on_disk=True):
     """Why a rule's file is not shown (a catalog key), looked at before anything of it is read; None: it is. on_disk
     False: the path alone (the database holds the file's text; the file may be gone).
     """
-    from .webui import inside
+    from .textsrc import document
 
     p = os.path.expanduser(path)
     if not p.endswith(".md"):
         return "rules.not_md"
     if not dirs:
         return "rules.no_dirs"
-    real = os.path.realpath(p)
-    if not real.endswith(".md"):
-        return "rules.not_md"
-    if not inside(real, dirs):
+    if document(p, dirs, (".md",)) is None:  # the documents' one rule (the web view's and `texts sync`'s)
         return "rules.outside"
-    if on_disk and not os.path.isfile(real):
+    if on_disk and not os.path.isfile(p):
         return "rules.no_file"
     return None
 
@@ -60,7 +57,7 @@ def title_of(text, path):
 
 
 def check(path, dirs, base=None, on_disk=True):
-    """(its real path, None) when the file is shown, else (None, why not: a catalog key); nothing of it is read."""
+    """(its full path, None) when the file is shown, else (None, why not: a catalog key); nothing of it is read."""
     from .webui import served_md
 
     key = why_not(path, dirs, on_disk)
@@ -69,8 +66,8 @@ def check(path, dirs, base=None, on_disk=True):
 
 
 def entry(tx, path, dirs, base=None):
-    """One rule as the list shows it: from the database (tx: the texts, None for a state with none); the file is not
-    opened while the database holds its text. A rule whose text is not there says why (textsrc.not_imported).
+    """One rule as the list shows it: from the database (tx: its texts); the file is not opened while the database
+    holds its text. A rule whose text is not there says why (textsrc.not_imported).
     """
     from .storage.texts import key_of
     from .webui import cut_md
@@ -90,14 +87,13 @@ def entry(tx, path, dirs, base=None):
     if real is None:
         out["why"] = t(key)
         return out
-    head = tx.head(key_of(tx.root, path)) if tx is not None else None
+    head = tx.head(key_of(tx.root, path))
     text = tx.read(head["key"]) if head is not None else None
     if text is None:
-        from .storage.texts import settings
         from .textsrc import not_imported
 
         # no text: the words say why (no file, a file that is no text, one not brought yet), asked only now
-        out["why"] = not_imported(path, tx.max_bytes if tx is not None else settings(None)[0])
+        out["why"] = not_imported(path, tx.max_bytes)
         return out
     shown, cut = cut_md(text.encode("utf-8"))
     out.update(
@@ -114,11 +110,11 @@ def entry(tx, path, dirs, base=None):
 
 def listing(state, cfg, dirs=None, base=None):
     """`rules --json` (the web's /api/rules): every file of rules.files in its order, with its text or why not."""
-    from . import briefs
+    from .storage.texts import Texts
 
     if dirs is None:
         dirs, base = docs_of(cfg)
-    tx = briefs.texts(state, cfg)
+    tx = Texts(state.repository, cfg)  # a reading runs after the migration that makes the database (503 till then)
     files = [entry(tx, p, tuple(dirs), base) for p in (cfg.get("rules") or {}).get("files") or []]
     return {"v": 1, "files": files, "n": len(files), "shown": sum(1 for f in files if f["shown"])}
 

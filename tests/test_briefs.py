@@ -101,7 +101,7 @@ class BriefTest(GateBase):
         s = Stack(self.t.state, self.t.cfg)
         self.assertEqual(
             gates.dor_unmet(s, None, obj=s.get(o["id"])),
-            [f"бриф не импортирован: depot2 texts put {self.brief} --kind brief"],
+            [f"{self.brief}: ещё не в базе; её приносит `depot2 texts sync`"],  # the words of every path (textsrc)
         )
 
     def test_the_docs_line_of_the_sketch_comes_from_the_text(self):
@@ -180,7 +180,7 @@ class MigrateTextsTest(GateBase):
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         self.assertIn("импортировано 2", out)
-        self.assertIn(f"бриф не найден: {gone}", out)  # said, not waited for: the step ran
+        self.assertIn(f"{gone}: нет такого файла", out)  # said, not waited for: the step ran
         self.assertFalse(migrate.pending(self.t.state))
         self.assertEqual([h["key"] for h in Texts(self.t.state.repository).listing("brief")], sorted([a, b]))
         rc, out, err = self.team("migrate")  # once: the second run has nothing to do
@@ -218,7 +218,7 @@ class MigrateTextsTest(GateBase):
         self.assertEqual(self.team("stack")[0], 0)
         self.assertEqual(self.team("board")[0], 0)
         self.assertIn(
-            "бриф не импортирован",
+            "texts sync",
             " ".join(gates.dor_unmet(Stack(self.t.state, self.t.cfg), None, obj={"id": "x", "brief": later})),
         )
 

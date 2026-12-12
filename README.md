@@ -508,10 +508,10 @@ depot2 keeps no rules of its own: a project names the Markdown files its builder
 `rules.files` (a list of paths from `/` or `~`), and the depot shows them. `depot2 rules` lists them — each one's
 title (its first line when that is a `# heading`, else the file's name), path, size and date — and `rules --json`
 carries their texts; the web view shows them on its Rules tab, a fold per file, drawn as a brief is. A file is shown
-only as a brief is: a `.md` file inside `web.docs.dirs`, at most 2 MB of it. A rule is a text of the database (kind
+only as a brief is: a `.md` document of `web.docs.dirs`, at most 2 MB of it. A rule is a text of the database (kind
 `rule`): it comes in when `agents start` hands it on or `texts sync` meets it, and the list and the Rules tab read the
-database, never the file; a rule not brought yet says which command brings it. Any other file (not `.md`, outside
-`web.docs.dirs`, not there) is listed with the reason, and nothing of it is read. No request names a path: the list
+database, never the file; a rule not brought yet says which command brings it. Any other file (not `.md`, not a
+document of `web.docs.dirs`, not there) is listed with the reason, and nothing of it is read. No request names a path: the list
 is the config's alone.
 
 `agents start` (and `agents hand`) hands them on from the database: each file shown (the same check) comes in as a
@@ -1010,8 +1010,7 @@ it (`texts put`, `texts sync`), and again, as a new version, when one meets it c
 leaves its text as it is, marked gone. Its size and mtime as last read are kept with the head (and in the export):
 `texts` marks a source whose size or mtime differs, without reading it; a head without an mtime is not marked, and
 `texts sync` reads its source and keeps its mtime. `texts sync` meets, besides the briefs the records name:
-`rules.files` (kind `rule`), the files below `web.docs.dirs` a walk takes (`texts.extensions`; kind `doc`; `/api/doc`
-serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
+`rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc` serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
 (`bugs`) and the text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a
 run ends; never node_modules or a dot-folder; the `artifacts --car` listing marks them). A round's `--input` and
 `--context` come in when the round takes them (`input`). An order's text results (`result`: a picture or a file over
@@ -1019,10 +1018,13 @@ the limit is copied as before) and a brainstorm's topic (`topic`) are born in th
 set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
 same rule, with no file there and no source, so `texts sync` has nothing to miss: the path `order done` prints is the
 one `texts show` takes, and the round reads its topic by its path. A path the settings name whose text the database
-does not hold says why, by the one rule (the rules' list, `/api/doc`, `repair add`): no file there, a file that is no
-text (it stays a file), or the command that brings it. The backup's git export leaves the cars' files out
+does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agents start`, the rules' list, `/api/doc`,
+`repair add`): no file there, a file that is no text (it stays a file), or the command that brings it. A document of
+`web.docs.dirs` is one rule for the web view and `texts sync` alike: a file below one of them by its path, one of
+`texts.extensions`, no folder or file whose name starts with a dot, no `node_modules`, a link (a folder's or the file's)
+only to a place inside the dirs and never back to a folder on its own way. The backup's git export leaves the cars' files out
 (the database's snapshot keeps them). A file `texts put` or `texts sync` could not take (not a text, not
-there) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
+there, a name with a line break) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
 text, read only: its head, its versions' data and the body.
 
 The current version is cut into chunks at its markdown headings (a section longer than 2000 characters again at a

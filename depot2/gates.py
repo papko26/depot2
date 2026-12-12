@@ -17,9 +17,10 @@ The gates are soft: a gate not passed refuses the move and says why; `--force --
 
 import re
 
-from . import briefs, i18n
+from . import briefs, i18n, textsrc
 from .i18n import is_word, rx, t
 from .modules.railway.cars import lifecycle as stage_lifecycle
+from .storage.texts import settings
 from .store import now_iso
 
 DOR = ("brief", "questions", "after", "project", "checks")
@@ -270,7 +271,7 @@ def dor_unmet(stack, tracks, obj=None, car=None, track=None, items=None):
     elif not brief:
         out.append(t("gates.no_brief"))
     elif briefs.read(stack.state, brief) is None:  # the database only: a file is read when the depot meets it
-        out.append(briefs.not_imported(brief))
+        out.append(textsrc.not_imported(brief, settings(stack.cfg)[0]))
     qs = open_questions(recs) if "questions" in items else []
     if qs:
         out.append(
