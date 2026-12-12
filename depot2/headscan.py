@@ -10,14 +10,15 @@
   it. The views read the record only: no GitHub, no scan.
 - What: the tree of the PR's head where the PR is open (marks.pr_view: the project's repo or one of `pr_repos`), as
   GitHub archives it (`gh api repos/R/tarball/SHA`, the rule of `git archive`), unpacked into a throwaway folder that
-  is removed after the scan: its files and folders only — a link is left out, counted, and the scan's line says so. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once
-  (`command`), run by one rule of the call (`run_scan`). Its last line exactly CLEAN: clean; a last line that starts
-  with `gates.scan_dirty`: dirty (with none set: any other last line with exit 0 or 1); any other end (a scan that
-  failed, the time out, no scan, no tree): an error.
+  is removed after the scan: its files and folders only — a link is left out, counted, and the scan's line says so.
+  The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once (`command`), run by one rule
+  of the call (`run_scan`); every setting of the scan is read through `gates` (`scan_setting`, `scan_args`, …). Its
+  last line exactly CLEAN: clean; a last line that starts with `gates.scan_dirty`: dirty (with none set: any other
+  last line with exit 0 or 1); any other end (a scan that failed, the time out, no scan, no tree): an error.
 - What it records on the car (its `scan`, a history row): the verdict, the exit code or why it could not run, the PR,
-  its head and own changes, when, by which command and gate, how many links of the tree were left out. Never what the scan found: the depot's records go into
-  the backup's export, and a finding there would stop the backup's own scan; the user gets the verdict and a command
-  to look at the findings in a console (`look`).
+  its head and own changes, when, by which command and gate, how many links of the tree were left out. Never what
+  the scan found: the depot's records go into the backup's export, and a finding there would stop the backup's own
+  scan; the user gets the verdict and a command to look at the findings in a console (`look`).
 - dirty: at the stage «check» the car goes back to the build (as a checker's «violated» does); elsewhere the gate holds.
 """
 
@@ -48,28 +49,38 @@ def rule(cfg, recs, stage):
     """Whether the depot's scan counts for the car's DoD item `scan` (the module's head)."""
     from .gates import dod_items
 
-    return cfg["gates"].get("scan") is not False and "scan" in dod_items(cfg) and checks.under_rule(cfg, recs, stage)
+    return scan_setting(cfg) is not False and "scan" in dod_items(cfg) and checks.under_rule(cfg, recs, stage)
+
+
+def gates(cfg):
+    """The settings' `gates` (none: an empty one): the one way every setting of the scan is read."""
+    return cfg.get("gates") or {}
+
+
+def scan_setting(cfg):
+    """`gates.scan` as the settings give it: the scan's command, None (not set) or False (the project has none)."""
+    return gates(cfg).get("scan")
 
 
 def scan_args(cfg):
-    return list((cfg.get("gates") or {}).get("scan_args") or SCAN_ARGS)
+    return list(gates(cfg).get("scan_args") or SCAN_ARGS)
 
 
 def scan_dirty(cfg):
     """The word the scan's last line starts with when it found something (`gates.scan_dirty`), or None."""
-    return (cfg.get("gates") or {}).get("scan_dirty") or None
+    return gates(cfg).get("scan_dirty") or None
 
 
 def scan_timeout_s(cfg):
     """Whole seconds (config.check refuses any other), never floored."""
-    return (cfg.get("gates") or {}).get("scan_timeout_s") or SCAN_TIMEOUT_S
+    return gates(cfg).get("scan_timeout_s") or SCAN_TIMEOUT_S
 
 
 def command(cfg):
     """The scan's command as the config names it, {dir} for the folder: `gates.scan` and `gates.scan_args`. The one
     assembly: the record keeps it (cmd_text), a user's console runs it (look), the depot runs it (run).
     """
-    return [str((cfg.get("gates") or {}).get("scan") or ""), *(str(x) for x in scan_args(cfg))]
+    return [str(scan_setting(cfg) or ""), *(str(x) for x in scan_args(cfg))]
 
 
 def cmd_text(cfg):
@@ -172,7 +183,6 @@ def run(state, cfg, pr, now, by):
     """
     from .merge import Rider
 
-    g = cfg["gates"]
     rec = {
         "verdict": "error",
         "code": None,
@@ -186,9 +196,9 @@ def run(state, cfg, pr, now, by):
         "by": by,
         "cmd": cmd_text(cfg),
     }
-    if not g.get("scan"):
+    if not scan_setting(cfg):
         return dict(rec, why="not_set")
-    scan = os.path.expanduser(str(g["scan"]))
+    scan = os.path.expanduser(str(scan_setting(cfg)))
     if not (os.path.isfile(scan) and os.access(scan, os.X_OK)):
         return dict(rec, why="missing")
     rider, timeout = Rider(state, cfg), scan_timeout_s(cfg)

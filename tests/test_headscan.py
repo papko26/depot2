@@ -100,6 +100,15 @@ class LinkTest(ScanBase):
         self.assertEqual(sorted(call["files"]), ["README.md"])  # no link made: the scan reads files and folders only
         self.assertIn(t("headscan.links", n=2), self.ok("car", "show", "tr-0001:0"))
 
+    def test_every_setting_of_the_scan_is_read_through_gates(self):
+        self.assertEqual((headscan.command({}), headscan.scan_setting({})), (["", "{dir}"], None))
+        cfg = {"gates": {"scan": "~/s", "scan_args": ["-r", "{dir}"], "scan_timeout_s": 9, "scan_dirty": "FOUND"}}
+        self.assertEqual(
+            (headscan.command(cfg), headscan.scan_timeout_s(cfg), headscan.scan_dirty(cfg)),
+            (["~/s", "-r", "{dir}"], 9, "FOUND"),
+        )
+        self.assertIs(headscan.scan_setting({"gates": {"scan": False}}), False)
+
     def test_unpack_makes_no_link_of_any_kind(self):
         import io
         import shutil

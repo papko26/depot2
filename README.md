@@ -227,7 +227,9 @@ not. A priority 1 «violated» sends the car back to its build with the checker'
 "…"`) is the owner's word and beats both. The cars handed in before the day `gates.principles_since` keep the author's
 lines (null: every car); no record changes form, so nothing is migrated.
 
-**The depot's scan** (the same rule and day; the DoD has `scan`, and `gates.scan` is not `false`). The stage *check*
+**The depot's scan** (the same rule and day; the DoD has `scan`, and `gates.scan` is not `false`). With the default
+`gates.principles_by: author`, depot2 scans no PR by itself: `gates.scan` is not used, and the DoD's `scan` counts
+the word the author hands in (`stack post --scan`). The stage *check*
 holds a second independent check: the private scan of the PR's head, run by the depot itself, so the DoD's `scan`
 counts its verdict, not the words of `stack post --scan` (they are printed as overridden; with no PR there is nothing
 to scan, and they still do not count). The depot scans as the car
@@ -580,7 +582,7 @@ The config is read in layers, each deep-merged over the one before:
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes: its lines, its queue, its post-stack |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)), whose stage also counts the depot's own scan of the PR's head for the DoD's `scan`; the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
-| `gates.scan`, `gates.scan_args`, `gates.scan_timeout_s`, `gates.scan_dirty` | null, `["{dir}"]`, 1800, null | the one private scan of a PR, the depot's own, of its head at the stage *check* (`{dir}`: the head's tree, a plain folder): its command (last line exactly `CLEAN`; null: not set, the gate holds; `false`: none, the words count), its args, its time limit, the word its last line starts with when it found something (null: any other last line with exit 0 or 1 is dirty). The merge queue has no scan of its own; the old `merge.scan` and `merge.scan_timeout_s` are read as these, `merge.scan_args` and `merge.trial_scan_args` are dropped, each with a warning |
+| `gates.scan`, `gates.scan_args`, `gates.scan_timeout_s`, `gates.scan_dirty` | null, `["{dir}"]`, 1800, null | the one private scan of a PR, the depot's own, of its head at the stage *check* (`{dir}`: the head's tree, a plain folder): its command (last line exactly `CLEAN`; null: not set, which holds the gate only with `gates.principles_by: check` — with the default `author` no scan runs and the words count; `false`: none, the words count), its args, its time limit, the word its last line starts with when it found something (null: any other last line with exit 0 or 1 is dirty). The merge queue has no scan of its own; the old `merge.scan` and `merge.scan_timeout_s` are read as these, `merge.scan_args` and `merge.trial_scan_args` are dropped, each with a warning |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
 | `language` | `en` | the language of every message: `en` or `ru` (`$DEPOT2_LANG` beats it) |
 | `command` | `depot2` | how the command is typed in every hint, in `--help` and in the web view: a project that runs depot2 through its own entry point names that one (`python3 tools/run.py`) |
@@ -609,11 +611,14 @@ A minimal project config:
             "deploy_job": "Deploy",
             "site_check": ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "https://shop.example/"],
             "smoke": ["make", "smoke"]},
-  "gates": {"scan": "~/bin/my-scan"},
   "plugins": ["~/src/shop/tools/depot2_hooks.py"],
   "stack": {"slots": 2}
 }
 ```
+
+With it, depot2 runs no private scan of a PR: the DoD's `scan` counts the author's word (`stack post --scan`). For the
+depot's own scan of each PR's head, add `"gates": {"principles_by": "check", "scan": "~/bin/my-scan"}`; a car then
+passes the stage *check* ([How it works](#how-it-works)).
 
 ## Plugins (hooks)
 
