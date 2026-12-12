@@ -173,6 +173,10 @@ MESSAGES = {
         "the file {where} is a version of before of {text}, and the database holds no version like it: two truths, "
         "the database's is read, the file stays; `{cmd}` lists its versions"
     ),
+    "texts.version_alone": (
+        "the file {where} is a version of before of {text}, and the database holds no such text: the file stays, no "
+        "command reads it; laid at {place}, `{cmd}` takes it as that text"
+    ),
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
         "the text {text} is not kept: the text {other} lies where its folder would be (the export writes each key as a "
@@ -304,6 +308,10 @@ MESSAGES = {
     "migrate.record_keys": "records of before that kept a text by a path now keep its key: {n}",
     "migrate.tree_met": (
         "files of the depot's tree where its texts are kept, met as `texts sync` meets them: {n} came in"
+    ),
+    "migrate.tree_stays": (
+        "the file {where} stays in the tree, its text in the database the same: the depot's git does not hold it so "
+        "(a person's, changed since its commit, or no git), and only a file the depot wrote leaves"
     ),
     "migrate.tree_texts": (
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "

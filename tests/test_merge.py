@@ -1413,8 +1413,11 @@ class ConflictTest(MergeBase):
               "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body), "from": "/x", "note": None,
               "added": "2026-12-01T00:00"}  # fmt: skip
         os.makedirs(res.dir, exist_ok=True)
-        with open(res.file_of(it), "wb") as fh:  # the body as an earlier depot2 wrote it: a file
+        with open(res.file_of(it), "wb") as fh:  # the body as an earlier depot2 wrote it: a file, in its git
             fh.write(body)
+        st.init_git()
+        st.git("add", "--", res.file_of(it))
+        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "resolution")
         with st.transaction():
             res.data["items"].append(it)
             res._save()

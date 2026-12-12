@@ -617,14 +617,16 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     files (tree_files) come into the database, read back and compared (load_tree) in the transaction that leaves the
     step's mark, and a record's brief kept by a full path of such a place (a brief of before) names its key, by the one
     rule asked of every brief the records keep (briefs.rekey: key_of; a text the database already holds too), as a
-    round's record of before names its decisions file in a field of its own (round_decisions); only then do the files
-    leave the tree, one commit in the depot's git, which keeps them. `pending` reads the mark, never the disk. Once it
-    has run, a file of the tree where a text of the depot is kept (a person's, one git brought back, a move cut short
-    after its commit) is met as `texts sync` meets it (_tree_met), and stays. planned: the schema steps above are not on
-    the disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
+    round's record of before names its decisions file in a field of its own (round_decisions); only then does a file
+    the depot wrote itself leave the tree (depot_written: its git's last commit holds those very bytes), one commit in
+    that git. Any other file stays, its text in the database the same, named in one line. `pending` reads the mark,
+    never the disk. Once it has run, a file of the tree where a text of the depot is kept (a person's, one git brought
+    back, a move cut short after its commit) is met as `texts sync` meets it (_tree_met), and stays. planned: the
+    schema steps above are not on the disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
     """
     from .storage import portrait_version
     from .storage import texts as texts_
+    from .storage.repository import tree_order
 
     repo = state.repository
     ready = not planned and state.is_sqlite and repo.available()  # no database: nothing to hold them yet
@@ -643,8 +645,10 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     if not ready:
         return [], False
     _queue_idle(state)
+    leave = depot_written(state, files)  # the one rule of what migrate takes off the disk
+    stay = [t("migrate.tree_stays", where=files[k]) for k in sorted(files, key=tree_order) if k not in leave]
     if dry_run:
-        return [said], False
+        return [said, *stay], False
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
         load_tree(repo, cfg, files)
         named = round_decisions(state, cfg)  # a round's decisions file: its record's own field
@@ -652,10 +656,11 @@ def step_tree(state, cfg, dry_run=False, planned=False):
         with repo.connection(write=True) as conn:
             briefs.rekey(state, conn)  # a brief kept by a full path of a place of the depot: now by its key (key_of)
             texts_.mark_step(conn, (texts_.STEP_TREE,))
-    if files:
-        _leave_tree(state, files, "team: migrate: the depot's texts left the tree for the database")
+    if leave:
+        _leave_tree(state, leave, "team: migrate: the depot's texts left the tree for the database")
     return [
         said,
+        *stay,
         *([t("migrate.round_decisions", n=named)] if named else []),
         *([t("migrate.record_keys", n=keyed)] if keyed else []),
     ], True
@@ -774,9 +779,42 @@ def record_keys(state):
     return n + len(found)
 
 
+def depot_written(state, files):
+    """{key: path} of the files (files: {key: path}) the depot wrote itself, checked with its record of them: the last
+    commit of the depot's git holds each one's very bytes (State.commit commits exactly what the depot writes, never
+    a person's file). The one rule of a text's file migrate may take off the disk: git keeps what leaves. A file with
+    no such record stays — a person's (never committed), one changed since its commit, a link, any file of a depot
+    with no git or no commit yet.
+    """
+    if not files or not state.is_git():
+        return {}
+    tree = state.git("ls-tree", "-r", "-z", "--full-tree", "HEAD", check=False)
+    if tree.returncode:
+        return {}
+    form = state.git("rev-parse", "--show-object-format", check=False).stdout.strip() or "sha1"
+    if form not in ("sha1", "sha256"):
+        return {}
+    blobs = {}
+    for row in tree.stdout.split("\0"):
+        meta, _, rel = row.partition("\t")
+        mode, kind, oid = [*meta.split(), "", "", ""][:3]
+        if kind == "blob" and mode != "120000":  # a link's blob is its target's name, not the bytes read through it
+            blobs[rel] = oid
+    out = {}
+    for key, p in files.items():
+        oid = blobs.get(os.path.relpath(p, state.root).replace(os.sep, "/"))
+        if oid is None or os.path.islink(p):
+            continue
+        with open(p, "rb") as f:
+            data = f.read()
+        if hashlib.new(form, b"blob %d\0" % len(data) + data).hexdigest() == oid:
+            out[key] = p
+    return out
+
+
 def _leave_tree(state, files, message):
-    """The tree's files the database holds (files: {key: path}) leave it: unlinked, the folders they leave empty taken
-    away, one commit in the depot's git.
+    """The tree's files the database holds and the depot's git keeps (files: {key: path}, depot_written's) leave it:
+    unlinked, the folders they leave empty taken away, one commit in the depot's git.
     """
     for p in files.values():
         os.unlink(p)

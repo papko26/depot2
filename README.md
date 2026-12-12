@@ -228,27 +228,26 @@ not. A priority 1 «violated» sends the car back to its build with the checker'
 lines (null: every car); no record changes form, so nothing is migrated.
 
 **The depot's scan** (the same rule and day; the DoD has `scan`, and `gates.scan` is not `false`). With the default
-`gates.principles_by: author`, depot2 scans no PR by itself: `gates.scan` is not used, and the DoD's `scan` counts
-the word the author hands in (`stack post --scan`). The stage *check*
-holds a second independent check: the private scan of the PR's head, run by the depot itself, so the DoD's `scan`
-counts its verdict, not the words of `stack post --scan` (they are printed as overridden; with no PR there is nothing
-to scan, and they still do not count). The depot scans as the car
-moves into the stage *check* and at the gates (`stack post`, `merge add`, `tracks car check REF --from-pr`) when the
-scan on the car is missing, stale or an error; stale goes by the check's rule (a commit with code; the base merged in
-keeps it). It reads the head's tree where the PR is open (the project's repo or one of `pr_repos`), as GitHub
+`gates.principles_by: author`, depot2 scans no PR by itself: `gates.scan` is not used, and the DoD's `scan` counts the
+word the author hands in (`stack post --scan`). The stage *check* holds a second independent check: the private scan of
+the PR's head, run by the depot itself, so the DoD's `scan` counts its verdict, not the words of `stack post --scan`
+(they are printed as overridden; with no PR there is nothing to scan, and they still do not count). The depot scans as
+the car moves into the stage *check* and at the gates (`stack post`, `merge add`, `tracks car check REF --from-pr`) when
+the scan on the car is missing, stale or an error; stale goes by the check's rule (a commit with code; the base merged
+in keeps it). It reads the head's tree where the PR is open (the project's repo or one of `pr_repos`), as GitHub
 archives it (`gh api repos/OWNER/NAME/tarball/SHA`), into a throwaway folder removed after the scan, and runs
-`gates.scan` with `gates.scan_args` (`{dir}`: that folder). Only files and folders are unpacked: a symbolic link in
-the tree is left out, so neither it nor its target is scanned; the scan's line says how many were left out. Its last line exactly `CLEAN` is clean; another last line
-with exit 0 or 1 is dirty; anything else (another exit code, `gates.scan_timeout_s`, no scan, no tree) is an error,
-which holds the gates and is tried again at the next one. Set `gates.scan_dirty` to the word your scan's last line
-starts with when it finds something, and only that line is dirty: any other end is an error, so a scan that crashed
-never sends a car back. The car keeps the verdict, the exit code or why it could not
-run, the PR, its head and own changes, when, which gate and which command — never what the scan found: the depot's
-records go into its backup, whose own scan would stop on a finding. A dirty scan at the stage *check* sends the car
-back to its build (as a checker's «violated» does); past it the gate holds. The views (`car show`, `tracks car check`,
-the board, the web view) read the record only, beside the checker's marks, and a dirty or failed scan's line ends with
-a command that shows the findings in your console. `gates.scan: false` keeps the words. This is the PR's one private
-scan: the merge queue and its trials push without one.
+`gates.scan` with `gates.scan_args` (`{dir}`: that folder). Only files and folders are unpacked: a link in the tree
+(symbolic or hard) is left out, so neither it nor its target is scanned; the scan's line says how many were left out.
+Its last line exactly `CLEAN` is clean; another last line with exit 0 or 1 is dirty; anything else (another exit code,
+`gates.scan_timeout_s`, no scan, no tree) is an error, which holds the gates and is tried again at the next one. Set
+`gates.scan_dirty` to the word your scan's last line starts with when it finds something, and only that line is dirty:
+any other end is an error, so a scan that crashed never sends a car back. The car keeps the verdict, the exit code or
+why it could not run, the PR, its head and own changes, when, which gate and which command — never what the scan found:
+the depot's records go into its backup, whose own scan would stop on a finding. A dirty scan at the stage *check* sends
+the car back to its build (as a checker's «violated» does); past it the gate holds. The views (`car show`, `tracks car
+check`, the board, the web view) read the record only, beside the checker's marks, and a dirty or failed scan's line
+ends with a command that shows the findings in your console. `gates.scan: false` keeps the words. This is the PR's one
+private scan: the merge queue and its trials push without one.
 
 **Decisions** (`dec-`) are the owner's decisions, append-only; `depot2 decisions` reads them with their links.
 
@@ -1018,15 +1017,19 @@ the archives of before (`trains-v1.json`, `<queue>-v5.json` and their histories,
 The executors' raw streams (`rounds/<id>/raw/`, `reflections/<id>/raw/`) are machine output and stay files, as does a
 resolution or a result that is no text (a picture); an executor that reads its system prompt from a file gets a copy of the text
 for the call, removed when the round ends. Such texts a depot2 of before left in the tree as files come in once, in
-`depot2 migrate` (the data step `tree`, before the step `texts`): each becomes its text (a portrait's
-`history/vNNNN.md` the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and
-compared byte for byte in the transaction that leaves the step's mark, and only then leaves the tree (one commit in
-the depot's git, which keeps it). Each data step leaves its mark in the database, and `migrate` counts as pending by
-the marks alone, never by the disk; a depot born with this depot2 has every mark from its start. Once the step has
-run, a file of the tree at such a place (a person's, one git brought back, a move cut short after its commit) is met
-by `migrate` and `texts sync` alike, by one rule, over one walk of the same folders: it comes in when the database
-holds no text there, is that text when its bytes are a version of it, and is otherwise named in one line with the
-command that takes it (`texts put`; a portrait's version of before: `texts log`). Neither ever removes it.
+`depot2 migrate` (the data step `tree`, before the step `texts`): each becomes its text (a portrait's `history/vNNNN.md`
+the versions of its `portrait.md`, a `vNNNN.en.md` those of its `portrait.en.md`), is read back and compared byte for
+byte in the transaction that leaves the step's mark. Only then does a file the depot wrote itself leave the tree: one
+whose very bytes the last commit of the depot's git holds (the depot commits exactly the files it writes), in one
+commit, so its git keeps it. Any other file (a person's, never committed; one changed since its commit; every file of a
+depot with no git) stays where it is, its text in the database the same, named in one line. Each data step leaves its
+mark in the database, and `migrate` counts as pending by the marks alone, never by the disk; a depot born with this
+depot2 has every mark from its start. Once the step has run, a file of the tree at such a place (a person's, one git
+brought back, a move cut short after its commit) is met by `migrate` and `texts sync` alike, by one rule, over one walk
+of the same folders: it comes in when the database holds no text there, is that text when its bytes are a version of it,
+and is otherwise named in one line with the command for it (`texts put` takes the file's; a portrait's version of
+before: `texts log` lists the portrait's versions, or, with no portrait in the database, `texts put` takes the file laid
+at the portrait's place). Neither ever removes it.
 
 ```sh
 depot2 texts                              # key, kind, owner, version, size, when; a source changed or gone marked

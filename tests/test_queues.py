@@ -594,7 +594,10 @@ class QueuesToTracksTest(QBase):
 
 class QueuesOnlyTest(QBase):
     def test_a_depot_that_kept_only_the_queues_migrates_too(self):
-        """No trains.json (no track, no train ever written): the queue files alone make the step due."""
+        """No trains.json (no track, no train ever written): the queue files alone make the step due. The depot's git
+        keeps the archive the step writes, so it leaves the tree for the database.
+        """
+        self.t.state.init_git()
         old_queue(self.t.state, "todo", [entry("td-0001", "open", text="хвост", kind="bug")])
         self.assertFalse(self.t.state.path_exists(self.t.state.path("trains.json")))
         self.assertTrue(migrate.pending(self.t.state))

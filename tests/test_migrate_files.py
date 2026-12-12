@@ -7,6 +7,7 @@ import contextlib
 import glob
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 from unittest import mock
@@ -271,6 +272,13 @@ def old_tree(st):
     before_the_tree(st)
 
 
+def committed(st):
+    """The depot's git with the tree as a depot2 of before left it: it committed every file it wrote (State.commit)."""
+    st.init_git()
+    st.git("add", "--", ".")
+    st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
+
+
 class TreeTextsTest(Base):
     """The texts born in the depot that its tree holds as files move into the database once, inside migrate: each read
     back and compared byte for byte before it leaves the tree; the raw streams and a resolution that is no text stay.
@@ -321,10 +329,8 @@ class TreeTextsTest(Base):
     def test_a_depot_with_its_database_moves_its_tree_once(self):
         st = self.t.state
         at_schema(st, SCHEMA)
-        st.init_git()
         old_tree(st)
-        st.git("add", "--", ".")
-        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
+        committed(st)
         files = migrate.tree_files(st)
         self.assertEqual(set(files), set(OLD_TREE))  # no raw stream, no picture
         self.assertEqual(migrate.legacy(st), {})  # no record of before: the mark alone says the depot waits
@@ -360,10 +366,8 @@ class TreeTextsTest(Base):
             for table in ("cars", "stack_objects"):
                 db.execute(f"UPDATE {table} SET brief=?", (st.path(*key.split("/")),))
         at_schema(st, SCHEMA)
-        st.init_git()
         old_tree(st)
-        st.git("add", "--", ".")
-        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
+        committed(st)
         rc, _out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         st = State(self.t.dir)
@@ -408,6 +412,7 @@ class TreeTextsTest(Base):
         st = self.t.state
         at_schema(st, SCHEMA)
         old_tree(st)
+        committed(st)
         with contextlib.closing(sqlite3.connect(st.database_path)) as db, db:
             db.executescript(
                 "DROP TABLE search_fts; DROP VIEW search_rows; DROP TABLE text_chunks; DROP TABLE text_versions; "
@@ -436,6 +441,7 @@ class TreeTextsTest(Base):
         at_schema(st, SCHEMA)
         old_tree(st)
         to_files(st)
+        committed(st)
         rc, _out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
         self.moved(st)
@@ -448,6 +454,7 @@ class TreeTextsTest(Base):
         st = self.t.state
         at_schema(st, SCHEMA)
         old_tree(st)
+        committed(st)
         self.assertEqual(self.team("migrate")[0], 0)
         report = st.path("rounds", RID, "report.md")
         v1 = st.path("characters", "painter", "history", "v0001.md")
@@ -503,6 +510,105 @@ class TreeTextsTest(Base):
                 self.assertEqual(rc, 0, (cmd, err))
                 self.assertTrue(os.path.exists(md), cmd)  # never removed, whichever comes first
             self.assertEqual(State(self.t.dir).texts.read(f"topics/{name}"), f"# Mine, met by {first[-1]} first\n")
+
+    def test_only_a_file_the_depot_s_git_keeps_as_it_is_leaves_the_tree_in_the_step(self):
+        """The step `tree` takes every file in, and takes off the disk only the files the depot wrote, checked with its
+        git's record of them; a person's topic it never committed, and a file changed since its commit, stay, each
+        named in one line, and are the same text for every meeting after.
+        """
+        from depot2.i18n import t
+
+        st = self.t.state
+        at_schema(st, SCHEMA)
+        old_tree(st)
+        committed(st)
+        mine = st.path("topics", "person.md")  # a person's own note, never in the depot's git
+        os.makedirs(os.path.dirname(mine))
+        with open(mine, "w", encoding="utf-8") as f:
+            f.write("# a person's own note\n")
+        bundle = st.path("rounds", RID, "bundle.md")
+        with open(bundle, "ab") as f:  # the depot's file, changed by hand since its commit
+            f.write(b"by hand\n")
+        rc, out, err = self.team("migrate", "--dry-run")
+        self.assertEqual(rc, 0, err)
+        for p in (mine, bundle):
+            self.assertIn(t("migrate.tree_stays", where=p), out)
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        for p in (mine, bundle):
+            self.assertIn(t("migrate.tree_stays", where=p), out)
+            self.assertTrue(os.path.exists(p), p)
+        self.assertFalse(os.path.exists(st.path("rounds", RID, "report.md")))  # git keeps it: it leaves
+        st = State(self.t.dir)
+        self.assertEqual(st.texts.read("topics/person.md"), "# a person's own note\n")
+        self.assertEqual(
+            st.texts.read(f"rounds/{RID}/bundle.md").encode(), OLD_TREE[f"rounds/{RID}/bundle.md"] + b"by hand\n"
+        )
+        self.assertEqual(st.git("status", "--porcelain", "--", "topics").stdout, "?? topics/\n")  # never committed
+        for cmd in (("migrate",), ("texts", "sync")):  # the same text: nothing to say, nothing taken
+            rc, out, err = self.team(*cmd)
+            self.assertEqual(rc, 0, (cmd, err))
+            self.assertNotIn("person.md", out + err)
+            self.assertNotIn("bundle.md", out + err)
+
+    def test_a_person_s_file_stays_in_an_old_depot_whichever_command_meets_it_first(self):
+        """A depot whose step `tree` has not run, with git or without: a person's topic it never committed stays on the
+        disk, whether `migrate` or `texts sync` meets it first; the database holds it the same.
+        """
+        for git in (False, True):
+            for first in (("migrate",), ("texts", "sync")):
+                with self.subTest(git=git, first=first):
+                    self.t.close()
+                    self.t = TempState(git=git)
+                    st = self.t.state
+                    at_schema(st, SCHEMA)
+                    old_tree(st)
+                    if git:
+                        committed(st)
+                    mine = st.path("topics", "person.md")
+                    os.makedirs(os.path.dirname(mine))
+                    with open(mine, "w", encoding="utf-8") as f:
+                        f.write("# a person's own note\n")
+                    then = ("texts", "sync") if first == ("migrate",) else ("migrate",)
+                    for cmd in (first, then, ("migrate",), ("texts", "sync")):
+                        self.team(*cmd)
+                        self.assertTrue(os.path.exists(mine), cmd)  # never removed
+                    st = State(self.t.dir)
+                    self.assertFalse(migrate.pending(st))
+                    self.assertEqual(st.texts.read("topics/person.md"), "# a person's own note\n")
+                    self.assertEqual(
+                        os.path.exists(st.path("rounds", RID, "report.md")), not git
+                    )  # the depot's own file: gone when its git keeps it
+
+    def test_a_portrait_s_version_with_no_portrait_names_the_command_that_takes_it(self):
+        from depot2 import i18n
+        from depot2.i18n import t
+
+        st = self.t.state
+        v1 = st.path("characters", "painter", "history", "v0001.md")
+        os.makedirs(os.path.dirname(v1))
+        with open(v1, "w", encoding="utf-8") as f:
+            f.write(V1)
+        self.assertIsNone(st.texts.head("characters/painter/portrait.md"))
+        place = st.path("characters", "painter", "portrait.md")
+        line = t(
+            "texts.version_alone",
+            where=v1,
+            text="depot:characters/painter/portrait.md",
+            place=place,
+            cmd=i18n.command("texts put depot:characters/painter/portrait.md"),
+        )
+        rc, _out, err = self.team("texts", "sync")
+        self.assertEqual(rc, 1)
+        self.assertIn(line, err)
+        self.assertNotIn("texts log", err)
+        shutil.copyfile(v1, place)  # as the line says: laid at its place, `texts put` takes it
+        rc, _out, err = self.team("texts", "put", "depot:characters/painter/portrait.md")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(State(self.t.dir).texts.read("characters/painter/portrait.md"), V1)
+        rc, _out, err = self.team("texts", "sync")  # the version is the portrait's now: the same
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(os.path.exists(v1) and os.path.exists(place))
 
     def test_a_read_back_that_differs_moves_nothing(self):
         from depot2.storage.texts import Texts

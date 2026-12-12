@@ -871,9 +871,10 @@ class Texts:
         database holds no text there: the file's body comes in, by the place's kind and owner (depot_text, as `texts
         put` and migrate's step `tree` take it; a portrait's version of before never does: its step was the one time).
         It holds one: a file whose bytes are a version of it is that text (`same`); any other is two truths — named in
-        one line with the command that takes the file's (`texts put`; a portrait's version: `texts log`, its versions),
-        never read over the database's. A file that is no text: refused, or kept when its kind's content decides (a
-        picture of a result). → out, sync's answer (checked, changed, refused, same, kept).
+        one line with the command for it (`texts put` takes the file's; a portrait's version: `texts log` lists the
+        portrait's versions, or, with no portrait in the database, `texts put` takes the file laid at its place), never
+        read over the database's. A file that is no text: refused, or kept when its kind's content decides (a picture
+        of a result). → out, sync's answer (checked, changed, refused, same, kept).
         """
         from .repository import depot_text, portrait_version, tree_order  # repository imports this module
 
@@ -895,6 +896,11 @@ class Texts:
                 v["sha256"] for v in self.versions(target)
             }:
                 out["same"] += 1
+            elif pv and head is None:  # no versions to list: the portrait's place is where `texts put` takes it
+                place, cmd = os.path.join(self.root or os.curdir, target), command("texts put " + shown_key(target))
+                out["refused"].append(
+                    (key, t("texts.version_alone", where=file, text=shown_key(target), place=place, cmd=cmd))
+                )
             elif pv:
                 cmd = command("texts log " + shown_key(target))
                 out["refused"].append((key, t("texts.version_differs", where=file, text=shown_key(target), cmd=cmd)))
