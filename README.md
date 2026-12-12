@@ -235,7 +235,8 @@ moves into the stage *check* and at the gates (`stack post`, `merge add`, `track
 scan on the car is missing, stale or an error; stale goes by the check's rule (a commit with code; the base merged in
 keeps it). It reads the head's tree where the PR is open (the project's repo or one of `pr_repos`), as GitHub
 archives it (`gh api repos/OWNER/NAME/tarball/SHA`), into a throwaway folder removed after the scan, and runs
-`gates.scan` with `gates.scan_args` (`{dir}`: that folder). Its last line exactly `CLEAN` is clean; another last line
+`gates.scan` with `gates.scan_args` (`{dir}`: that folder). Only files and folders are unpacked: a symbolic link in
+the tree is left out, so neither it nor its target is scanned; the scan's line says how many were left out. Its last line exactly `CLEAN` is clean; another last line
 with exit 0 or 1 is dirty; anything else (another exit code, `gates.scan_timeout_s`, no scan, no tree) is an error,
 which holds the gates and is tried again at the next one. Set `gates.scan_dirty` to the word your scan's last line
 starts with when it finds something, and only that line is dirty: any other end is an error, so a scan that crashed

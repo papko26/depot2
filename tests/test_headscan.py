@@ -88,6 +88,47 @@ class FreshCleanTest(ScanBase):
         self.assertEqual(self.car()["stage"], "acceptance")
 
 
+class LinkTest(ScanBase):
+    def test_a_link_in_the_tree_is_left_out_counted_and_said(self):
+        from depot2.i18n import t
+
+        self.tree(HEAD_A, {"README.md": "clean\n", "docs/in": {"link": "../README.md"}, "docs/out": {"link": "/etc"}})
+        self.built()
+        s = self.scan()
+        self.assertEqual((s["verdict"], s["links"]), ("clean", 2))
+        (call,) = self.scans()
+        self.assertEqual(sorted(call["files"]), ["README.md"])  # no link made: the scan reads files and folders only
+        self.assertIn(t("headscan.links", n=2), self.ok("car", "show", "tr-0001:0"))
+
+    def test_unpack_makes_no_link_of_any_kind(self):
+        import io
+        import shutil
+        import tarfile
+        import tempfile
+
+        d = tempfile.mkdtemp(prefix="depot2-unpack-test-")
+        self.addCleanup(shutil.rmtree, d, True)
+        tgz = os.path.join(d, "head.tar.gz")
+        with tarfile.open(tgz, "w:gz") as tar:
+            data = b"text\n"
+            info = tarfile.TarInfo("o-r-abc1234/a.txt")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+            for name, kind, target in (
+                ("sym", tarfile.SYMTYPE, "a.txt"),
+                ("hard", tarfile.LNKTYPE, "o-r-abc1234/a.txt"),
+                ("away", tarfile.SYMTYPE, "../../../outside"),
+            ):
+                info = tarfile.TarInfo(f"o-r-abc1234/{name}")
+                info.type, info.linkname = kind, target
+                tar.addfile(info)
+        dest = os.path.join(d, "tree")
+        os.makedirs(dest)
+        self.assertEqual(headscan.unpack(tgz, dest), 3)
+        self.assertEqual(os.listdir(dest), ["a.txt"])
+        self.assertFalse(os.path.islink(os.path.join(dest, "a.txt")))
+
+
 class DirtyTest(ScanBase):
     def test_dirty_sends_the_car_back_to_the_build_and_what_it_found_is_nowhere(self):
         self.tree(HEAD_A, {"README.md": "a line with %s in it\n" % HIT})  # noqa: UP031

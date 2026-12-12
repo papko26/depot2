@@ -3149,6 +3149,7 @@ MESSAGES = {
     "headscan.tail_held": "; держит ворота",
     "headscan.tail_beside": "; не засчитан: пункт «скан» у этого вагона — по словам stack post --scan",
     "headscan.look": "Найденное не записано; посмотреть самому: {cmd}",
+    "headscan.links": "Ссылок дерева пропущено: {n} — скан читает только файлы и папки.",
     "headscan.gate_none": "скана депо ещё нет (этап «{check}»)",
     "headscan.gate_unread": "скан депо не сравнить с PR сейчас: {error}",
     "headscan.gate_stale": "скан депо устарел: собственные изменения PR поменялись ({head} → {now})",

@@ -10,12 +10,12 @@
   it. The views read the record only: no GitHub, no scan.
 - What: the tree of the PR's head where the PR is open (marks.pr_view: the project's repo or one of `pr_repos`), as
   GitHub archives it (`gh api repos/R/tarball/SHA`, the rule of `git archive`), unpacked into a throwaway folder that
-  is removed after the scan. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once
+  is removed after the scan: its files and folders only — a link is left out, counted, and the scan's line says so. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once
   (`command`), run by one rule of the call (`run_scan`). Its last line exactly CLEAN: clean; a last line that starts
   with `gates.scan_dirty`: dirty (with none set: any other last line with exit 0 or 1); any other end (a scan that
   failed, the time out, no scan, no tree): an error.
 - What it records on the car (its `scan`, a history row): the verdict, the exit code or why it could not run, the PR,
-  its head and own changes, when, by which command and gate. Never what the scan found: the depot's records go into
+  its head and own changes, when, by which command and gate, how many links of the tree were left out. Never what the scan found: the depot's records go into
   the backup's export, and a finding there would stop the backup's own scan; the user gets the verdict and a command
   to look at the findings in a console (`look`).
 - dirty: at the stage «check» the car goes back to the build (as a checker's «violated» does); elsewhere the gate holds.
@@ -91,16 +91,20 @@ def look(cfg, repo, head):
 
 def unpack(tgz, dest):
     """GitHub's tarball into dest, its top folder (owner-name-sha) taken away: only folders and files, each inside
-    dest.
+    dest. A link (symbolic or hard) is never made: the scan reads what dest holds, and a link could lead it out of
+    dest. → how many links were left out (the scan's line says so: its target was not scanned).
     """
     root = os.path.realpath(dest)
+    links = 0
     with tarfile.open(tgz, "r:gz") as tar:
         for m in tar:
             rel = os.path.normpath(m.name.partition("/")[2]) if "/" in m.name else ""
             if not rel or rel == "." or os.path.isabs(rel) or rel.split(os.sep)[0] == "..":
                 continue
             path = os.path.join(root, rel)
-            if m.isdir():
+            if m.issym() or m.islnk():
+                links += 1
+            elif m.isdir():
                 os.makedirs(path, exist_ok=True)
             elif m.isfile():
                 src = tar.extractfile(m)
@@ -109,6 +113,7 @@ def unpack(tgz, dest):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with src, open(path, "wb") as f:
                     shutil.copyfileobj(src, f)
+    return links
 
 
 def run_scan(sh, cmd, timeout, dirty_word=None, **subs):
@@ -136,7 +141,9 @@ def run_scan(sh, cmd, timeout, dirty_word=None, **subs):
 
 
 def fetch(rider, repo, head, dest, timeout):
-    """The tree of `head` in `repo` into dest (unpack). → None, or why it could not be read."""
+    """The tree of `head` in `repo` into dest (unpack). → (None, the links left out), or (why it could not be read,
+    None).
+    """
     from .merge import clip
 
     tgz = os.path.join(os.path.dirname(dest), "head.tar.gz")
@@ -147,17 +154,16 @@ def fetch(rider, repo, head, dest, timeout):
 
     code, out, err = rider.net_retry("gh api", run)
     if code is None:
-        return t("headscan.why.fetch_timeout", s=timeout)
+        return t("headscan.why.fetch_timeout", s=timeout), None
     if code != 0:
-        return clip(" ".join(str(err or out or code).split()), 200)
+        return clip(" ".join(str(err or out or code).split()), 200), None
     try:
         os.makedirs(dest)
-        unpack(tgz, dest)
+        return None, unpack(tgz, dest)
     except (OSError, tarfile.TarError) as e:
-        return clip(str(e), 200)
+        return clip(str(e), 200), None
     finally:
         os.unlink(tgz)
-    return None
 
 
 def run(state, cfg, pr, now, by):
@@ -189,9 +195,11 @@ def run(state, cfg, pr, now, by):
     d = tempfile.mkdtemp(prefix="depot2-head-scan-")
     try:
         tree = os.path.join(d, "tree")
-        error = fetch(rider, rec["repo"], rec["head"], tree, timeout)
+        error, links = fetch(rider, rec["repo"], rec["head"], tree, timeout)
         if error is not None:
             return dict(rec, why="fetch", error=error)
+        if links:  # none: no word of it
+            rec["links"] = links
         word = scan_dirty(cfg)
         verdict, _argv, code = run_scan(rider.sh, command(cfg), timeout, dirty_word=word, dir=tree)
     finally:
@@ -347,6 +355,8 @@ def line(sd, ref=None, cfg=None):
         by=f.get("by") or "?",
         tail=tail,
     )
+    if f.get("links"):
+        out += " " + t("headscan.links", n=f["links"])
     if f.get("verdict") != "clean" and cfg is not None and f.get("repo") and f.get("head"):
         out += " " + t("headscan.look", cmd=look(cfg, f["repo"], f["head"]))  # the command last: nothing after it
     return out

@@ -20,8 +20,9 @@
   the calls that ask for exactly those fields); "gh_error": {"<cmd> <sub>": [text, …]}:
   each next call fails with the next text and does nothing (GitHub's own error); "gh_error_late": the same, but the
   call is done first (GitHub did it and answered with an error anyway);
-- "trees": {"<sha>": {"<path>": "<text>"}} ("*": any other head): `api repos/O/R/tarball/SHA` prints the head's tree
-  as GitHub archives it, a .tar.gz under a top folder O-R-<sha7> (no tree for the head: HTTP 404);
+- "trees": {"<sha>": {"<path>": "<text>"}} ("*": any other head; {"link": target} for a symbolic link): `api
+  repos/O/R/tarball/SHA` prints the head's tree as GitHub archives it, a .tar.gz under a top folder O-R-<sha7> (no
+  tree for the head: HTTP 404);
 - "after_merge": {"net_fail": {…}, "gh_error": {…}}: put into the state once a `pr merge` went through (GitHub
   fails right after a merge); "head_lag": {"301": n}: the next n `pr view` calls of the open PR show the parent of
   its head (GitHub has not seen the last push yet);
@@ -448,8 +449,12 @@ def tarball(d, path):
     top = f"{parts[1]}-{parts[2]}-{sha[:7]}"
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for name in sorted(tree):
-            data = tree[name].encode("utf-8")
             info = tarfile.TarInfo(f"{top}/{name}")
+            if isinstance(tree[name], dict):  # {"link": target}: a symbolic link, as git archives one
+                info.type, info.linkname = tarfile.SYMTYPE, tree[name]["link"]
+                tar.addfile(info)
+                continue
+            data = tree[name].encode("utf-8")
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
     sys.stdout.buffer.write(buf.getvalue())

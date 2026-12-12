@@ -3215,6 +3215,7 @@ MESSAGES = {
     "headscan.tail_held": "; it holds the gates",
     "headscan.tail_beside": "; not counted: this car's scan goes by the words of stack post --scan",
     "headscan.look": "What it found is not recorded; look yourself: {cmd}",
+    "headscan.links": "Links of the tree left out: {n} — it reads files and folders only.",
     "headscan.gate_none": "no depot's scan yet (the stage «{check}»)",
     "headscan.gate_unread": "the depot's scan cannot be compared with the PR now: {error}",
     "headscan.gate_stale": "the depot's scan is stale: the PR's own changes moved ({head} → {now})",
