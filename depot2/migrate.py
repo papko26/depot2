@@ -250,26 +250,20 @@ def legacy(state):
 
 
 def tree_scan(state, cfg=None):
-    """({key: path}, [(key, why)]): the texts born in the depot that its tree holds as files (storage.depot_text, and a
-    portrait's versions in history/: storage.portrait_version) whose bytes are texts by the one rule (storage.texts.
-    file_text), and the files at such a path that are not (the reason: the rule's own words). A merge resolution
-    or an order's result that is not a text is a picture, a file by design, and is neither (CONTENT_KINDS). Only the data step `tree` walks the tree for
-    them (pending reads its mark); the folders are those of storage.repository (TEXT_DIRS, text_walk).
+    """({key: path}, [(key, why)]): the texts born in the depot that its tree holds as files (storage.repository.
+    tree_texts, the one walk of the tree: a place of storage.depot_text and a portrait's versions in history/) whose
+    bytes are texts by the one rule (storage.texts.file_text), and the files at such a path that are not (the reason:
+    the rule's own words). A merge resolution or an order's result that is not a text is a picture, a file by design,
+    and is neither (CONTENT_KINDS). The data step `tree` moves them (pending reads its mark).
     """
-    from .storage import depot_text, portrait_version
-    from .storage.repository import TEXT_DIRS, text_walk
+    from .storage import depot_text
+    from .storage.repository import tree_texts
     from .storage.texts import CONTENT_KINDS, REFUSED, file_text, settings
 
-    root = state.root
     out, refused = {}, []
-    if not os.path.isdir(root):
-        return out, refused
     max_bytes = settings(cfg)[0]
-
-    def take(key, p):
+    for key, p in tree_texts(state.root).items():
         found = depot_text(key)
-        if not (found or portrait_version(key)) or not os.path.isfile(p):
-            return
         try:
             file_text(p, max_bytes)
         except REFUSED as e:
@@ -277,19 +271,6 @@ def tree_scan(state, cfg=None):
                 refused.append((key, str(e)))
         else:
             out[key] = p
-
-    for name in sorted(os.listdir(root)):
-        take(name, os.path.join(root, name))
-    for top in TEXT_DIRS:
-        base = os.path.join(root, top)
-        if not os.path.isdir(base):
-            continue
-        for d, dirs, names in os.walk(base):
-            prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
-            depth = prefix.count("/")
-            dirs[:] = sorted(x for x in dirs if text_walk(top, depth, x))
-            for n in sorted(names):
-                take(prefix + n, os.path.join(d, n))
     return out, refused
 
 
@@ -356,16 +337,6 @@ def _load_checked(items, db_path, texts_from=None):
     return repo
 
 
-def tree_order(key):
-    """The order the tree's texts go in: a portrait's versions of before first, each portrait's in its versions'
-    order (its history/ makes its text's versions), then the others by key (a portrait.md after its history).
-    """
-    from .storage import portrait_version
-
-    pv = portrait_version(key)
-    return (0, pv[0], pv[1], key) if pv else (1, key, 0, key)
-
-
 def load_tree(repo, cfg, tree):
     """The texts of the depot's tree (tree: {key: path}) into the database: each file its key's text (storage.depot_text:
     its kind and owner), a portrait's version file of before a version of its text (storage.portrait_version), a
@@ -374,6 +345,7 @@ def load_tree(repo, cfg, tree):
     reading back too: a difference leaves nothing written. → {key: (the text's key, version)}.
     """
     from .storage import depot_text, portrait_version
+    from .storage.repository import tree_order
     from .storage.texts import Texts
 
     texts = Texts(repo, cfg)
@@ -393,26 +365,6 @@ def load_tree(repo, cfg, tree):
             if body is None or hashlib.sha256(body.encode("utf-8")).hexdigest() != digest:
                 raise MigrateError(t("migrate.err.read_back", name=key))
     return {k: w[:2] for k, w in written.items()}
-
-
-def _tree_held(state, files):
-    """{key: path} of the tree's files (tree_files) once the step `tree` has run (a move cut short after its commit, a
-    file the depot's git brought back): a file whose bytes are a version of its text (a portrait's version file of
-    before: of its portrait's) only goes; one its text never held is refused, two truths, a person chooses.
-    """
-    from .storage import portrait_version
-
-    texts, out = state.texts, {}
-    with state.repository.snapshot():
-        for key, path in sorted(files.items()):
-            pv = portrait_version(key)
-            target = pv[0] if pv else key
-            with open(path, "rb") as f:
-                digest = hashlib.sha256(f.read()).hexdigest()
-            if texts.head(target) is None or digest not in {v["sha256"] for v in texts.versions(target)}:
-                raise MigrateError(t("migrate.err.both_differ", name=key))
-            out[key] = path
-    return out
 
 
 def _prune_tree(state, gone):
@@ -666,13 +618,21 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     step's mark, and a record's brief kept by a full path of such a place (a brief of before) names its key, by the one
     rule asked of every brief the records keep (briefs.rekey: key_of; a text the database already holds too), as a
     round's record of before names its decisions file in a field of its own (round_decisions); only then do the files
-    leave the tree, one commit in the depot's git, which keeps them. `pending` reads the mark, never the disk. Once it has run, a file of the tree that is back (a move cut short after its commit, git)
-    goes when its text holds its bytes, else is refused (_tree_held). planned: the schema steps above are not on the
-    disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
+    leave the tree, one commit in the depot's git, which keeps them. `pending` reads the mark, never the disk. Once it
+    has run, a file of the tree where a text of the depot is kept (a person's, one git brought back, a move cut short
+    after its commit) is met as `texts sync` meets it (_tree_met), and stays. planned: the schema steps above are not on
+    the disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
     """
     from .storage import portrait_version
     from .storage import texts as texts_
 
+    repo = state.repository
+    ready = not planned and state.is_sqlite and repo.available()  # no database: nothing to hold them yet
+    if ready:
+        with repo.connection():  # asked inside a connection: an older storage schema's move comes first
+            ready = repo.keeps_texts()
+    if ready and texts_.STEP_TREE not in steps_due(state):
+        return _tree_met(state, cfg, dry_run)
     files, refused = tree_scan(state, cfg)
     if refused:  # a file at a text's path no command could read: never left behind unseen
         raise MigrateError(t("migrate.err.not_text", name=refused[0][0], why=refused[0][1], n=len(refused)))
@@ -680,18 +640,8 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     said = t("migrate.tree_texts", db=db, files=len(files), n=len({(portrait_version(k) or (k,))[0] for k in files}))
     if planned:
         return ([said] if files else []), False
-    repo = state.repository
-    if not (state.is_sqlite and repo.available()):  # no database: nothing to hold them yet
+    if not ready:
         return [], False
-    with repo.connection():
-        if not repo.keeps_texts():  # asked inside a connection: an older storage schema's move comes first
-            return [], False
-    if texts_.STEP_TREE not in steps_due(state):
-        held = _tree_held(state, files)
-        if held and not dry_run:
-            _queue_idle(state)
-            _leave_tree(state, held, "team: migrate: the texts the database holds left the tree")
-        return ([t("migrate.tree_left", n=len(held))] if held else []), bool(held) and not dry_run
     _queue_idle(state)
     if dry_run:
         return [said], False
@@ -709,6 +659,28 @@ def step_tree(state, cfg, dry_run=False, planned=False):
         *([t("migrate.round_decisions", n=named)] if named else []),
         *([t("migrate.record_keys", n=keyed)] if keyed else []),
     ], True
+
+
+def _tree_met(state, cfg, dry_run=False):
+    """Once the step `tree` has run, the files of the depot's tree where its texts are kept (storage.repository.
+    tree_texts, the one walk) are met by `texts sync`'s one rule (Texts.meet_born): one comes in when the database
+    holds no text there, is that text when its bytes are a version of it, and is named otherwise, a line with the
+    command that takes it; none is ever removed. → (lines, whether it wrote).
+    """
+    from .storage.repository import tree_texts
+
+    files = tree_texts(state.root)
+    if not files:
+        return [], False
+    tx = briefs.texts(state, cfg)
+    if dry_run:
+        met = tx.meet_born(files, dry_run=True, by="migrate")
+    else:
+        _queue_idle(state)
+        with state.transaction():
+            met = tx.meet_born(files, by="migrate")
+    lines = [t("migrate.tree_met", n=len(met["changed"]))] if met["changed"] else []
+    return lines + _refused_lines(met), bool(met["changed"]) and not dry_run
 
 
 def round_decisions(state, cfg):

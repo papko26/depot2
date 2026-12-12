@@ -325,7 +325,9 @@ class KeyAndFileTest(_Elsewhere, _Depot):
         self.texts.write(outside, "# O\n", "topic")
         self.assertIsNone(source_of(outside, self.texts.head(outside)))
         self.file("topics/o.md", "# WRONG\n")
-        self.assertEqual(self.texts.sync([(outside, "brief", None)])["checked"], 0)  # never met from a file
+        r = self.texts.sync([(outside, "brief", None)])  # never read from a file: two truths, named
+        why = t("texts.place_differs", where=outside, cmd=i18n.command("texts put " + outside))
+        self.assertEqual((r["checked"], r["changed"], r["refused"]), (1, [], [(outside, why)]))
         self.assertEqual(self.texts.read(outside), "# O\n")
 
 
@@ -489,7 +491,8 @@ class PutTest(_Elsewhere, _Depot):
         self.assertEqual((h["kind"], h["source"]), ("topic", None))
         self.file("topics/t.md", "# changed again\n")
         self.assertEqual(self.texts.meet(born, "brief")[0]["version"], 2)  # still the database's alone
-        self.assertEqual(self.texts.sync([(born, "doc", None)])["checked"], 0)
+        why = t("texts.place_differs", where=born, cmd=i18n.command("texts put " + born))
+        self.assertEqual(self.texts.sync([(born, "doc", None)])["refused"], [(born, why)])  # named, never read over
         self.assertEqual(self.texts.read(born), "# put there later\n")
 
     def test_no_kind_born_in_the_depot_is_put(self):
@@ -814,6 +817,38 @@ class PlaceFileTest(_Depot):
         self.cli("texts", "put", md)  # a person chooses the file's: a new version of the place's text
         self.assertEqual(self.texts.read("topics/mine.md"), "# Mine, edited\n")
         self.assertEqual(self.texts.sync(textsrc.sources(self.state, self.cfg))["refused"], [])
+
+    def test_sync_walks_the_tree_as_migrate_does_an_order_s_results_folder_too(self):
+        note = os.path.join(self.state.root, "orders", "ord-0009", "note.md")
+        os.makedirs(os.path.dirname(note))
+        with open(note, "w", encoding="utf-8") as f:
+            f.write("# a person's note\n\nberyl\n")
+        self.assertEqual(set(migrate.tree_files(self.state)), {"orders/ord-0009/note.md"})  # the one walk
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((r["changed"], r["refused"]), (["orders/ord-0009/note.md"], []))
+        h = self.texts.head("orders/ord-0009/note.md")
+        self.assertEqual((h["kind"], h["owner"], h["source"]), ("result", "ord-0009", None))
+        self.assertTrue(os.path.exists(note))
+
+    def test_an_edit_of_a_topic_born_in_the_depot_in_a_folder_set_elsewhere_is_named(self):
+        topics = os.path.join(os.path.realpath(self.files), "topics")
+        cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=topics))
+        old = os.path.join(topics, "2026-01-01-brainstorm-old.md")
+        os.makedirs(topics)
+        with open(old, "w", encoding="utf-8") as f:
+            f.write("# Old topic\n")
+        extras.Brainstorms(self.state).add(
+            "bs-0001", "approved", round="r0", initiator=IDS[0], topic="Old", topic_file=old
+        )
+        r = self.texts.sync(textsrc.sources(self.state, cfg))  # a depot2 of before left it: read once, born
+        self.assertEqual((r["changed"], self.texts.head(old)["source"]), ([old], None))
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, cfg))["same"], 1)
+        with open(old, "w", encoding="utf-8") as f:
+            f.write("# Old topic, edited by a person\n")
+        r = self.texts.sync(textsrc.sources(self.state, cfg))
+        why = t("texts.place_differs", where=old, cmd=i18n.command("texts put " + old))
+        self.assertEqual((r["changed"], r["refused"]), ([], [(old, why)]))  # never silent, never read over
+        self.assertEqual(self.texts.read(old), "# Old topic\n")
 
 
 class KeptKeyTest(_Depot):

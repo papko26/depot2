@@ -440,7 +440,11 @@ class TreeTextsTest(Base):
         self.assertEqual(rc, 0, err)
         self.moved(st)
 
-    def test_a_tree_text_the_database_holds_the_same_goes_and_another_is_refused(self):
+    def test_once_the_step_has_run_a_tree_file_is_met_as_sync_meets_it_and_stays(self):
+        from depot2 import i18n
+        from depot2.i18n import t
+        from depot2.storage.texts import shown_key
+
         st = self.t.state
         at_schema(st, SCHEMA)
         old_tree(st)
@@ -449,22 +453,56 @@ class TreeTextsTest(Base):
         v1 = st.path("characters", "painter", "history", "v0001.md")
         os.makedirs(os.path.dirname(v1))
         for p, key in ((report, f"rounds/{RID}/report.md"), (v1, "characters/painter/history/v0001.md")):
-            with open(p, "wb") as f:  # a move cut short after the step's commit, git: they simply go
+            with open(p, "wb") as f:  # a move cut short after the step's commit, git: the same bytes
                 f.write(OLD_TREE[key])
         self.assertFalse(migrate.pending(State(self.t.dir)))  # the mark says the step ran: nothing waits for them
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)
-        self.assertIn("файлов ушло из дерева 2", out)
-        self.assertFalse(os.path.exists(report) or os.path.exists(v1))
-        with open(report, "w", encoding="utf-8") as f:  # one that says otherwise: two truths, a person chooses
+        self.assertNotIn(t("migrate.tree_met", n=1).split(":")[0], out)  # the same: nothing to say
+        self.assertTrue(os.path.exists(report) and os.path.exists(v1))  # a file is never removed
+        with open(report, "w", encoding="utf-8") as f:  # one that says otherwise: two truths, named, a person chooses
             f.write("# другой отчёт\n")
-        rc, _out, err = self.team("migrate")
-        self.assertEqual(rc, 1)
-        self.assertIn("report.md", err)
-        self.assertTrue(os.path.exists(report))
-        self.assertEqual(
-            State(self.t.dir).texts.read(f"rounds/{RID}/report.md").encode(), OLD_TREE[f"rounds/{RID}/report.md"]
+        with open(v1, "w", encoding="utf-8") as f:
+            f.write("# другая версия\n")
+        note = st.path("orders", "ord-0009", "note.md")  # a person's note where an order's results are kept
+        os.makedirs(os.path.dirname(note))
+        with open(note, "w", encoding="utf-8") as f:
+            f.write("# a person's note\n")
+        rc, out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        portrait = "characters/painter/portrait.md"
+        put = t("texts.place_differs", where=report, cmd=i18n.command("texts put " + report))
+        log = t(
+            "texts.version_differs",
+            where=v1,
+            text=shown_key(portrait),
+            cmd=i18n.command("texts log " + shown_key(portrait)),
         )
+        self.assertIn(t("migrate.tree_met", n=1), out)  # the note: the database held none there
+        self.assertIn(t("migrate.texts_refused", path=shown_key(f"rounds/{RID}/report.md"), why=put), out)
+        self.assertIn(t("migrate.texts_refused", path="characters/painter/history/v0001.md", why=log), out)
+        self.assertTrue(all(os.path.exists(p) for p in (report, v1, note)))
+        st = State(self.t.dir)
+        self.assertEqual(st.texts.read(f"rounds/{RID}/report.md").encode(), OLD_TREE[f"rounds/{RID}/report.md"])
+        self.assertEqual(st.texts.head("orders/ord-0009/note.md")["kind"], "result")
+        rc, out, err = self.team("texts", "sync")  # the one rule: sync says the same of the same files
+        self.assertEqual(rc, 1)
+        self.assertIn(put, err)
+        self.assertIn(log, err)
+
+    def test_a_person_s_file_in_the_depot_s_topics_folder_is_taken_by_either_and_never_removed(self):
+        st = self.t.state
+        os.makedirs(st.path("topics"))
+        for first, then in ((("migrate",), ("texts", "sync")), (("texts", "sync"), ("migrate",))):
+            name = f"by-{first[-1]}.md"
+            md = st.path("topics", name)
+            with open(md, "w", encoding="utf-8") as f:
+                f.write(f"# Mine, met by {first[-1]} first\n")
+            for cmd in (first, then):
+                rc, _out, err = self.team(*cmd)
+                self.assertEqual(rc, 0, (cmd, err))
+                self.assertTrue(os.path.exists(md), cmd)  # never removed, whichever comes first
+            self.assertEqual(State(self.t.dir).texts.read(f"topics/{name}"), f"# Mine, met by {first[-1]} first\n")
 
     def test_a_read_back_that_differs_moves_nothing(self):
         from depot2.storage.texts import Texts

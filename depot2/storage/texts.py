@@ -139,6 +139,17 @@ def refusal(e, where):
     return str(e)
 
 
+def _refuse(out, key, path, kind, e):
+    """sync's answer (out) for a file it could not take (e: one of REFUSED), by the kind it has (kind_of): a walked
+    folder's file, or an order's result, that is no text is counted and stays a file (KEPT_KINDS); any other is
+    refused, named (a brief kept in a run's folder is).
+    """
+    if kind in KEPT_KINDS:
+        out["kept"] += 1
+    else:
+        out["refused"].append((key, refusal(e, path)))
+
+
 def refused_words(err, where):
     """The words of what a meeting met (Texts.meet's error) when the last version stays because of it — no file there,
     a file that is no text now or cannot be read (refusal) — in the one phrase that says the last version is read
@@ -751,18 +762,22 @@ class Texts:
         stronger one is read and taken even when its file is as last read) and how a file that is no text is counted.
         A source of a kind born in the depot (a topic or an order's result a depot2 of before left as a file, which a
         record names) is read once, when the database holds no text of it, and kept with no source (write: the
-        database's alone from then on, as the depot's own place keeps it). A source at a place of the depot's own texts
-        whose file the depot's tree holds (a person's Markdown in the depot's own topics folder, a file git brought
-        back) is met by _place: no source is ever named by a place. A word no key may be (kept_key) is refused, named.
+        database's alone from then on, as the depot's own place keeps it). A file where a text born in the depot is kept
+        is met by the one rule of meet_born (migrate's too): every file of the depot's tree at a place of its own texts
+        (repository.tree_texts, the one walk: migrate's), a source at such a place, and a source keyed by a full path
+        whose text is born (a topic a depot2 of before wrote elsewhere, edited since); no source is ever named by a
+        place, and no such file is ever removed. A word no key may be (kept_key) is refused, named.
         → {"checked", "changed", "gone", "back", "refused": [(key, why)], "missing", "same", "kept"}; "kept": the files of a
         walked folder (WALKED_KINDS) or of a kind whose content decides (CONTENT_KINDS: an order's result that is a
         picture) that are no text or cannot be read, counted and not refused. may_miss: the keys whose file may be gone
         (briefs.closed: a closed car's brief) — one that is gone with no text of it goes to "missing", not refused.
         """
+        from .repository import tree_texts  # repository imports this module: taken when called
+
         with self.repo.connection() as db:  # every text a file may name (FILE_KEYS: born's first rule, in SQL)
             heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE {FILE_KEYS}")}
         todo: dict = {}
-        places: dict = {}  # a place of the depot's own texts whose file its tree holds: {key: that file}
+        born_files: dict = {}  # a file where a text born in the depot is kept: {key: that file} (meet_born)
         out: dict = {
             "checked": 0,
             "changed": [],
@@ -778,6 +793,7 @@ class Texts:
                 source = source_of(key, h)
                 if source is not None:
                     todo[key] = (source, h["kind"], h["owner"])
+            born_files.update(tree_texts(self.root))  # the one walk of the depot's tree (migrate's)
         for path, kind, owner in sources:
             try:
                 key = kept_key(self.root, path)
@@ -785,16 +801,11 @@ class Texts:
                 out["refused"].append((os.fspath(path), str(e)))
                 continue
             source = source_of(key, heads.get(key))
+            file = key if key.startswith("/") else os.path.join(self.root, key) if self.root else None
             if source is not None:
                 todo[key] = (source, kind, owner)
-            elif self.root and not key.startswith("/") and os.path.isfile(os.path.join(self.root, key)):
-                places[key] = os.path.join(self.root, key)
-
-        def refused(key, path, kind, e):
-            if kind in KEPT_KINDS:  # by the kind it has (kind_of): a brief kept in a run's folder is named
-                out["kept"] += 1  # a walked folder's file, or an order's result, that is no text: it stays a file
-            else:
-                out["refused"].append((key, refusal(e, path)))
+            elif file and os.path.isfile(file):  # born: at a place of the depot, or a full path whose head has none
+                born_files[key] = file
 
         for key, (path, kind, owner) in sorted(todo.items()):
             out["checked"] += 1
@@ -821,7 +832,7 @@ class Texts:
             except (
                 OSError
             ) as e:  # permission, a loop of links, a folder on the way that is a file: named, the rest go on
-                refused(key, path, has[0], e)
+                _refuse(out, key, path, has[0], e)
                 continue
             if (
                 head is not None
@@ -833,7 +844,7 @@ class Texts:
             try:
                 body, st = self.read_file(path)
             except REFUSED as e:
-                refused(key, path, has[0], e)
+                _refuse(out, key, path, has[0], e)
                 continue
             same = head is not None and head["sha256"] == hashlib.sha256(body.encode("utf-8")).hexdigest()
             if not dry_run:
@@ -848,40 +859,57 @@ class Texts:
                 out["back"].append(key)
             else:
                 out["same"] += 1
-        for key, file in sorted(places.items()):
-            out["checked"] += 1
-            self._place(key, file, out, refused, dry_run, by)
+        self.meet_born(born_files, out, dry_run, by)
         return out
 
-    def _place(self, key, file, out, refused, dry_run, by):
-        """sync meets the file the depot's tree holds at a place of its own texts (a person's Markdown in the depot's
-        own topics folder): the text is born in the depot (born), so the file is never its source. The database holds
-        no text there: the file's body comes in, by the place's kind and owner (depot_text, as `texts put` and
-        migrate's step `tree` take it). It holds one: a file whose bytes are a version of it is that text; any other
-        is two truths — named, never read over the database's (a person chooses: `texts put` takes the file's).
-        A file that is no text: refused, or kept when the place's content decides (a picture of a result).
+    def meet_born(self, files, out=None, dry_run=False, by="depot2"):
+        """The one rule for a file where a text born in the depot is kept (files: {key: that file}), for texts sync and
+        migrate alike: a place of the depot's own texts in its tree (repository.tree_texts: a person's Markdown in the
+        depot's own topics folder, a person's note in an order's results folder, a file git brought back; a portrait's
+        version file of before stands for its portrait), or the full path a born text is keyed by (a topic a depot2 of
+        before wrote into a folder set elsewhere). Such a file is never the text's source, and is never removed. The
+        database holds no text there: the file's body comes in, by the place's kind and owner (depot_text, as `texts
+        put` and migrate's step `tree` take it; a portrait's version of before never does: its step was the one time).
+        It holds one: a file whose bytes are a version of it is that text (`same`); any other is two truths — named in
+        one line with the command that takes the file's (`texts put`; a portrait's version: `texts log`, its versions),
+        never read over the database's. A file that is no text: refused, or kept when its kind's content decides (a
+        picture of a result). → out, sync's answer (checked, changed, refused, same, kept).
         """
-        from .repository import depot_text  # repository imports this module: taken when called
+        from .repository import depot_text, portrait_version, tree_order  # repository imports this module
 
-        kind, owner = depot_text(key)
-        try:
-            body = self.read_file(file)[0]
-        except REFUSED as e:
-            refused(key, file, kind, e)
-            return
-        if self.head(key) is not None:
-            if hashlib.sha256(body.encode("utf-8")).hexdigest() in {v["sha256"] for v in self.versions(key)}:
-                out["same"] += 1
-            else:
-                out["refused"].append((key, t("texts.place_differs", where=file, cmd=command("texts put " + file))))
-            return
-        if not dry_run:
+        if out is None:
+            out = {"checked": 0, "changed": [], "refused": [], "same": 0, "kept": 0}
+        for key in sorted(files, key=tree_order):
+            file = files[key]
+            out["checked"] += 1
+            pv = portrait_version(key)
+            target = pv[0] if pv else key
+            head = self.head(target)
+            kind, owner = (head["kind"], head["owner"]) if head else depot_text(target)
             try:
-                self.write(key, body, kind, owner, by=by, why="sync")
-            except ValueError as e:  # a key a folder of another's holds (write): said and left
-                out["refused"].append((key, str(e)))
-                return
-        out["changed"].append(key)
+                body = self.read_file(file)[0]
+            except REFUSED as e:
+                _refuse(out, key, file, kind, e)
+                continue
+            if head is not None and hashlib.sha256(body.encode("utf-8")).hexdigest() in {
+                v["sha256"] for v in self.versions(target)
+            }:
+                out["same"] += 1
+            elif pv:
+                cmd = command("texts log " + shown_key(target))
+                out["refused"].append((key, t("texts.version_differs", where=file, text=shown_key(target), cmd=cmd)))
+            elif head is not None:
+                out["refused"].append((key, t("texts.place_differs", where=file, cmd=command("texts put " + file))))
+            elif dry_run:
+                out["changed"].append(key)
+            else:
+                try:
+                    self.write(key, body, kind, owner, by=by, why="sync")
+                except ValueError as e:  # a key a folder of another's holds (write): said and left
+                    out["refused"].append((key, str(e)))
+                    continue
+                out["changed"].append(key)
+        return out
 
     def _mark_gone(self, key):
         from ..store import now_iso  # store imports storage: taken when called

@@ -244,7 +244,8 @@ def topics(cfg):
     when it changed, a file that is no text counted, not refused); one a record names as a brainstorm's topic keeps the
     stronger kind (kind_of). In the depot's own folder (its default) a Markdown file lies at a place of the depot
     (topics/<name>.md), which no file is the source of (source_of): sync takes it as the place's text when the database
-    holds none, and names it when the two differ (Texts._place); any other file there is a document as anywhere.
+    holds none, and names it when the two differ (Texts.meet_born, migrate's rule too); any other file there is a
+    document as anywhere.
     """
     folder = cfg["brainstorm"].get("topics_dir")
     return [(p, DOC_KIND, None) for p in walk(full_path(folder), settings(cfg)[1])] if folder else []

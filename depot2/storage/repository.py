@@ -8,6 +8,7 @@ brainstorm's topic, an order's result) are texts of the database too (storage/te
 depot: depot_text() names them.
 """
 
+import os
 import re
 from typing import Protocol
 
@@ -101,8 +102,9 @@ RE_PORTRAIT_VERSION = re.compile(r"^v(\d{4,})(\.en)?\.md$")  # characters/<id>/h
 CHARACTER_TEXTS = ("spec.md", "portrait.md", "portrait.en.md")  # characters/<id>/: the spec, the portrait, its summary
 
 
-# The top folders of the depot's tree that hold texts born in the depot (depot_text, below): the one list that
-# migrate's walk of the tree and the export's taken names (push.EXPORT_TAKEN) are made of.
+# The top folders of the depot's tree that hold texts born in the depot (depot_text, below): the one list that the
+# walk of the tree (tree_texts: migrate's and texts sync's) and the export's taken names (push.EXPORT_TAKEN) are
+# made of.
 TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, TOPIC_DIR, RESULT_DIR, *ARCHIVE_DIRS)
 
 
@@ -166,6 +168,39 @@ def portrait_version(key):
     if not m:
         return None
     return f"characters/{parts[1]}/portrait{'.en' if m.group(2) else ''}.md", int(m.group(1))
+
+
+def tree_texts(root):
+    """{key: path} of the files the depot's tree holds where its own texts are kept: a place (depot_text) or a
+    portrait's version of before (portrait_version). The one walk of the tree — the top's own files, then each folder
+    of TEXT_DIRS as text_walk goes — for migrate's step `tree` and `texts sync` alike.
+    """
+    out: dict = {}
+    if not root or not os.path.isdir(root):
+        return out
+
+    def take(key, path):
+        if (depot_text(key) or portrait_version(key)) and os.path.isfile(path):
+            out[key] = path
+
+    for name in sorted(os.listdir(root)):
+        take(name, os.path.join(root, name))
+    for top in TEXT_DIRS:
+        for d, dirs, names in os.walk(os.path.join(root, top)):
+            prefix = os.path.relpath(d, root).replace(os.sep, "/") + "/"
+            depth = prefix.count("/")
+            dirs[:] = sorted(x for x in dirs if text_walk(top, depth, x))
+            for n in sorted(names):
+                take(prefix + n, os.path.join(d, n))
+    return out
+
+
+def tree_order(key):
+    """The order the tree's texts are met in: a portrait's versions of before first, each portrait's in its versions'
+    order (its history/ makes its text's versions), then the others by key (a portrait.md after its history).
+    """
+    pv = portrait_version(key)
+    return (0, pv[0], pv[1], key) if pv else (1, key, 0, key)
 
 
 class Repository(Protocol):

@@ -1017,8 +1017,10 @@ for the call, removed when the round ends. Such texts a depot2 of before left in
 compared byte for byte in the transaction that leaves the step's mark, and only then leaves the tree (one commit in
 the depot's git, which keeps it). Each data step leaves its mark in the database, and `migrate` counts as pending by
 the marks alone, never by the disk; a depot born with this depot2 has every mark from its start. Once the step has
-run, a file of the tree that is back (a move cut short after its commit, git) goes at the next `migrate` when its text
-holds its bytes, and is refused otherwise.
+run, a file of the tree at such a place (a person's, one git brought back, a move cut short after its commit) is met
+by `migrate` and `texts sync` alike, by one rule, over one walk of the same folders: it comes in when the database
+holds no text there, is that text when its bytes are a version of it, and is otherwise named in one line with the
+command that takes it (`texts put`; a portrait's version of before: `texts log`). Neither ever removes it.
 
 ```sh
 depot2 texts                              # key, kind, owner, version, size, when; a source changed or gone marked
@@ -1042,7 +1044,8 @@ contexts; a record of before gets it once from `migrate`), a brainstorm's topic 
 serves the Markdown among them), every file `bundle.decisions_glob` names (`decisions`; a round reads the newest),
 the whole folder `brainstorm.topics_dir` (`doc`: a file a person put there, named by a record or not; a brainstorm's
 topic stays `topic`; in the depot's own `topics/` a person's Markdown lies at a place of the depot: it comes in as
-that place's text, and one that differs from it later is named, `texts put` takes it), `repair.bugs` (`bugs`) and the
+that place's text, and one that differs from it later is named, `texts put` takes it; so is a topic's file in a
+folder set elsewhere once its text is born), `repair.bugs` (`bugs`) and the
 text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a run ends; never
 node_modules or a dot-folder; the `artifacts --car` listing marks them). A file two of them name keeps the stronger kind, whoever
 meets it last: born in the depot, then `brief`, `rule`, `bugs`, `decisions`, `doc`, `input`, `file` (a brief kept in

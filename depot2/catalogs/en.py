@@ -166,8 +166,12 @@ MESSAGES = {
         "topics/<name>.md, orders/<id>/<name>…)"
     ),
     "texts.place_differs": (
-        "the file {where} lies at a place of the depot's own texts, whose text the database keeps otherwise: two "
-        "truths, the database's is read; `{cmd}` takes the file's as a new version"
+        "the file {where} lies where a text born in the depot is kept, and the database keeps it otherwise: two "
+        "truths, the database's is read, the file stays; `{cmd}` takes the file's as a new version"
+    ),
+    "texts.version_differs": (
+        "the file {where} is a version of before of {text}, and the database holds no version like it: two truths, "
+        "the database's is read, the file stays; `{cmd}` lists its versions"
     ),
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
@@ -298,7 +302,9 @@ MESSAGES = {
     "migrate.storage_5": "each text's body kept once by its bytes, a copy at another path a text of its own over it",
     "migrate.round_decisions": "the rounds of before name the decisions file they read in a field of their own: {n}",
     "migrate.record_keys": "records of before that kept a text by a path now keep its key: {n}",
-    "migrate.tree_left": "the texts of the depot's tree the database holds already: {n} files left the tree",
+    "migrate.tree_met": (
+        "files of the depot's tree where its texts are kept, met as `texts sync` meets them: {n} came in"
+    ),
     "migrate.tree_texts": (
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "
         "text's versions), each read back and compared byte for byte"
