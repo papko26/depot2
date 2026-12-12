@@ -305,6 +305,19 @@ class OutOfTurnTest(ClaimBase):
 
 
 class ReportTest(ClaimBase):
+    def test_the_report_says_why_it_has_no_table_of_defects(self):
+        """A repair names a bug and the database holds no table at the path the settings name now: the report says
+        why in the words `repair add` says it (textsrc.not_imported), never silence.
+        """
+        culprit = self.arrived()
+        self.ok("repair", "add", "--of", culprit, "--bug", "t1_q2", "--why", "кнопка исчезает")
+        self.assertNotIn("⚠", self.ok("claims"))
+        gone = os.path.join(self.t.dir, "GONE.md")
+        out = self.ok("--set", "repair.bugs=" + gone, "claims")
+        self.assertIn("⚠ нет таблицы багов (repair.bugs): %s: нет такого файла" % gone, out)  # noqa: UP031
+        self.assertEqual(json.loads(self.ok("--set", "repair.bugs=" + gone, "claims", "--json"))["bugs_why"],
+                         "%s: нет такого файла" % gone)  # noqa: UP031  # fmt: skip
+
     def test_the_report_by_period_md_and_json(self):
         self.assertIn("Ни брака, ни рекламаций за всё время.", self.ok("claims"))
         culprit = self.arrived()
@@ -324,7 +337,9 @@ class ReportTest(ClaimBase):
         self.assertIn("кнопка исчезает (ремонт st-0002, баг t1_q2) |", md)
         self.assertIn("| st-0002 | ремонт: st-0001 Импорт каталога | эскиз | st-0001 | t1_q2 (новый) |", md)
         data = json.loads(self.ok("claims", "--json"))
-        self.assertEqual(sorted(data), ["cars", "generated", "repairs", "since", "total", "tracks", "until", "v"])
+        self.assertEqual(
+            sorted(data), ["bugs_why", "cars", "generated", "repairs", "since", "total", "tracks", "until", "v"]
+        )
         self.assertEqual(data["v"], 1)
         self.assertEqual(
             [(c["ref"], len(c["returns"]), len(c["claims"])) for c in data["cars"]],

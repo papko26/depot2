@@ -572,6 +572,13 @@ def report(state, cfg, since=None, until=None):
         row["returns"] += len(ret)
         row["claims"] += len(cl)
         row["cars"] += 1
+    bugs_why = None  # repairs name bugs and the database holds no table: why, in the one set of words
+    if any(r["bug"] for r in repairs) and bugs_path(cfg):
+        from . import textsrc
+        from .storage.texts import key_of, settings
+
+        if textsrc.stored(state, cfg, bugs_path(cfg)) is None:
+            bugs_why = textsrc.not_imported(key_of(state.root, bugs_path(cfg)), settings(cfg)[0])
     cars.sort(key=lambda c: (-len(c["claims"]), -len(c["returns"]), c["ref"]))
     tl = sorted(tracks.values(), key=lambda r: (r["id"] is None, -(r["claims"] + r["returns"]), r["id"] or ""))
     return {
@@ -589,6 +596,7 @@ def report(state, cfg, since=None, until=None):
         "tracks": tl,
         "cars": cars,
         "repairs": repairs,
+        "bugs_why": bugs_why,
     }
 
 
@@ -664,6 +672,8 @@ def report_md(data):
                     ),
                 )
             )
+    if data.get("bugs_why"):
+        L += ["", "⚠ " + t("claims.no_bugs", why=data["bugs_why"])]
     if not data["cars"] and not data["repairs"]:
         L += ["", t("claims.none", period=period)]
     return "\n".join(L) + "\n"
