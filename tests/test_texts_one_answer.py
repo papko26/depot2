@@ -479,7 +479,8 @@ class DocumentLinkTest(_Depot):
     def test_a_link_to_the_dir_either_way(self):
         top = os.path.realpath(self.files)
         docs, link = os.path.join(top, "docs"), os.path.join(top, "docs-link")
-        real = self.file("docs/a/x.md", "# X\n")
+        self.file("docs/a/x.md", "# X\n")
+        real = os.path.join(docs, "a", "x.md")  # by the real path of the files' folder (macOS: /private/var)
         os.symlink(docs, link)
         via = os.path.join(link, "a", "x.md")
         exts = settings(self.cfg)[1]
