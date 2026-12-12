@@ -208,8 +208,8 @@ track, a bogie until it gets a brief. A depot that wants them apart keeps tracks
 
 **Principles** (`pc-`) are the project's design rules, kept in the depot and rendered to a Markdown file. The *three
 checks* every brief and PR passes are: the owner's words, a check against the code as it is, and a line per principle
-in the PR body (`- 4: ok — how`, `- 7: n/a`, `- 2: violated — what instead`; the Russian words of the glossary are read
-too). The depot reads those lines into the car's marks: priority 1 principles are gates, the others give the car a
+in the PR body (`- 4: ok — how`, `- 7: n/a`, `- 2: violated — what instead`; a note in parentheses after the number,
+`- 7 (a module): n/a`, is set aside; the Russian words of the glossary are read too). The depot reads those lines into the car's marks: priority 1 principles are gates, the others give the car a
 score.
 
 **The principles' check** (`gates.principles_by: check`; the default, `author`, counts the PR body's lines). The

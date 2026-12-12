@@ -62,8 +62,10 @@ RE_SUBLABEL = re.compile(r"(?i){}".format(rx("in.marks.sublabel")))  # a sub-hea
 RE_HEAD = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 RE_BOLD = re.compile(r"^\s{0,3}\*\*(.+?)\*\*")
 RE_FENCE = re.compile(r"^\s{0,3}(```|~~~)")
+# A principle's line, the one rule: the number (a «principle» word before it and an «a» after it may be), a note in
+# parentheses that may follow it (`- 31 (a module): n/a`, read and set aside), the separator, the mark and its words.
 RE_ITEM = re.compile(
-    r"^\s*[-*+]\s+(?:{}\s+)?(\d+)((?:[a-z]|{})?)\b\s*[:.)—\u2013-]?\s*(.*)$".format(
+    r"^\s*[-*+]\s+(?:{}\s+)?(\d+)((?:[a-z]|{})?)\b(?:\s*\([^()\n]*\))?\s*[:.)—\u2013-]?\s*(.*)$".format(
         rx("in.marks.principle"), rx("in.marks.suffix_a")
     ),
     re.IGNORECASE,
@@ -102,7 +104,8 @@ def _clip(text, n=120):
 def parse(body, labels=None):
     """The section starts at a heading (or a bold label at a line's start) that names it and ends at the next heading of
     its level or higher (a bold label's: at the next heading or bold label); a heading or a bold label that names a
-    a number but has no mark word is junk; any other line is ignored, and so is a code block. labels: the numbers of
+    a number but has no mark word is junk; any other line is ignored, and so is a code block. A note in parentheses
+    after the number (`- 31 (a module): n/a — …`) is set aside: the line is the number's (RE_ITEM). labels: the numbers of
     the third check; a number not among them is `unknown`. A number written twice is a repeat: the worse mark counts.
     """
     out = {"found": False, "marks": {}, "junk": [], "repeats": [], "unknown": []}

@@ -100,14 +100,28 @@ class ParseTest(unittest.TestCase):
             ("- 20) n/a, никак", ("na", "никак")),
             ("+ 20: нарушен — что; взамен то", ("bad", "что; взамен то")),
             ("- 20 bad", ("bad", None)),
+            ("- 20 (свой модуль): n/a — никак", ("na", "никак")),  # a note before the colon is set aside
+            ("- 20 (модуль): ок", ("ok", None)),
+            ("- принцип 20 (модуль) — нарушен: что", ("bad", "что")),
+            ("- 20 () : ок", ("ok", None)),
         ):
             p = marks.parse("## Проверка по принципам\n" + line, {"20"})
             self.assertEqual((p["marks"]["20"]["mark"], p["marks"]["20"]["text"]), want, line)
-        for line in ("- 20: около дела", "- 20: okay", "- 20:", "- 20 может"):  # a number, no mark word: junk
+        for line in ("- 20: около дела", "- 20: okay", "- 20:", "- 20 может", "- 20 (ок)", "- 20 (a (b)): ок"):  # junk
             self.assertEqual(marks.parse("## Проверка по принципам\n" + line, {"20"})["junk"], [[2, line]], line)
         for line in ("- двадцать: ок", "20: ок", "- Приоритет 1 — ворота", "текст 20: ок"):  # not a mark line at all
             p = marks.parse("## Проверка по принципам\n" + line, {"20"})
             self.assertEqual((p["marks"], p["junk"]), ({}, []), line)
+
+    def test_a_note_before_the_colon_is_the_numbers_line_and_passes_the_gate(self):
+        body = "## Проверка по принципам\n- 5 (модуль): ок\n- 26 (не про код): n/a — никак\n- 5a (источник): ок\n"
+        p = marks.parse(body, LABELS)
+        self.assertEqual(
+            ({k: v["mark"] for k, v in p["marks"].items()}, p["junk"]), ({"5": "ok", "26": "na", "5a": "ok"}, [])
+        )
+        v = marks.evaluate(p["marks"], PL)
+        self.assertTrue(v["gate"]["passed"])
+        self.assertEqual(v["gate"]["missing"], [])
 
     def test_a_number_twice_the_worse_counts(self):
         for lines, want in (
