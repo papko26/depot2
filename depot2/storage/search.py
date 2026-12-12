@@ -17,7 +17,7 @@ import urllib.request
 
 from ..config import DEFAULTS
 from ..i18n import t
-from .texts import BRIEF_KIND, BRIEF_OWNERS, copies
+from .texts import BRIEF_KIND, BRIEF_OWNERS, copies, kind_filter
 
 
 def embedding_config(cfg):
@@ -116,7 +116,8 @@ def prefix_of(cfg):
     return DEFAULTS["search"]["prefix_min"] if v is None else v
 
 
-LOOKUP_BATCH = 64  # the ranked hits are looked up (a record's or a chunk's head, the filters) this many at a time
+LOOKUP_BATCH = 64  # the ranked hits are read and looked up (a record's or a chunk's head, the filters) so many a time
+LIMIT = 20  # a page of results when none is asked (search, `search --limit`, the web's ?limit=)
 
 
 def _heads(db, ids, kind, stage):
@@ -126,12 +127,12 @@ def _heads(db, ids, kind, stage):
     """
     out: dict = {}
     marks = ",".join("?" * len(ids))
+    where, args = kind_filter("e", kind, stage)
     for rid, ref, k, st, title in db.execute(
-        f"SELECT id,ref,kind,stage,title FROM entities WHERE id IN ({marks})", ids
+        f"SELECT id,ref,kind,stage,title FROM entities e WHERE id IN ({marks}){where}", [*ids, *args]
     ).fetchall():
-        if (kind is None or k == kind) and (stage is None or st == stage):
-            out[rid] = ("entity", ref, k, st, title)
-    if stage is None:
+        out[rid] = ("entity", ref, k, st, title)
+    if stage is None:  # a text has no stage: asked with one, none passes
         chunks = db.execute(f"SELECT id,body_id,title FROM text_chunks WHERE id IN ({marks})", ids).fetchall()
         named = copies(db, [c[1] for c in chunks], kind)
         for rid, body_id, chunk_title in chunks:
@@ -153,25 +154,31 @@ def _briefs_named(db, keys):
     return out
 
 
-def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
-    """The FTS5 hits, best first (a record whose reference is the query itself before all): one per record, one per
-    text's body (its best chunk), which names every path that holds it (`keys`, when more than one). The index ranks
-    every hit alone (bm25, no join); the heads are looked up a batch at a time only until the page is full, and the
-    excerpts made only for the page returned.
+def fts(db, query, match, kind=None, stage=None, limit=LIMIT, offset=0):
+    """The FTS5 hits of the expression `match` (expression(query)), best first (a record whose reference is the query
+    itself before all): one per record, one per text's body (its best chunk), which names every path that holds it
+    (`keys`, when more than one). The index ranks every hit alone (bm25, no join) and the hits are read a batch at a
+    time, their heads looked up only until the page is full: the hits past it never leave SQLite. The excerpts are
+    made only for the page returned.
     """
-    match = expression(query, prefix_min)
-    hits = db.execute(
-        f"SELECT rowid,bm25(search_fts,{BM25_WEIGHTS}) AS score FROM search_fts WHERE search_fts MATCH ? "
-        "ORDER BY score,rowid",
-        (match,),
-    ).fetchall()  # (id, score) only; a libSQL cursor is not iterable either
+    ranked = f"SELECT rowid,bm25(search_fts,{BM25_WEIGHTS}) AS score FROM search_fts WHERE search_fts MATCH ?"
     exact = {r[0] for r in db.execute("SELECT id FROM entities WHERE ref=?", (query,)).fetchall()}
-    if exact:
-        hits.sort(key=lambda h: h[0] not in exact)  # stable: the score's order kept on both sides
+
+    def batches():  # the hits by score; the records named by the query first, in the score's order too
+        if exact:
+            yield db.execute(
+                f"{ranked} AND +rowid IN ({','.join('?' * len(exact))}) ORDER BY score,rowid", [match, *exact]
+            ).fetchall()
+        cursor = db.execute(f"{ranked} ORDER BY score,rowid", (match,))
+        while True:
+            rows = cursor.fetchmany(LOOKUP_BATCH)  # a libSQL cursor is not iterable either
+            if not rows:
+                return
+            yield [h for h in rows if h[0] not in exact]
+
     picked, seen = [], set()
-    for i in range(0, len(hits), LOOKUP_BATCH):
-        batch = hits[i : i + LOOKUP_BATCH]
-        heads = _heads(db, [h[0] for h in batch], kind, stage)
+    for batch in batches():
+        heads = _heads(db, [h[0] for h in batch], kind, stage) if batch else {}
         for rid, score in batch:
             head = heads.get(rid)
             if head is None:
@@ -215,14 +222,13 @@ def fts(db, query, kind=None, stage=None, limit=20, offset=0, prefix_min=None):
     return out
 
 
-def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=False, cfg=None):
+def search(repo, query, *, kind=None, stage=None, limit=LIMIT, offset=0, vector=False, cfg=None):
     if not isinstance(query, str) or not query.strip():
         raise ValueError(t("storage.search_empty"))
     if not 1 <= limit <= 100 or offset < 0:
         raise ValueError(t("storage.search_limit"))
     if vector:
-        named = [(c, v) for c, v in (("kind", kind), ("stage", stage)) if v is not None]
-        where, args = "".join(f" AND e.{c}=?" for c, _ in named), [v for _, v in named]
+        where, args = kind_filter("e", kind, stage)
         settings = embedding_config(cfg or {})
         query_vector = embed([query], settings)[0]
         try:
@@ -252,10 +258,9 @@ def search(repo, query, *, kind=None, stage=None, limit=20, offset=0, vector=Fal
             for distance, r in rows[offset : offset + limit]
         ]
     else:
-        prefix_min = prefix_of(cfg)
-        expression(query, prefix_min)  # an empty query is refused before the database is opened
+        match = expression(query, prefix_of(cfg))  # an empty query is refused before the database is opened
         with repo.snapshot(), repo.connection() as db:
-            results = fts(db, query, kind, stage, limit, offset, prefix_min)
+            results = fts(db, query, match, kind, stage, limit, offset)
     result = {
         "query": query,
         "mode": "vector" if vector else "fts5",

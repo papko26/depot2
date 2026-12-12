@@ -2573,11 +2573,13 @@ def build_parser():
     q.add_argument("target", help=t("cli.arg.db.export.target"))
     p.set_defaults(fn=cmd_db, mutates=False)
 
+    from .storage.search import LIMIT as SEARCH_LIMIT
+
     p = sub.add_parser("search", help=t("cli.cmd.search"))
     p.add_argument("query", nargs="?", help=t("cli.arg.search.query"))
     p.add_argument("--type", help=t("cli.arg.search.type"))
     p.add_argument("--stage", help=t("cli.arg.search.stage"))
-    p.add_argument("--limit", type=int, default=20, help=t("cli.arg.search.limit"))
+    p.add_argument("--limit", type=int, default=SEARCH_LIMIT, help=t("cli.arg.search.limit"))
     p.add_argument("--offset", type=int, default=0, help=t("cli.arg.search.offset"))
     p.add_argument("--json", action="store_true")
     p.add_argument("--vector", action="store_true", help=t("cli.arg.search.vector"))

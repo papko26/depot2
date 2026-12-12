@@ -1156,6 +1156,15 @@ def rechunk(db):
     return _chunk_shown(db)
 
 
+def kind_filter(alias, kind, stage=None):
+    """(SQL, args): the one filter of a search by kind and stage, on the columns of the table `alias` — the vector
+    search's records, the FTS hits' heads (a record's; a text's by its kind: copies, a text has no stage). Each column
+    behind `+`: a page of hits is looked up by its ids, never by walking every row of a kind through its index.
+    """
+    named = [(column, value) for column, value in (("kind", kind), ("stage", stage)) if value is not None]
+    return "".join(f" AND +{alias}.{column}=?" for column, _ in named), [value for _, value in named]
+
+
 def copies(db, body_ids, kind=None):
     """{body id: [(key, kind, owner, version, title)]}: the heads that show each body now (their current version holds
     it), only those of `kind` when one is asked; the strongest kind first (rank, kind_of's order), then by key. The one
@@ -1166,12 +1175,12 @@ def copies(db, body_ids, kind=None):
     ids = list(dict.fromkeys(body_ids))
     for i in range(0, len(ids), READ_BATCH):
         part = ids[i : i + READ_BATCH]
+        where, args = kind_filter("t", kind)
         sql = (
             "SELECT b.id,t.key,t.kind,t.owner,t.version,t.title FROM text_bodies b JOIN texts t ON t.sha256=b.sha256 "
-            f"WHERE b.id IN ({','.join('?' * len(part))})"
+            f"WHERE b.id IN ({','.join('?' * len(part))}){where}"
         )
-        args = [*part, kind] if kind is not None else part
-        for body_id, *head in db.execute(sql + (" AND t.kind=?" if kind is not None else ""), args).fetchall():
+        for body_id, *head in db.execute(sql, [*part, *args]).fetchall():
             out.setdefault(body_id, []).append(tuple(head))
     for heads in out.values():
         heads.sort(key=lambda h: (rank(h[1]), h[0]))

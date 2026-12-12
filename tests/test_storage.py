@@ -256,6 +256,28 @@ class StorageTest(_StorageFixture):
         with self.assertRaises(ValueError):
             search(repo, "SQLite", limit=101)
 
+    def test_one_filter_for_records_and_texts_and_a_page_reads_its_own_hits(self):
+        from depot2.storage import search as search_module
+        from depot2.storage.texts import Texts, kind_filter
+
+        repo = self.state.repository
+        texts = Texts(repo, None)
+        with repo.transaction():
+            for i in range(3 * search_module.LOOKUP_BATCH):
+                texts.write(f"/notes/n{i:03d}.md", f"# Note {i}\n\npebble {i}\n", "doc" if i % 2 else "rule")
+        self.assertEqual(kind_filter("e", "car", "sketch"), (" AND +e.kind=? AND +e.stage=?", ["car", "sketch"]))
+        self.assertEqual({r["type"] for r in search(repo, "pebble", kind="rule", limit=100)["results"]}, {"rule"})
+        self.assertFalse(search(repo, "pebble", stage="sketch")["results"])  # a text has no stage
+        looked, real = [], search_module._heads
+
+        def heads(db, ids, *rest):
+            looked.append(len(ids))
+            return real(db, ids, *rest)
+
+        with patch.object(search_module, "_heads", heads):
+            self.assertEqual(len(search(repo, "pebble", limit=5)["results"]), 5)
+        self.assertEqual(looked, [search_module.LOOKUP_BATCH])  # one batch read and looked up, never the rest
+
     def test_database_backup_restores_all_relational_state(self):
         target = self.root / "backup.sqlite3"
         self.state.repository.backup(target)

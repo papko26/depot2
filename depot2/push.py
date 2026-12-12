@@ -30,7 +30,7 @@ import time
 from . import backup, i18n
 from .i18n import t
 from .storage.repository import TEXT_DIRS
-from .storage.texts import EXPORT_SKIP_KINDS
+from .storage.texts import EXPORT_BODIES, EXPORT_SKIP_KINDS, EXPORT_VERSIONS
 from .store import now_iso
 
 STAMP = "git.json"  # all four in .backup/, which git ignores and the Drive archive leaves out
@@ -48,7 +48,7 @@ EXPORT_NOTE_TEXT = (
 )
 # The state's own folders (storage.repository.TEXT_DIRS: what the database takes from them, storage.depot_text), and
 # the texts' in an export laid in the depot's top (storage/texts.py): not an export's name.
-EXPORT_TAKEN = (*TEXT_DIRS, backup.DIR, "texts", "texts-versions")
+EXPORT_TAKEN = (*TEXT_DIRS, backup.DIR, EXPORT_BODIES, EXPORT_VERSIONS)
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")  # no ':', '+', '^', '~', '@', space

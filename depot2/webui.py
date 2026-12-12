@@ -509,7 +509,7 @@ def extra_hosts(value):
 
 
 def search_results(state, cfg, q):
-    from .storage.search import search
+    from .storage.search import LIMIT, search
 
     if not state.is_sqlite:
         raise ValueError(i18n.t("cli.db_uninitialized"))
@@ -518,7 +518,7 @@ def search_results(state, cfg, q):
         (q.get("q") or [""])[0],
         kind=(q.get("type") or [None])[0],
         stage=(q.get("stage") or [None])[0],
-        limit=int((q.get("limit") or [20])[0]),
+        limit=int((q.get("limit") or [LIMIT])[0]),
         offset=int((q.get("offset") or [0])[0]),
         cfg=cfg,
     )
