@@ -709,23 +709,25 @@ def step_tree(state, cfg, dry_run=False, planned=False):
 def round_decisions(state, cfg):
     """A round's record of before names the decisions file it read in a field of its own (`decisions`, as `input` and
     `contexts`; textsrc.named reads it): a depot2 of before kept it only among its `sources`, the words that also name
-    the commands it read. It is the one of them the decisions' setting names (bundle.decisions_files, the listing the
-    round chose it from; the round put it after its input and contexts: the last such), by its key; None when none is.
-    Once, in migrate's step `tree`, in its transaction; a record that has the field keeps it. → how many name one.
+    the commands it read (each a full path or words). It is the one of them the decisions' mask names
+    (bundle.decisions_mask: taken once, from the settings at the step — a record of before keeps no mask; by the mask
+    alone, bundle.decisions_named, so a file since gone is named too; the round put it after its input and contexts:
+    the last such), by its key; None when none is. Once, in migrate's step `tree`, in its transaction; a record that
+    has the field keeps it. → how many name one.
     """
-    from .bundle import decisions_files
+    from .bundle import decisions_mask, decisions_named
     from .round import round_ids
     from .storage.texts import key_of
 
-    files = {key_of(state.root, p) for p in decisions_files(cfg)}
+    mask = decisions_mask(cfg)
     named = 0
     for rid in round_ids(state):
         path = os.path.join(state.rounds_dir(), rid, "round.json")
         rec = state.load(path)
         if not isinstance(rec, dict) or "decisions" in rec:
             continue
-        keys = [key_of(state.root, s) for s in rec.get("sources") or [] if isinstance(s, str) and s]
-        found = [k for k in keys if k in files]
+        words = [s for s in rec.get("sources") or [] if isinstance(s, str) and s]
+        found = [key_of(state.root, s) for s in words if mask and decisions_named(mask, s)]
         rec["decisions"] = found[-1] if found else None
         state.save(path, rec)
         named += bool(found)

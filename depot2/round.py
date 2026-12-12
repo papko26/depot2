@@ -29,7 +29,7 @@ from .ledger import AUTO_REASON, Ledger
 from .persona import Persona
 from .persona import genders as personas_genders
 from .report import render as render_report
-from .storage.texts import key_of
+from .storage.texts import kept_key, key_of, shown_key
 from .store import (
     atomic_write,
     now_iso,
@@ -593,8 +593,8 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             "kind": kind,
             "created": now_iso(),
             "status": "running",
-            "input": key_of(state.root, input_path) if input_path else None,  # its text's key, as the round read it
-            "contexts": [key_of(state.root, c) for c in contexts or ()],
+            "input": kept_key(state.root, input_path) if input_path else None,  # its text's key, as the round read it
+            "contexts": [kept_key(state.root, c) for c in contexts or ()],
             "decisions": b.decisions,  # the decisions file's key, as the round read it (None: none)
             "since": since_utc,
             "pr": pr,
@@ -996,7 +996,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
             s=f"{summary['duration_s']:.0f}",
             spend=effort.fmt(summary["mtok"], cfg),
             window=_window(summary["utilization"]),
-            report=key_of(state.root, os.path.join(rdir, "report.md")),
+            report=shown_key(key_of(state.root, os.path.join(rdir, "report.md"))),
         )
     )
     return {"id": rid, "dir": rdir, "report": report, "costs": summary, "fatal": fatal}

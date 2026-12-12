@@ -6,7 +6,7 @@ from . import briefs, gates, i18n
 from .agentsbase import ROLE_LABELS, STATE_LABELS, AgentError, hands, lead_role, windows_of
 from .agentstables import _hm
 from .i18n import t
-from .storage.texts import key_of
+from .storage.texts import key_of, shown_key
 from .store import now_iso
 
 
@@ -312,7 +312,9 @@ class HandMixin:
         """The words that hand the rules on: the commands that read them, pinned to their versions; "" when none."""
         if not self.rules_given:
             return ""
-        cmds = ", ".join(f"`{briefs.show_command(key_of(self.state.root, p), v)}`" for p, v, _ in self.rules_given)
+        cmds = ", ".join(
+            f"`{briefs.show_command(shown_key(key_of(self.state.root, p)), v)}`" for p, v, _ in self.rules_given
+        )
         stale = "".join(" " + w for _, _, w in self.rules_given if w)
         return " " + t("agents.say_rules", cmds=cmds) + stale
 

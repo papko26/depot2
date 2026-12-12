@@ -13,6 +13,7 @@ from .i18n import t
 from .ledger import LEGACY, OWNER_TYPES, Ledger
 from .persona import genders as personas_genders
 from .prompts import KIND_LABELS, VERDICT_LABELS
+from .storage.texts import shown_key
 
 # What a round writes as it ends: the stakes, their auto refunds, the brainstorm fee, the orders
 # (and an old round's paid passes).
@@ -235,7 +236,7 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
         )
     src = []
     if rec.get("input"):
-        src.append(t("report.src_input", path=rec["input"]))
+        src.append(t("report.src_input", path=shown_key(rec["input"])))
     if called:
         src.append(t("report.src_brainstorm", id=called["id"], round=called["round"]))
     if kind == "review" and rec.get("pr"):
@@ -247,7 +248,7 @@ def build_report(rec, costs, answers, ledger_entries, genders, cfg=None):
     elif kind == "review":
         src.append(t("report.src_since", since=rec["since"]) if rec.get("since") else t("report.src_last10"))
     if rec.get("decisions"):  # the record's own field (a record of before gets it once: migrate.round_decisions)
-        src.append(t("report.src_decisions", path=rec["decisions"]))
+        src.append(t("report.src_decisions", path=shown_key(rec["decisions"])))
     L.append(t("report.sources", list="; ".join(src)))
     if rec.get("cuts"):
         L.append(t("report.cuts", list="; ".join(rec["cuts"])))

@@ -6,7 +6,7 @@ method is 405), no handler writes to the depot or runs a command. The data are t
 process for every request. The Host header must name this computer (127.0.0.1, localhost, or `web.hosts`). Briefs and
 docs are served only as the .md documents of `web.docs.dirs` that texts.extensions take (textsrc.document and
 served_extensions, the rule `texts sync` walks by), or as texts born in the depot (a brief that is a topic, a round's
-report, an order's result: storage.texts.source_of), and so are the project's rules for its builders (the config's
+report, an order's result: storage.texts.born), and so are the project's rules for its builders (the config's
 `rules.files`; no request names a path). Of the cars' files (`artifacts.dir`) it shows the names, sizes and dates
 alone, never a file, and a folder only as one its listing found there; it never makes a folder. A change of the code's
 files re-executes the server on its socket. The texts are the message catalogs': the server's own through i18n.t
@@ -35,7 +35,7 @@ from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
 from .modules.railway.cars.service import CarService
-from .storage.texts import key_of, settings, source_of
+from .storage.texts import born, key_of, settings
 
 NAME = "depot2"
 HOST = "127.0.0.1"
@@ -840,8 +840,8 @@ class Server(http.server.ThreadingHTTPServer):
         if not path:
             raise NotFound(i18n.t("webui.no_brief", ref=ref))
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
-        born = source_of(path, h) is None  # a text born in the depot (a topic, a report, a result): no file to guard
-        if not born and served_md(path, self.read_dirs, self.docs_base, settings(cfg)[1]) is None:  # by its path
+        # by its path, unless it is born in the depot (a topic, a report, a result: the one answer): no file to guard
+        if not born(path, h) and served_md(path, self.read_dirs, self.docs_base, settings(cfg)[1]) is None:
             raise NotFound(not_served("webui.brief_not_served", path, path, self.read_dirs, settings(cfg)[1]))
         if text is None:
             raise NotFound(textsrc.not_imported(path, settings(cfg)[0]))
@@ -871,8 +871,9 @@ class Server(http.server.ThreadingHTTPServer):
         if path is None:
             full = below_base(rel, self.doc_base) or rel  # the path it names, for the words of why
             raise NotFound(not_served("webui.file_not_served", rel, full, self.read_dirs, settings(cfg)[1]))
-        body = textsrc.stored(self.state, cfg, path)
+        key = key_of(self.state.root, path)
+        body = textsrc.stored(self.state, cfg, key)
         if body is None:
-            raise NotFound(textsrc.not_imported(key_of(self.state.root, path), settings(cfg)[0]))
+            raise NotFound(textsrc.not_imported(key, settings(cfg)[0]))
         text, cut = cut_md(body.encode("utf-8"))
         return {"path": rel, "text": text, "cut": cut}

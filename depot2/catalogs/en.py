@@ -153,6 +153,10 @@ MESSAGES = {
     "texts.no_text": "{path}: the database holds no text of it (born in the depot, it has no file)",
     "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it",
     "texts.bad_key": "a text's key is a normalized path (from /, or relative, without . and ..): {text}",
+    "texts.not_place": (
+        "{text}: no place of the depot's own texts (depot:rounds/<id>/report.md, depot:topics/<name>.md, "
+        "depot:orders/<id>/<name>…); a file is named by its path"
+    ),
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
         "the text {text} is not kept: the text {other} lies where its folder would be (the export writes each key as a "
@@ -1632,7 +1636,10 @@ MESSAGES = {
         "{checked} sources met: {changed} new versions, {back} back, {gone} gone, {same} unchanged, "
         "{kept} files that are no text, {refused} not taken"
     ),
-    "cli.texts_none": "no text {text} (a key, a project's path, a car's or an object's ref, or an owner of texts)",
+    "cli.texts_none": (
+        "no text {text} (a project's path, depot:<place> for the depot's own, a car's or an object's ref, or an "
+        "owner of texts)"
+    ),
     "cli.texts_many": "{text} names several texts: {keys}",
     "cli.texts_no_version": "the text {text} has no version {version}",
     "cli.texts_log_line": "v{version}  {at}  {by}  {bytes} B  sha256 {sha}  {why}",
@@ -1652,9 +1659,9 @@ MESSAGES = {
     "cli.arg.texts.kind": "only the texts of this kind",
     "cli.arg.texts.owner": "only the texts of this owner (a car, a round…)",
     "cli.arg.texts.json": "as JSON (a stable format)",
-    "cli.arg.texts.key": "the text's key, a project's path, or an owner that has one text",
+    "cli.arg.texts.key": "a project's path, depot:<place> for the depot's own text, or an owner that has one text",
     "cli.arg.texts.version": "this version, not the current one",
-    "cli.arg.texts.paths": "the files to take (each text's key: its path from /)",
+    "cli.arg.texts.paths": "the files to take (each text's key: its path from /; depot:<place>: the depot's own)",
     "cli.arg.texts.put_kind": "the texts' kind (default: doc; a stronger kind the database holds stays)",
     "cli.arg.texts.put_owner": "the texts' owner: the reference of what they belong to",
     "cli.arg.texts.why": "why this version (kept with it)",

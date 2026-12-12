@@ -23,6 +23,7 @@ from .storage.texts import (
     Texts,
     refusal,
     refused_words,
+    shown_key,
     source_of,
     steps_due,
 )
@@ -51,7 +52,8 @@ def head(state, key):
 
 def show_command(target, version=None):
     """The command a run types to read a text from the database: `target` is a car's or an object's ref (its brief) or
-    a path (a rule); `version` pins the version named to the run.
+    a text's key as a person types it (storage.texts.shown_key: a rule, an order's result); `version` pins the version
+    named to the run.
     """
     return i18n.command("texts show %s%s" % (target, " --version %s" % version if version else ""))  # noqa: UP031
 
@@ -86,7 +88,7 @@ def meet(state, cfg, key, by, why=None):
     if err is not None:
         return refused_words(err, key)  # the last version stays: the one phrase
     changed = old is None or old["version"] != h["version"]
-    return t("briefs.imported" if changed else "briefs.same", path=key, version=h["version"])
+    return t("briefs.imported" if changed else "briefs.same", path=shown_key(key), version=h["version"])
 
 
 def version_of(state, cfg, key, by, why=None):

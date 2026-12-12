@@ -30,7 +30,7 @@ from .modules.railway.cars import records as car_records
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
 from .stack import Stack, _cell
-from .storage.texts import key_of
+from .storage.texts import kept_key, shown_key, typed_key
 from .store import now_iso
 
 SCHEMA = 6
@@ -741,7 +741,7 @@ class Tracks:
             "size": size,
             "est_mtok": e,
             "spent_mtok": eff.parse_mtok(spent_mtok),
-            "brief": key_of(self.state.root, brief) if brief else None,
+            "brief": kept_key(self.state.root, brief) if brief else None,
             "branch": branch,
             "pr": int(pr) if pr is not None else None,
             "status": status,
@@ -960,7 +960,7 @@ class Tracks:
             if c.get("st") and self.stack._dep_open(c["st"]):  # its stack object shows the same spend
                 self.stack.set(c["st"], spent_mtok=float(spent_mtok))
         if brief is not None:
-            c["brief"] = changed["brief"] = key_of(self.state.root, brief)
+            c["brief"] = changed["brief"] = kept_key(self.state.root, brief)
             briefs.note(self.state, self.cfg, c["brief"], by, self.stage_lines)
         if branch is not None:
             c["branch"] = changed["branch"] = branch
@@ -1746,7 +1746,7 @@ class Tracks:
                     after=ci.get("after") or (),
                     size=ci.get("size"),
                     est_mtok=eff.est_from(self.cfg, ci.get("est_pct"), ci.get("est_mtok")),
-                    brief=ci.get("brief"),
+                    brief=typed_key(self.state.root, ci["brief"]) if ci.get("brief") else None,  # as a person types it
                     branch=ci.get("branch"),
                     pr=ci.get("pr"),
                     status=ci.get("status", "waiting"),
@@ -2030,7 +2030,7 @@ def object_note(o, team=False):
             i18n.t("tracks.note_kind", kind=KIND_LABELS.get(o.get("kind"), o.get("kind"))),
             i18n.t("tracks.note_who", who=who_ru(o.get("who"))),
         ]
-        bits += [i18n.t("tracks.note_input", input=o["input"])] if o.get("input") else []
+        bits += [i18n.t("tracks.note_input", input=shown_key(o["input"]))] if o.get("input") else []
         return i18n.t(
             "tracks.note_team",
             id=o["id"],

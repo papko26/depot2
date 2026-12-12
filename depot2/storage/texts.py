@@ -249,21 +249,17 @@ def full_path(path):
 
 def key_of(root, path):
     """The key of the text a path names: the one rule from a path to a key, for every command that writes a text, reads
-    one or names one (a text the depot writes, a project's file it meets, a path a person types). A path below the
-    depot `root` at a place of the depot's own texts (storage.depot_text: `rounds/<id>/report.md`, `topics/<name>.md`,
+    one or names one (a text the depot writes, a project's file it meets, a path a person types). The path is a path:
+    a relative one is read from the current folder (full_path), whatever its form. A path below the depot `root` at a
+    place of the depot's own texts (storage.depot_text: `rounds/<id>/report.md`, `topics/<name>.md`,
     `orders/<id>/<name>`) is keyed by that place, so a depot moved or restored elsewhere keeps its keys; every other
-    path by itself (full_path: a project's file, as a record keeps a brief's; a folder the settings set anywhere else,
-    inside the depot or not). A key is its own key: a relative path that is such a place (a key a record keeps, handed
-    from one record to another — a car's brief to its stack object —, or typed as one) is that place, never a path
-    from the current folder; so a key met again gives itself back. root None: a database of no depot (a copy of one),
-    whose every other path is its own key.
+    path by itself (a project's file, as a record keeps a brief's; a folder the settings set anywhere else, inside the
+    depot or not). A key a record keeps never comes here again (kept_key); a word a person types comes through
+    typed_key. root None: a database of no depot (a copy of one), whose every path is its own key.
     """
     from .repository import depot_text  # repository imports this module: taken when called
 
-    name = os.fspath(path)
-    if not os.path.isabs(os.path.expanduser(name)) and depot_text(name.replace(os.sep, "/")):
-        return name.replace(os.sep, "/")
-    full = full_path(name)
+    full = full_path(path)
     top = os.path.join(root, "") if root else None
     if top and full.startswith(top):
         place = full[len(top) :].replace(os.sep, "/")
@@ -272,18 +268,73 @@ def key_of(root, path):
     return full
 
 
-def source_of(key, head=None):
-    """The file a text is met from, by its key — the one rule back from a key (key_of's way back), for every command
-    that meets a key the records keep (a brief) or one key_of gave it: a project's file is keyed by its full path,
-    which is its file; a text born in the depot — at its place (a relative key: storage.depot_text) or in a folder set
-    elsewhere (its head has no source) — has none: it is the database's alone, never read from a file. key_of gives a
-    key back as it is, so a key and the path it came from lead to the same text and the same file. The one answer to
-    «born in the depot?»: `texts put` (import_file), a meeting (meet) and `texts sync` ask it with the text's head,
-    the web view's brief too; with no head (None) only for a key the database holds no text of (textsrc.not_imported).
+# How a person names a place of the depot's own texts as its key (`depot:topics/x.md`): the one form, which texts
+# list, order done and every hint print (shown_key) and every command that takes a text reads (typed_key). Any other
+# word is a path from the current folder; a file whose name starts so is typed `./depot:…`.
+PLACE_PREFIX = "depot:"
+
+
+def kept_key(root, value):
+    """The key of a text a record keeps or the depot hands on (a brief handed from a car to its stack object, a round's
+    input, a topic's path): a key as it is — a place (relative) never passes through key_of, so it is never a path from
+    the current folder —; a full path by key_of (a place below the root, as a depot2 of before kept it, is that place).
     """
-    if not key.startswith("/") or (head is not None and not head.get("source")):
-        return None
-    return key
+    name = os.fspath(value)
+    return key_of(root, name) if os.path.isabs(name) else name
+
+
+def typed_key(root, word):
+    """The key of the text a word a person types names (`--brief`, `--input`, `--context`, `texts show|log|put`, a
+    track's import): `depot:<place>` names that place of the depot's own texts (PLACE_PREFIX; one that is no place is
+    a ValueError); any other word is a path from the current folder (key_of), as it always was. Nothing is guessed from
+    a path's form or from what is on disk.
+    """
+    from .repository import depot_text  # repository imports this module: taken when called
+
+    word = os.fspath(word)
+    if not word.startswith(PLACE_PREFIX):
+        return key_of(root, word)
+    place = word[len(PLACE_PREFIX) :]
+    if not depot_text(place):
+        raise ValueError(t("texts.not_place", text=word))
+    return place
+
+
+def shown_key(key):
+    """What a person types for a key (typed_key's way back): a place of the depot's own texts as `depot:<place>`, a
+    project's file as its path. texts list, put and sync, the search, order done and every hint print it.
+    """
+    return PLACE_PREFIX + key if not key.startswith("/") else key
+
+
+# born()'s first rule in SQL: the keys that may name a file (a place's key is relative and never does).
+FILE_KEYS = "key LIKE '/%'"
+
+
+def born(key, head=None, kind=None):
+    """Whether the text a key names is born in the depot — the database's alone, never read from a file: the one
+    answer, for every writer and reader (Texts.write, sync, meet, import_file — `texts put` —, source_of and through it
+    the listing's marks, not_imported and the web view's brief). A key of a place of the depot's own texts (relative:
+    storage.depot_text; FILE_KEYS in SQL) is. Else the head the database holds decides: one with no source is born; one
+    with a source is a project's file and stays one, whatever kind a source names it by later (write never takes a
+    source away). With no head yet, a kind only the depot writes (BORN_KINDS: a topic or an order's result a depot2 of
+    before left as a file, which a record names) is: read once from that file, then kept with no source.
+    """
+    if not key.startswith("/"):
+        return True
+    if head is not None:
+        return not head.get("source")
+    return kind in BORN_KINDS
+
+
+def source_of(key, head=None):
+    """The file a text is met from, by its key — key_of's way back, for every command that meets a key the records keep
+    (a brief) or one key_of gave it: a project's file is keyed by its full path, which is its file; a text born in the
+    depot (born, the one answer, asked with the text's head) has none. With no head (None): a key the database holds no
+    text of (textsrc.not_imported), or one a source names to be read for the first time (meet, sync, import_file: write
+    then keeps no source when born says so).
+    """
+    return None if born(key, head) else key
 
 
 def name_of(key):
@@ -533,9 +584,10 @@ class Texts:
     def write(self, key, body, kind, owner=None, source=None, by="depot2", why=None, mtime=None):
         """The text's body as its key's current version → {key, version, changed}. The kind and the owner: the one
         decision (kind_of) between those held and those given — every caller gives its source's as they are, none
-        decides them itself. A text of a kind born in the depot (BORN_KINDS) keeps no source, whatever file it was read
-        from (a topic or an order's result a depot2 of before left as a file): the database's alone (source_of), the
-        one way for every writer. Bytes the same as the current version's write no version (its head takes the kind,
+        decides them itself. The source: born, the one answer, asked with the head held and the kind given — a text
+        born in the depot keeps none, whatever file it was read from (a topic or an order's result a depot2 of before
+        left as a file); a head that has a source keeps it, whatever kind is given; a writer that names none leaves the
+        one held. Bytes the same as the current version's write no version (its head takes the kind,
         owner and source so given); else a new version over the body those bytes have (kept once: a copy of another
         text's bytes adds no body and no chunk). A body's chunks are
         indexed by the owner and name of every head that shows it: a body whose heads the write changes (the one this
@@ -561,11 +613,12 @@ class Texts:
                 "SELECT id,version,sha256,owner,kind,source,mtime FROM texts WHERE key=?", (key,)
             ).fetchone()
             self._forget(key)
+            held = None if row is None else {"source": row[5]}
+            no_file = born(key, held, kind)  # born in the depot: no source, no mtime, whatever file the body came from
             if row is not None:  # the one decision: a weaker source leaves the kind and the owner held
                 kind, owner = kind_of((row[4], row[3]), (kind, owner))
-                source = row[5] if source is None else source  # a writer that names no source leaves the one held
-            born = kind in BORN_KINDS  # born in the depot: no source, no mtime, whatever file the body came from
-            if born:
+                source = row[5] or source  # a source held is never taken away; a writer that names none leaves it
+            if no_file:
                 source = mtime = None
             if row is None:
                 clash = _folder_clash(db, key)
@@ -579,7 +632,7 @@ class Texts:
                     _index(db, body_id, False)
                 db.execute(
                     "UPDATE texts SET kind=?,owner=?,source=?,gone=NULL,mtime=? WHERE id=?",
-                    (kind, owner, source, None if born else row[6] if mtime is None else mtime, text_id),
+                    (kind, owner, source, None if no_file else row[6] if mtime is None else mtime, text_id),
                 )
                 if renamed:
                     _index(db, body_id, True)
@@ -630,8 +683,8 @@ class Texts:
         return file_text(path, self.max_bytes)
 
     def import_file(self, path, kind, owner=None, by="depot2", why=None):
-        """`texts put`: the file a path names into its text → write's. Its key by the one rule from the path as typed
-        (key_of: a place of the depot's own texts is that place, never a path from the current folder), its file by the
+        """`texts put`: the file a path names into its text → write's. Its key by the one rule from what a person types
+        (typed_key: a path from the current folder; `depot:<place>` a place of the depot's own texts), its file by the
         way back (source_of, asked with the text's head): a project's file is its key, read again by `texts sync` and
         every meeting. A text born in the depot takes the file's body and keeps no source — the database's alone,
         never met from the file again: one in a folder set elsewhere (a topic) from the file at its key; one at its
@@ -640,7 +693,7 @@ class Texts:
         """
         from .repository import depot_text  # repository imports this module: taken when called
 
-        key = key_of(self.root, path)
+        key = typed_key(self.root, path)
         source = source_of(key, self.head(key))
         file = key if source is None else source  # born in the depot: the file at its key
         place = depot_text(key) if source is None else None  # a place of the depot's own texts: the one rule says
@@ -673,16 +726,16 @@ class Texts:
         return self.head(key), None
 
     def sync(self, sources=(), dry_run=False, by="depot2", all_known=True):
-        """Every text read from a source, and the sources given ([(path, kind, owner)]: a project's files by their
-        key), met again: a source whose size and mtime are as last read is not read; a changed one becomes a new
-        version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
+        """Every text read from a source, and the sources given ([(key, kind, owner)]: a key, or a full path, as
+        kept_key takes it), met again: a source whose size and mtime are as last read is not read; a changed one
+        becomes a new version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
         text leaves it as it is too. `all_known` False: only the sources given are met again, not every text that has
         one (a run's folder at its end). A copy of a text (the same bytes at another path) is a text of its own like
         any, over the one body (write). A path no key may be (a line break in its name: check_key) or one whose key a
         folder of another text's holds is refused, named, and the others go on; so is a file that cannot be read (its
-        words: refusal). A source's key and file: key_of, then source_of with the text's head — a text born in the
-        depot is never met from a file, whatever a source names. Each source goes to write with its own kind and owner
-        (write decides: kind_of); asked beforehand, kind_of says only whether a source would change what is held (a
+        words: refusal). A source's key and file: kept_key, then source_of with the text's head — a text born in the
+        depot (born) is never met from a file, whatever a source names. Each source goes to write with its own kind
+        and owner (write decides: kind_of); asked beforehand, kind_of says only whether a source would change what is held (a
         stronger one is read and taken even when its file is as last read) and how a file that is no text is counted.
         A source of a kind born in the depot (a topic or an order's result a depot2 of before left as a file, which a
         record names) is read once, when the database holds no text of it, and kept with no source (write: the
@@ -691,8 +744,8 @@ class Texts:
         walked folder (WALKED_KINDS) or of a kind whose content decides (CONTENT_KINDS: an order's result that is a
         picture) that are no text or cannot be read, counted and not refused.
         """
-        with self.repo.connection() as db:  # every text a file may name: a key of a path (a relative one never has)
-            heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE key LIKE '/%'")}
+        with self.repo.connection() as db:  # every text a file may name (FILE_KEYS: born's first rule, in SQL)
+            heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE {FILE_KEYS}")}
         todo: dict = {}
         if all_known:
             for key, h in heads.items():
@@ -700,7 +753,7 @@ class Texts:
                 if source is not None:
                     todo[key] = (source, h["kind"], h["owner"])
         for path, kind, owner in sources:
-            key = key_of(self.root, path)
+            key = kept_key(self.root, path)
             source = source_of(key, heads.get(key))
             if source is not None:
                 todo[key] = (source, kind, owner)
@@ -860,13 +913,12 @@ class Texts:
         return [r[0] for r in rows]
 
     def find(self, word):
-        """The keys a person's word names: a key; a path, by its key (key_of: the one rule, so the path a command printed
-        finds the text it wrote); else the texts an owner has.
+        """The keys a person's word names: the text it names by typed_key (`depot:<place>` a place of the depot's own
+        texts; any other word a path from the current folder: so what a command printed — shown_key — finds the text it
+        wrote); else the texts an owner has.
         """
-        if self.head(word) is not None:
-            return [word]
-        key = key_of(self.root, word)  # whatever its form: the one rule says which text a path names
-        if key != word and self.head(key) is not None:
+        key = typed_key(self.root, word)
+        if self.head(key) is not None:
             return [key]
         return [h["key"] for h in self.listing(owner=word)]
 

@@ -453,7 +453,8 @@ class OrdersTest(Base):
 
     def test_the_path_order_done_prints_finds_its_text(self):
         """The default results folder is the depot's own (orders/<id>/): a result that is a text is keyed by its place
-        there (storage.texts.key_of, the one rule), and the path `order done` prints finds it, as its place does.
+        there (storage.texts.key_of, the one rule); `order done` prints it as a person types it (`depot:<place>`:
+        storage.texts.shown_key), and that word finds it, as its full path does.
         """
         self.t.cfg["orders"]["results_dir"] = os.path.join(self.t.dir, "orders")  # the default
         self.play({("builder", "r1"): dict(ans(), order=order())})
@@ -462,15 +463,15 @@ class OrdersTest(Base):
             f.write('{"p90": 6.2}\n')
         rc, out, err = self.team("order", "done", "ord-0001", "--result", res)
         self.assertEqual(rc, 0, err)
-        key = "orders/ord-0001/run.json"
-        cmd = i18n.command("texts show " + key)  # a text, no file: it says so, never a path that is not there
+        key, typed = "orders/ord-0001/run.json", "depot:orders/ord-0001/run.json"
+        cmd = i18n.command("texts show " + typed)  # a text, no file: it says so, never a path that is not there
         self.assertEqual(
-            out.strip(), t("cli.order_done", id="ord-0001", files=t("orders.result_text", text=key, cmd=cmd))
+            out.strip(), t("cli.order_done", id="ord-0001", files=t("orders.result_text", text=typed, cmd=cmd))
         )
         self.assertEqual(extras.Orders(self.t.state).get("ord-0001")["results"], [key])  # the record keeps the key
         path = os.path.join(self.t.dir, "orders", "ord-0001", "run.json")
         self.assertFalse(os.path.exists(os.path.dirname(path)))  # a text alone: no folder made for it
-        for word in (path, key):
+        for word in (path, typed):
             rc, said, err = self.team("texts", "show", word)
             self.assertEqual((rc, said), (0, '{"p90": 6.2}\n'), err)
         head = self.t.state.texts.head("orders/ord-0001/run.json")

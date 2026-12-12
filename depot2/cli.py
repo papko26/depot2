@@ -97,12 +97,14 @@ def cmd_search(state, cfg, a):
     if a.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
+        from .storage.texts import shown_key
+
         for row in result["results"]:
-            if "key" in row:  # a text: its key and version beside its owner, and the other paths of its bytes
-                print(t("cli.search_text", ref=row["ref"], type=row["type"], title=row["title"], text=row["key"],
-                        version=row["version"]))  # fmt: skip
+            if "key" in row:  # a text: its key (as a person types it) and version beside its owner, its other paths
+                print(t("cli.search_text", ref=row["ref"], type=row["type"], title=row["title"],
+                        text=shown_key(row["key"]), version=row["version"]))  # fmt: skip
                 if row.get("keys"):
-                    print("  " + t("cli.search_text_also", texts=", ".join(row["keys"][1:])))
+                    print("  " + t("cli.search_text_also", texts=", ".join(shown_key(k) for k in row["keys"][1:])))
             else:
                 print(f"{row['ref']} [{row['type']}] {row['title']}")
             if row["excerpt"]:
@@ -136,7 +138,7 @@ def _texts_given(ags):
     command to type and the version of each, then the rules not handed on, with why.
     """
     from . import briefs, textsrc
-    from .storage.texts import key_of, settings
+    from .storage.texts import key_of, settings, shown_key
 
     root = ags.state.root
     out = []
@@ -148,10 +150,8 @@ def _texts_given(ags):
             out.append(t("cli.agent_brief", cmd=briefs.show_command(ref, version), version=version))
             if refused:
                 out.append("⚠ " + refused)
-    items = [
-        t("cli.agent_rule_item", cmd=briefs.show_command(key_of(root, p), v), version=v if v is not None else "—")
-        for p, v, _ in ags.rules_given
-    ]
+    shown = [(briefs.show_command(shown_key(key_of(root, p)), v), v) for p, v, _ in ags.rules_given]
+    items = [t("cli.agent_rule_item", cmd=cmd, version=v if v is not None else "—") for cmd, v in shown]
     if items:
         out.append(t("cli.agent_rules", items=", ".join(items)))
     out += ["⚠ " + w for _, _, w in ags.rules_given if w]  # the last version is handed on: refused_words
@@ -161,7 +161,7 @@ def _texts_given(ags):
 
 def cmd_texts(state, cfg, a):
     """The depot's texts (storage/texts.py): list, show, log, put (a project's files in), sync (their sources again)."""
-    from .storage.texts import REFUSED, Texts, refusal
+    from .storage.texts import REFUSED, Texts, refusal, shown_key
 
     if not state.is_sqlite:
         raise ValueError(t("cli.db_uninitialized"))
@@ -175,7 +175,8 @@ def cmd_texts(state, cfg, a):
             except REFUSED as e:  # named by the file it read (a place of the depot's own texts: there, key_of)
                 refused.append((path, refusal(e, getattr(e, "filename", None) or path)))
                 continue
-            print(t("cli.texts_put_new" if r["changed"] else "cli.texts_put_same", text=r["key"], version=r["version"]))
+            print(t("cli.texts_put_new" if r["changed"] else "cli.texts_put_same", text=shown_key(r["key"]),
+                    version=r["version"]))  # fmt: skip
             if r["changed"]:
                 state.repository.audit(now_iso(), "texts put %s v%d" % (r["key"], r["version"]))  # noqa: UP031
         return _texts_refused(refused)
@@ -185,18 +186,18 @@ def cmd_texts(state, cfg, a):
         r = texts.sync(textsrc.sources(state, cfg), dry_run=a.dry_run, by="texts sync")
         head = [t("cli.texts_sync_dry")] if a.dry_run else []
         for key in r["changed"]:
-            head.append(t("cli.texts_sync_changed", text=key))
+            head.append(t("cli.texts_sync_changed", text=shown_key(key)))
         for key in r["back"]:
-            head.append(t("cli.texts_sync_back", text=key))
+            head.append(t("cli.texts_sync_back", text=shown_key(key)))
         for key in r["gone"]:
-            head.append(t("cli.texts_sync_gone", text=key))
+            head.append(t("cli.texts_sync_gone", text=shown_key(key)))
         for line in head:
             print(line)
         print(t("cli.texts_sync_done", checked=r["checked"], changed=len(r["changed"]), back=len(r["back"]),
                 gone=len(r["gone"]), same=r["same"], kept=r["kept"], refused=len(r["refused"])))  # fmt: skip
         if not a.dry_run and (r["changed"] or r["back"] or r["gone"]):
             state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
-        return _texts_refused(r["refused"])
+        return _texts_refused([(shown_key(key), why) for key, why in r["refused"]])
     if act in ("show", "log"):
         from . import briefs
 
@@ -205,7 +206,7 @@ def cmd_texts(state, cfg, a):
         if not keys:
             raise ValueError(t("cli.texts_none", text=a.key))
         if len(keys) > 1:
-            raise ValueError(t("cli.texts_many", text=a.key, keys=", ".join(keys)))
+            raise ValueError(t("cli.texts_many", text=a.key, keys=", ".join(shown_key(k) for k in keys)))
         key = keys[0]
         if act == "log":
             versions = texts.versions(key)
@@ -217,7 +218,7 @@ def cmd_texts(state, cfg, a):
             return 0
         body = texts.read(key, a.version)
         if body is None:
-            raise ValueError(t("cli.texts_no_version", text=key, version=a.version))
+            raise ValueError(t("cli.texts_no_version", text=shown_key(key), version=a.version))
         if a.json:
             h = texts.head(key)
             print(json.dumps(dict(h, shown=a.version or h["version"], text=body), ensure_ascii=False, indent=1))
@@ -235,8 +236,8 @@ def cmd_texts(state, cfg, a):
     for h in heads:
         mark = {"changed": t("cli.texts_changed"), "gone": t("cli.texts_gone"),
                 "unreadable": t("cli.texts_unreadable")}.get(states.get(h["key"]), "")  # fmt: skip
-        print(t("cli.texts_line", text=h["key"], kind=h["kind"], owner=h["owner"] or "—", version=h["version"],
-                bytes=h["bytes"], at=h["at"], mark=mark))  # fmt: skip
+        print(t("cli.texts_line", text=shown_key(h["key"]), kind=h["kind"], owner=h["owner"] or "—",
+                version=h["version"], bytes=h["bytes"], at=h["at"], mark=mark))  # fmt: skip
     return 0
 
 
@@ -2383,6 +2384,25 @@ def _writes(a):
     return bool(a.mutates) or (a.cmd == "merge" and getattr(a, "action", None) in ("run", "prune-worktrees"))
 
 
+# The options that name a text as a person types it: each made its key once, before the command runs (_typed_keys).
+TYPED_TEXTS = ("brief", "input", "context")
+
+
+def _typed_keys(state, a):
+    """Each option that names a text (`--brief`, `--input`, `--context`) made its key by the one form a person types
+    (storage.texts.typed_key: `depot:<place>` a place of the depot's own texts, any other word a path from the current
+    folder), once, here: every command below takes keys and never reads one as a path again (kept_key).
+    """
+    from .storage.texts import typed_key
+
+    for name in TYPED_TEXTS:
+        v = getattr(a, name, None)
+        if isinstance(v, str) and v:
+            setattr(a, name, typed_key(state.root, v))
+        elif isinstance(v, list):
+            setattr(a, name, [typed_key(state.root, x) for x in v])
+
+
 def _migrate_first(state, cfg, a):
     """The depot's data from before today's form are brought to it once (migrate.py): by the first command that writes,
     before it, or by `migrate` itself. A reading never writes: while a migration waits it says so and reads nothing,
@@ -3537,6 +3557,7 @@ def main(argv=None):
         waits = _migrate_first(state, cfg, a)
         if waits is not None:
             return waits
+        _typed_keys(state, a)
         if a.mutates and not getattr(a, "dry_run", False):
             with state.lock(database=False):
                 if a.cmd in ("init", "seed"):

@@ -21,7 +21,7 @@ from .modules.railway.cars import queries as car_queries
 from .modules.railway.cars import records as car_records
 from .modules.railway.cars import transitions as car_transitions
 from .modules.railway.cars import views as car_views
-from .storage.texts import key_of
+from .storage.texts import kept_key, key_of
 from .store import now_iso
 
 
@@ -380,7 +380,8 @@ class Stack:
         if bad:
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         effort.check_size(size, self.cfg)
-        briefs.note(self.state, self.cfg, key_of(self.state.root, brief) if brief else None, by, self.notes)
+        brief = kept_key(self.state.root, brief) if brief else None  # its key (typed: cli, typed_key)
+        briefs.note(self.state, self.cfg, brief, by, self.notes)
         oid = self._new_id()
         obj = {
             "id": oid,
@@ -388,7 +389,7 @@ class Stack:
             "where": "queue",
             "branch": branch,
             "pr": pr,
-            "brief": key_of(self.state.root, brief) if brief else None,
+            "brief": brief,
             "depends_on": list(depends or ()),
             "status": status or t("stack.waiting"),
             "added": now_iso(),
@@ -543,7 +544,7 @@ class Stack:
         if handed:
             changed["dod"] = dict(o.get("dod") or {}, **handed)
         if "brief" in changed:
-            changed["brief"] = key_of(self.state.root, changed["brief"])
+            changed["brief"] = kept_key(self.state.root, changed["brief"])
             briefs.note(self.state, self.cfg, changed["brief"], "stack set", self.notes)
         if "autostart" in changed:
             changed["autostart"] = bool(changed["autostart"])
@@ -1160,5 +1161,5 @@ def round_title(rec, state=None):
     if rec.get("pr"):
         return "PR #{} {}".format(rec["pr"], rec.get("pr_title") or "")
     tx = briefs.texts(state) if rec.get("input") and state is not None else None
-    head = tx.head(key_of(state.root, rec["input"])) if tx is not None else None
+    head = tx.head(kept_key(state.root, rec["input"])) if tx is not None else None
     return head["title"] if head is not None else KIND_LABELS.get(rec["kind"], rec["kind"])

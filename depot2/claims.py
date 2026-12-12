@@ -48,16 +48,18 @@ def read_bugs(state, cfg, meet=False, lines=None):
     `repair` does, a report does not open the file. {} when the settings name none or the database holds no text of it.
     """
     from . import textsrc
+    from .storage.texts import key_of
 
     path = bugs_path(cfg)
     out: dict[str, dict[str, str]] = {}
     if not path:
         return out
+    key = key_of(state.root, path)  # the setting is a path
     try:
         body = (
-            textsrc.read(state, cfg, path, textsrc.BUGS_KIND, "repair", lines=lines)
+            textsrc.read(state, cfg, key, textsrc.BUGS_KIND, "repair", lines=lines)
             if meet
-            else textsrc.stored(state, cfg, path)
+            else textsrc.stored(state, cfg, key)
         )
     except ValueError:  # a file that is no text and no version kept: no table (repair add says why: not_imported)
         body = None
@@ -208,7 +210,7 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
     bugs = read_bugs(state, cfg, meet=True, lines=said)
     if bug and bug not in bugs:
         path = bugs_path(cfg)
-        if textsrc.stored(state, cfg, path) is not None:
+        if textsrc.stored(state, cfg, key_of(state.root, path)) is not None:
             unmet.append(t("claims.no_bug", bug=bug, path=path))
         else:  # why the database holds no table: none set, no file, a file that is no text (the one rule's words)
             why = textsrc.not_imported(key_of(state.root, path), settings(cfg)[0]) if path else "—"
@@ -582,7 +584,7 @@ def report(state, cfg, since=None, until=None):
         from . import textsrc
         from .storage.texts import key_of, settings
 
-        if textsrc.stored(state, cfg, bugs_path(cfg)) is None:
+        if textsrc.stored(state, cfg, key_of(state.root, bugs_path(cfg))) is None:
             bugs_why = textsrc.not_imported(key_of(state.root, bugs_path(cfg)), settings(cfg)[0])
     cars.sort(key=lambda c: (-len(c["claims"]), -len(c["returns"]), c["ref"]))
     tl = sorted(tracks.values(), key=lambda r: (r["id"] is None, -(r["claims"] + r["returns"]), r["id"] or ""))

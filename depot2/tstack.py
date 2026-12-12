@@ -13,7 +13,7 @@ from . import characters, effort, i18n
 from . import priority as pri
 from .i18n import is_word, t
 from .stack import WHERE, Stack, StackError, _cell
-from .storage.texts import key_of
+from .storage.texts import kept_key, shown_key
 
 KINDS = ("review", "review-10", "discuss", "ballot", "brainstorm", "solo", "question", "reflect", "export", "other")
 KIND_LABELS = i18n.Labels("tstack.kind", KINDS)
@@ -64,7 +64,7 @@ class TeamStack(Stack):
             raise StackError(t("stack.unknown_dep", ids=", ".join(bad)))
         who = _who(who)
         effort.check_size(size, self.cfg)
-        path = key_of(self.state.root, input_path) if input_path else None  # its text's key: the one rule
+        path = kept_key(self.state.root, input_path) if input_path else None  # its text's key (typed: cli, typed_key)
         if not (title or "").strip():
             title = KIND_LABELS[kind] + (": " + os.path.basename(path) if path else "")
         obj = {
@@ -97,7 +97,7 @@ class TeamStack(Stack):
         if fields.get("who") is not None:
             fields["who"] = _who(fields["who"])
         if fields.get("input"):
-            fields["input"] = key_of(self.state.root, fields["input"])
+            fields["input"] = kept_key(self.state.root, fields["input"])
         return super().set(oid, **fields)
 
     def record_round(self, oid, rid, costs):
@@ -112,7 +112,7 @@ class TeamStack(Stack):
     def command(self, o):
         """The command that runs the item (printed on `tstack start`), or None for a question."""
         solo = "" if o.get("who") in (None, "all") else " --only {}".format(o["who"])
-        inp = " --input {}".format(o["input"]) if o.get("input") else ""
+        inp = " --input {}".format(shown_key(o["input"])) if o.get("input") else ""  # as a person types it
         k = o["kind"]
         if k in ("review", "review-10", "discuss", "ballot"):
             kind = "review" if k == "review-10" else k

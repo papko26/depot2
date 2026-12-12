@@ -12,8 +12,9 @@
 - An extension: `X.MD` is Markdown for the documents' walk, the web view's /api/doc and the Rules tab alike.
 - A text's owner goes with its kind (kind_of, decided in Texts.write alone): a brief edited in its run's folder stays its
   car's when the run closes, and the next start hands the edit on.
-- `texts put`: its key by key_of from the path as typed, its file by source_of with the head — what it writes `texts
-  show` finds from any folder; a text born in the depot keeps no source; no kind born in the depot is put.
+- `texts put`: its key by typed_key from the word as typed (a path from the current folder, `depot:<place>` a place
+  of the depot's own), its file by source_of with the head — what it writes `texts show` finds by the word it prints;
+  a text born in the depot keeps no source; no kind born in the depot is put.
 - A body's copies: the strongest kind names the search's hit (rank, kind_of's order), and the words of `db check` name
   the same copy (copies: the heads that show it now).
 - A document's dir: compared by its real path (_within), a link back up inside the dirs stays a loop.
@@ -26,7 +27,13 @@
 - The topics folder: one source, whole; a file a person put there comes in as a document, a brainstorm's stays a topic.
 - A text's title: one rule (title_of, on its head) for the Rules tab and a ballot's title.
 - The command that shows a text: one (briefs.show_command), an order's result's too.
-- A word typed: the one rule (key_of) says which text it names, a path with no slash too.
+- A word typed: the one rule (typed_key) says which text it names — a path from the current folder (one with no
+  slash, one shaped as a place of the depot's own too), `depot:<place>` a place; a key a record keeps is never a path
+  again (kept_key): a relative path typed where its file is reads that file, as before.
+- Born in the depot: one answer (born) — a file a person named as a round's or a team-stack item's input keeps its
+  source whatever the item's kind, and its edit comes in.
+- The documents' walk through a link never enters node_modules or a dot-folder, as it never does without one.
+- A round's decisions file of before is named by the mask alone, so a file since gone is named too.
 
 Every name and text is made up.
 """
@@ -66,13 +73,17 @@ from depot2.storage.texts import (
     STEP_TREE,
     Texts,
     _key_of_body,
+    born,
     copies,
     export_items,
     export_name,
+    kept_key,
     key_of,
     kind_of,
     settings,
+    shown_key,
     source_of,
+    typed_key,
 )
 from depot2.tracks import Tracks
 from depot2.tstack import TeamStack
@@ -128,7 +139,7 @@ class BornBriefTest(_Elsewhere, AgentsBase):
         self.trap(key)
         rc, out, err = self.team("tracks", "car", "set", "tr-0001:1", "--brief", path)
         self.assertEqual(rc, 0, err)
-        self.assertIn(t("briefs.same", path=key, version=v), out)  # met: the database's alone, its version
+        self.assertIn(t("briefs.same", path="depot:" + key, version=v), out)  # met: the database's alone, its version
         c = self.car("tr-0001:1")
         self.assertEqual(c["brief"], key)  # the record keeps the key
         state = self.t.state
@@ -168,7 +179,7 @@ class BornBriefTest(_Elsewhere, AgentsBase):
     def test_a_born_key_with_no_text_says_so_not_no_file(self):
         self.trap("topics/none.md")
         words = textsrc.not_imported("topics/none.md", 1000)
-        self.assertEqual(words, t("texts.no_text", path="topics/none.md"))
+        self.assertEqual(words, t("texts.no_text", path="depot:topics/none.md"))  # as a person types it
         self.assertIsNone(briefs.read(self.t.state, "topics/none.md"))
 
 
@@ -302,10 +313,12 @@ class KeyAndFileTest(_Elsewhere, _Depot):
         self.trap(born)
         self.assertEqual(self.texts.meet(born, "brief")[0]["version"], 1)  # met: the database's alone
         self.assertEqual(self.texts.read(born), "# T\n")
-        self.assertEqual(self.texts.find(born), [born])
-        self.assertEqual(key_of(self.dir, born), born)  # a key met again gives itself back, from any folder
-        b = bundle.build("discuss", self.cfg, born, state=self.state)  # a round's input typed as the depot's place
-        self.assertEqual((b.sources[0], "# T" in b.text(1000)), (born, True))
+        self.assertEqual(self.texts.find("depot:" + born), [born])  # the place, as a person names it
+        self.assertEqual(self.texts.find(born), [])  # typed, the same words are a path from here: no text there
+        self.assertEqual(kept_key(self.dir, born), born)  # a key a record keeps gives itself back, from any folder
+        self.assertEqual(key_of(self.dir, born), os.path.join(os.getcwd(), born))  # a path is a path
+        b = bundle.build("discuss", self.cfg, born, state=self.state)  # a round's input handed on as its key
+        self.assertEqual((b.sources[0], "# T" in b.text(1000)), ("depot:" + born, True))
         self.assertEqual(round_title({"kind": "discuss", "input": born}, self.state), "T")  # the record keeps the key
         outside = os.path.join(self.files, "topics", "o.md")  # born in a folder set elsewhere: no source, no file
         self.texts.write(outside, "# O\n", "topic")
@@ -431,21 +444,30 @@ class PutTest(_Elsewhere, _Depot):
     the head); what it writes `texts show` finds from any folder, and a text born in the depot keeps no source.
     """
 
-    def test_a_place_of_the_depot_typed_from_elsewhere_is_that_place(self):
+    def test_a_place_of_the_depot_is_typed_depot_colon_and_a_path_is_a_path(self):
         self.elsewhere()
-        self.trap("topics/a.md")  # a file at the same path below the current folder: never read
+        self.trap("topics/a.md")  # a file at the same path below the current folder: a project's file, as typed
         place = os.path.join(self.dir, "topics", "a.md")
-        _, err = self.cli("texts", "put", "topics/a.md", rc=1)
+        _, err = self.cli("texts", "put", "depot:topics/a.md", rc=1)
         self.assertIn(t("texts.missing", where=place), err)  # the depot's place, which has no file
         self.assertEqual(self.texts.listing(), [])  # nothing written, least of all at the current folder's path
         os.makedirs(os.path.dirname(place))
         with open(place, "w", encoding="utf-8") as f:
             f.write("# A topic\n")
-        self.cli("texts", "put", "topics/a.md")
+        out, _ = self.cli("texts", "put", "depot:topics/a.md")
+        self.assertIn("depot:topics/a.md", out)  # printed as it is typed
         h = self.texts.head("topics/a.md")
         self.assertEqual((h["kind"], h["source"]), ("topic", None))  # the place's kind, the database's alone
-        self.assertIn("# A topic", self.cli("texts", "show", "topics/a.md")[0])
-        self.assertEqual(self.texts.find("topics/a.md"), ["topics/a.md"])
+        self.assertIn("# A topic", self.cli("texts", "show", "depot:topics/a.md")[0])
+        self.assertIn("depot:topics/a.md", self.cli("texts", "list")[0])
+        # the same words with no form: a path from the current folder, as before — nothing guessed from its shape
+        self.cli("texts", "put", "topics/a.md")
+        here = os.path.join(os.getcwd(), "topics", "a.md")
+        self.assertEqual(self.texts.head(here)["source"], here)
+        self.assertIn("# WRONG", self.cli("texts", "show", "topics/a.md")[0])
+        self.assertIn("# A topic", self.cli("texts", "show", "depot:topics/a.md")[0])
+        _, err = self.cli("texts", "show", "depot:notes/a.md", rc=1)  # the form names a place, or nothing
+        self.assertIn(t("texts.not_place", text="depot:notes/a.md"), err)
 
     def test_a_project_s_file_typed_relative_is_its_full_path(self):
         self.elsewhere()
@@ -534,6 +556,26 @@ class DocumentLinkTest(_Depot):
         self.assertEqual(webui.url_doc("a/x.md", (docs,), link, exts), real)  # /api/doc: the walk's key
         self.assertEqual(textsrc.stored(self.state, self.cfg, webui.url_doc("a/x.md", (docs,), link, exts)), "# X\n")
 
+    def test_a_link_never_leads_where_the_walk_does_not_go(self):
+        """A link inside the dirs to node_modules, a dot-folder or a dot-file there: no document, for the walk and
+        for document() alike (walked_folder, walked_file on the target's way down too).
+        """
+        docs = os.path.join(os.path.realpath(self.files), "docs")
+        self.file("docs/a.md", "# A\n")
+        self.file("docs/node_modules/pkg/n.md", "# N\n")
+        self.file("docs/.hidden/h.md", "# H\n")
+        self.file("docs/.dot.md", "# D\n")
+        os.symlink(os.path.join(docs, "node_modules", "pkg"), os.path.join(docs, "lnk"))
+        os.symlink(os.path.join(docs, ".hidden"), os.path.join(docs, "visible"))
+        os.symlink(os.path.join(docs, ".dot.md"), os.path.join(docs, "plain.md"))
+        os.symlink(os.path.join(docs, "a.md"), os.path.join(docs, "b.md"))  # a link the walk takes: still one
+        self.cfg.update(web={"docs": {"dirs": [docs], "base": docs}})
+        walked = [p for p, *_ in textsrc.documents(self.cfg)]
+        self.assertEqual(walked, [os.path.join(docs, n) for n in ("a.md", "b.md")])
+        exts = settings(self.cfg)[1]
+        for via in ("lnk/n.md", "visible/h.md", "plain.md"):
+            self.assertIsNone(textsrc.document(os.path.join(docs, via), (docs,), exts), via)
+
 
 class LastVersionWordsTest(unittest.TestCase):
     def test_one_phrase_says_the_last_version_is_read(self):
@@ -609,9 +651,9 @@ class RecordsPathsTest(_Depot):
         self.assertEqual(migrate.step_texts(self.state, self.cfg), ([], False))  # once
 
     def test_one_topic_one_kind_whoever_meets_it_first(self):
-        bundle.build("brainstorm", self.cfg, self.topic, state=self.state)  # its round, before any sync
+        self.texts.sync(textsrc.sources(self.state, self.cfg))  # migrate's step, before any command
         self.assertEqual(self.heads()[os.path.relpath(self.topic, self.files)], ("topic", None, False))
-        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        bundle.build("brainstorm", self.cfg, self.topic, state=self.state)  # its round: an input, the topic stays
         self.assertEqual(self.heads(), self.WANTED)
         entry = {"id": "bs-0002", "round": "r1", "initiator": IDS[0], "topic": "New", "why": "w",
                  "questions": ["a?", "b?", "c?"]}  # fmt: skip
@@ -697,6 +739,16 @@ class DecisionsFieldTest(unittest.TestCase):
         self.assertIn(t("migrate.round_decisions", n=1), said)
         self.assertEqual(migrate.round_decisions(self.t.state, self.cfg), 0)  # once: a record that has it keeps it
 
+    def test_a_record_of_before_names_its_file_since_gone_by_the_mask(self):
+        gone = os.path.join(self.files, "ballot", "decisions-0.md")  # the mask names it; no file there now
+        other = os.path.join(self.files, "notes", "decisions-0.md")  # the same name, outside the mask
+        rid = "2026-01-02-ballot"
+        rec = {"id": rid, "kind": "ballot", "status": "done", "input": self.input, "contexts": [],
+               "sources": [self.input, other, gone, "gh pr list"]}  # fmt: skip
+        self.t.state.save(os.path.join(self.t.state.rounds_dir(), rid, "round.json"), rec)
+        self.assertEqual(migrate.round_decisions(self.t.state, self.cfg), 1)
+        self.assertEqual(self.record(rid)["decisions"], gone)
+
 
 class TopicsFolderTest(_Depot):
     """The brainstorms' topics folder is one source, whole (textsrc.topics): a file a person put there, which no record
@@ -755,8 +807,9 @@ class ShowCommandTest(_Depot):
     def test_an_order_s_result_names_the_one_command(self):
         key = "orders/ord-0001/out.md"
         self.texts.write(key, "# Out\n", RESULT_KIND, owner="ord-0001")
+        typed = "depot:" + key  # as a person types it (shown_key), and the command takes it back (typed_key)
         self.assertEqual(extras.result_shown(self.state, key),
-                         t("orders.result_text", text=key, cmd=briefs.show_command(key)))  # fmt: skip
+                         t("orders.result_text", text=typed, cmd=briefs.show_command(typed)))  # fmt: skip
 
 
 class FindTest(_Depot):
@@ -774,6 +827,87 @@ class FindTest(_Depot):
         self.assertEqual(self.texts.find("plain.md"), [os.path.join(os.getcwd(), "plain.md")])
         self.texts.write("rounds/r1/report.md", "# R\n", ROUND_KIND, owner="r1")
         self.assertEqual(self.texts.find("r1"), ["rounds/r1/report.md"])
+
+
+class TypedPathTest(_Depot):
+    """A path a person types is a path from the current folder, as it always was (typed_key) — one shaped as a place of
+    the depot's own (`topics/x.md`, the name a project's folder of topics often has) too: the round, the team-stack
+    item and `texts show` take the file there; a key a record keeps is read as a key (kept_key), never a path again.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.files = os.path.realpath(self.files)  # the current folder is its real path (macOS: /private/var)
+        self.idea = self.file("topics/idea.md", "# Idea\n\nopal\n")
+        here = os.getcwd()
+        os.chdir(self.files)
+        self.addCleanup(os.chdir, here)
+
+    def test_a_relative_path_shaped_as_a_place_is_the_file_here(self):
+        key = typed_key(self.dir, "topics/idea.md")
+        self.assertEqual(key, self.idea)
+        b = bundle.build("discuss", self.cfg, key, state=self.state)  # the round reads the file, as before
+        self.assertTrue("opal" in b.text(10000) and b.sources[0] == self.idea)
+        h = self.texts.head(self.idea)
+        self.assertEqual((h["kind"], h["source"]), ("input", self.idea))
+        self.cli("tstack", "add", "--kind", "discuss", "--input", "topics/idea.md")
+        self.assertEqual([o["input"] for o in TeamStack(self.state, self.cfg).objects()], [self.idea])
+        self.assertIn("opal", self.cli("texts", "show", "topics/idea.md")[0])
+        self.assertEqual(typed_key(self.dir, "depot:topics/idea.md"), "topics/idea.md")  # the place: the form says
+        self.assertEqual(shown_key("topics/idea.md"), "depot:topics/idea.md")
+        self.assertEqual(shown_key(self.idea), self.idea)
+
+    def test_a_key_a_record_keeps_is_never_a_path_again(self):
+        self.texts.write("topics/idea.md", "# Born\n", "topic")  # the depot's own place, beside the file here
+        self.assertEqual(kept_key(self.dir, "topics/idea.md"), "topics/idea.md")
+        self.assertEqual(kept_key(self.dir, os.path.join(self.dir, "topics", "idea.md")), "topics/idea.md")
+        b = bundle.build("discuss", self.cfg, "topics/idea.md", state=self.state)  # handed on as its key
+        self.assertTrue("# Born" in b.text(10000) and "opal" not in b.text(10000))
+        self.assertEqual(round_title({"kind": "discuss", "input": "topics/idea.md"}, self.state), "Born")
+
+
+class BornTest(_Depot):
+    """Born in the depot: one answer (born) for write, sync, meet and `texts put`. A file a person named as a round's
+    or a team-stack item's input — a brainstorm's included — is an input with its source (named): a document met
+    before stays one, its source kept, and its edit comes in; write never takes a source away, whatever kind it is
+    given. A topic the depot writes is born; so is a place of the depot's own.
+    """
+
+    def test_a_document_named_as_a_brainstorm_item_s_input_keeps_its_source(self):
+        docs = os.path.join(os.path.realpath(self.files), "docs")
+        p = os.path.join(docs, "design.md")
+        self.file("docs/design.md", "# Design\n\nv1\n")
+        asked = os.path.realpath(self.file("asked.md", "# Asked\n"))
+        self.cfg.update(web={"docs": {"dirs": [docs], "base": docs}})
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((self.texts.head(p)["kind"], self.texts.head(p)["source"]), ("doc", p))
+        TeamStack(self.state, self.cfg).add("brainstorm", title="x", input_path=p)
+        rid = "2026-01-02-brainstorm"
+        rec = {"id": rid, "kind": "brainstorm", "input": asked, "contexts": []}
+        self.state.save(os.path.join(self.state.rounds_dir(), rid, "round.json"), rec)
+        named = {(k, kind) for k, kind, _ in textsrc.named(self.state)}
+        self.assertTrue({(p, "input"), (asked, "input")} <= named)  # nothing guessed from the kind
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((self.texts.head(p)["kind"], self.texts.head(p)["source"]), ("doc", p))
+        self.assertEqual((self.texts.head(asked)["kind"], self.texts.head(asked)["source"]), ("input", asked))
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("# Design\n\nv2 edited\n")
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual(r["changed"], [p])
+        self.assertEqual(self.texts.read(p), "# Design\n\nv2 edited\n")
+        self.texts.write(p, "# Design\n\nv3\n", "topic")  # the strongest kind given: its source stays
+        h = self.texts.head(p)
+        self.assertEqual((h["kind"], h["source"]), ("topic", p))
+        self.assertFalse(born(p, h))
+
+    def test_one_answer(self):
+        self.assertTrue(born("topics/a.md"))  # a place of the depot's own
+        self.assertTrue(born("/x/a.md", {"source": None}))  # held with no source
+        self.assertFalse(born("/x/a.md", {"source": "/x/a.md"}, "topic"))  # held with one: kept
+        self.assertTrue(born("/x/a.md", None, "topic"))  # a kind only the depot writes, read once
+        self.assertFalse(born("/x/a.md", None, "input"))
+        for key in ("topics/a.md", "/x/a.md"):
+            self.assertEqual(source_of(key, {"source": None}), None)
 
 
 class NotShownWordsTest(_Depot):

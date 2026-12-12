@@ -104,13 +104,13 @@ def result_shown(state, result):
     results folder by its path. Told by the database alone, no disk look.
     """
     from . import briefs
-    from .storage.texts import key_of
+    from .storage.texts import kept_key, shown_key
 
     tx = briefs.texts(state)
-    key = key_of(state.root, result)
+    key = kept_key(state.root, result)  # its key as the order's record keeps it (a file copied: its full path)
     if tx is None or tx.head(key) is None:
         return result
-    return t("orders.result_text", text=key, cmd=briefs.show_command(key))
+    return t("orders.result_text", text=shown_key(key), cmd=briefs.show_command(shown_key(key)))
 
 
 # --- the brainstorm --------------------------------------------------------------------------

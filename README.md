@@ -969,7 +969,9 @@ over a folder the depot does not own takes (never inside `node_modules` or a fol
 
 A text has a key, by one rule from its path, for every command that writes, reads or names one: a path at a place of
 the depot's own texts (below) is keyed by that place (`rounds/<id>/report.md`), so a depot moved elsewhere keeps its
-keys; any other path by itself (from `/`, as a car's brief and as the record keeps it). No key is a folder of another's. Its head says its kind
+keys; any other path by itself (from `/`, as a car's brief and as the record keeps it). No key is a folder of another's.
+A person names such a place as `depot:<place>` (`depot2 texts show depot:rounds/<id>/report.md`): `texts`, `order done` and every hint print it so, `texts show|log|put`, `--brief`, `--input` and `--context` take it, and any other word is a path from the current folder (a file named `depot:…` is typed `./depot:…`).
+Its head says its kind
 (`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
 `resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
 from), its current version, size, lines and title (its first heading, else its name), when and by what that version
@@ -1011,7 +1013,8 @@ leaves its text as it is, marked gone. Its size and mtime as last read are kept 
 `texts` marks a source whose size or mtime differs, without reading it; a head without an mtime is not marked, and
 `texts sync` reads its source and keeps its mtime. `texts sync` (and `migrate`, once) meets every path the records
 name, by the kind the record gives it: a car's and a stack object's brief (`brief`), the rules a run was handed
-(`rule`), a round's `--input` and `--context` and a team-stack item's input (`input`; also when a round takes them),
+(`rule`), a round's `--input` and `--context` and a team-stack item's input (`input`, whatever the round's or the
+item's kind; also when a round takes them),
 the decisions file a round read (`decisions`: the round's record keeps it in a field of its own, as its input and
 contexts; a record of before gets it once from `migrate`), a brainstorm's topic (`topic`) and an order's results
 (`result`). Beside them it meets `rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc`
@@ -1026,8 +1029,8 @@ the limit is copied as before) and a brainstorm's topic (`topic`) are born in th
 set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
 same rule, with no file there and no source, so `texts sync` has nothing to miss: `order done`, `orders` and the next round name such a result
 by its key and the `texts show` command (no file is there), and the round reads its topic by its path. One a depot2
-of before left as a file, which its record names, is read once — by `migrate`, `texts sync` or the brainstorm's
-round, whichever meets it first — and kept as a new one is: the same kind, no source; a result that is no text stays
+of before left as a file, which its record names, is read once — by `migrate` or `texts sync`, whichever meets it
+first — and kept as a new one is: the same kind, no source; a result that is no text stays
 a file and is counted, not refused. A path the settings name whose text the database
 does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agents start`, the rules' list, `/api/doc`,
 `repair add`): no file there, a file that is no text (it stays a file), or the command that brings it. A document of

@@ -6,6 +6,7 @@ discuss: a topic file
 brainstorm: the topic file the team's approved brainstorm wrote
 """
 
+import fnmatch
 import glob
 import json
 import os
@@ -14,7 +15,7 @@ import subprocess
 
 from . import i18n, textsrc
 from .i18n import t
-from .storage.texts import key_of, settings
+from .storage.texts import full_path, kept_key, key_of, settings, shown_key
 
 # A point heading: up to three letters (latin or Cyrillic, U+0410-U+044F) and a number, as in "### B12." or "## Q3)".
 HEADING = re.compile(r"^(#{2,4})\s+([A-Za-z\u0410-\u044f]{0,3}\d+[a-z]?)[.:)]\s*(.*)$")
@@ -32,7 +33,9 @@ class Bundle:
         self.parts: list[tuple[str, str]] = []  # (title, text)
         self.cuts: list[str] = []  # human-readable notes of what was cut
         self.points: list[dict[str, str]] = []  # [{"id", "title", "question", "recommendation", "source"}]
-        self.sources: list[str] = []  # what was read, in words: the texts' keys, the commands — shown, never parsed
+        self.sources: list[
+            str
+        ] = []  # what was read, in words: the texts as typed (shown_key), the commands — never parsed
         self.decisions = None  # the key of the decisions file it read (latest_decisions): the round's record keeps it
         self.pr = None  # `--pr`: the PR's gh view
         self.pr_repo = None  # the repo it is open in (marks.pr_where)
@@ -169,13 +172,29 @@ def _heading_points(text):
     return points
 
 
-def decisions_files(cfg):
-    """The files bundle.decisions_glob names (`~` expanded), sorted by name; [] when the settings set none. The one
-    listing of the decisions files: a round reads the newest (latest_decisions), and migrate's step `tree` finds the
-    one a round's record of before read among its sources (migrate.round_decisions).
+def decisions_mask(cfg):
+    """bundle.decisions_glob as a full path's pattern (`~` expanded, a relative one from the current folder), None when
+    the settings set none: the one mask of the decisions files — the listing a round reads the newest of
+    (decisions_files) and the paths a round's record of before names (decisions_named, migrate.round_decisions).
     """
     pattern = cfg["bundle"].get("decisions_glob")
-    return sorted(glob.glob(os.path.expanduser(pattern))) if pattern else []
+    return full_path(pattern) if pattern else None
+
+
+def decisions_named(mask, path):
+    """Whether the mask (decisions_mask) names a full path, by the mask alone — no disk look, so a file since gone too:
+    each segment as glob matches it (fnmatch, case kept; a `*` never crosses a `/`).
+    """
+    want, have = mask.split(os.sep), path.split(os.sep)
+    return len(want) == len(have) and all(fnmatch.fnmatchcase(h, w) for h, w in zip(have, want, strict=True))
+
+
+def decisions_files(cfg):
+    """The files the decisions' mask names (decisions_mask), sorted by name; [] when the settings set none: the
+    listing a round reads the newest of (latest_decisions).
+    """
+    mask = decisions_mask(cfg)
+    return sorted(glob.glob(mask)) if mask else []
 
 
 def latest_decisions(cfg):
@@ -282,11 +301,12 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
     if kind in ("ballot", "discuss", "brainstorm") and not input_path:
         raise ValueError(t("bundle.input_needed", kind=kind))
     if input_path:
-        key = key_of(state.root, input_path)  # the key it is read by
-        text = textsrc.read(state, cfg, input_path, textsrc.input_kind(kind), "round", lines=b.cuts)
+        key = kept_key(state.root, input_path)  # the key it is read by: a key as it is (typed: cli, typed_key)
+        # a file a person named, whatever the round's kind; a topic the depot wrote stays one (born: Texts.write)
+        text = textsrc.read(state, cfg, key, textsrc.INPUT_KIND, "round", lines=b.cuts)
         if text is None:  # why, in the one set of words
             raise ValueError(textsrc.not_imported(key, settings(cfg)[0]))
-        b.sources.append(key)
+        b.sources.append(shown_key(key))
         b.points = parse_points(text)
         if kind == "ballot" and not b.points:
             raise ValueError(t("bundle.ballot_no_points"))
@@ -334,19 +354,19 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
         text = "\n".join(_pr_block(p, bc["open_pr_body_max_chars"]) for p in opened) or t("prompts.none")
         b.add(t("bundle.open", n=len(opened)), text, bc["max_chars"] // 4, t("bundle.open_what"))
     for c in contexts or ():
-        key = key_of(state.root, c)
-        text = textsrc.read(state, cfg, c, textsrc.INPUT_KIND, "round", lines=b.cuts)
+        key = kept_key(state.root, c)
+        text = textsrc.read(state, cfg, key, textsrc.INPUT_KIND, "round", lines=b.cuts)
         if text is None:
             raise ValueError(textsrc.not_imported(key, settings(cfg)[0]))
-        b.sources.append(key)
+        b.sources.append(shown_key(key))
         b.add(t("bundle.context", name=os.path.basename(c)), text, bc["context_max_chars"], os.path.basename(c))
     dec = latest_decisions(cfg)
     if dec:
         b.decisions = key_of(state.root, dec)  # its text's key, as the round reads it: the record's own field
-        b.sources.append(b.decisions)
+        b.sources.append(shown_key(b.decisions))
         b.add(
             t("bundle.decisions", name=os.path.basename(dec)),
-            textsrc.read(state, cfg, dec, textsrc.DECISIONS_KIND, "round", lines=b.cuts) or "",
+            textsrc.read(state, cfg, b.decisions, textsrc.DECISIONS_KIND, "round", lines=b.cuts) or "",
             bc["decisions_max_chars"],
             os.path.basename(dec),
         )
