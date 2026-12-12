@@ -5,7 +5,7 @@ A text of the project is a file the depot meets (storage/texts.py): by its path 
 of briefs.py it enters the database when met and again, as a new version, when met changed. The records name such
 files (`named`, the one answer: a brief, a rule handed on, a round's input, contexts and decisions, and the topics and
 results a depot2 of before left as files), and so do five settings: `rules.files` (kind `rule`), `web.docs.dirs` (its
-documents: `document`, the one rule the web view asks too; kind `doc`), the newest file `bundle.decisions_glob` names
+documents: `document`, the one rule the web view asks too; kind `doc`), every file `bundle.decisions_glob` names
 (kind `decisions`), `brainstorm.topics_dir` (the whole folder: `doc`) and `repair.bugs` (kind `bugs`); the folders
 of the cars' files (artifacts.py, kind `file`) are the last. `sources` lists them all, once, for `texts sync` and
 `migrate`; a command that takes one file takes it with `read` (the one way: Texts.meet, the way a run's brief and
@@ -228,11 +228,12 @@ def documents(cfg):
 
 
 def decisions(cfg):
-    """[(path, kind, owner)]: the file the round reads as the decisions (bundle.latest_decisions), when there is one."""
-    from .bundle import latest_decisions
+    """[(path, kind, owner)]: every file the decisions' mask names (bundle.decisions_files) — the round reads the newest
+    (bundle.latest_decisions), a file older or not read by any round is a text of the depot all the same.
+    """
+    from .bundle import decisions_files
 
-    path = latest_decisions(cfg)
-    return [(path, DECISIONS_KIND, None)] if path else []
+    return [(p, DECISIONS_KIND, None) for p in decisions_files(cfg)]
 
 
 def topics(cfg):
@@ -241,8 +242,9 @@ def topics(cfg):
     a record names a file or not. A topic the depot writes (extras.write_topic) is born in the database and leaves no
     file there, so a file there is a person's: a document (kind `doc`, as web.docs.dirs' are: its source kept, met again
     when it changed, a file that is no text counted, not refused); one a record names as a brainstorm's topic keeps the
-    stronger kind (kind_of). The depot's own folder (its default) holds only places of the depot, which no file names
-    (source_of).
+    stronger kind (kind_of). In the depot's own folder (its default) a Markdown file lies at a place of the depot
+    (topics/<name>.md), which no file is the source of (source_of): sync takes it as the place's text when the database
+    holds none, and names it when the two differ (Texts._place); any other file there is a document as anywhere.
     """
     folder = cfg["brainstorm"].get("topics_dir")
     return [(p, DOC_KIND, None) for p in walk(full_path(folder), settings(cfg)[1])] if folder else []
@@ -276,6 +278,7 @@ def named(state):
       (result, owner the order): born in the depot, so one a depot2 of before left as a file is read once and kept
       with no source (born: Texts.write), as the depot's own place keeps one (migrate's step `tree`); an order's
       result that is no text (a picture) stays a file.
+    A word that is no key (kept_key: a record of before migrate did not key) goes on as it is: sync refuses it, named.
     Nothing for a state with no database (the files of a migration's work folder).
     """
     from .extras import Brainstorms, Orders
@@ -295,7 +298,14 @@ def named(state):
         out += [(p, INPUT_KIND, None) for p in _paths(o.get("input"))]
     out += [(p, TOPIC_KIND, None) for e in Brainstorms(state).items() for p in _paths(e.get("topic_file"))]
     out += [(p, RESULT_KIND, o["id"]) for o in Orders(state).items() for p in _paths(o.get("results"))]
-    return [(kept_key(root, p), kind, owner) for p, kind, owner in out]
+
+    def kept(p):
+        try:
+            return kept_key(root, p)
+        except ValueError:
+            return p  # no key: Texts.sync names it (kept_key's words), the others go on
+
+    return [(kept(p), kind, owner) for p, kind, owner in out]
 
 
 def sources(state, cfg):

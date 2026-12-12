@@ -5,6 +5,7 @@ the locomotive show a run by.
 from . import gates
 from .agentsbase import ROLE_LABELS, ROLES, _pct, parse_ts, state_means, window_handed
 from .i18n import t
+from .storage.texts import shown_key
 from .store import now_iso
 
 
@@ -135,7 +136,7 @@ class TablesMixin:
         if v.get("worktree"):
             L.append(t("agents.show_worktree", path=v["worktree"]))
         if v.get("rules"):
-            L.append(t("agents.show_rules", paths=", ".join(v["rules"])))
+            L.append(t("agents.show_rules", paths=", ".join(shown_key(k) for k in v["rules"])))  # their keys, kept
         if v["actions"]:
             L.append("")
             L.append(t("agents.show_actions", n=len(v["actions"]), total=v.get("actions_n")))

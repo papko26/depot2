@@ -45,6 +45,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from helpers import BALLOT, TempState
 from test_agents import AgentsBase
@@ -123,8 +124,8 @@ class BornBriefTest(_Elsewhere, AgentsBase):
             cfg["brainstorm"]["topics_dir"] = os.path.join(self.t.dir, "topics")
             entry = {"id": "bs-0001", "round": "r1", "initiator": IDS[0], "topic": "Born", "why": "w",
                      "questions": ["a?", "b?", "c?"]}  # fmt: skip
-            path = extras.write_topic(state, cfg, entry, "f")
-            key = key_of(self.t.dir, path)
+            key = extras.write_topic(state, cfg, entry, "f")  # its key: the record keeps it
+            path = os.path.join(self.t.dir, key)
             state.texts.write(key, BORN, "topic", by="test")  # its words, as the brief's
         else:
             key = "rounds/r-0001/report.md" if kind == "report" else "orders/ord-0001/result.md"
@@ -778,6 +779,125 @@ class TopicsFolderTest(_Depot):
         self.assertEqual((os.path.exists(new), self.texts.head(new)["kind"]), (False, "topic"))
 
 
+class PlaceFileTest(_Depot):
+    """A file the depot's tree holds at a place of its own texts — a person's Markdown in the depot's own topics folder
+    (brainstorm.topics_dir's default) — is a text of the depot like any (principle 4): `texts sync` takes it when the
+    database holds none there (the place's kind, born: no source), counts it as the same while its bytes are a
+    version of it, and names it when they differ (two truths, never read over the database's: `texts put` takes the
+    file's). A .txt beside it is a document, as anywhere.
+    """
+
+    def test_a_person_s_markdown_in_the_depot_s_topics_folder_comes_in_and_a_difference_is_named(self):
+        folder = os.path.join(self.state.root, "topics")
+        self.assertEqual(self.cfg["brainstorm"]["topics_dir"], folder)
+        os.makedirs(folder)
+        md, txt = os.path.join(folder, "mine.md"), os.path.join(folder, "mine.txt")
+        for p, word in ((md, "jasper"), (txt, "onyx")):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("# Mine\n\n%s\n" % word)  # noqa: UP031
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((r["refused"], sorted(r["changed"])), ([], sorted(["topics/mine.md", txt])))
+        h = self.texts.head("topics/mine.md")
+        self.assertEqual((h["kind"], h["source"]), ("topic", None))  # the place's kind; born: no source
+        self.assertEqual(self.texts.head(txt)["kind"], "doc")
+        self.assertEqual(search(self.state.repository, "jasper")["results"][0]["key"], "topics/mine.md")  # indexed
+        again = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((again["changed"], again["refused"], again["same"]), ([], [], 2))
+        with open(md, "w", encoding="utf-8") as f:
+            f.write("# Mine, edited\n")
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        why = t("texts.place_differs", where=md, cmd=i18n.command("texts put " + md))
+        self.assertEqual((r["changed"], r["refused"]), ([], [("topics/mine.md", why)]))  # named, never read over
+        self.assertEqual(self.texts.read("topics/mine.md"), "# Mine\n\njasper\n")
+        _, err = self.cli("texts", "sync", rc=1)
+        self.assertIn(t("cli.texts_refused", path="depot:topics/mine.md", why=why), err)
+        self.cli("texts", "put", md)  # a person chooses the file's: a new version of the place's text
+        self.assertEqual(self.texts.read("topics/mine.md"), "# Mine, edited\n")
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, self.cfg))["refused"], [])
+
+
+class KeptKeyTest(_Depot):
+    """A record keeps a text by its key (kept_key takes a key alone): a full path, or a place of the depot's own texts.
+    Any other word — relative, `~/…` — is no key: refused with words, never made a place (a text born in the depot that
+    is no one's); `texts sync` names such a word of a record and goes on; shown_key prints it as it is.
+    """
+
+    def test_a_word_that_is_no_key_is_refused_and_named(self):
+        for word in ("~/x/rules.md", "rel-topics/x.md", "x.md"):
+            with self.assertRaises(ValueError) as e:
+                kept_key(self.dir, word)
+            self.assertEqual(str(e.exception), t("texts.not_kept", text=word))
+            self.assertEqual(shown_key(word), word)  # no key: as it is, never `depot:`
+        self.assertEqual(kept_key(self.dir, "topics/x.md"), "topics/x.md")
+        doc = self.file("a.md", "# A\n")
+        r = self.texts.sync([("~/x/rules.md", "rule", None), (doc, "doc", None)])
+        self.assertEqual((r["refused"], r["changed"]), ([("~/x/rules.md", t("texts.not_kept", text="~/x/rules.md"))],
+                                                         [doc]))  # fmt: skip
+
+    def test_migrate_names_a_refused_key_as_a_person_types_it(self):
+        lines = migrate._refused_lines({"refused": [("topics/x.md", "w"), ("/p/a.md", "w"), ("~/r.md", "w")]})
+        self.assertEqual(lines, [t("migrate.texts_refused", path=p, why="w")
+                                 for p in ("depot:topics/x.md", "/p/a.md", "~/r.md")])  # fmt: skip
+
+
+class RecordKeysTest(unittest.TestCase):
+    """A record of before kept a text by a path where a record now keeps its key: migrate's step `tree` keys them once
+    (migrate.record_keys) — a brainstorm's topic and a round's record of it, an order's result (a file by its full
+    path), a run's rules (`~/…` expanded) — each by the one rule (key_of: a relative path from the current folder, as
+    the command of before took it); a key stays as it is.
+    """
+
+    def setUp(self):
+        self.t = TempState()
+        self.addCleanup(self.t.close)
+        self.work = os.path.realpath(tempfile.mkdtemp(prefix="depot-record-keys-"))
+        self.addCleanup(shutil.rmtree, self.work, True)
+        here = os.getcwd()
+        os.chdir(self.work)
+        self.addCleanup(os.chdir, here)
+
+    def cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = main(["--state", self.t.dir, *argv])
+        return rc, out.getvalue() + err.getvalue()
+
+    def test_the_records_of_before_keep_keys_once(self):
+        state, root = self.t.state, self.t.state.root
+        mine = os.path.join(root, "topics", "2026-01-01-brainstorm-a.md")  # the depot's own folder: its place
+        log = extras.Brainstorms(state)
+        log.add("bs-0001", "done", round="r0", initiator=IDS[0], topic="A", topic_file=mine)
+        log.add("bs-0002", "approved", round="r0", initiator=IDS[0], topic="B", topic_file="rel-topics/b.md")
+        log.add("bs-0003", "approved", round="r0", initiator=IDS[0], topic="C", topic_file="topics/c.md")  # a key
+        extras.Orders(state).add("ord-0001", "done", results=["rel-orders/ord-0001/shot.png", "orders/ord-0001/o.md"])
+        rid = "2026-01-02-ballot"
+        rec = {"id": rid, "kind": "ballot", "status": "done",
+               "brainstorm": {"proposals": [{"id": "BR1", "topic_file": mine}, {"id": "BR2"}]}}  # fmt: skip
+        state.save(os.path.join(state.rounds_dir(), rid, "round.json"), rec)
+        state.save(state.path("agents.json"), {"next": 2, "agents": [{"id": "ag-0001", "rules": ["~/r.md"]}]})
+        with state.repository.connection(write=True) as db:  # a depot before the data steps
+            db.execute("DELETE FROM metadata WHERE key IN (?, ?)", (STEP_TREE, STEP_TEXTS))
+        with mock.patch.dict(os.environ, {"HOME": self.work}):
+            rc, said = self.cli("migrate")
+        self.assertEqual(rc, 0, said)
+        self.assertIn(t("migrate.record_keys", n=5), said)
+        topics = {b["id"]: (b["status"], b["topic_file"]) for b in extras.Brainstorms(state).items()}
+        self.assertEqual(topics, {"bs-0001": ("done", "topics/2026-01-01-brainstorm-a.md"),
+                                  "bs-0002": ("approved", os.path.join(self.work, "rel-topics", "b.md")),
+                                  "bs-0003": ("approved", "topics/c.md")})  # fmt: skip
+        self.assertEqual(
+            extras.Orders(state).get("ord-0001")["results"],
+            [os.path.join(self.work, "rel-orders", "ord-0001", "shot.png"), "orders/ord-0001/o.md"],
+        )
+        got = state.load(os.path.join(state.rounds_dir(), rid, "round.json"))["brainstorm"]["proposals"]
+        self.assertEqual(got, [{"id": "BR1", "topic_file": "topics/2026-01-01-brainstorm-a.md"}, {"id": "BR2"}])
+        self.assertEqual(state.load(state.path("agents.json"))["agents"][0]["rules"], [os.path.join(self.work, "r.md")])
+        self.assertEqual(len(extras.Brainstorms(state).records()), 5)  # bs-0003 kept its key: no event
+        self.assertEqual(migrate.record_keys(state), 0)  # once: a record that keeps a key is left
+        for key, _kind, _owner in textsrc.named(state):
+            self.assertEqual(kept_key(root, key), key)  # every word a record keeps is a key now
+
+
 class TitleTest(_Depot):
     """A text's title is one rule (storage.texts.title_of, kept on its head): the Rules tab and a ballot's title say
     the head's.
@@ -808,8 +928,8 @@ class ShowCommandTest(_Depot):
         key = "orders/ord-0001/out.md"
         self.texts.write(key, "# Out\n", RESULT_KIND, owner="ord-0001")
         typed = "depot:" + key  # as a person types it (shown_key), and the command takes it back (typed_key)
-        self.assertEqual(extras.result_shown(self.state, key),
-                         t("orders.result_text", text=typed, cmd=briefs.show_command(typed)))  # fmt: skip
+        self.assertEqual(extras.kept_shown(self.state, key),
+                         t("extras.text_shown", text=typed, cmd=briefs.show_command(typed)))  # fmt: skip
 
 
 class FindTest(_Depot):

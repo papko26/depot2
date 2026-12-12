@@ -330,8 +330,8 @@ def run_round(
         if entry["status"] != "approved":
             raise ValueError(t("round.brainstorm_not_approved", id=brainstorm, status=entry["status"]))
         if input_path:
-            raise ValueError(t("round.brainstorm_input", file=entry["topic_file"]))
-        input_path = entry["topic_file"]
+            raise ValueError(t("round.brainstorm_input", topic=extras.kept_shown(state, entry["topic_file"])))
+        input_path = entry["topic_file"]  # its key (extras.write_topic), as the record keeps it
         holder["brainstorm"] = entry
     try:
         return _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, out, gh, snapshot, holder)
@@ -532,7 +532,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                     id=e["id"],
                     who=characters.name(e["initiator"]),
                     round=e["round"],
-                    file=e["topic_file"],
+                    topic=extras.kept_shown(state, e["topic_file"]),
                 )
             )
         out(t("round.plan_orders", n=len(shown), ids=(": " + ", ".join(o["id"] for o in shown)) if shown else ""))
@@ -1087,7 +1087,7 @@ def _orders_text(state, orders):
             t("round.order_forecast", text=o["forecast"]),
             t("round.order_why", text=o["why"]),
         ]
-        out += [t("round.order_result", text=extras.result_shown(state, r)) for r in o.get("results") or []]
+        out += [t("round.order_result", text=extras.kept_shown(state, r)) for r in o.get("results") or []]
         if o.get("note"):
             out.append(t("round.order_note", text=o["note"]))
     return "\n".join(out)
@@ -1095,7 +1095,7 @@ def _orders_text(state, orders):
 
 def _brainstorm_check(state, cfg, ledger, rid, proposals, invalid, votes, took_part, genders):
     """The quorum decides every proposal; the one approved is paid at once (the fee is not
-    returned), its topic file written and its entry queued. Returns what the report shows.
+    returned), its topic written (its key kept) and its entry queued. Returns what the report shows.
     """
     if not proposals and not invalid:
         return None
@@ -1131,7 +1131,7 @@ def _brainstorm_check(state, cfg, ledger, rid, proposals, invalid, votes, took_p
                 "why": r["why"],
                 "questions": r["questions"],
             }
-            path = extras.write_topic(state, cfg, entry, genders.get(r["initiator"]))
+            key = extras.write_topic(state, cfg, entry, genders.get(r["initiator"]))  # the topic's key, kept
             log.add(
                 bid,
                 "approved",
@@ -1140,11 +1140,11 @@ def _brainstorm_check(state, cfg, ledger, rid, proposals, invalid, votes, took_p
                 topic=r["topic"],
                 why=r["why"],
                 questions=r["questions"],
-                topic_file=path,
+                topic_file=key,
                 votes=item["votes"],
                 fees=[x["id"] for x in txs],
             )
-            item.update(brainstorm=bid, topic_file=path, fee_txs=[x["id"] for x in txs])
+            item.update(brainstorm=bid, topic_file=key, fee_txs=[x["id"] for x in txs])
             out["approved"] = bid
         out["proposals"].append(item)
     out["proposals"] += invalid

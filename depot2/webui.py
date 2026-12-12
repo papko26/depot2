@@ -35,7 +35,7 @@ from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
 from .modules.railway.cars.errors import StageError
 from .modules.railway.cars.service import CarService
-from .storage.texts import born, key_of, settings
+from .storage.texts import born, key_of, settings, shown_key
 
 NAME = "depot2"
 HOST = "127.0.0.1"
@@ -535,14 +535,14 @@ def text_of(state, cfg, q):
     try:
         version = None if version in (None, "") else int(version)
     except ValueError:
-        raise NotFound(i18n.t("webui.no_text_version", text=key, version=version)) from None
+        raise NotFound(i18n.t("webui.no_text_version", text=shown_key(key), version=version)) from None
     texts = Texts(state.repository, cfg)
     head = texts.head(key) if key else None
     if head is None:
-        raise NotFound(i18n.t("webui.no_text", text=key))
+        raise NotFound(i18n.t("webui.no_text", text=shown_key(key)))
     body = texts.read(key, version)
     if body is None:
-        raise NotFound(i18n.t("webui.no_text_version", text=key, version=version))
+        raise NotFound(i18n.t("webui.no_text_version", text=shown_key(key), version=version))
     return dict(head, shown=version or head["version"], versions=texts.versions(key), text=body)
 
 

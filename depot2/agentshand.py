@@ -279,12 +279,14 @@ class HandMixin:
 
     def give_rules(self, by):
         """The rules (rules.files) met again the one way a brief is (rules.give: Texts.meet), as `self.rules_given`
-        ([(path, version, the refusal's words or None)]); the others are `self.rules_named`'s «not shown», with why.
+        ([(path, version, the refusal's words or None)]); `self.rules_named`: the keys they were met by (key_of, the
+        one rule: a `~/…` of the settings expanded once — the run's record keeps them, `agents.rules`) and the others,
+        «not shown», with why.
         """
         from . import rules
 
         self.rules_given, not_given = rules.give(self.state, self.cfg, by)
-        self.rules_named = ([p for p, _, _ in self.rules_given], not_given)
+        self.rules_named = ([key_of(self.state.root, p) for p, _, _ in self.rules_given], not_given)
 
     def give_texts(self, ref, by="agents start"):
         """The one hand-over of texts, for every way a run is given a car (start, next, role, resume, the locomotive's tail,

@@ -185,10 +185,11 @@ class BrainstormTest(Base):
         self.assertEqual((b["status"], b["initiator"], b["round"]), ("approved", "counter", r["id"]))
         self.assertEqual(b["fees"], [e["id"] for e in fees])
         self.assertEqual(b["votes"]["keeper"], ["yes", "потому что yes"])
-        # The topic, in the discuss format, signed: a text of the database by its path (its folder is set outside the
-        # depot here: no file there either); its questions become the next round's points.
+        # The topic, in the discuss format, signed: a text of the database, the record keeps its key (its folder is set
+        # outside the depot here: the full path, no file there either); its questions become the next round's points.
         self.assertFalse(os.path.exists(b["topic_file"]))
-        topic = self.t.state.texts.read(key_of(self.t.state.root, b["topic_file"]))
+        self.assertEqual(key_of(self.t.state.root, b["topic_file"]), b["topic_file"])
+        topic = self.t.state.texts.read(b["topic_file"])
         self.assertTrue(os.path.basename(b["topic_file"]).endswith("-brainstorm-poisk-i-filtry.md"))
         self.assertIn("Созвал: Счетовод (bs-0001", topic)
         self.assertIn("## Вопросы для раунда\n\n1. Вопрос 1?\n2. Вопрос 2?\n3. Вопрос 3?", topic)
@@ -285,10 +286,14 @@ class BrainstormTest(Base):
             self.play({}, "discuss", brainstorm="bs-0001")
 
     def topic_round(self, folder):
-        """bs-0001 approved with its topics in `folder`, then its round run → (its topic's path, the key of its text)."""
+        """bs-0001 approved with its topics in `folder`, then its round run → (its topic's path, the key of its text,
+        which the brainstorm's record keeps).
+        """
         self.t.cfg["brainstorm"]["topics_dir"] = folder
         self.unanimous()
-        path = extras.Brainstorms(self.t.state).get("bs-0001")["topic_file"]
+        key = extras.Brainstorms(self.t.state).get("bs-0001")["topic_file"]  # its key, as write_topic gave it
+        path = key if os.path.isabs(key) else os.path.join(self.t.state.root, key)
+        self.assertEqual(key_of(self.t.state.root, path), key)  # the one rule, once
         self.assertFalse(os.path.exists(path))  # a text of the database, no file
         r, _ = self.play(
             {("builder", "r1"): dict(ans([("Q2", "none", 3, "мой ответ")]), proposals=[])},
@@ -299,7 +304,7 @@ class BrainstormTest(Base):
             [p["id"] for p in json.loads(slurp(os.path.join(r["dir"], "round.json")))["points"]],
             ["Q1", "Q2", "Q3", "X1", "X2"],
         )
-        return path, key_of(self.t.state.root, path)
+        return path, key
 
     def test_a_topic_in_another_folder_of_the_depot_is_read_by_its_round(self):
         """The topic is written and read by the one rule from a path to a key (storage.texts.key_of): a folder of the
@@ -313,6 +318,53 @@ class BrainstormTest(Base):
         path, key = self.topic_round(os.path.join(self.t.dir, "topics"))  # the default
         self.assertEqual(key, "topics/" + os.path.basename(path))
         self.assertEqual(self.t.state.texts.head(key)["kind"], "topic")
+
+    def test_every_hint_names_the_topic_by_its_key_and_the_command_that_shows_it(self):
+        """The topic is a text of the database, never a file: the record keeps its key (write_topic), and `brainstorm
+        list`, the report of the round that approved it, the brainstorm round's plan and its refusal of --input name it
+        as a person types it (shown_key: `depot:topics/…` in the depot's own folder) with the command that shows it
+        (extras.text_shown, as an order's result) — never the path of a file that is not there.
+        """
+        self.t.cfg["brainstorm"]["topics_dir"] = os.path.join(self.t.state.root, "topics")  # the default
+        r, _ = self.unanimous()
+        key = extras.Brainstorms(self.t.state).get("bs-0001")["topic_file"]
+        self.assertEqual(key, "topics/" + os.path.basename(key))
+        shown = t("extras.text_shown", text="depot:" + key, cmd=i18n.command("texts show depot:" + key))
+        self.assertEqual((extras.text_shown(key), extras.kept_shown(self.t.state, key)), (shown, shown))
+        rc, out, err = self.team("brainstorm", "list")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(t("cli.brainstorm_run", id="bs-0001", topic=shown), out)
+        self.assertIn(t("report.bs_run", topic=shown, id="bs-0001"), r["report"])
+        with self.assertRaises(ValueError) as e:
+            self.play({}, "brainstorm", brainstorm="bs-0001", input_path=self.input)
+        self.assertEqual(str(e.exception), t("round.brainstorm_input", topic=shown))
+        said = []
+        run_round(self.t.state, self.t.cfg, "brainstorm", None, brainstorm="bs-0001", dry_run=True,
+                  runner=FakeRunner(self.t.state, {}), out=said.append, snapshot=self.snapshot)  # fmt: skip
+        self.assertIn(shown, "\n".join(said))
+        self.assertNotIn(os.path.join(self.t.state.root, key), out + r["report"] + "\n".join(said))
+        self.assertIn(
+            "## Вопросы для раунда", self.team("texts", "show", "depot:" + key)[1]
+        )  # the hint's command shows it
+
+    def test_a_relative_topics_folder_keys_the_topic_once_and_its_round_runs(self):
+        """A relative brainstorm.topics_dir is a folder from the current one, read once, where the topic is written
+        (key_of: its full path): the record keeps that key and the round reads it by it, from any folder.
+        """
+        here = os.getcwd()
+        work = os.path.realpath(tempfile.mkdtemp(prefix="team-extras-cwd-"))
+        self.addCleanup(shutil.rmtree, work, True)
+        os.chdir(work)
+        self.addCleanup(os.chdir, here)
+        self.t.cfg["brainstorm"]["topics_dir"] = "rel-topics"
+        self.unanimous()
+        key = extras.Brainstorms(self.t.state).get("bs-0001")["topic_file"]
+        self.assertEqual(os.path.dirname(key), os.path.join(os.getcwd(), "rel-topics"))
+        self.assertFalse(os.path.exists(key))  # a text of the database, no file
+        os.chdir(here)  # the round runs from another folder: the key is no path from it
+        r, _ = self.play({}, "brainstorm", brainstorm="bs-0001")
+        self.assertEqual(extras.Brainstorms(self.t.state).get("bs-0001")["ran_in"], r["id"])
+        self.assertEqual(json.loads(slurp(os.path.join(r["dir"], "round.json")))["input"], key)
 
     def test_the_fee_comes_back_only_on_a_fatal_error(self):
         self.unanimous()
@@ -466,7 +518,7 @@ class OrdersTest(Base):
         key, typed = "orders/ord-0001/run.json", "depot:orders/ord-0001/run.json"
         cmd = i18n.command("texts show " + typed)  # a text, no file: it says so, never a path that is not there
         self.assertEqual(
-            out.strip(), t("cli.order_done", id="ord-0001", files=t("orders.result_text", text=typed, cmd=cmd))
+            out.strip(), t("cli.order_done", id="ord-0001", files=t("extras.text_shown", text=typed, cmd=cmd))
         )
         self.assertEqual(extras.Orders(self.t.state).get("ord-0001")["results"], [key])  # the record keeps the key
         path = os.path.join(self.t.dir, "orders", "ord-0001", "run.json")
@@ -534,7 +586,7 @@ class OrdersTest(Base):
         self.assertIn("## Результаты заказов (замеры и прогоны)", bundle)
         self.assertIn("### ord-0001: Строитель, раунд {}".format(r["id"]), bundle)
         self.assertIn("- прогноз автора до прогона: 6 мс", bundle)
-        shown = t("orders.result_text", text=dest, cmd=i18n.command("texts show " + dest))
+        shown = t("extras.text_shown", text=dest, cmd=i18n.command("texts show " + dest))
         self.assertIn(t("round.order_result", text=shown), bundle)  # a text: by the command that shows it
         self.assertIn(t("round.order_result", text=shot), bundle)  # a file: by its path
         self.assertIn("- результаты в пакете этого раунда: ord-0001, ord-0002, ord-0003.", r2_["report"])

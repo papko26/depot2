@@ -24,7 +24,7 @@ import re
 import stat as stat_
 
 from ..config import DEFAULTS
-from ..i18n import t
+from ..i18n import command, t
 
 # The chunks' row ids start here (2^40): the search index's rows of the records' entities lie below. The one place of
 # this number: the schema's CHECK (storage/sqlite.py) and every query that tells a chunk from a record take it here.
@@ -276,11 +276,20 @@ PLACE_PREFIX = "depot:"
 
 def kept_key(root, value):
     """The key of a text a record keeps or the depot hands on (a brief handed from a car to its stack object, a round's
-    input, a topic's path): a key as it is — a place (relative) never passes through key_of, so it is never a path from
-    the current folder —; a full path by key_of (a place below the root, as a depot2 of before kept it, is that place).
+    input, a brainstorm's topic): a key as it is — a place of the depot's own texts (relative: storage.depot_text)
+    never passes through key_of, so it is never a path from the current folder —; a full path by key_of (a place below
+    the root, as a depot2 of before kept it, is that place). Any other word (relative, `~/…`) is no key: a ValueError
+    (texts.not_kept) — a record keeps a key, never a path from some folder (migrate's step `tree` keys the words a
+    depot2 of before kept: migrate.record_keys).
     """
+    from .repository import depot_text  # repository imports this module: taken when called
+
     name = os.fspath(value)
-    return key_of(root, name) if os.path.isabs(name) else name
+    if os.path.isabs(name):
+        return key_of(root, name)
+    if not depot_text(name):
+        raise ValueError(t("texts.not_kept", text=name))
+    return name
 
 
 def typed_key(root, word):
@@ -302,9 +311,12 @@ def typed_key(root, word):
 
 def shown_key(key):
     """What a person types for a key (typed_key's way back): a place of the depot's own texts as `depot:<place>`, a
-    project's file as its path. texts list, put and sync, the search, order done and every hint print it.
+    project's file as its path; a word that is no key (one kept_key or a sync refuses) as it is. texts list, put and
+    sync, the search, order done, migrate and every hint print it.
     """
-    return PLACE_PREFIX + key if not key.startswith("/") else key
+    from .repository import depot_text  # repository imports this module: taken when called
+
+    return PLACE_PREFIX + key if not key.startswith("/") and depot_text(key) else key
 
 
 # born()'s first rule in SQL: the keys that may name a file (a place's key is relative and never does).
@@ -623,7 +635,7 @@ class Texts:
             if row is None:
                 clash = _folder_clash(db, key)
                 if clash:
-                    raise ValueError(t("texts.folder_clash", text=key, other=clash))
+                    raise ValueError(t("texts.folder_clash", text=shown_key(key), other=shown_key(clash)))
             elif row[2] == digest:
                 text_id, version, _, old_owner, *_ = row
                 body_id = _body_id(db, digest) if old_owner != owner else None
@@ -739,7 +751,9 @@ class Texts:
         stronger one is read and taken even when its file is as last read) and how a file that is no text is counted.
         A source of a kind born in the depot (a topic or an order's result a depot2 of before left as a file, which a
         record names) is read once, when the database holds no text of it, and kept with no source (write: the
-        database's alone from then on, as the depot's own place keeps it).
+        database's alone from then on, as the depot's own place keeps it). A source at a place of the depot's own texts
+        whose file the depot's tree holds (a person's Markdown in the depot's own topics folder, a file git brought
+        back) is met by _place: no source is ever named by a place. A word no key may be (kept_key) is refused, named.
         → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a
         walked folder (WALKED_KINDS) or of a kind whose content decides (CONTENT_KINDS: an order's result that is a
         picture) that are no text or cannot be read, counted and not refused.
@@ -747,17 +761,24 @@ class Texts:
         with self.repo.connection() as db:  # every text a file may name (FILE_KEYS: born's first rule, in SQL)
             heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE {FILE_KEYS}")}
         todo: dict = {}
+        places: dict = {}  # a place of the depot's own texts whose file its tree holds: {key: that file}
+        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
         if all_known:
             for key, h in heads.items():
                 source = source_of(key, h)
                 if source is not None:
                     todo[key] = (source, h["kind"], h["owner"])
         for path, kind, owner in sources:
-            key = kept_key(self.root, path)
+            try:
+                key = kept_key(self.root, path)
+            except ValueError as e:  # a word a record keeps that is no key: named, the others go on
+                out["refused"].append((os.fspath(path), str(e)))
+                continue
             source = source_of(key, heads.get(key))
             if source is not None:
                 todo[key] = (source, kind, owner)
-        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
+            elif self.root and not key.startswith("/") and os.path.isfile(os.path.join(self.root, key)):
+                places[key] = os.path.join(self.root, key)
 
         def refused(key, path, kind, e):
             if kind in KEPT_KINDS:  # by the kind it has (kind_of): a brief kept in a run's folder is named
@@ -815,7 +836,40 @@ class Texts:
                 out["back"].append(key)
             else:
                 out["same"] += 1
+        for key, file in sorted(places.items()):
+            out["checked"] += 1
+            self._place(key, file, out, refused, dry_run, by)
         return out
+
+    def _place(self, key, file, out, refused, dry_run, by):
+        """sync meets the file the depot's tree holds at a place of its own texts (a person's Markdown in the depot's
+        own topics folder): the text is born in the depot (born), so the file is never its source. The database holds
+        no text there: the file's body comes in, by the place's kind and owner (depot_text, as `texts put` and
+        migrate's step `tree` take it). It holds one: a file whose bytes are a version of it is that text; any other
+        is two truths — named, never read over the database's (a person chooses: `texts put` takes the file's).
+        A file that is no text: refused, or kept when the place's content decides (a picture of a result).
+        """
+        from .repository import depot_text  # repository imports this module: taken when called
+
+        kind, owner = depot_text(key)
+        try:
+            body = self.read_file(file)[0]
+        except REFUSED as e:
+            refused(key, file, kind, e)
+            return
+        if self.head(key) is not None:
+            if hashlib.sha256(body.encode("utf-8")).hexdigest() in {v["sha256"] for v in self.versions(key)}:
+                out["same"] += 1
+            else:
+                out["refused"].append((key, t("texts.place_differs", where=file, cmd=command("texts put " + file))))
+            return
+        if not dry_run:
+            try:
+                self.write(key, body, kind, owner, by=by, why="sync")
+            except ValueError as e:  # a key a folder of another's holds (write): said and left
+                out["refused"].append((key, str(e)))
+                return
+        out["changed"].append(key)
 
     def _mark_gone(self, key):
         from ..store import now_iso  # store imports storage: taken when called
@@ -1105,16 +1159,16 @@ def check_texts(db):
         "LEFT JOIN text_versions v ON v.text_id=t.id AND v.version=t.version"
     ).fetchall():
         if (have, have_size) != (digest, size):
-            raise ValueError(t("storage.integrity_text", text=key, what="head"))
+            raise ValueError(t("storage.integrity_text", text=shown_key(key), what="head"))
     for body_id, digest, body in _each(db.execute("SELECT id,sha256,body FROM text_bodies")):
         if hashlib.sha256(body.encode("utf-8")).hexdigest() != digest:
-            raise ValueError(t("storage.integrity_text", text=_key_of_body(db, body_id), what="body"))
+            raise ValueError(t("storage.integrity_text", text=shown_key(_key_of_body(db, body_id)), what="body"))
     wrong = db.execute(
         "SELECT t.key,v.version FROM text_versions v JOIN texts t ON t.id=v.text_id JOIN text_bodies b ON "
         "b.sha256=v.sha256 WHERE v.bytes<>length(CAST(b.body AS BLOB)) LIMIT 1"
     ).fetchone()
     if wrong:
-        raise ValueError(t("storage.integrity_text", text=wrong[0], what=f"v{wrong[1]}"))
+        raise ValueError(t("storage.integrity_text", text=shown_key(wrong[0]), what=f"v{wrong[1]}"))
     have_chunks: dict = {}
     for body_id, n, s, ln, title in db.execute(
         "SELECT body_id,n,start,length,title FROM text_chunks ORDER BY body_id,n"
@@ -1123,6 +1177,8 @@ def check_texts(db):
     for body_id in _shown_bodies(db):
         body = db.execute("SELECT body FROM text_bodies WHERE id=?", (body_id,)).fetchone()[0]
         if have_chunks.pop(body_id, []) != plan(body):
-            raise ValueError(t("storage.integrity_text", text=_key_of_body(db, body_id), what="chunks"))
+            raise ValueError(t("storage.integrity_text", text=shown_key(_key_of_body(db, body_id)), what="chunks"))
     if have_chunks:
-        raise ValueError(t("storage.integrity_text", text=_key_of_body(db, next(iter(have_chunks))), what="chunks"))
+        raise ValueError(
+            t("storage.integrity_text", text=shown_key(_key_of_body(db, next(iter(have_chunks)))), what="chunks")
+        )

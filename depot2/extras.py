@@ -98,19 +98,31 @@ class Orders(EventLog):
         ]
 
 
-def result_shown(state, result):
-    """An order's result as `order done`, `orders` and a round's bundle name it: a text (`order done` keeps it in the
-    database, no file: its record keeps the key) by its key and the command that shows it; a file copied to the
-    results folder by its path. Told by the database alone, no disk look.
+def text_shown(key):
+    """A text of the database as a hint names it: its key as a person types it (shown_key) and the command that shows
+    it — the one set of words for an order's result and a brainstorm's topic (kept_shown; a round's report, which
+    reads its record alone, names a topic so: the depot wrote it before the record).
+    """
+    from . import briefs
+    from .storage.texts import shown_key
+
+    return t("extras.text_shown", text=shown_key(key), cmd=briefs.show_command(shown_key(key)))
+
+
+def kept_shown(state, value):
+    """A text a record keeps as `order done`, `orders`, `brainstorm list`, a round's plan and bundle name it — an
+    order's result, a brainstorm's topic (each record keeps its key: kept_key): one the database holds by text_shown;
+    a file (an order's result that is no text, copied to the results folder) by its path; a key of neither (a topic
+    whose file was gone when migrate met it) as a person types it. Told by the database alone, no disk look.
     """
     from . import briefs
     from .storage.texts import kept_key, shown_key
 
     tx = briefs.texts(state)
-    key = kept_key(state.root, result)  # its key as the order's record keeps it (a file copied: its full path)
+    key = kept_key(state.root, value)  # its key as the record keeps it (a file copied: its full path)
     if tx is None or tx.head(key) is None:
-        return result
-    return t("orders.result_text", text=shown_key(key), cmd=briefs.show_command(shown_key(key)))
+        return value if os.path.isabs(value) else shown_key(key)
+    return text_shown(key)
 
 
 # --- the brainstorm --------------------------------------------------------------------------
@@ -263,10 +275,11 @@ def topic_text(entry, gender):
 
 
 def write_topic(state, cfg, entry, gender):
-    """The topic's text: born in the depot, so a text of its database, never a file, keyed by its path (the one rule,
-    storage.texts.key_of: `topics/<date>-brainstorm-<slug>.md` in the depot's own folder, else the path itself). The
-    round that takes it reads it by that path (textsrc.read: no file there, its text). The database is there: a
-    command runs after the migration that makes it (cli._migrate_first).
+    """The topic's text: born in the depot, so a text of its database, never a file, keyed by its path in
+    brainstorm.topics_dir — once, by the one rule (storage.texts.key_of: `topics/<date>-brainstorm-<slug>.md` in the
+    depot's own folder, else the full path; a relative folder from the current one). → that key, which the
+    brainstorm's record keeps (`topic_file`) and every reader takes as it is (kept_key): the round that runs it, the
+    hints (kept_shown). The database is there: a command runs after the migration that makes it (cli._migrate_first).
     """
     from .storage.texts import TOPIC_KIND, Texts, key_of
 
@@ -276,8 +289,9 @@ def write_topic(state, cfg, entry, gender):
     path, n = base + ".md", 2
     while os.path.exists(path) or tx.head(key_of(state.root, path)) is not None:
         path, n = "%s-%d.md" % (base, n), n + 1  # noqa: UP031
-    tx.write(key_of(state.root, path), topic_text(entry, gender), TOPIC_KIND, by=state.by)
-    return path
+    key = key_of(state.root, path)
+    tx.write(key, topic_text(entry, gender), TOPIC_KIND, by=state.by)
+    return key
 
 
 # --- orders ----------------------------------------------------------------------------------

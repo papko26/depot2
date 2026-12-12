@@ -56,7 +56,8 @@ class SourcesTest(_Depot):
                 "docs/rules.md": "rule",  # a rule stays a rule where the documents' walk meets it too
                 "docs/guide/intro.md": "doc",
                 "BUGS.md": "bugs",
-                "decisions/2026-02-01.md": "decisions",  # the newest by the mask, not the older one
+                "decisions/2026-01-01.md": "decisions",  # every file the mask names: the older one too,
+                "decisions/2026-02-01.md": "decisions",  # not only the newest a round reads
                 "cars/tr-0001-1/notes.md": "file",
                 "cars/tr-0001-1/raw/run.log.txt": "file",
                 "cars/tr-0002-1/other.md": "file",
@@ -64,7 +65,7 @@ class SourcesTest(_Depot):
         )
         self.assertEqual(self.texts.head(os.path.join(self.art, "tr-0002-1", "other.md"))["owner"], "tr-0002-1")
         again = self.texts.sync(textsrc.sources(self.state, self.cfg))
-        self.assertEqual((again["changed"], again["same"]), ([], 7))  # the second one reads nothing
+        self.assertEqual((again["changed"], again["same"]), ([], 8))  # the second one reads nothing
 
     def test_a_car_file_over_the_limit_stays_a_file_without_a_refusal(self):
         self.file("cars/tr-0002-1/big.txt", "x" * 100)
@@ -83,7 +84,7 @@ class SourcesTest(_Depot):
         with self.state.repository.connection() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM text_bodies WHERE body='# notes\n'").fetchone()[0], 1)
         again = self.texts.sync(textsrc.sources(self.state, self.cfg))
-        self.assertEqual((again["changed"], again["same"]), ([], 8))  # the copy is not read again either
+        self.assertEqual((again["changed"], again["same"]), ([], 9))  # the copy is not read again either
         self.write_config()
         said, _ = self.cli("texts", "show", copy)
         self.assertEqual(said, "# notes\n")
@@ -257,7 +258,7 @@ class TopicAndInputTest(_Depot):
         self.assertIn("Outside", bundle.build("discuss", cfg, path, state=self.state).text(10000))
         self.assertEqual(self.texts.sync()["gone"], [])  # nothing on the disk to miss
 
-    def test_a_topic_in_the_depot_is_a_text_with_no_file_and_a_round_reads_it_by_its_path(self):
+    def test_a_topic_in_the_depot_is_a_text_with_no_file_and_a_round_reads_it_by_its_key(self):
         from depot2 import bundle, characters, extras
 
         cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=os.path.join(self.dir, "topics")))
@@ -269,12 +270,12 @@ class TopicAndInputTest(_Depot):
             "why": "w",
             "questions": ["a?", "b?", "c?"],
         }
-        path = extras.write_topic(self.state, cfg, entry, "f")
-        self.assertFalse(os.path.exists(path))
-        key = os.path.relpath(path, self.dir)
+        key = extras.write_topic(self.state, cfg, entry, "f")  # its key: the place in the depot's own folder
+        self.assertFalse(os.path.exists(os.path.join(self.dir, key)))
+        self.assertEqual(key, "topics/" + os.path.basename(key))
         self.assertEqual(self.texts.head(key)["kind"], "topic")
-        self.assertEqual(extras.write_topic(self.state, cfg, entry, "f"), path.replace(".md", "-2.md"))  # a name taken
-        b = bundle.build("discuss", cfg, path, state=self.state)
+        self.assertEqual(extras.write_topic(self.state, cfg, entry, "f"), key.replace(".md", "-2.md"))  # a name taken
+        b = bundle.build("discuss", cfg, key, state=self.state)
         self.assertIn("Offline first", b.text(10000))
 
     def test_a_round_s_input_enters_the_database_when_the_round_takes_it(self):

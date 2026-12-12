@@ -161,6 +161,14 @@ MESSAGES = {
         "{text}: это не место собственных текстов депо (depot:rounds/<id>/report.md, depot:topics/<имя>.md, "
         "depot:orders/<id>/<имя>…); файл называют его путём"
     ),
+    "texts.not_kept": (
+        "{text}: такого ключа запись не хранит (полный путь или место собственных текстов депо: "
+        "rounds/<id>/report.md, topics/<имя>.md, orders/<id>/<имя>…)"
+    ),
+    "texts.place_differs": (
+        "файл {where} лежит на месте собственного текста депо, а в базе этот текст другой: две правды, читается "
+        "текст базы; `{cmd}` возьмёт файл новой версией"
+    ),
     "texts.kind": "вид текста — один из {kinds}, а не {kind}",
     "texts.folder_clash": (
         "текст {text} не сохранён: на месте его папки лежит текст {other} (выгрузка пишет каждый ключ файлом)"
@@ -283,6 +291,7 @@ MESSAGES = {
     "migrate.storage_4": "таблицы текстов, один индекс поиска по записям и текстам",
     "migrate.storage_5": "тело каждого текста хранится один раз по его байтам, копия по другому пути — свой текст над ним",
     "migrate.round_decisions": "раунды прежде называют прочитанный файл решений своим полем записи: {n}",
+    "migrate.record_keys": "записи прежде, хранившие текст путём, теперь хранят его ключ: {n}",
     "migrate.tree_left": "тексты дерева депо, которые база уже хранит: файлов ушло из дерева {n}",
     "migrate.tree_texts": (
         "тексты дерева депо → база ({db}): файлов {files}, текстов {n} (история портрета — версии его текста), каждый "
@@ -1659,7 +1668,7 @@ MESSAGES = {
     ),
     "cli.not_run": "не проводился",
     "cli.brainstorm_line": "{id} {status} {who} ({round}, {ran}): {topic}",
-    "cli.brainstorm_run": "    запуск: {depot2} round --kind brainstorm --brainstorm {id}   (тема {file})",
+    "cli.brainstorm_run": "    запуск: {depot2} round --kind brainstorm --brainstorm {id}   (тема {topic})",
     "cli.brainstorms_none": "одобренных брейнштормов нет",
     "cli.brainstorms_none_all": "брейнштормов нет",
     "cli.brainstorm_not_cancellable": "{id} — {status}: отменяется только одобренный брейншторм, который не проводился",
@@ -1673,7 +1682,7 @@ MESSAGES = {
     "cli.order_no_result": "нет такого файла результата: {files}",
     "cli.order_result_exists": "{path} уже есть; результаты никогда не перезаписываются",
     "cli.order_done": "{id} выполнен: {files}",
-    "orders.result_text": "{text}, в базе: `{cmd}`",
+    "extras.text_shown": "{text}, в базе: `{cmd}`",
     "cli.order_not_done": "{id} — {status}: закрывается только выполненный заказ",
     "cli.order_settle_line": "{id} закрыт {outcome}: {who} {amount} → {balance}",
     "cli.spent_or_transcript": "укажите --spent-mtok или --transcript, не оба",
@@ -4137,7 +4146,7 @@ MESSAGES = {
     "round.solo_kinds": "соло-раунд — {kinds}; брейншторм — всей команды",
     "round.brainstorm_kind": "--kind brainstorm идёт с --brainstorm bs-NNNN, и только он",
     "round.brainstorm_not_approved": "{id} — {status}: проводится только одобренный брейншторм",
-    "round.brainstorm_input": "раунд-брейншторм читает свой файл темы ({file}), без --input",
+    "round.brainstorm_input": "раунд-брейншторм читает свою тему ({topic}), без --input",
     "round.no_round": "нет раунда {id} в {dir}",
     "round.resume_status": (
         "раунд {id} — {status}: --resume продолжает только прерванный раунд (фатальная ошибка в раунде 1 или 2) "
@@ -4161,7 +4170,7 @@ MESSAGES = {
     "round.resume_no_bundle": "у раунда {id} нет bundle.md: продолжать не с чем",
     "round.snapshot_of": "<снимок {what}>",
     "round.pr_head": "головы PR #{pr}",
-    "round.plan_brainstorm": "брейншторм {id}: созвал {who} в {round}; файл темы {file}",
+    "round.plan_brainstorm": "брейншторм {id}: созвал {who} в {round}; тема {topic}",
     "round.plan_orders": "результаты выполненных заказов ({n}) идут в пакет{ids}",
     "round.plan_stack": "стек: на путях {slots}, ждут {queue}; проход замков (раунд 3): {lock}",
     "round.plan_lock_skipped": "пропущен, стек пуст",
@@ -4414,7 +4423,7 @@ MESSAGES = {
     "report.bs_fee_paid": "- Взнос: {fees} — списан ({first} … {last}).",
     "report.bs_reason": "- Почему нет: {text}",
     "report.bs_run": (
-        "- Тема: `{file}`. Запуск (оркестратор, сразу после этого раунда): "
+        "- Тема: {topic}. Запуск (оркестратор, сразу после этого раунда): "
         "`{depot2} round --kind brainstorm --brainstorm {id}`"
     ),
     "report.orders_head": "## Заказы",

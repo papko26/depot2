@@ -448,7 +448,7 @@ def cmd_forfeit(state, cfg, a):
 
 def cmd_brainstorm(state, cfg, a):
     """`brainstorm list [--all]` / `brainstorm cancel bs-NNNN --reason …` (it never ran: the fee back)."""
-    from .extras import Brainstorms
+    from .extras import Brainstorms, kept_shown
     from .round import _brainstorm_failed
 
     log = Brainstorms(state)
@@ -470,7 +470,7 @@ def cmd_brainstorm(state, cfg, a):
                 )
             )
             if b["status"] == "approved":
-                print(t("cli.brainstorm_run", id=b["id"], file=b["topic_file"]))
+                print(t("cli.brainstorm_run", id=b["id"], topic=kept_shown(state, b["topic_file"])))
         if not items:
             print(t("cli.brainstorms_none_all" if a.all else "cli.brainstorms_none"))
         return 0
@@ -484,7 +484,7 @@ def cmd_brainstorm(state, cfg, a):
 
 
 def cmd_orders(state, cfg, a):
-    from .extras import Orders, result_shown
+    from .extras import Orders, kept_shown
 
     items = Orders(state).listing(all_=a.all)
     if a.json:
@@ -503,7 +503,7 @@ def cmd_orders(state, cfg, a):
             )
         )
         for r in o.get("results") or []:
-            print(t("cli.order_result", result=result_shown(state, r)))
+            print(t("cli.order_result", result=kept_shown(state, r)))
         if o.get("outcome"):
             print(
                 t("cli.order_settled", outcome=o["outcome"], tx=o.get("settle_tx"), reason=o.get("settle_reason") or "")
@@ -517,8 +517,8 @@ def cmd_order(state, cfg, a):
     """`order done ord-NNNN --result F…` (the orchestrator ran it) / `order settle ord-NNNN moved|burn|refund`."""
     import shutil
 
-    from .extras import Orders, result_shown
-    from .storage.texts import REFUSED, RESULT_KIND, Texts, key_of
+    from .extras import Orders, kept_shown
+    from .storage.texts import REFUSED, RESULT_KIND, Texts, full_path, key_of, shown_key
 
     log = Orders(state)
     o = log.get(a.id)
@@ -533,8 +533,10 @@ def cmd_order(state, cfg, a):
         todo = []  # (the result's place in the results folder, its body when it is a text by the one rule)
         for f in a.result:
             to = os.path.join(d, os.path.basename(f))
-            if os.path.exists(to) or texts.head(key_of(state.root, to)) is not None:
+            if os.path.exists(to):
                 raise ValueError(t("cli.order_result_exists", path=to))
+            if texts.head(key_of(state.root, to)) is not None:  # a text there, no file: named as a person types it
+                raise ValueError(t("cli.order_result_exists", path=shown_key(key_of(state.root, to))))
             try:
                 body = texts.read_file(f)[0]
             except REFUSED:  # a picture, a binary, a file over the limit: a file, copied as it is
@@ -546,12 +548,12 @@ def cmd_order(state, cfg, a):
                 if body is None:
                     os.makedirs(d, exist_ok=True)
                     shutil.copy2(f, to)
-                    dest.append(to)
+                    dest.append(full_path(to))  # a file: its full path (a relative folder from the current one)
                 else:  # a text: in the database, keyed by its path (no copy, so no source); the record keeps its key
                     dest.append(key_of(state.root, to))
                     texts.write(dest[-1], body, RESULT_KIND, owner=a.id, by="order done", why=a.note)
         log.add(a.id, "done", results=dest, note=a.note)
-        print(t("cli.order_done", id=a.id, files=", ".join(result_shown(state, r) for r in dest)))
+        print(t("cli.order_done", id=a.id, files=", ".join(kept_shown(state, r) for r in dest)))
         state.commit(f"team: order {a.id} done")
         return 0
     if o["status"] != "done":

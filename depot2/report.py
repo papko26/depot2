@@ -9,6 +9,7 @@ transactions still count in the balance check.
 import os
 
 from . import characters, effort, i18n
+from .extras import text_shown
 from .i18n import t
 from .ledger import LEGACY, OWNER_TYPES, Ledger
 from .persona import genders as personas_genders
@@ -571,7 +572,7 @@ def _brainstorm_section(rec, genders):
         for r in p.get("reasons") or []:
             L.append(t("report.bs_reason", text=r))
         if p["status"] == "approved":
-            L.append(t("report.bs_run", file=p["topic_file"], id=p["brainstorm"]))
+            L.append(t("report.bs_run", topic=text_shown(p["topic_file"]), id=p["brainstorm"]))  # its key, kept
         L.append("")
     return L
 

@@ -698,12 +698,17 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
         load_tree(repo, cfg, files)
         named = round_decisions(state, cfg)  # a round's decisions file: its record's own field
+        keyed = record_keys(state)  # a topic, a result, a run's rules kept by a path of before: now by its key
         with repo.connection(write=True) as conn:
             briefs.rekey(state, conn)  # a brief kept by a full path of a place of the depot: now by its key (key_of)
             texts_.mark_step(conn, (texts_.STEP_TREE,))
     if files:
         _leave_tree(state, files, "team: migrate: the depot's texts left the tree for the database")
-    return [said, *([t("migrate.round_decisions", n=named)] if named else [])], True
+    return [
+        said,
+        *([t("migrate.round_decisions", n=named)] if named else []),
+        *([t("migrate.record_keys", n=keyed)] if keyed else []),
+    ], True
 
 
 def round_decisions(state, cfg):
@@ -732,6 +737,69 @@ def round_decisions(state, cfg):
         state.save(path, rec)
         named += bool(found)
     return named
+
+
+def record_keys(state):
+    """A record of before keeps a text by a path where a record now keeps its key (kept_key takes a key alone): a
+    brainstorm's `topic_file` and a round's record of it (its brainstorm's proposals) — a path in
+    brainstorm.topics_dir, as a depot2 of before wrote the topic's file —, an order's `results` (a file copied into
+    orders.results_dir) and a run's `rules` (the words of rules.files, `~/…`). Each is keyed once by the one rule
+    (key_of: a relative path from the current folder, as the command of before took it): a topic and a rule by its
+    key; a result by its full path (a file copied stays one, kept_key keys it). A brainstorm and an order by an event
+    of the status they have (an event log only grows: the item is the merge of its events), a round's and a run's
+    record in place. Once, in migrate's step `tree`, in its transaction, before the step `texts` reads them
+    (textsrc.named); a record that keeps a key already is left. → how many records it keyed.
+    """
+    from .extras import Brainstorms, Orders
+    from .round import round_ids
+    from .storage.texts import full_path, kept_key, key_of
+
+    root = state.root
+
+    def keyed(value):  # a key as it is; a path of before by the one rule
+        if not isinstance(value, str) or not value:
+            return value
+        try:
+            return kept_key(root, value)
+        except ValueError:  # relative, `~/…`: a path from the current folder, as it was taken then
+            return key_of(root, value)
+
+    def kept_file(value):  # a result: a key as it is (a text), a file of before by its full path
+        if not isinstance(value, str) or not value:
+            return value
+        try:
+            kept_key(root, value)
+        except ValueError:
+            return full_path(value)
+        return value
+
+    n = 0
+    logs = ((Brainstorms(state), "topic_file", keyed), (Orders(state), "results", kept_file))
+    for log, field, rule in logs:
+        for e in log.items():
+            old = e.get(field)
+            new = [rule(v) for v in old] if isinstance(old, list) else rule(old)
+            if new != old:
+                log.add(e["id"], e["status"], **{field: new})
+                n += 1
+    for rid in round_ids(state):
+        path = os.path.join(state.rounds_dir(), rid, "round.json")
+        rec = state.load(path)
+        proposals = ((rec.get("brainstorm") or {}).get("proposals") or []) if isinstance(rec, dict) else []
+        found = [p for p in proposals if isinstance(p, dict) and keyed(p.get("topic_file")) != p.get("topic_file")]
+        for p in found:
+            p["topic_file"] = keyed(p["topic_file"])
+        if found:
+            state.save(path, rec)
+            n += 1
+    agents = state.load(state.path("agents.json")) or {}
+    found = [ag for ag in agents.get("agents") or [] if isinstance(ag.get("rules"), list)
+             and [keyed(r) for r in ag["rules"]] != ag["rules"]]  # fmt: skip
+    for ag in found:
+        ag["rules"] = [keyed(r) for r in ag["rules"]]
+    if found:
+        state.save(state.path("agents.json"), agents)
+    return n + len(found)
 
 
 def _leave_tree(state, files, message):
@@ -773,7 +841,9 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
 
 def _refused_lines(met):
     """The lines of the files `texts sync` could not take (Texts.sync's `refused`), each with why."""
-    return [t("migrate.texts_refused", path=k, why=w) for k, w in met["refused"]]
+    from .storage.texts import shown_key
+
+    return [t("migrate.texts_refused", path=shown_key(k), why=w) for k, w in met["refused"]]
 
 
 def _queue_idle(state):

@@ -212,7 +212,8 @@ class StartRulesTest(AgentsBase):
         shown = os.path.join(self.top, "docs", "builders.md")  # a text's key: the path, `~` expanded
         self.assertEqual(out[-1], "правила, из базы: `depot2 texts show %s --version 1` (версия 1)" % shown)  # noqa: UP031
         self.assertNotIn("файлы прогона", "\n".join(out))
-        self.assertEqual(self.agents().get("ag-0001")["rules"], [tilde])
+        # the run's record keeps the key it was handed by (`~` expanded once), never the word: no place `~/…`
+        self.assertEqual(self.agents().get("ag-0001")["rules"], [shown])
 
     def test_none_prints_nothing_and_records_nothing(self):
         out = self.started([])

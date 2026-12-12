@@ -157,6 +157,14 @@ MESSAGES = {
         "{text}: no place of the depot's own texts (depot:rounds/<id>/report.md, depot:topics/<name>.md, "
         "depot:orders/<id>/<name>…); a file is named by its path"
     ),
+    "texts.not_kept": (
+        "{text}: no key a record may keep (a full path, or a place of the depot's own texts: rounds/<id>/report.md, "
+        "topics/<name>.md, orders/<id>/<name>…)"
+    ),
+    "texts.place_differs": (
+        "the file {where} lies at a place of the depot's own texts, whose text the database keeps otherwise: two "
+        "truths, the database's is read; `{cmd}` takes the file's as a new version"
+    ),
     "texts.kind": "a text's kind is one of {kinds}, not {kind}",
     "texts.folder_clash": (
         "the text {text} is not kept: the text {other} lies where its folder would be (the export writes each key as a "
@@ -285,6 +293,7 @@ MESSAGES = {
     "migrate.storage_4": "the texts' tables, one search index over the records and the texts",
     "migrate.storage_5": "each text's body kept once by its bytes, a copy at another path a text of its own over it",
     "migrate.round_decisions": "the rounds of before name the decisions file they read in a field of their own: {n}",
+    "migrate.record_keys": "records of before that kept a text by a path now keep its key: {n}",
     "migrate.tree_left": "the texts of the depot's tree the database holds already: {n} files left the tree",
     "migrate.tree_texts": (
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "
@@ -1686,7 +1695,7 @@ MESSAGES = {
     ),
     "cli.not_run": "not run",
     "cli.brainstorm_line": "{id} {status} {who} ({round}, {ran}): {topic}",
-    "cli.brainstorm_run": "    run: {depot2} round --kind brainstorm --brainstorm {id}   (topic {file})",
+    "cli.brainstorm_run": "    run: {depot2} round --kind brainstorm --brainstorm {id}   (topic {topic})",
     "cli.brainstorms_none": "no approved brainstorms",
     "cli.brainstorms_none_all": "no brainstorms",
     "cli.brainstorm_not_cancellable": "{id} is {status}: only an approved brainstorm that never ran is cancelled",
@@ -1700,7 +1709,7 @@ MESSAGES = {
     "cli.order_no_result": "no such result file: {files}",
     "cli.order_result_exists": "{path} exists already; results are never overwritten",
     "cli.order_done": "{id} done: {files}",
-    "orders.result_text": "{text}, in the database: `{cmd}`",
+    "extras.text_shown": "{text}, in the database: `{cmd}`",
     "cli.order_not_done": "{id} is {status}: only a done order is settled",
     "cli.order_settle_line": "{id} settled {outcome}: {who} {amount} → {balance}",
     "cli.spent_or_transcript": "give --spent-mtok or --transcript, not both",
@@ -4226,7 +4235,7 @@ MESSAGES = {
     "round.solo_kinds": "a solo round is {kinds}; a brainstorm is the whole team's",
     "round.brainstorm_kind": "--kind brainstorm goes with --brainstorm bs-NNNN, and only it",
     "round.brainstorm_not_approved": "{id} is {status}: only an approved brainstorm runs",
-    "round.brainstorm_input": "a brainstorm round reads its own topic file ({file}), no --input",
+    "round.brainstorm_input": "a brainstorm round reads its own topic ({topic}), no --input",
     "round.no_round": "no round {id} in {dir}",
     "round.resume_status": (
         "round {id} is {status}: --resume goes on only with an aborted round (a fatal error in round 1 or 2) or "
@@ -4252,7 +4261,7 @@ MESSAGES = {
     "round.resume_no_bundle": "round {id} has no bundle.md: nothing to go on with",
     "round.snapshot_of": "<a snapshot of {what}>",
     "round.pr_head": "PR #{pr}'s head",
-    "round.plan_brainstorm": "brainstorm {id}: called by {who} in {round}; topic file {file}",
+    "round.plan_brainstorm": "brainstorm {id}: called by {who} in {round}; topic {topic}",
     "round.plan_orders": "results of {n} done orders go into the bundle{ids}",
     "round.plan_stack": "the stack: {slots} on lines, {queue} waiting; the lock pass (round 3): {lock}",
     "round.plan_lock_skipped": "skipped, the stack is empty",
@@ -4485,7 +4494,7 @@ MESSAGES = {
     "report.bs_fee_paid": "- Fee: {fees} — debited ({first} … {last}).",
     "report.bs_reason": "- Why not: {text}",
     "report.bs_run": (
-        "- Topic: `{file}`. Run (the orchestrator, right after this round): "
+        "- Topic: {topic}. Run (the orchestrator, right after this round): "
         "`{depot2} round --kind brainstorm --brainstorm {id}`"
     ),
     "report.orders_head": "## Orders",
