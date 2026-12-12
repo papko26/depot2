@@ -765,6 +765,7 @@ class FindTest(_Depot):
     """
 
     def test_a_path_with_no_slash(self):
+        self.files = os.path.realpath(self.files)  # the current folder is its real path (macOS: /private/var)
         path = self.file("plain.md", "# Plain\n")
         self.texts.import_file(path, "doc")
         here = os.getcwd()
