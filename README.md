@@ -1016,7 +1016,8 @@ the decisions file a round read (`decisions`: the round's record keeps it in a f
 contexts; a record of before gets it once from `migrate`), a brainstorm's topic (`topic`) and an order's results
 (`result`). Beside them it meets `rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc`
 serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), the whole folder
-`brainstorm.topics_dir` (`topic`: a topic no record names comes in too), `repair.bugs` (`bugs`) and the
+`brainstorm.topics_dir` (`doc`: a file a person put there, named by a record or not; a brainstorm's topic stays
+`topic`), `repair.bugs` (`bugs`) and the
 text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a run ends; never
 node_modules or a dot-folder; the `artifacts --car` listing marks them). A file two of them name keeps the stronger kind, whoever
 meets it last: born in the depot, then `brief`, `rule`, `bugs`, `decisions`, `doc`, `input`, `file` (a brief kept in
@@ -1025,7 +1026,7 @@ the limit is copied as before) and a brainstorm's topic (`topic`) are born in th
 set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
 same rule, with no file there and no source, so `texts sync` has nothing to miss: `order done`, `orders` and the next round name such a result
 by its key and the `texts show` command (no file is there), and the round reads its topic by its path. One a depot2
-of before left as a file (a topic in its folder, a result its order names) is read once — by `migrate`, `texts sync` or the brainstorm's
+of before left as a file, which its record names, is read once — by `migrate`, `texts sync` or the brainstorm's
 round, whichever meets it first — and kept as a new one is: the same kind, no source; a result that is no text stays
 a file and is counted, not refused. A path the settings name whose text the database
 does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agents start`, the rules' list, `/api/doc`,

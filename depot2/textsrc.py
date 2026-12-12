@@ -6,7 +6,7 @@ of briefs.py it enters the database when met and again, as a new version, when m
 files (`named`, the one answer: a brief, a rule handed on, a round's input, contexts and decisions, and the topics and
 results a depot2 of before left as files), and so do five settings: `rules.files` (kind `rule`), `web.docs.dirs` (its
 documents: `document`, the one rule the web view asks too; kind `doc`), the newest file `bundle.decisions_glob` names
-(kind `decisions`), `brainstorm.topics_dir` (the whole folder: `topic`) and `repair.bugs` (kind `bugs`); the folders
+(kind `decisions`), `brainstorm.topics_dir` (the whole folder: `doc`) and `repair.bugs` (kind `bugs`); the folders
 of the cars' files (artifacts.py, kind `file`) are the last. `sources` lists them all, once, for `texts sync` and
 `migrate`; a command that takes one file takes it with `read` (the one way: Texts.meet, the way a run's brief and
 rules are handed on too); a key whose text the database does not hold says why with `not_imported`, the one set of
@@ -214,12 +214,15 @@ def decisions(cfg):
 
 def topics(cfg):
     """[(path, kind, owner)]: the files of the brainstorms' topics folder (brainstorm.topics_dir), the whole folder as
-    the one walk takes a folder (storage.texts.walk: texts.extensions, no dot-folder, no node_modules, no link): every
-    topic is born in the depot (Texts.write: read once, kept with no source), whether a record names it or not. The
-    depot's own folder (its default) holds only places of the depot, which no file names (source_of).
+    the one walk takes a folder (storage.texts.walk: texts.extensions, no dot-folder, no node_modules, no link), whether
+    a record names a file or not. A topic the depot writes (extras.write_topic) is born in the database and leaves no
+    file there, so a file there is a person's: a document (kind `doc`, as web.docs.dirs' are: its source kept, met again
+    when it changed, a file that is no text counted, not refused); one a record names as a brainstorm's topic keeps the
+    stronger kind (kind_of). The depot's own folder (its default) holds only places of the depot, which no file names
+    (source_of).
     """
     folder = cfg["brainstorm"].get("topics_dir")
-    return [(p, TOPIC_KIND, None) for p in walk(full_path(folder), settings(cfg)[1])] if folder else []
+    return [(p, DOC_KIND, None) for p in walk(full_path(folder), settings(cfg)[1])] if folder else []
 
 
 def bugs(cfg):

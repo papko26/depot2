@@ -56,7 +56,7 @@ TOPIC_KIND = "topic"  # a brainstorm's topic, written by the depot as the team's
 # Of the project, each by its path: a car's file in the folder of its run (the one kind a git export leaves out: a run's
 # own notes and logs, not the depot's data; the database's snapshot keeps them).
 FILE_KIND = "file"
-DOC_KIND = "doc"  # a document of web.docs.dirs (textsrc.document, textsrc.documents)
+DOC_KIND = "doc"  # a document of web.docs.dirs (textsrc.document, textsrc.documents) or of the topics folder (topics)
 DECISIONS_KIND = "decisions"  # the newest file bundle.decisions_glob names (textsrc.decisions)
 INPUT_KIND = "input"  # a round's --input and --context
 BUGS_KIND = "bugs"  # the table of defects (repair.bugs)

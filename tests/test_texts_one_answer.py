@@ -23,7 +23,7 @@
 - Why a path is not shown: one set of words (rules.not_shown) for the Rules tab, /api/doc and /api/brief.
 - A round's decisions file: a field of its record (`decisions`), never a line of its `sources` taken by its form (a
   command typed from `/`); a record of before gets it once, in migrate's step `tree`.
-- The topics folder: one source, whole; a topic no record names comes in, born in the depot.
+- The topics folder: one source, whole; a file a person put there comes in as a document, a brainstorm's stays a topic.
 - A text's title: one rule (title_of, on its head) for the Rules tab and a ballot's title.
 - The command that shows a text: one (briefs.show_command), an order's result's too.
 - A word typed: the one rule (key_of) says which text it names, a path with no slash too.
@@ -699,24 +699,31 @@ class DecisionsFieldTest(unittest.TestCase):
 
 
 class TopicsFolderTest(_Depot):
-    """The brainstorms' topics folder is one source, whole (textsrc.topics): a topic no record names comes in as every
-    topic does — born in the depot, read once, no source — and its file is never met again.
+    """The brainstorms' topics folder is one source, whole (textsrc.topics): a file a person put there, which no record
+    names, comes in as a document (its source kept: an edit is a new version); one a brainstorm's record names stays a
+    topic, born in the depot; a topic the depot writes leaves no file there.
     """
 
-    def test_a_topic_no_record_names_comes_in(self):
+    def test_every_file_of_the_folder_comes_in(self):
         self.files = os.path.realpath(self.files)  # the keys are the paths as written (macOS: /private/var)
-        cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=os.path.join(self.files, "topics")))
+        topics = os.path.join(self.files, "topics")
+        cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=topics))
         lone = self.file("topics/2026-11-06-lone.md", "# Lone\n\nsardonyx\n")
-        self.assertEqual(textsrc.named(self.state), [])
+        old = self.file("topics/2026-01-01-brainstorm-old.md", "# Old topic\n")
+        extras.Brainstorms(self.state).add("bs-0001", "approved", round="r0", initiator=IDS[0], topic="Old",
+                                           topic_file=old)  # fmt: skip
         r = self.texts.sync(textsrc.sources(self.state, cfg))
-        self.assertEqual((r["refused"], r["changed"]), ([], [lone]))
-        head = self.texts.head(lone)
-        self.assertEqual((head["kind"], head["source"]), ("topic", None))
+        self.assertEqual((r["refused"], sorted(r["changed"])), ([], sorted([lone, old])))
+        heads = {k: (self.texts.head(k)["kind"], self.texts.head(k)["source"]) for k in (lone, old)}
+        self.assertEqual(heads, {lone: ("doc", lone), old: ("topic", None)})
         self.assertEqual(search(self.state.repository, "sardonyx")["results"][0]["key"], lone)
         with open(lone, "w", encoding="utf-8") as f:
             f.write("# Edited\n")
-        self.assertEqual(self.texts.sync(textsrc.sources(self.state, cfg))["changed"], [])
-        self.assertEqual(self.texts.read(lone), "# Lone\n\nsardonyx\n")
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, cfg))["changed"], [lone])
+        entry = {"id": "bs-0002", "round": "r1", "initiator": IDS[0], "topic": "New", "why": "w",
+                 "questions": ["a?", "b?", "c?"]}  # fmt: skip
+        new = extras.write_topic(self.state, self.cfg | {"brainstorm": cfg["brainstorm"]}, entry, "f")
+        self.assertEqual((os.path.exists(new), self.texts.head(new)["kind"]), (False, "topic"))
 
 
 class TitleTest(_Depot):
