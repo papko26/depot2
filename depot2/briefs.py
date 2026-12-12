@@ -151,6 +151,31 @@ def step_due(state):
     return state.is_sqlite and STEP_TEXTS in steps_due(state.repository)
 
 
+def closed(state):
+    """{brief: [the cars that name it]} of the briefs only closed cars name — each car merged or dropped (tracks.CAR_DONE),
+    no live car and no stack object naming it: the one rule by which such a brief's file that is gone, its text never
+    taken, is said and not refused (Texts.sync's `missing`: a warning line, exit 0); a live car's stays refused.
+    """
+    from .tracks import CAR_DONE
+
+    if not state.is_sqlite or not state.repository.available():
+        return {}
+    marks = ",".join("?" * len(CAR_DONE))
+    with state.repository.connection() as db:
+        rows = db.execute(
+            f"SELECT c.brief, {CAR_REF}, COALESCE(c.status,'') IN ({marks}) FROM {CAR_REFS} "
+            "WHERE c.brief IS NOT NULL AND c.brief<>'' ORDER BY 2",
+            CAR_DONE,
+        ).fetchall()
+        live = {r[0] for r in db.execute("SELECT brief FROM stack_objects WHERE brief IS NOT NULL AND brief<>''")}
+    out: dict = {}
+    for brief, ref, done in rows:
+        if not done:
+            live.add(brief)
+        out.setdefault(brief, []).append(ref)
+    return {b: refs for b, refs in out.items() if b not in live}
+
+
 def named(state):
     """Every brief path the records name, sorted (textsrc.named: the paths of every record, for `texts sync`)."""
     if not state.is_sqlite or not state.repository.available():

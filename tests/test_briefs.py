@@ -96,6 +96,31 @@ class BriefTest(GateBase):
         s = Stack(self.t.state, self.t.cfg)
         self.assertEqual(gates.dor_unmet(s, None, obj=s.get("st-0001")), [])
 
+    def test_a_closed_cars_brief_whose_file_is_gone_is_a_warning_a_live_cars_is_refused(self):
+        """`texts sync`: a brief file gone, its text never taken — refused (exit 1) while a live car or a stack object
+        names it; only closed cars (merged, dropped) naming it: one warning line naming them, and exit 0.
+        """
+        gone = os.path.join(self.t.dir, "gone.md")
+        Tracks(self.t.state, self.t.cfg).add("Работа")
+        for title in ("первый", "второй"):
+            self.assertEqual(self.team("tracks", "car", "add", "tr-0001", "--title", title, "--brief", gone)[0], 0)
+        rc, _, err = self.team("texts", "sync")
+        self.assertEqual(rc, 1)  # live cars: as before
+        self.assertIn(f"{gone}: не взят: {gone}: нет такого файла", err)
+        self.assertEqual(self.team("tracks", "car", "set", "tr-0001:0", "--status", "merged")[0], 0)
+        self.assertEqual(self.team("texts", "sync")[0], 1)  # tr-0001:1 is live yet
+        self.assertEqual(self.team("tracks", "car", "set", "tr-0001:1", "--status", "dropped")[0], 0)
+        rc, out, err = self.team("texts", "sync")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            err.strip(),
+            f"⚠ {gone}: файла нет, и текста его в базе нет; его называют только закрытые вагоны (tr-0001:0, "
+            "tr-0001:1): не взят, делать ничего не нужно",
+        )
+        self.assertIn("не взято 0", out)
+        self.assertEqual(self.team("stack", "add", "--title", "объект", "--brief", gone)[0], 0)
+        self.assertEqual(self.team("texts", "sync")[0], 1)  # a stack object names it: live
+
     def test_a_brief_not_imported_is_said_not_passed(self):
         with before_the_step(self.t.state):
             o = Stack(self.t.state, self.t.cfg).add("эскиз", brief=self.brief)

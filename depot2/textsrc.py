@@ -335,6 +335,15 @@ def sources(state, cfg):
     return list(listed.values())
 
 
+def sync(state, cfg, tx, **kw):
+    """`texts sync`'s one way, for the command and `migrate`'s step `texts`: every source (`sources`) met by Texts.sync,
+    a closed car's brief (briefs.closed) allowed to be gone. → (its answer, the warning lines of those gone: missing).
+    """
+    closed = briefs.closed(state)
+    r = tx.sync(sources(state, cfg), may_miss=closed, **kw)
+    return r, [t("texts.missing_closed", text=shown_key(k), cars=", ".join(closed[k])) for k in r["missing"]]
+
+
 def not_imported(key, max_bytes):
     """The words for a key (key_of's; a record's brief as it keeps it) whose text the database does not hold — a brief,
     a rule, a document, the table of defects: the one set of words, the key as a person types it (shown_key). A text

@@ -184,7 +184,7 @@ def cmd_texts(state, cfg, a):
     if act == "sync":
         from . import textsrc
 
-        r = texts.sync(textsrc.sources(state, cfg), dry_run=a.dry_run, by="texts sync")
+        r, missing = textsrc.sync(state, cfg, texts, dry_run=a.dry_run, by="texts sync")
         head = [t("cli.texts_sync_dry")] if a.dry_run else []
         for key in r["changed"]:
             head.append(t("cli.texts_sync_changed", text=shown_key(key)))
@@ -198,6 +198,8 @@ def cmd_texts(state, cfg, a):
                 gone=len(r["gone"]), same=r["same"], kept=r["kept"], refused=len(r["refused"])))  # fmt: skip
         if not a.dry_run and (r["changed"] or r["back"] or r["gone"]):
             state.repository.audit(now_iso(), "texts sync: %d new versions" % len(r["changed"]))  # noqa: UP031
+        for line in missing:  # a closed car's brief whose file is gone: a warning, not a refusal (exit 0)
+            print("⚠ " + line, file=sys.stderr)
         return _texts_refused([(shown_key(key), why) for key, why in r["refused"]])
     if act in ("show", "log"):
         from . import briefs

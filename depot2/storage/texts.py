@@ -737,7 +737,7 @@ class Texts:
             return head, e
         return self.head(key), None
 
-    def sync(self, sources=(), dry_run=False, by="depot2", all_known=True):
+    def sync(self, sources=(), dry_run=False, by="depot2", all_known=True, may_miss=()):
         """Every text read from a source, and the sources given ([(key, kind, owner)]: a key, or a full path, as
         kept_key takes it), met again: a source whose size and mtime are as last read is not read; a changed one
         becomes a new version when its bytes differ; a missing one leaves its text as it is, marked gone; one that is no longer a
@@ -754,15 +754,25 @@ class Texts:
         database's alone from then on, as the depot's own place keeps it). A source at a place of the depot's own texts
         whose file the depot's tree holds (a person's Markdown in the depot's own topics folder, a file git brought
         back) is met by _place: no source is ever named by a place. A word no key may be (kept_key) is refused, named.
-        → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a
+        → {"checked", "changed", "gone", "back", "refused": [(key, why)], "missing", "same", "kept"}; "kept": the files of a
         walked folder (WALKED_KINDS) or of a kind whose content decides (CONTENT_KINDS: an order's result that is a
-        picture) that are no text or cannot be read, counted and not refused.
+        picture) that are no text or cannot be read, counted and not refused. may_miss: the keys whose file may be gone
+        (briefs.closed: a closed car's brief) — one that is gone with no text of it goes to "missing", not refused.
         """
         with self.repo.connection() as db:  # every text a file may name (FILE_KEYS: born's first rule, in SQL)
             heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE {FILE_KEYS}")}
         todo: dict = {}
         places: dict = {}  # a place of the depot's own texts whose file its tree holds: {key: that file}
-        out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
+        out: dict = {
+            "checked": 0,
+            "changed": [],
+            "gone": [],
+            "back": [],
+            "refused": [],
+            "missing": [],
+            "same": 0,
+            "kept": 0,
+        }
         if all_known:
             for key, h in heads.items():
                 source = source_of(key, h)
@@ -799,7 +809,9 @@ class Texts:
             try:
                 st = os.stat(path)
             except FileNotFoundError as e:
-                if head is None:
+                if head is None and key in may_miss:  # a closed car's brief: said, not refused
+                    out["missing"].append(key)
+                elif head is None:
                     out["refused"].append((key, refusal(e, path)))
                 elif not head["gone"]:
                     out["gone"].append(key)

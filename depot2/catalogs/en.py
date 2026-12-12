@@ -151,6 +151,10 @@ MESSAGES = {
     "texts.unreadable": "{where}: cannot be read ({why})",
     "texts.last_version": "{why}: the last version the database holds is read",
     "texts.no_text": "{path}: the database holds no text of it (born in the depot, it has no file)",
+    "texts.missing_closed": (
+        "{text}: its file is gone and the database holds no text of it; only closed cars name it ({cars}): not "
+        "taken, nothing to do"
+    ),
     "texts.not_imported": "{path}: not in the database yet; `{cmd}` brings it",
     "texts.bad_key": "a text's key is a normalized path (from /, or relative, without . and ..): {text}",
     "texts.not_place": (

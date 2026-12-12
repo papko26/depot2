@@ -151,6 +151,10 @@ MESSAGES = {
     "texts.not_utf8": "{where}: не текст UTF-8: остаётся файлом",
     "texts.nul": "{where}: в нём байт NUL, это не текст: остаётся файлом",
     "texts.not_a_file": "{where}: не обычный файл",
+    "texts.missing_closed": (
+        "{text}: файла нет, и текста его в базе нет; его называют только закрытые вагоны ({cars}): не взят, "
+        "делать ничего не нужно"
+    ),
     "texts.not_imported": "{path}: ещё не в базе; её приносит `{cmd}`",
     "texts.missing": "{where}: нет такого файла",
     "texts.unreadable": "{where}: не читается ({why})",

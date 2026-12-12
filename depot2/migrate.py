@@ -830,13 +830,13 @@ def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
 
     tx = briefs.texts(state, cfg)
     if dry_run:
-        met = tx.sync(textsrc.sources(state, cfg), dry_run=True, by=by)
-        return [t("migrate.texts_due", n=len(met["changed"])), *_refused_lines(met)], False
+        met, missing = textsrc.sync(state, cfg, tx, dry_run=True, by=by)
+        return [t("migrate.texts_due", n=len(met["changed"])), *_refused_lines(met), *missing], False
     with state.transaction():  # one write for all of them, and the mark with them
-        met = tx.sync(textsrc.sources(state, cfg), by=by)
+        met, missing = textsrc.sync(state, cfg, tx, by=by)
         with state.repository.connection(write=True) as db:
             texts_.mark_step(db, (texts_.STEP_TEXTS,))
-    return [t("migrate.texts_done", n=len(met["changed"])), *_refused_lines(met)], True
+    return [t("migrate.texts_done", n=len(met["changed"])), *_refused_lines(met), *missing], True
 
 
 def _refused_lines(met):

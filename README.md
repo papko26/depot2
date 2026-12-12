@@ -1060,7 +1060,9 @@ does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agen
 `texts.extensions`, no folder or file whose name starts with a dot, no `node_modules`, a link (a folder's or the file's)
 only to a place inside the dirs and never back to a folder on its own way. The backup's git export leaves the cars' files out
 (the database's snapshot keeps them). A file `texts put` or `texts sync` could not take (not a text, not
-there, a name with a line break) is named on stderr with why, and the command ends with 1 (else 0). `/api/text?key=K` (and `&version=N`) serves a
+there, a name with a line break) is named on stderr with why, and the command ends with 1 (else 0). A car's brief
+that is not there and was never taken, which only closed cars name (merged or dropped; no live car, no stack object),
+is a warning line on stderr naming those cars instead, and does not change the end (`migrate` says it the same way). `/api/text?key=K` (and `&version=N`) serves a
 text, read only: its head, its versions' data and the body.
 
 The current version is cut into chunks at its markdown headings (a section longer than 2000 characters again at a
