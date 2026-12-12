@@ -7,6 +7,9 @@
   database holds, the words saying the second; the Rules tab shows the same version.
 - What is a document: Markdown left out of texts.extensions is no document for the web view, the rules or `texts sync`.
 - The words: a file that cannot be looked at is named and the rest go on; it is not called gone.
+- A text's kind: two sources name one file — a brief in its run's folder, a brief a round takes as its input — and the
+  text keeps the stronger kind (kind_of) whoever writes last: the run's end, `texts sync`, the round.
+- An extension: `X.MD` is Markdown for the documents' walk, the web view's /api/doc and the Rules tab alike.
 
 Every name and text is made up.
 """
@@ -25,7 +28,19 @@ from depot2 import briefs, bundle, extras, gates, locomotive, rules, textsrc, we
 from depot2.characters import IDS
 from depot2.i18n import t
 from depot2.stack import Stack, round_title
-from depot2.storage.texts import RESULT_KIND, ROUND_KIND, Texts, key_of, source_of
+from depot2.storage.texts import (
+    EXPORT_SKIP_KINDS,
+    FILE_KIND,
+    RESULT_KIND,
+    ROUND_KIND,
+    Texts,
+    export_items,
+    export_name,
+    key_of,
+    kind_of,
+    settings,
+    source_of,
+)
 from depot2.tracks import Tracks
 
 BORN = "# Born in the depot\n\n## tr-0001:1\n\nWhat the car does.\n\n## Сверка с кодом\n\n## Проверка по принципам\n"
@@ -170,7 +185,7 @@ class RuleAsBriefTest(AgentsBase):
         lines = self.start("tr-0001:2")
         self.assertEqual(self.given(lines), (True, True))  # no text now: the last version, for both, with the words
         why = t("texts.not_utf8", where=self.rule)
-        self.assertIn("⚠ " + t("cli.agent_rule_refused", path=self.rule, why=why), lines)
+        self.assertIn("⚠ " + t("cli.agent_rule_refused", why=why), lines)
         self.assertIn("⚠ " + t("agents.brief_refused", why=t("texts.not_utf8", where=self.brief)), lines)
         shown = rules.listing(self.t.state, self.t.cfg)["files"][0]
         self.assertEqual((shown["shown"], shown["text"]), (True, "# Builders\n\nrun the tests\n"))
@@ -217,7 +232,8 @@ class MarkdownLeftOutTest(_Depot):
             code, j = web.json("/api/doc?path=guide.md")
         finally:
             web.close()
-        self.assertEqual((code, j["error"]), (404, t("webui.file_not_served", path="guide.md")))
+        why = t("rules.not_walked", ext=".md")  # the setting is named, as the Rules tab names it
+        self.assertEqual((code, j["error"]), (404, t("webui.file_not_served", path="guide.md", why=why)))
 
 
 class UnreadableTest(_Depot):
@@ -262,3 +278,88 @@ class KeyAndFileTest(_Elsewhere, _Depot):
         self.file("topics/o.md", "# WRONG\n")
         self.assertEqual(self.texts.sync([(outside, "brief", None)])["checked"], 0)  # never met from a file
         self.assertEqual(self.texts.read(outside), "# O\n")
+
+
+class KindTest(AgentsBase):
+    """A brief kept in its run's folder: the run's end meets the folder as a car's files, the round takes it as its
+    input; it stays a brief, in the git export, and `texts sync` gives a brief lowered before back its kind.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.art = os.path.realpath(tempfile.mkdtemp(prefix="depot2-one-answer-cars-"))
+        self.addCleanup(shutil.rmtree, self.art, True)
+        self.sets = ["--set", "artifacts.dir=" + self.art]
+        self.t.cfg["artifacts"] = {"dir": self.art}
+        folder = os.path.join(self.art, "tr-0001-4")
+        os.makedirs(folder)
+        self.kept = os.path.join(folder, "brief.md")
+        with open(self.kept, "w", encoding="utf-8") as f:
+            f.write("# Kept in its run's folder\n\nWhat the car does.\n")
+        with open(os.path.join(folder, "notes.md"), "w", encoding="utf-8") as f:
+            f.write("# notes\n")
+        Tracks(self.t.state, self.t.cfg).car_add("tr-0001", "в папке прогона", brief=self.kept)  # 4
+        self.tx = Texts(self.t.state.repository, self.t.cfg)
+
+    def kind(self):
+        h = self.tx.head(self.kept)
+        return h["kind"], h["owner"]
+
+    def exported(self):
+        name = "texts/" + export_name(
+            self.kept
+        )  # its body in the git export (the kinds it leaves out: EXPORT_SKIP_KINDS)
+        return any(p == name for p, _ in export_items(self.t.state.repository, EXPORT_SKIP_KINDS))
+
+    def test_the_run_s_end_and_a_round_s_input_leave_a_brief_a_brief(self):
+        self.assertEqual(kind_of("brief", FILE_KIND), "brief")
+        self.assertEqual(kind_of(FILE_KIND, "brief"), "brief")
+        rc, _, err = self.team(*self.sets, "agents", "start", "tr-0001:4", "--role", "build", "--usage", "0.5")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.kind(), ("brief", None))
+        self.assertEqual(self.team(*self.sets, "agents", "stop", "ag-0001", "--why", "done")[0], 0)  # the run's end
+        notes = self.tx.head(os.path.join(self.art, "tr-0001-4", "notes.md"))
+        self.assertEqual((notes["kind"], notes["owner"]), (FILE_KIND, "tr-0001-4"))  # the folder was met
+        self.assertEqual(self.kind(), ("brief", None))  # ... and the brief in it stays a brief
+        self.assertTrue(self.exported())
+        bundle.build("discuss", self.t.cfg, self.kept, state=self.t.state)  # a round's input
+        self.assertEqual(self.kind(), ("brief", None))
+        self.assertTrue(self.exported())
+
+    def test_texts_sync_gives_a_lowered_brief_its_kind_back(self):
+        self.tx.import_file(self.kept, "brief")
+        with self.t.state.repository.connection(write=True) as db:  # as a run's end left it before the one rule
+            db.execute("UPDATE texts SET kind=?,owner=? WHERE key=?", (FILE_KIND, "tr-0001-4", self.kept))
+        self.assertFalse(self.exported())
+        rc, _, err = self.team(*self.sets, "texts", "sync")  # the file is as last read: its kind is taken all the same
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.kind(), ("brief", None))
+        self.assertEqual(self.tx.head(self.kept)["version"], 1)
+        self.assertTrue(self.exported())
+
+
+class ExtensionCaseTest(_Depot):
+    """`X.MD` is Markdown for the one check of an extension: a document, /api/doc and the Rules tab say the same."""
+
+    def test_an_upper_case_md_is_a_document_for_every_reader(self):
+        docs = os.path.join(os.path.realpath(self.files), "docs")
+        self.file("docs/RULES.MD", "# Rules\n")
+        self.file("docs/GUIDE.MD", "# Guide\n")
+        rule, guide = (os.path.join(docs, n) for n in ("RULES.MD", "GUIDE.MD"))
+        self.cfg.update(rules={"files": [rule]}, web={"docs": {"dirs": [docs], "base": docs}})
+        exts = settings(self.cfg)[1]
+        self.assertEqual(textsrc.document(guide, (docs,), textsrc.served_extensions(exts)), guide)
+        self.assertEqual(sorted(p for p, *_ in textsrc.documents(self.cfg)), [guide, rule])
+        self.assertEqual(webui.url_doc("GUIDE.MD", (docs,), docs, exts), guide)
+        self.assertIsNone(rules.why_not(rule, (docs,), exts))
+        self.assertEqual(rules.why_not(os.path.join(docs, "GUIDE.TXT"), (docs,), exts), "rules.not_md")
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, self.cfg))["refused"], [])
+        self.assertEqual(self.texts.head(rule)["kind"], "rule")
+        sets = ["web.docs.dirs=" + json.dumps([docs]), "web.docs.base=" + docs, "rules.files=" + json.dumps([rule])]
+        web = Served(self.state, sets)
+        try:
+            doc, tab = web.json("/api/doc?path=GUIDE.MD"), web.json("/api/rules")
+        finally:
+            web.close()
+        self.assertEqual((doc[0], doc[1]["text"]), (200, "# Guide\n"))
+        self.assertEqual((tab[0], tab[1]["files"][0]["shown"], tab[1]["files"][0]["text"]), (200, True, "# Rules\n"))

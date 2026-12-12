@@ -65,21 +65,25 @@ RESULT_KIND = "result"  # an order's result that is a text, written by the depot
 # `sync` counts it (`kept`), it is no refusal; a source the settings name by its file is refused.
 WALKED_KINDS = (DOC_KIND, FILE_KIND)
 EXPORT_SKIP_KINDS = (FILE_KIND,)  # the kinds `push`'s export into the depot's git leaves out (export_items(skip_kinds))
+# Every kind, the strongest first: the one order that says which kind a text has when two sources name it (kind_of).
+# Born in the depot first (a file never names them: source_of); then what a record or a setting names by its file (a
+# brief, a rule, the table of defects, the decisions, a document); a round's input, which one command took; last a
+# car's file, which only the walk over its run's folder met (the one kind the git export leaves out).
 KINDS = (
-    BRIEF_KIND,
-    RULE_KIND,
-    DOC_KIND,
-    DECISIONS_KIND,
-    INPUT_KIND,
     TOPIC_KIND,
     RESULT_KIND,
-    BUGS_KIND,
-    FILE_KIND,
     ROUND_KIND,
     REFLECTION_KIND,
     CHARACTER_KIND,
     RESOLUTION_KIND,
     ARCHIVE_KIND,
+    BRIEF_KIND,
+    RULE_KIND,
+    BUGS_KIND,
+    DECISIONS_KIND,
+    DOC_KIND,
+    INPUT_KIND,
+    FILE_KIND,
 )
 EXPORT_HEADS = "texts.json"  # the export (migrate.export_texts): the heads and their versions' data, no body
 EXPORT_BODIES = "texts"  # texts/<name>: each text's current body, its bytes as they are
@@ -100,6 +104,17 @@ class NotText(ValueError):
 # put|sync`): not a text by the rule, or a file that cannot be read (permission, a directory...). A file that is not
 # there at all is a FileNotFoundError, which an importer may say apart.
 REFUSED = (NotText, OSError)
+
+
+def kind_of(held, given):
+    """The kind of a text a source names as `given` when the database holds it as `held` (None: not yet): the stronger
+    of the two by KINDS, so a weaker source never lowers it — a brief in a run's folder stays a brief when the run
+    closes, one a round takes as its --input too. The one rule of every writer (Texts.write: meet, import_file, sync,
+    `texts put`, a run's folder at its end) and of the sources' listing (textsrc.sources).
+    """
+    if held is None or held not in KINDS or KINDS.index(given) <= KINDS.index(held):
+        return given
+    return held
 
 
 def refusal(e, where):
@@ -348,22 +363,32 @@ def walked_folder(name):
     return name != "node_modules" and not name.startswith(".")
 
 
+def has_extension(name, extensions):
+    """Whether a file's name ends with one of the extensions, case aside (`X.MD` is Markdown): the one check of a file's
+    extension — a walk's and a document's (walked_file), the web view's and a rule's (textsrc.served_extensions, then
+    textsrc.document), a place of the depot's own texts (repository.depot_text).
+    """
+    return name.lower().endswith(tuple(e.lower() for e in extensions))
+
+
 def walked_file(name, extensions):
     """Whether such a walk takes the file `name`: one of the extensions, never a name that starts with a dot."""
-    return not name.startswith(".") and name.lower().endswith(tuple(extensions))
+    return not name.startswith(".") and has_extension(name, extensions)
 
 
 def walk(top, extensions=None):
-    """The files a walk over a folder the depot does not own takes as texts to read: by their extension (the config's
-    `texts.extensions` by default), never inside node_modules or a folder whose name starts with a dot (walked_folder,
-    walked_file); sorted. The content still decides (as_text).
+    """The files a walk over a run's folder takes as texts to read: by their extension (the config's `texts.extensions`
+    by default), never inside node_modules or a folder whose name starts with a dot (walked_folder, walked_file), never
+    a link (to a folder or a file: the folder's own files only, as its listing shows them); sorted. The content still
+    decides (as_text). The documents' walk (textsrc.documents) follows a link inside web.docs.dirs, as the web does.
     """
     extensions = settings(None)[1] if extensions is None else extensions
     for d, dirs, names in os.walk(top):
         dirs[:] = sorted(x for x in dirs if walked_folder(x))
         for n in sorted(names):
-            if walked_file(n, extensions):
-                yield os.path.join(d, n)
+            p = os.path.join(d, n)
+            if walked_file(n, extensions) and not os.path.islink(p):
+                yield p
 
 
 def _each(cursor, n=FETCH_ROWS):
@@ -489,8 +514,9 @@ class Texts:
     # --- writing -----------------------------------------------------------------------------------------------
 
     def write(self, key, body, kind, owner=None, source=None, by="depot2", why=None, mtime=None):
-        """The text's body as its key's current version → {key, version, changed}. Bytes the same as the current
-        version's write no version (its head takes the kind, owner and source given); else a new version over the body
+        """The text's body as its key's current version → {key, version, changed}. The kind is the stronger of the one
+        held and the one given (kind_of), with the owner of that kind's source. Bytes the same as the current
+        version's write no version (its head takes the kind, owner and source so given); else a new version over the body
         those bytes have (kept once: a copy of another text's bytes adds no body and no chunk). A body's chunks are
         indexed by the owner and name of every head that shows it: a body whose heads the write changes (the one this
         head leaves, the one it takes, an owner changed) leaves the index with what it holds and comes back as the view
@@ -511,14 +537,16 @@ class Texts:
 
         at = now_iso()
         with self.repo.connection(write=True) as db:
-            row = db.execute("SELECT id,version,sha256,owner FROM texts WHERE key=?", (key,)).fetchone()
+            row = db.execute("SELECT id,version,sha256,owner,kind FROM texts WHERE key=?", (key,)).fetchone()
             self._forget(key)
+            if row is not None and kind_of(row[4], kind) != kind:  # a weaker source: the kind and owner held stay
+                kind, owner = row[4], row[3]
             if row is None:
                 clash = _folder_clash(db, key)
                 if clash:
                     raise ValueError(t("texts.folder_clash", text=key, other=clash))
             elif row[2] == digest:
-                text_id, version, _, old_owner = row
+                text_id, version, _, old_owner, _ = row
                 body_id = _body_id(db, digest) if old_owner != owner else None
                 renamed = body_id is not None and _chunked(db, body_id)  # its chunks' ref names this head's owner
                 if renamed:
@@ -577,11 +605,16 @@ class Texts:
         return file_text(path, self.max_bytes)
 
     def import_file(self, path, kind, owner=None, by="depot2", why=None):
-        """A project's file into its text (its key: key_of; its source: the file) → write's."""
-        source = full_path(path)
-        body, st = self.read_file(source)
-        return self.write(key_of(self.root, source), body, kind, owner, source=source, by=by, why=why,
-                          mtime=st.st_mtime_ns)  # fmt: skip
+        """A project's file into its text (its key: key_of; its source: the file) → write's. A file at a place of the
+        depot's own texts (`texts put rounds/…`) gives the text born there its body, no source: it is the database's
+        alone (source_of), never met from the file again.
+        """
+        path = full_path(path)
+        body, st = self.read_file(path)
+        key = key_of(self.root, path)
+        source = source_of(key)
+        return self.write(key, body, kind, owner, source=source, by=by, why=why,
+                          mtime=st.st_mtime_ns if source else None)  # fmt: skip
 
     def meet(self, key, kind, owner=None, by="depot2", why=None):
         """The depot meets the text a key names as a command takes it or hands it on — the one way for a run's brief
@@ -609,7 +642,9 @@ class Texts:
         one (a run's folder at its end). A copy of a text (the same bytes at another path) is a text of its own like
         any, over the one body (write). A path no key may be (a line break in its name: check_key) or one whose key a
         folder of another text's holds is refused, named, and the others go on; so is a file that cannot be read (its
-        words: refusal). A text born in the depot is never met from a file (source_of), whatever a source names. →
+        words: refusal). A text born in the depot is never met from a file (source_of), whatever a source names. A text
+        keeps the stronger kind of the one held and the one a source gives (kind_of): a weaker source leaves it, a
+        stronger one is taken even when its file is as last read. →
         {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a walked
         folder (WALKED_KINDS) that are no text or cannot be read, counted and not refused.
         """
@@ -627,7 +662,7 @@ class Texts:
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
 
         def refused(key, path, kind, e):
-            if kind in WALKED_KINDS:
+            if kind in WALKED_KINDS:  # by the kind it has (kind_of): a brief kept in a run's folder is named
                 out["kept"] += 1  # a walked folder's file that is no text or cannot be read: it stays a file
             else:
                 out["refused"].append((key, refusal(e, path)))
@@ -640,6 +675,7 @@ class Texts:
                 out["refused"].append((key, str(e)))
                 continue
             head = known.get(key)  # (source, kind, owner, bytes, mtime, gone, sha256)
+            kind = kind_of(head[1] if head else None, kind)  # the kind it has; a stronger one given is read and taken
             try:
                 st = os.stat(path)
             except FileNotFoundError as e:
@@ -655,7 +691,7 @@ class Texts:
             ) as e:  # permission, a loop of links, a folder on the way that is a file: named, the rest go on
                 refused(key, path, kind, e)
                 continue
-            if head is not None and source_state(st, head[3], head[4], head[5]) == "same":
+            if head is not None and kind == head[1] and source_state(st, head[3], head[4], head[5]) == "same":
                 out["same"] += 1
                 continue
             try:
@@ -761,6 +797,17 @@ class Texts:
                 args.append(value)
         with self.repo._reading() as db:
             return [_head(r) for r in db.execute(sql + " ORDER BY key", args).fetchall()]
+
+    def below(self, top):
+        """[source] of the texts not gone whose file lies below the folder `top`, of any kind (a car's file, or a brief or
+        a document kept there: the stronger kind stays, the file is in the database all the same); one query by the
+        sources' range.
+        """
+        with self.repo.connection() as db:
+            rows = db.execute(
+                "SELECT source FROM texts WHERE source > ? AND source < ? AND gone IS NULL", (top + os.sep, top + "0")
+            ).fetchall()  # "0" follows "/": every path below top, and no other
+        return [r[0] for r in rows]
 
     def find(self, word):
         """The keys a person's word names: a key; a path, by its key (key_of: the one rule, so the path a command printed

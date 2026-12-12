@@ -169,8 +169,8 @@ def _walk(top, budget):
 
 def text_sources(cfg, only=None):
     """[(path, kind, owner)]: the text files below the cars' folders (texts.walk: the config's `texts.extensions`, never
-    node_modules nor a dot-folder), by the rule of the listing (no link followed or listed, no dot-name); owner the
-    folder's name. only: that one folder's. Nothing is opened.
+    node_modules nor a dot-folder, no link followed or taken: the rule of the listing); owner the folder's name. only:
+    that one folder's. Nothing is opened. A file a stronger source names too keeps that kind (storage.texts.kind_of).
     """
     from .storage.texts import FILE_KIND, settings, walk
 
@@ -180,10 +180,8 @@ def text_sources(cfg, only=None):
     extensions = settings(cfg)[1]
     out = []
     for name, _ in _names(top):
-        if only is None or name == only:
-            for p in walk(os.path.join(top, name), extensions):
-                if not os.path.islink(p):  # whether it is a text, the sync says (file_text), the one rule
-                    out.append((p, FILE_KIND, name))
+        if only is None or name == only:  # whether a file is a text, the sync says (file_text), the one rule
+            out += [(p, FILE_KIND, name) for p in walk(os.path.join(top, name), extensions)]
     return out
 
 
@@ -199,20 +197,11 @@ def import_folder(state, cfg, name):
 
 
 def _sources_below(state, top):
-    """[source] of the texts the database holds whose file lies below the folder `top`, of any kind (a car's file, a
-    brief or a document kept there: a stronger kind keeps its kind, the file is in the database all the same) and not
-    gone; one query by the sources' range.
-    """
+    """[source] of the texts the database holds whose file lies below the folder `top` (Texts.below), [] with none."""
     from . import briefs
 
     tx = briefs.texts(state)
-    if tx is None:
-        return []
-    with tx.repo.connection() as db:
-        rows = db.execute(
-            "SELECT source FROM texts WHERE source > ? AND source < ? AND gone IS NULL", (top + os.sep, top + "0")
-        ).fetchall()  # "0" follows "/": every path below top, and no other
-    return [r[0] for r in rows]
+    return tx.below(top) if tx is not None else []
 
 
 def _in_database(state, cfg, name):

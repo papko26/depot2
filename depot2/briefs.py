@@ -80,7 +80,7 @@ def meet(state, cfg, key, by, why=None):
     if err is not None:
         if h is None:
             raise ValueError(refusal(err, key))
-        return t("briefs.refused", path=key, why=refusal(err, key))
+        return t("briefs.refused", why=refusal(err, key))
     if h is None:
         return t("texts.no_text", path=key)
     changed = old is None or old["version"] != h["version"]

@@ -14,7 +14,7 @@ import subprocess
 
 from . import i18n, textsrc
 from .i18n import t
-from .storage.texts import key_of
+from .storage.texts import key_of, settings
 
 # A point heading: up to three letters (latin or Cyrillic, U+0410-U+044F) and a number, as in "### B12." or "## Q3)".
 HEADING = re.compile(r"^(#{2,4})\s+([A-Za-z\u0410-\u044f]{0,3}\d+[a-z]?)[.:)]\s*(.*)$")
@@ -273,10 +273,11 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
     if kind in ("ballot", "discuss", "brainstorm") and not input_path:
         raise ValueError(t("bundle.input_needed", kind=kind))
     if input_path:
+        key = key_of(state.root, input_path)  # the key it is read by
         text = textsrc.read(state, cfg, input_path, textsrc.INPUT_KIND, "round", lines=b.cuts)
-        if text is None:
-            raise ValueError(t("bundle.no_input", path=input_path))
-        b.sources.append(key_of(state.root, input_path))  # the key it was read by
+        if text is None:  # why, in the one set of words
+            raise ValueError(textsrc.not_imported(key, settings(cfg)[0]))
+        b.sources.append(key)
         b.points = parse_points(text)
         if kind == "ballot" and not b.points:
             raise ValueError(t("bundle.ballot_no_points"))
@@ -324,10 +325,11 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
         text = "\n".join(_pr_block(p, bc["open_pr_body_max_chars"]) for p in opened) or t("prompts.none")
         b.add(t("bundle.open", n=len(opened)), text, bc["max_chars"] // 4, t("bundle.open_what"))
     for c in contexts or ():
+        key = key_of(state.root, c)
         text = textsrc.read(state, cfg, c, textsrc.INPUT_KIND, "round", lines=b.cuts)
         if text is None:
-            raise ValueError(t("bundle.no_context", path=c))
-        b.sources.append(key_of(state.root, c))
+            raise ValueError(textsrc.not_imported(key, settings(cfg)[0]))
+        b.sources.append(key)
         b.add(t("bundle.context", name=os.path.basename(c)), text, bc["context_max_chars"], os.path.basename(c))
     dec = latest_decisions(cfg)
     if dec:

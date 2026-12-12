@@ -35,10 +35,11 @@ def why_not(path, dirs, extensions):
     """Why a rule's file is not shown (a catalog key: words), by its path alone — the file is never looked at (the
     database holds its text, or textsrc.not_imported says why); None: it is. `extensions`: texts.extensions.
     """
+    from .storage.texts import has_extension
     from .textsrc import SERVED_EXTENSION, document, served_extensions
 
     p = os.path.expanduser(path)
-    if not p.endswith(SERVED_EXTENSION):
+    if not has_extension(p, (SERVED_EXTENSION,)):  # the one check of an extension, case aside (`X.MD` is one)
         return "rules.not_md"
     if not dirs:
         return "rules.no_dirs"

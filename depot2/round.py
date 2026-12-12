@@ -464,7 +464,7 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
         if shown:
             b.add(
                 t("round.orders_results"),
-                _orders_text(shown),
+                _orders_text(state, shown),
                 cfg["bundle"]["context_max_chars"],
                 t("round.orders_results_what"),
             )
@@ -1076,7 +1076,7 @@ def _place_locks(state, cfg, ledger, stk, rid, asks):
     return placed, refused
 
 
-def _orders_text(orders):
+def _orders_text(state, orders):
     out = []
     for o in orders:
         out.append(t("round.order_head", id=o["id"], name=characters.name(o["character"]), round=o["round"]))
@@ -1086,7 +1086,7 @@ def _orders_text(orders):
             t("round.order_forecast", text=o["forecast"]),
             t("round.order_why", text=o["why"]),
         ]
-        out += [t("round.order_result", text=r) for r in o.get("results") or []]
+        out += [t("round.order_result", text=extras.result_shown(state, r)) for r in o.get("results") or []]
         if o.get("note"):
             out.append(t("round.order_note", text=o["note"]))
     return "\n".join(out)

@@ -21,11 +21,11 @@ from .storage.texts import (
     DOC_KIND,
     INPUT_KIND,  # noqa: F401  (textsrc.INPUT_KIND: the kind of a round's --input and --context, bundle.py)
     REFUSED,
-    WALKED_KINDS,
     Texts,
     file_text,
     full_path,
     key_of,
+    kind_of,
     refusal,
     refused_words,
     settings,
@@ -41,7 +41,7 @@ def served_extensions(extensions):
     """The extensions of the documents the web view shows, from texts.extensions (settings): Markdown, and only when
     they take it — a document `texts sync` walks (document), never one it leaves; () when they do not.
     """
-    return tuple(e for e in extensions if e == SERVED_EXTENSION)
+    return tuple(e for e in extensions if e.lower() == SERVED_EXTENSION)
 
 
 def read(state, cfg, path, kind, by, why=None, lines=None):
@@ -180,26 +180,23 @@ def bugs(cfg):
 
 def sources(state, cfg):
     """[(path, kind, owner)] of every project file the settings name, for `texts sync`: the briefs the records name, the
-    rules, the documents, the decisions, the table of defects, the cars' folders. A text of a stronger kind keeps its kind
-    where a walked folder meets it too.
+    rules, the documents, the decisions, the table of defects, the cars' folders. A file two of them name is listed
+    once, by the stronger kind (kind_of: the one rule; Texts.write keeps it against the kind the database holds too).
     """
     from . import artifacts, rules
 
     listed: dict = {}
-    for src in (*documents(cfg), *artifacts.text_sources(cfg)):
-        listed[key_of(state.root, src[0])] = src
-    tx = briefs.texts(state, cfg)
-    if tx is not None and listed:
-        with tx.repo.connection() as db:
-            for (key,) in db.execute("SELECT key FROM texts WHERE kind NOT IN (?,?)", WALKED_KINDS).fetchall():
-                listed.pop(key, None)
     for src in (
+        *documents(cfg),
+        *artifacts.text_sources(cfg),
         *((key, briefs.KIND, None) for key in briefs.named(state) if source_of(key)),  # a key, its own file
         *rules.sources(cfg),
         *decisions(cfg),
         *bugs(cfg),
     ):
-        listed[key_of(state.root, src[0])] = src
+        key = key_of(state.root, src[0])
+        if key not in listed or kind_of(listed[key][1], src[1]) == src[1]:
+            listed[key] = src
     return list(listed.values())
 
 

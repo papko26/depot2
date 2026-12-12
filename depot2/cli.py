@@ -154,7 +154,7 @@ def _texts_given(ags):
     ]
     if items:
         out.append(t("cli.agent_rules", items=", ".join(items)))
-    out += ["⚠ " + t("cli.agent_rule_refused", path=p, why=w) for p, _, w in ags.rules_given if w]
+    out += ["⚠ " + t("cli.agent_rule_refused", why=w) for _, _, w in ags.rules_given if w]
     out += ["⚠ " + t("cli.agent_rule_not", path=p, why=why) for p, why in ags.rules_named[1]]
     return out
 
@@ -483,7 +483,7 @@ def cmd_brainstorm(state, cfg, a):
 
 
 def cmd_orders(state, cfg, a):
-    from .extras import Orders
+    from .extras import Orders, result_shown
 
     items = Orders(state).listing(all_=a.all)
     if a.json:
@@ -502,7 +502,7 @@ def cmd_orders(state, cfg, a):
             )
         )
         for r in o.get("results") or []:
-            print(t("cli.order_result", result=r))
+            print(t("cli.order_result", result=result_shown(state, r)))
         if o.get("outcome"):
             print(
                 t("cli.order_settled", outcome=o["outcome"], tx=o.get("settle_tx"), reason=o.get("settle_reason") or "")
@@ -516,7 +516,7 @@ def cmd_order(state, cfg, a):
     """`order done ord-NNNN --result F…` (the orchestrator ran it) / `order settle ord-NNNN moved|burn|refund`."""
     import shutil
 
-    from .extras import Orders
+    from .extras import Orders, result_shown
     from .storage.texts import REFUSED, RESULT_KIND, Texts, key_of
 
     log = Orders(state)
@@ -545,11 +545,12 @@ def cmd_order(state, cfg, a):
                 if body is None:
                     os.makedirs(d, exist_ok=True)
                     shutil.copy2(f, to)
-                else:  # a text: in the database, keyed by its path (no copy, so no source)
-                    texts.write(key_of(state.root, to), body, RESULT_KIND, owner=a.id, by="order done", why=a.note)
-                dest.append(to)
+                    dest.append(to)
+                else:  # a text: in the database, keyed by its path (no copy, so no source); the record keeps its key
+                    dest.append(key_of(state.root, to))
+                    texts.write(dest[-1], body, RESULT_KIND, owner=a.id, by="order done", why=a.note)
         log.add(a.id, "done", results=dest, note=a.note)
-        print(t("cli.order_done", id=a.id, files=", ".join(dest)))
+        print(t("cli.order_done", id=a.id, files=", ".join(result_shown(state, r) for r in dest)))
         state.commit(f"team: order {a.id} done")
         return 0
     if o["status"] != "done":

@@ -964,8 +964,8 @@ The depot keeps its texts in its database too, beside the records: each text wit
 search. One rule says what a text is: bytes that decode as strict UTF-8, hold no NUL and are at most
 `texts.max_bytes` long (default 2 MiB). Anything else (a picture, an archive, a binary, a bigger file) stays a file,
 kept by its path as before. The content decides; the extension (`texts.extensions`, default `.md`, `.markdown`,
-`.txt`) only says which files a walk over a folder the depot does not own takes (never inside `node_modules` or a
-folder whose name starts with a dot).
+`.txt`, case aside: `X.MD` is Markdown for the walk, the web view and the rules alike) only says which files a walk
+over a folder the depot does not own takes (never inside `node_modules` or a folder whose name starts with a dot).
 
 A text has a key, by one rule from its path, for every command that writes, reads or names one: a path at a place of
 the depot's own texts (below) is keyed by that place (`rounds/<id>/report.md`), so a depot moved elsewhere keeps its
@@ -1013,11 +1013,13 @@ leaves its text as it is, marked gone. Its size and mtime as last read are kept 
 `rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc` serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
 (`bugs`) and the text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a
 run ends; never node_modules or a dot-folder; the `artifacts --car` listing marks them). A round's `--input` and
-`--context` come in when the round takes them (`input`). An order's text results (`result`: a picture or a file over
+`--context` come in when the round takes them (`input`). A file two of them name keeps the stronger kind, whoever
+meets it last: born in the depot, then `brief`, `rule`, `bugs`, `decisions`, `doc`, `input`, `file` (a brief kept in
+its run's folder stays a brief, in the git export, when the run ends; `texts put --kind` never lowers a kind). An order's text results (`result`: a picture or a file over
 the limit is copied as before) and a brainstorm's topic (`topic`) are born in the database wherever their folder is
 set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
-same rule, with no file there and no source, so `texts sync` has nothing to miss: the path `order done` prints is the
-one `texts show` takes, and the round reads its topic by its path. A path the settings name whose text the database
+same rule, with no file there and no source, so `texts sync` has nothing to miss: `order done`, `orders` and the next round name such a result
+by its key and the `texts show` command (no file is there), and the round reads its topic by its path. A path the settings name whose text the database
 does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agents start`, the rules' list, `/api/doc`,
 `repair add`): no file there, a file that is no text (it stays a file), or the command that brings it. A document of
 `web.docs.dirs` is one rule for the web view and `texts sync` alike: a file below one of them by its path, one of

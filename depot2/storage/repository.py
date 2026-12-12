@@ -19,6 +19,7 @@ from .texts import (
     RESULT_KIND,
     ROUND_KIND,
     TOPIC_KIND,
+    has_extension,
 )
 
 DATABASE = "depot.sqlite3"
@@ -136,13 +137,18 @@ def depot_text(key):
     if not all(_plain(p) for p in parts):
         return None
     top = parts[0]
-    if top in ("rounds", "reflections") and len(parts) >= 3 and key.endswith(".md") and "raw" not in parts[2:-1]:
+    if (
+        top in ("rounds", "reflections")
+        and len(parts) >= 3
+        and has_extension(key, (".md",))
+        and "raw" not in parts[2:-1]
+    ):
         return (ROUND_KIND if top == "rounds" else REFLECTION_KIND), parts[1]
     if top == "characters" and len(parts) == 3 and parts[2] in CHARACTER_TEXTS:
         return CHARACTER_KIND, parts[1]
     if top == RESOLUTION_DIR and len(parts) == 2 and RE_RESOLUTION.match(parts[1]):
         return RESOLUTION_KIND, parts[1]
-    if top == TOPIC_DIR and len(parts) == 2 and key.endswith(".md"):
+    if top == TOPIC_DIR and len(parts) == 2 and has_extension(key, (".md",)):
         return TOPIC_KIND, None
     if top == RESULT_DIR and len(parts) == 3:
         return RESULT_KIND, parts[1]

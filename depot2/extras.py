@@ -98,6 +98,21 @@ class Orders(EventLog):
         ]
 
 
+def result_shown(state, result):
+    """An order's result as `order done`, `orders` and a round's bundle name it: a text (`order done` keeps it in the
+    database, no file: its record keeps the key) by its key and the command that shows it; a file copied to the
+    results folder by its path. Told by the database alone, no disk look.
+    """
+    from . import briefs
+    from .storage.texts import key_of
+
+    tx = briefs.texts(state)
+    key = key_of(state.root, result)
+    if tx is None or tx.head(key) is None:
+        return result
+    return t("orders.result_text", text=key, cmd=i18n.command("texts show " + key))
+
+
 # --- the brainstorm --------------------------------------------------------------------------
 
 

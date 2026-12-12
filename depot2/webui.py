@@ -428,10 +428,19 @@ def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
     ):
         return None
     parts = rel.split("/")
-    if any(x in ("", ".", "..") for x in parts) or not rel.endswith(SERVED_EXTENSION):
-        return None
+    if any(x in ("", ".", "..") for x in parts):
+        return None  # the extension: served_md's (textsrc.document), the one check
     joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)  # its text: textsrc.stored (key_of)
     return joined if served_md(joined, dirs, base, extensions) else None
+
+
+def not_served(key, path, extensions):
+    """The words of a path the web view does not serve (`key`: a brief's or a file's): texts.extensions that leave the
+    Markdown out are named as the reason (the Rules tab's words), else the rule of what it serves.
+    """
+    none = not textsrc.served_extensions(extensions)
+    why = i18n.t("rules.not_walked", ext=SERVED_EXTENSION) if none else i18n.t("webui.served_rule")
+    return i18n.t(key, path=path, why=why)
 
 
 def cut_md(data):
@@ -828,7 +837,7 @@ class Server(http.server.ThreadingHTTPServer):
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
         born = source_of(path, h) is None  # a text born in the depot (a topic, a report, a result): no file to guard
         if not born and served_md(path, self.read_dirs, self.docs_base, settings(cfg)[1]) is None:  # by its path
-            raise NotFound(i18n.t("webui.brief_not_served", path=path))
+            raise NotFound(not_served("webui.brief_not_served", path, settings(cfg)[1]))
         if text is None:
             raise NotFound(textsrc.not_imported(path, settings(cfg)[0]))
         shown, cut = cut_md(text.encode("utf-8"))
@@ -855,7 +864,7 @@ class Server(http.server.ThreadingHTTPServer):
         cfg = self.cfg()
         path = url_doc(rel, self.read_dirs, self.doc_base, settings(cfg)[1])
         if path is None:
-            raise NotFound(i18n.t("webui.file_not_served", path=rel))
+            raise NotFound(not_served("webui.file_not_served", rel, settings(cfg)[1]))
         body = textsrc.stored(self.state, cfg, path)
         if body is None:
             raise NotFound(textsrc.not_imported(key_of(self.state.root, path), settings(cfg)[0]))

@@ -9,9 +9,10 @@ import unittest
 from helpers import BALLOT, TempState, slurp
 from test_round import Died, FakeRunner, ans
 
-from depot2 import characters, extras, schema
+from depot2 import characters, extras, i18n, schema
 from depot2 import cli as team
 from depot2.executors import CallFailed, FatalError
+from depot2.i18n import t
 from depot2.ledger import Ledger, LedgerError
 from depot2.reflect import changes_since
 from depot2.round import RoundAborted, run_round
@@ -461,10 +462,15 @@ class OrdersTest(Base):
             f.write('{"p90": 6.2}\n')
         rc, out, err = self.team("order", "done", "ord-0001", "--result", res)
         self.assertEqual(rc, 0, err)
-        printed = out.strip().split(": ", 1)[1]
-        self.assertEqual(printed, os.path.join(self.t.dir, "orders", "ord-0001", "run.json"))
-        self.assertFalse(os.path.exists(os.path.dirname(printed)))  # a text alone: no folder made for it
-        for word in (printed, "orders/ord-0001/run.json"):
+        key = "orders/ord-0001/run.json"
+        cmd = i18n.command("texts show " + key)  # a text, no file: it says so, never a path that is not there
+        self.assertEqual(
+            out.strip(), t("cli.order_done", id="ord-0001", files=t("orders.result_text", text=key, cmd=cmd))
+        )
+        self.assertEqual(extras.Orders(self.t.state).get("ord-0001")["results"], [key])  # the record keeps the key
+        path = os.path.join(self.t.dir, "orders", "ord-0001", "run.json")
+        self.assertFalse(os.path.exists(os.path.dirname(path)))  # a text alone: no folder made for it
+        for word in (path, key):
             rc, said, err = self.team("texts", "show", word)
             self.assertEqual((rc, said), (0, '{"p90": 6.2}\n'), err)
         head = self.t.state.texts.head("orders/ord-0001/run.json")
@@ -527,7 +533,9 @@ class OrdersTest(Base):
         self.assertIn("## Результаты заказов (замеры и прогоны)", bundle)
         self.assertIn("### ord-0001: Строитель, раунд {}".format(r["id"]), bundle)
         self.assertIn("- прогноз автора до прогона: 6 мс", bundle)
-        self.assertIn(f"- результат: {dest}", bundle)
+        shown = t("orders.result_text", text=dest, cmd=i18n.command("texts show " + dest))
+        self.assertIn(t("round.order_result", text=shown), bundle)  # a text: by the command that shows it
+        self.assertIn(t("round.order_result", text=shot), bundle)  # a file: by its path
         self.assertIn("- результаты в пакете этого раунда: ord-0001, ord-0002, ord-0003.", r2_["report"])
         r3, _ = self.play({})
         self.assertNotIn("Результаты заказов", slurp(os.path.join(r3["dir"], "bundle.md")))

@@ -15,6 +15,7 @@ from test_agents_queue import RUN, QueueBase
 from test_board import GateBase
 
 from depot2 import briefs, gates, migrate
+from depot2.i18n import t
 from depot2.stack import Stack
 from depot2.storage.search import search
 from depot2.storage.texts import STEP_TEXTS, Texts
@@ -342,7 +343,7 @@ class RefusedTest(QueueBase):
         self.ok("agents", "attach", aid, RUN)
         out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
         self.assertIn("версия 1", out)  # the last version stays
-        self.assertIn("Его файл теперь не текст", out)  # and the line says so
+        self.assertIn(t("agents.brief_refused", why=t("texts.not_utf8", where=self.brief)), out)  # the line says so
         rewrite(self.brief, BRIEF_TEXT)
         os.chmod(self.brief, 0)
         if os.access(self.brief, os.R_OK):
@@ -350,6 +351,7 @@ class RefusedTest(QueueBase):
         version, refused = briefs.version_of(self.t.state, self.t.cfg, self.brief, "test")  # no PermissionError out
         self.assertEqual(version, 1)
         self.assertIn("Permission", refused)
+        self.assertNotIn("не текст", t("agents.brief_refused", why=refused))  # unreadable: never called no text
 
     def ok(self, *argv):
         rc, out, err = self.team(*argv)
