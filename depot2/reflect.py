@@ -51,49 +51,48 @@ def mark_reflected(state, cid):
 OUTCOME = i18n.Labels("reflect.outcome", ("moved", "burn", "refund"))
 
 
-def owner_facts(owner, dec):
+def owner_lines(owner, dec):
+    """The owner's acts about a character as (ts, line), oldest first: ledger actions and decisions on one time line."""
     lines = []
     for e in owner:
         where = " ".join(x for x in (e.get("round"), e.get("point")) if x)
         common = {"date": e["ts"][:10], "where": (f" ({where})") if where else "", "reason": e.get("reason") or ""}
         if e["type"] == "forfeit":
-            lines.append(t("reflect.forfeit", stake=int(e.get("stake", 0)), **common))
-            continue
-        if e["type"] == "fine":
+            line = t("reflect.forfeit", stake=int(e.get("stake", 0)), **common)
+        elif e["type"] == "fine":
             if -e["amount"] == e.get("asked", -e["amount"]):
-                lines.append(t("reflect.fine", amount=int(e["amount"]), **common))
+                line = t("reflect.fine", amount=int(e["amount"]), **common)
             else:
-                lines.append(t("reflect.fine_part", amount=int(e["amount"]), asked=int(e["asked"]), **common))
-            continue
-        if e["type"] == "order_settle":
-            lines.append(
-                t(
-                    "reflect.settle",
-                    order=e.get("order"),
-                    outcome=OUTCOME.get(e.get("outcome"), e.get("outcome")),
-                    amount="%+d" % e["amount"],  # noqa: UP031
-                    **common,
-                )
+                line = t("reflect.fine_part", amount=int(e["amount"]), asked=int(e["asked"]), **common)
+        elif e["type"] == "order_settle":
+            line = t(
+                "reflect.settle",
+                order=e.get("order"),
+                outcome=OUTCOME.get(e.get("outcome"), e.get("outcome")),
+                amount="%+d" % e["amount"],  # noqa: UP031
+                **common,
             )
-            continue
-        lines.append(
-            t(
+        else:
+            line = t(
                 "reflect.payout" if e["type"] == "payout" else "reflect.refund",
                 amount="%+d" % e["amount"],  # noqa: UP031
                 **common,
             )
-        )
+        lines.append((e["ts"], line))
     for d in dec:
         where = " ".join(x for x in (d.get("round"), d.get("point")) if x)
-        lines.append(
-            t(
-                "reflect.decision_all" if d["character"] == "all" else "reflect.decision",
-                date=d["ts"][:10],
-                where=(f" ({where})") if where else "",
-                text=d["text"],
-            )
+        line = t(
+            "reflect.decision_all" if d["character"] == "all" else "reflect.decision",
+            date=d["ts"][:10],
+            where=(f" ({where})") if where else "",
+            text=d["text"],
         )
-    return "\n".join(lines) or t("prompts.none")
+        lines.append((d["ts"], line))
+    return sorted(lines, key=lambda x: to_utc(x[0]))  # stable: a ledger action before a decision of the same second
+
+
+def owner_facts(owner, dec):
+    return "\n".join(line for _, line in owner_lines(owner, dec)) or t("prompts.none")
 
 
 VOTE = i18n.Labels("reflect.vote", ("yes", "no"))
@@ -116,11 +115,11 @@ def _order(o, stage):
     return t("reflect.order", stage=stage, **{k: o.get(k, "") for k in extras.ORDER_FIELDS})
 
 
-def own_round(rj, rdir, state, cid, genders):
+def own_round(rj, rdir, state, cid, gender_of):
     """Everything this character said in one round, whole, and nothing anybody else said but the rebuttals aimed
     at it: its answer of every pass (positions with stakes and comments, main point, verdict, new points, brainstorm
-    proposal and votes, orders, lock) and its rebuttals. No clip here: the one bound is facts_max_chars on the whole
-    block (facts_text).
+    proposal and votes, orders, lock) and its rebuttals. No clip here: a round goes into the facts whole or not at
+    all (facts_text). gender_of: {cid: gender}.
     """
     points = rj.get("points") or []
     a1, a2, a3 = (_said(state, rdir, cid, s) for s in ("r1", "r2", "r3"))
@@ -150,10 +149,12 @@ def own_round(rj, rdir, state, cid, genders):
     if a2.get("order"):
         lines.append(_order(a2["order"], 2))
     for rb in rj.get("rebuttals") or []:
-        if rb.get("from") == cid:
-            key, other, g = "reflect.rebuttal_from", rb.get("to"), genders.get(cid)
+        if rb.get("from") == cid and rb.get("to") == cid:
+            key, other, g = "reflect.rebuttal_self", cid, gender_of.get(cid)
+        elif rb.get("from") == cid:
+            key, other, g = "reflect.rebuttal_from", rb.get("to"), gender_of.get(cid)
         elif rb.get("to") == cid:
-            key, other, g = "reflect.rebuttal_to", rb.get("from"), genders.get(rb.get("from"))
+            key, other, g = "reflect.rebuttal_to", rb.get("from"), gender_of.get(rb.get("from"))
         else:
             continue
         lines.append(t(key, gender=g, name=characters.name(other), point=rb.get("point", ""), text=rb.get("text", "")))
@@ -187,28 +188,44 @@ def rounds_since(state, cid, since_iso):
 
 
 def facts_text(state, cid, owner, dec, cap):
-    """The owner's acts, the character's rounds, its open stakes. Over cap, whole rounds give way, the oldest
-    first; the newest rounds and the open stakes stay. Only when no round is left and the text is still over cap
-    is it cut at its end.
+    """The owner's acts, the character's rounds, its open stakes. One rule gives them room, in this order:
+    1. the newest round, whole, even over cap; the open stakes always (a short line each);
+    2. older rounds, newest first, each whole while the text stays within cap; the first that does not fit goes, and
+       every older one with it (a line counts them);
+    3. the owner's acts get what is left, newest first, each line whole; those left out are named in one line.
+    Nothing is cut inside a round or an act.
     """
-    p = Persona(state, cid)
-    led = Ledger(state)
-    open_st = led.open_stakes(cid=cid)
-    head = [t("reflect.facts_owner"), owner_facts(owner, dec), "", t("reflect.facts_rounds")]
-    tail = [
-        "",
-        t("reflect.facts_stakes"),
+    open_st = Ledger(state).open_stakes(cid=cid)
+    stakes = [
         "\n".join("- %s %s: %d" % (e.get("round"), e.get("point"), -e["amount"]) for e in open_st)  # noqa: UP031
-        or t("prompts.none"),
+        or t("prompts.none")
     ]
-    rounds = rounds_since(state, cid, p.meta().get("reflected_at"))
-    for left_out in range(len(rounds) + 1):
-        kept = rounds[left_out:]
-        note = [t("reflect.rounds_left_out", n=left_out)] if left_out else []
-        text = "\n".join(head + note + (kept or [t("prompts.none")]) + tail)
-        if len(text) <= cap:
-            return text
-    return text[:cap].rstrip() + "\n" + t("bundle.cut_mark")
+    rounds = rounds_since(state, cid, Persona(state, cid).meta().get("reflected_at"))
+    acts = owner_lines(owner, dec)
+
+    def text(n_rounds, n_acts):
+        left_r, left_a = len(rounds) - n_rounds, acts[: len(acts) - n_acts]
+        own = [line for _, line in acts[len(left_a) :]]
+        if left_a:
+            note = t("reflect.owner_left_out", n=len(left_a), first=left_a[0][0][:10], last=left_a[-1][0][:10])
+            own.insert(0, note)
+        said = rounds[left_r:]
+        if left_r:
+            said.insert(0, t("reflect.rounds_left_out", n=left_r))
+        return "\n".join(
+            [t("reflect.facts_owner"), "\n".join(own) or t("prompts.none"), "", t("reflect.facts_rounds")]
+            + (said or [t("prompts.none")])
+            + ["", t("reflect.facts_stakes")]
+            + stakes
+        )
+
+    n_rounds = min(1, len(rounds))
+    while n_rounds < len(rounds) and len(text(n_rounds + 1, 0)) <= cap:
+        n_rounds += 1
+    n_acts = 0
+    while n_acts < len(acts) and len(text(n_rounds, n_acts + 1)) <= cap:
+        n_acts += 1
+    return text(n_rounds, n_acts)
 
 
 def run_portrait_calls(state, cfg, jobs, label, out=print, runner=None, dry_run=False, source="reflect"):

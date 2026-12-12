@@ -81,7 +81,12 @@ DEFAULTS = {
         "budget_mtok": 0.28,
         "timeout_s": 900,
         "portrait_max_chars": 3000,
-        "facts_max_chars": 12000,  # the one bound on a reflection's facts: over it, whole rounds give way, oldest first
+        # The one bound on a reflection's facts (reflect.facts_text): the newest round goes in whole even over it;
+        # older rounds, then the owner's acts, fill up to it, newest first, each whole or not at all. A character that
+        # comments on a dozen points in both passes at round.comment_max_chars, with its rebuttals and orders, says
+        # some 15000 characters in one round; 40000 (about ten thousand tokens) holds the newest two such rounds and
+        # leaves the rest for the owner's latest acts.
+        "facts_max_chars": 40000,
         "summary_en_max_chars": 1500,
     },
     "round": {

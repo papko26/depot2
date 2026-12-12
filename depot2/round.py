@@ -849,11 +849,8 @@ def _run_round(state, cfg, kind, input_path, contexts, since, dry_run, runner, o
                 cut = trim_to(finals[cid], bal, point_ids, free_max)
                 if cut:
                     trims.setdefault(cid, []).extend(cut)
-                for rb in a2.get("rebuttals") or []:
-                    if rb["to"] != cid:
-                        rebuttals.append(
-                            {"from": cid, "to": rb["to"], "point": rb["point"], "text": rb["text"].strip()}
-                        )
+                for rb in a2.get("rebuttals") or []:  # one to itself too: the schema lets it, so it is said
+                    rebuttals.append({"from": cid, "to": rb["to"], "point": rb["point"], "text": rb["text"].strip()})
     except FatalError as e:
         rec.update(status="aborted", reason=str(e), finished=now_iso(), points=points, quarantined=quarantined)
         if holder.get("brainstorm"):  # the brainstorm died: its fee comes back, the one exception

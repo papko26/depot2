@@ -30,6 +30,19 @@ def full(tag, sch):
     return tag.ljust(sch["maxLength"], "x")
 
 
+def owner_acts(n, size):
+    """n owner decisions for everyone, one a day from 2030-02-01, oldest first; act-NNN starts each text."""
+    return [
+        {
+            "character": "all",
+            "seq": i + 1,
+            "ts": f"2030-02-{i + 1:02d}T10:00:00+00:00",
+            "text": f"act-{i:03d} " + "x" * size,
+        }
+        for i in range(n)
+    ]
+
+
 class FakeRunner:
     """Answers per (character, stage); records what the ledger said at each call. turns: the tool
     turns each (character, stage) reports having used (default 0).
@@ -303,6 +316,79 @@ class RoundTest(unittest.TestCase):
         self.assertNotIn("### 2030-01-01-discuss\n", text)  # the oldest gave way, not the first by id
         for rid in list(made)[2:]:  # the note about the left-out rounds costs room, so the next may go too
             self.assertIn("### %s\n" % rid, text)  # noqa: UP031
+
+    def play_mains(self, *tags):
+        """One round per tag, oldest first, each with the builder's main point as long as the schema lets it."""
+        main = schema.round1("ballot", ["B49", "B50"], self.t.cfg)["properties"]["main_point"]
+        mains = [full(tag, main) for tag in tags]
+        for text in mains:
+            self.play({("builder", "r1"): ans([("B49", "agree", 1, "")], main=text)})
+        return mains, round_ids(self.t.state)
+
+    def test_reflection_facts_newest_round_whole_when_the_owner_acts_are_over_the_bound(self):
+        (new,), (rid,) = self.play_mains("new-main")
+        st = self.t.state
+        dec = owner_acts(25, 600)  # far over the room left below
+        payout = {"type": "payout", "character": "builder", "seq": 1, "amount": 3, "reason": "payout-newest"}
+        payout["ts"] = "2030-03-01T10:00:00+00:00"  # the newest act, in the ledger: one time line with the decisions
+        cap = len(facts_text(st, "builder", [], [], 10**6)) + 2000
+        text = facts_text(st, "builder", [payout], dec, cap)
+        self.assertIn(new, text)  # the newest round, whole
+        self.assertIn(f"### {rid}\n", text)
+        self.assertLessEqual(len(text), cap)
+        self.assertIn("payout-newest", text)
+        kept = [i for i in range(25) if f"act-{i:03d} " in text]
+        self.assertTrue(kept)
+        self.assertEqual(kept, list(range(25 - len(kept), 25)))  # the newest acts, the oldest gave way
+        left = 25 - len(kept)
+        self.assertIn(t("reflect.owner_left_out", n=left, first="2030-02-01", last=f"2030-02-{left:02d}"), text)
+        self.assertNotIn(t("bundle.cut_mark"), text)
+
+    def test_reflection_facts_newest_round_over_the_bound_stays_whole_the_rest_goes(self):
+        (old, new), rids = self.play_mains("old-main", "new-main")
+        text = facts_text(self.t.state, "builder", [], owner_acts(3, 50), 100)
+        self.assertGreater(len(text), 100)
+        self.assertIn(new, text)
+        self.assertIn(f"### {rids[1]}\n", text)
+        self.assertNotIn(old, text)
+        self.assertIn(t("reflect.rounds_left_out", n=1), text)
+        self.assertIn(t("reflect.owner_left_out", n=3, first="2030-02-01", last="2030-02-03"), text)
+        self.assertNotIn("act-", text)
+        self.assertIn(t("reflect.facts_stakes"), text)  # the open stakes stay
+        self.assertNotIn(t("bundle.cut_mark"), text)
+
+    def test_reflection_facts_old_rounds_go_before_new_and_owner_acts_before_rounds(self):
+        mains, rids = self.play_mains("main-0", "main-1", "main-2")
+        st = self.t.state
+        dec = owner_acts(5, 20)
+        whole = facts_text(st, "builder", [], dec, 10**6)
+        self.assertTrue(all(m in whole for m in mains) and "act-000 " in whole)
+        text = facts_text(st, "builder", [], dec, len(whole) - 1)  # one char over: an owner act goes, no round
+        self.assertTrue(all(m in text for m in mains))
+        kept = [i for i in range(5) if f"act-{i:03d} " in text]
+        left = 5 - len(kept)  # the line naming the left-out acts costs room, so the next may go too
+        self.assertEqual(kept, list(range(left, 5)))
+        self.assertTrue(0 < left < 5)
+        self.assertIn(t("reflect.owner_left_out", n=left, first="2030-02-01", last=f"2030-02-{left:02d}"), text)
+        cap = len(facts_text(st, "builder", [], [], 10**6)) - 1  # the rounds alone are one char over
+        text = facts_text(st, "builder", [], dec, cap)
+        self.assertLessEqual(len(text), cap)
+        self.assertNotIn(mains[0], text)  # the oldest round gave way, whole
+        self.assertNotIn(f"### {rids[0]}\n", text)
+        self.assertTrue(mains[1] in text and mains[2] in text)
+        self.assertIn(t("reflect.rounds_left_out", n=1), text)
+
+    def test_reflection_keeps_a_rebuttal_to_itself(self):
+        self.play(
+            {
+                ("builder", "r1"): ans([("B49", "agree", 1, "")]),
+                ("builder", "r2"): {"points": [], "rebuttals": [{"to": "builder", "point": "B49", "text": "self-rb"}]},
+            }
+        )
+        rj = self.t.state.load(os.path.join(self.t.state.rounds_dir(), round_ids(self.t.state)[-1], "round.json"))
+        self.assertEqual(rj["rebuttals"], [{"from": "builder", "to": "builder", "point": "B49", "text": "self-rb"}])
+        b = "\n".join(rounds_since(self.t.state, "builder", None))
+        self.assertIn(t("reflect.rebuttal_self", gender="m", point="B49", text="self-rb"), b)
 
     def test_round1_system_prompt_is_shared(self):
         r, runner = self.play({})

@@ -4333,9 +4333,13 @@ MESSAGES = {
         "## Your answers in the rounds since your last reflection (all you said, whole, and the objections to you)"
     ),
     "reflect.rounds_left_out": "(the {n} oldest round(s) left out: the facts were over reflect.facts_max_chars)",
+    "reflect.owner_left_out": (
+        "(the {n} older owner act(s), {first} to {last}, left out: the facts were over reflect.facts_max_chars)"
+    ),
     "reflect.main_point": "- Your main point: {text}",
     "reflect.rebuttal_from": "- You objected to {name} on {point}: {text}",
     "reflect.rebuttal_to": "- {name} objected to you on {point}: {text}",
+    "reflect.rebuttal_self": "- You objected to yourself on {point}: {text}",
     "reflect.verdict": "- Your verdict: {verdict}",
     "reflect.proposal": "- Your new point {id} «{title}» (stake {stake}): {question}",
     "reflect.bs_proposal": "- Your brainstorm proposal «{topic}»: {why}",

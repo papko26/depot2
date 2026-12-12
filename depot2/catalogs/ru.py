@@ -4241,6 +4241,9 @@ MESSAGES = {
     "reflect.facts_owner": "## Что сделал владелец с твоей прошлой рефлексии",
     "reflect.facts_rounds": "## Твои ответы в раундах с прошлой рефлексии (все твои слова целиком и возражения тебе)",
     "reflect.rounds_left_out": "(не вошли старейшие раунды: {n}; факты длиннее reflect.facts_max_chars)",
+    "reflect.owner_left_out": (
+        "(не вошли более старые действия владельца: {n}, с {first} по {last}; факты длиннее reflect.facts_max_chars)"
+    ),
     "reflect.main_point": "- Твоя главная мысль: {text}",
     "reflect.rebuttal_from": {
         "m": "- Ты возразил {name} по {point}: {text}",
@@ -4249,6 +4252,10 @@ MESSAGES = {
     "reflect.rebuttal_to": {
         "m": "- {name} возразил тебе по {point}: {text}",
         "f": "- {name} возразила тебе по {point}: {text}",
+    },
+    "reflect.rebuttal_self": {
+        "m": "- Ты возразил себе по {point}: {text}",
+        "f": "- Ты возразила себе по {point}: {text}",
     },
     "reflect.verdict": "- Твой вердикт: {verdict}",
     "reflect.proposal": "- Твой новый пункт {id} «{title}» (ставка {stake}): {question}",
