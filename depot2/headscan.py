@@ -1,5 +1,5 @@
-"""The depot's own private scan of a car's PR head at the stage «check» (checks.py): under its rule the DoD's item `scan`
-counts this scan's verdict, not the words `stack post --scan` hands in.
+"""The depot's own private scan of a car's PR head at the stage «check» (checks.py): under its rule the DoD's item
+`scan` counts this scan's verdict, not the words `stack post --scan` hands in.
 
 - The rule (`rule`): the checker's (checks.under_rule: `gates.principles_by: check`, the day `gates.principles_since`)
   — the stage «check» holds both of its independent checks —, `scan` among the DoD's items, and a project's scan that
@@ -10,10 +10,10 @@ counts this scan's verdict, not the words `stack post --scan` hands in.
   it. The views read the record only: no GitHub, no scan.
 - What: the tree of the PR's head where the PR is open (marks.pr_view: the project's repo or one of `pr_repos`), as
   GitHub archives it (`gh api repos/R/tarball/SHA`, the rule of `git archive`), unpacked into a throwaway folder that
-  is removed after the scan. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), run by one rule of the call
-  (merge.run_scan). Its last line exactly CLEAN: clean; a last line that starts with `gates.scan_dirty`: dirty (with
-  none set: any other last line with exit 0 or 1); any other end (a scan that failed, the time out, no scan, no
-  tree): an error.
+  is removed after the scan. The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once
+  (`command`), run by one rule of the call (`run_scan`). Its last line exactly CLEAN: clean; a last line that starts
+  with `gates.scan_dirty`: dirty (with none set: any other last line with exit 0 or 1); any other end (a scan that
+  failed, the time out, no scan, no tree): an error.
 - What it records on the car (its `scan`, a history row): the verdict, the exit code or why it could not run, the PR,
   its head and own changes, when, by which command and gate. Never what the scan found: the depot's records go into
   the backup's export, and a finding there would stop the backup's own scan; the user gets the verdict and a command
@@ -61,19 +61,27 @@ def scan_dirty(cfg):
 
 
 def scan_timeout_s(cfg):
-    return int((cfg.get("gates") or {}).get("scan_timeout_s") or SCAN_TIMEOUT_S)
+    """Whole seconds (config.check refuses any other), never floored."""
+    return (cfg.get("gates") or {}).get("scan_timeout_s") or SCAN_TIMEOUT_S
+
+
+def command(cfg):
+    """The scan's command as the config names it, {dir} for the folder: `gates.scan` and `gates.scan_args`. The one
+    assembly: the record keeps it (cmd_text), a user's console runs it (look), the depot runs it (run).
+    """
+    return [str((cfg.get("gates") or {}).get("scan") or ""), *(str(x) for x in scan_args(cfg))]
 
 
 def cmd_text(cfg):
-    """The scan's command as the config names it, {dir} for the folder: what the record keeps."""
-    return " ".join(str(x) for x in [cfg["gates"].get("scan") or "", *scan_args(cfg)])
+    """The command as the record keeps it."""
+    return " ".join(command(cfg))
 
 
 def look(cfg, repo, head):
     """The command that shows a user the findings in a console: the head's tree into a throwaway folder, the scan."""
     words = []
-    for x in [cfg["gates"].get("scan") or "", *scan_args(cfg)]:
-        x = os.path.expanduser(str(x))
+    for x in command(cfg):
+        x = os.path.expanduser(x)
         words.append('"$d"'.join(shlex.quote(p) if p else "" for p in x.split("{dir}")))
     return LOOK.format(repo=repo, head=head, scan=" ".join(words))
 
@@ -82,7 +90,9 @@ def look(cfg, repo, head):
 
 
 def unpack(tgz, dest):
-    """GitHub's tarball into dest, its top folder (owner-name-sha) taken away: only folders and files, each inside dest."""
+    """GitHub's tarball into dest, its top folder (owner-name-sha) taken away: only folders and files, each inside
+    dest.
+    """
     root = os.path.realpath(dest)
     with tarfile.open(tgz, "r:gz") as tar:
         for m in tar:
@@ -99,6 +109,30 @@ def unpack(tgz, dest):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with src, open(path, "wb") as f:
                     shutil.copyfileobj(src, f)
+
+
+def run_scan(sh, cmd, timeout, dirty_word=None, **subs):
+    """The private scan, one rule of the call (the depot's scan of a PR's head at the stage «check»): cmd — the scan
+    and its args (`command`), {name} substituted (merge.argv_of) — run at a low priority from the temp folder.
+    → (verdict, argv, exit code): "clean" (its last line exactly CLEAN, push.is_clean), "dirty" (it found something:
+    its last line starts with `dirty_word`, gates.scan_dirty; with none set, any other last line with exit 0 or 1,
+    DIRTY_CODES), "unsaid" (it ended with neither: it failed, an error), "missing" (no executable file), "timeout".
+    Its lines never come back: they name private things.
+    """
+    from .backup import _nice
+    from .merge import argv_of
+    from .push import is_clean, last_line
+
+    argv = argv_of(cmd, **subs)
+    if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
+        return "missing", argv, None
+    code, out, _ = sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=timeout)
+    if code is None:
+        return "timeout", argv, None
+    if is_clean(out):
+        return "clean", argv, code
+    said = code in DIRTY_CODES if dirty_word is None else last_line(out).startswith(dirty_word)
+    return ("dirty" if said else "unsaid"), argv, code
 
 
 def fetch(rider, repo, head, dest, timeout):
@@ -130,7 +164,7 @@ def run(state, cfg, pr, now, by):
     """The scan of PR N's head (now: {repo, head, changes}) → the record (`scan` on the car): the verdict and how it
     came, never the scan's lines.
     """
-    from .merge import Rider, run_scan
+    from .merge import Rider
 
     g = cfg["gates"]
     rec = {
@@ -159,7 +193,7 @@ def run(state, cfg, pr, now, by):
         if error is not None:
             return dict(rec, why="fetch", error=error)
         word = scan_dirty(cfg)
-        verdict, _argv, code = run_scan(rider.sh, [g["scan"], *scan_args(cfg)], timeout, dirty_word=word, dir=tree)
+        verdict, _argv, code = run_scan(rider.sh, command(cfg), timeout, dirty_word=word, dir=tree)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     if verdict in ("missing", "timeout"):

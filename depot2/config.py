@@ -16,7 +16,9 @@ from .i18n import t
 
 DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 
-SCAN_TIMEOUT_S = 1800  # gates.scan_timeout_s: how long the depot's scan of a PR's head may run, seconds
+# how long a private scan may run, whole seconds: the depot's of a PR's head (gates.scan_timeout_s), the backup's before
+# its push (backup.git.scan_timeout_s)
+SCAN_TIMEOUT_S = 1800
 SCAN_ARGS = ("{dir}",)  # gates.scan_args by default: the scan's args, {dir} the head's tree (DEFAULTS and its readers)
 DEFAULTS = {
     "storage": {"backend": "sqlite", "path": None, "url": None, "token_env": "DEPOT2_DB_AUTH_TOKEN", "timeout_s": 10.0},
@@ -208,7 +210,7 @@ DEFAULTS = {
             "scan": None,
             "scan_pushed_args": ["{dir}"],
             "scan_args": ["{state}"],
-            "scan_timeout_s": 1800,
+            "scan_timeout_s": SCAN_TIMEOUT_S,
             "quarantine": "~/.local/state/depot2/quarantine",
         },
         "remote": None,  # the cloud remote in rclone.conf (its root), e.g. "mycloud:"
@@ -417,11 +419,7 @@ def parse_set(items):
             val = json.loads(raw)
         except ValueError:
             val = raw
-        node = over
-        parts = key.split(".")
-        for p in parts[:-1]:
-            node = node.setdefault(p, {})
-        node[parts[-1]] = val
+        _put(over, key, val)
     return over
 
 
@@ -444,6 +442,7 @@ def _pop(over, key):
 
 
 def _put(over, key, val):
+    """The dotted key's value (`gates.scan`: over["gates"]["scan"]), its dicts made on the way: the one walk."""
     parts = key.split(".")
     node = over
     for p in parts[:-1]:
@@ -626,8 +625,8 @@ def check(cfg):
     gscan = cfg["gates"].get("scan")
     if gscan not in (None, False) and (not isinstance(gscan, str) or not gscan):
         raise ValueError(t("config.gates_scan"))
-    gst = cfg["gates"].get("scan_timeout_s", 1800)
-    if isinstance(gst, bool) or not isinstance(gst, (int, float)) or gst <= 0:
+    gst = cfg["gates"].get("scan_timeout_s", SCAN_TIMEOUT_S)
+    if isinstance(gst, bool) or not isinstance(gst, int) or gst < 1:  # whole seconds: 0.5 is refused, never floored
         raise ValueError(t("config.gates_scan_timeout"))
     gsd = cfg["gates"].get("scan_dirty")
     if gsd is not None and (not isinstance(gsd, str) or not gsd.strip() or "\n" in gsd):

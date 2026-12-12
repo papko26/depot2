@@ -2,8 +2,8 @@
 
 The trial of the PR after the one riding is `<merge.trial_prefix><PR>` = that PR's head with the riding one's head
 merged in, by the same merge as every sync, in a throwaway worktree; pushed (no scan of its own: the private
-scan of a PR is the stage «check»'s, headscan.py), so CI runs on it early. The next trial is on top of that one, merge.presync_depth deep. A PR's own branch never gets
-another PR's commits before that PR is merged.
+scan of a PR is the stage «check»'s, headscan.py), so CI runs on it early. The next trial is on top of that one,
+merge.presync_depth deep. A PR's own branch never gets another PR's commits before that PR is merged.
 
 The one riding has a trial too (own_trial): one rule, a PR merges only when the full run of its tree is green. At its
 CI step, once its own CI is green, its head (synced with main) is its tree; the trial built while the one ahead rode

@@ -1922,8 +1922,11 @@ MESSAGES = {
         "merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)"
     ),
     "config.gates_scan": "gates.scan must be a command's path, null (not set: the gate holds) or false (no depot's scan)",
-    "config.gates_scan_dirty": "gates.scan_dirty must be one line of text (the scan's last line starts with it when it found something) or null",
-    "config.gates_scan_timeout": "gates.scan_timeout_s must be a number of seconds above 0",
+    "config.gates_scan_dirty": (
+        "gates.scan_dirty must be one line of text (the scan's last line starts with it when it found something) "
+        "or null"
+    ),
+    "config.gates_scan_timeout": "gates.scan_timeout_s must be a whole number of seconds, 1 or more",
     "config.gates_scan_args": "gates.scan_args must be a list of strings with {{dir}} (the PR head's tree the depot scans)",
     "config.strings": "{name} must be a list of strings",
     "config.merge_auto": "merge.auto must be an object (or null: no rule)",
@@ -3879,7 +3882,8 @@ MESSAGES = {
         "its own CI; now: {now}"
     ),
     "merge.plan_trial": (
-        "  trial: {name} = #{pr} + ({label}), built while {prev} rides (the merge as above, git push {remote} {name}; CI on it); {turn}; now: {now}"
+        "  trial: {name} = #{pr} + ({label}), built while {prev} rides (the merge as above, git push {remote} {name}; "
+        "CI on it); {turn}; now: {now}"
     ),
     "merge.plan_trial_turn": (
         "at its turn it merges only when the full run of its tree is green (this trial's, when the tree is the "

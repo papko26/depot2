@@ -1889,8 +1889,10 @@ MESSAGES = {
     "config.trial_run_lead": "merge.trial_run_lead — true или false (пуш головы с деревом её пробы ждёт, пока прогон пробы начнёт тестировать, или пока он не кончится)",
     "config.trial_lead_step": "merge.trial_lead_step — имя шага задачи CI или null (достаточно идущей задачи)",
     "config.gates_scan": "gates.scan — путь команды, null (не задан: ворота держат) или false (без скана депо)",
-    "config.gates_scan_dirty": "gates.scan_dirty — одна строка текста (с неё начинается последняя строка скана, когда он нашёл) или null",
-    "config.gates_scan_timeout": "gates.scan_timeout_s — число секунд больше 0",
+    "config.gates_scan_dirty": (
+        "gates.scan_dirty — одна строка текста (с неё начинается последняя строка скана, когда он нашёл) или null"
+    ),
+    "config.gates_scan_timeout": "gates.scan_timeout_s — целое число секунд, от 1",
     "config.gates_scan_args": "gates.scan_args — список строк с {{dir}} (дерево головы PR, которое сканирует депо)",
     "config.strings": "{name} должен быть списком строк",
     "config.merge_auto": "merge.auto должен быть объектом (или null — без правила)",
@@ -3811,7 +3813,8 @@ MESSAGES = {
         "полный прогон его дерева там зелёный, вместе с его собственным CI; сейчас: {now}"
     ),
     "merge.plan_trial": (
-        "  проба: {name} = #{pr} + ({label}), строится, пока едет {prev} (мердж как выше, git push {remote} {name}; CI на ней); {turn}; сейчас: {now}"
+        "  проба: {name} = #{pr} + ({label}), строится, пока едет {prev} (мердж как выше, git push {remote} {name}; "
+        "CI на ней); {turn}; сейчас: {now}"
     ),
     "merge.plan_trial_turn": (
         "в свою очередь вливается, только когда полный прогон его дерева зелёный (этой пробы, когда дерево то "

@@ -224,7 +224,9 @@ class FailedScanTest(ScanBase):
 
 class NoPrTest(ScanBase):
     def test_with_no_pr_the_words_do_not_count(self):
-        """Under the checker's rule the `--scan` words never count, with no PR too: nothing to scan, the post refused."""
+        """Under the checker's rule the `--scan` words never count, with no PR too: nothing to scan, the post
+        refused.
+        """
         self.ok("tracks", "add", "--title", "Поиск")
         self.ok("tracks", "car", "add", "tr-0001", "--title", "поиск", "--brief", self.brief)
         self.ok("tracks", "car", "stack", "tr-0001:0", "--start")
@@ -329,6 +331,22 @@ class ConfigTest(ScanBase):
         rc, _, err = self.team("--set", 'gates.scan_args=["--root"]', "board")
         self.assertEqual(rc, 1)
         self.assertIn("gates.scan_args — список строк с {dir}", err)
+
+    def test_the_timeout_is_whole_seconds(self):
+        for bad in ("0.5", "1.5", "0", "true"):
+            rc, _, err = self.team("--set", "gates.scan_timeout_s=" + bad, "board")
+            self.assertEqual(rc, 1, bad)
+            self.assertIn("gates.scan_timeout_s — целое число секунд, от 1", err)
+        self.assertEqual(self.team("--set", "gates.scan_timeout_s=60", "board")[0], 0)
+        self.assertEqual(headscan.scan_timeout_s({"gates": {}}), 1800)
+
+    def test_one_assembly_of_the_command(self):
+        """The record's text, the console's command and the run all take `command`: the scan, then its args."""
+        cfg = {"gates": {"scan": "~/scan", "scan_args": ["--root", "{dir}"]}}
+        self.assertEqual(headscan.command(cfg), ["~/scan", "--root", "{dir}"])
+        self.assertEqual(headscan.cmd_text(cfg), "~/scan --root {dir}")
+        self.assertIn(" && " + os.path.expanduser("~/scan") + ' --root "$d"; rm -rf', headscan.look(cfg, "o/r", HEAD_A))
+        self.assertEqual(headscan.command({"gates": {"scan": "/x/scan"}}), ["/x/scan", "{dir}"])  # config.SCAN_ARGS
 
     def test_the_look_command(self):
         cfg = {"gates": {"scan": "/x/scan it", "scan_args": ["--root={dir}", "--no-git"]}}

@@ -244,8 +244,8 @@ run, the PR, its head and own changes, when, which gate and which command — ne
 records go into its backup, whose own scan would stop on a finding. A dirty scan at the stage *check* sends the car
 back to its build (as a checker's «violated» does); past it the gate holds. The views (`car show`, `tracks car check`,
 the board, the web view) read the record only, beside the checker's marks, and a dirty or failed scan's line ends with
-a command that shows the findings in your console. `gates.scan: false` keeps the words. This is the PR's one private scan: the merge queue and its trials push
-without one.
+a command that shows the findings in your console. `gates.scan: false` keeps the words. This is the PR's one private
+scan: the merge queue and its trials push without one.
 
 **Decisions** (`dec-`) are the owner's decisions, append-only; `depot2 decisions` reads them with their links.
 
