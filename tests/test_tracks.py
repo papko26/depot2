@@ -471,6 +471,46 @@ class ImportTest(TracksBase):
         self.assertEqual(rc, 1)
         self.assertIn("неизвестный ключ status", err)
 
+    def test_every_accepted_key_reaches_the_car(self):
+        """One rule: each key CAR_KEYS accepts is handed on — as `_new_car` takes it, or read by `_import_car` — so
+        none is dropped unseen (a car's `pr_repo` once was).
+        """
+        import inspect
+
+        from depot2.tracks import CAR_KEYS, CAR_KEYS_AS_IS
+
+        self.assertLessEqual(CAR_KEYS_AS_IS, set(inspect.signature(Tracks._new_car).parameters))
+        read_here = {"title", "est_pct", "est_mtok", "brief", "model", "effort", "model_why"}
+        self.assertEqual(CAR_KEYS - CAR_KEYS_AS_IS, read_here)
+        spec = json.loads(json.dumps(self.SPEC))
+        spec["tracks"][0]["cars"][1].update(
+            pr_repo="Example-Org/tool", area="search", model="other-model", effort="low", model_why="a long one"
+        )
+        rc, _, err = self.team("--set", 'pr_repos=["example-org/tool"]', "tracks", "import", self.write(spec))
+        self.assertEqual(rc, 0, err)
+        c = self.tracks().car("tr-0001:1")[1]
+        self.assertEqual(
+            (c["pr"], c["pr_repo"], c["area"], c["model"], c["effort"], c["model_why"]),
+            (189, "example-org/tool", "search", "other-model", "low", "a long one"),
+        )
+
+    def test_a_pr_repo_is_checked_and_never_alone(self):
+        spec = json.loads(json.dumps(self.SPEC))
+        spec["tracks"][0]["cars"][1]["pr_repo"] = "example-org/tool"  # not the project's, not in pr_repos
+        rc, _, err = self.team("tracks", "import", self.write(spec))
+        self.assertEqual(rc, 1)
+        self.assertIn("не репо проекта (repo) и не из pr_repos", err)
+        spec["tracks"][0]["cars"][1].pop("pr")
+        rc, _, err = self.team("--set", 'pr_repos=["example-org/tool"]', "tracks", "import", self.write(spec))
+        self.assertEqual(rc, 1)
+        self.assertIn("трек 'Поиск', вагон '1': pr_repo — только вместе с pr", err)
+        spec["tracks"][0]["cars"][1].pop("pr_repo")
+        spec["tracks"][0]["cars"][1]["model"] = "other-model"  # not the default: only with its reason
+        rc, _, err = self.team("--set", "locomotive.model=opus", "tracks", "import", self.write(spec))
+        self.assertEqual(rc, 1)
+        self.assertIn("не по умолчанию — только с причиной", err)
+        self.assertFalse(self.t.state.path_exists(self.t.state.path("tracks.json")))
+
 
 class ParkCarTest(TracksBase):
     """`stack park` of a car's object: the object leaves the stack, the car waits on its track with its

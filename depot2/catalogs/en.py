@@ -2281,6 +2281,7 @@ MESSAGES = {
     "tracks.import_once": "tracks.json has {n} tracks already: the import is one-off",
     "tracks.import_track": "track {title}",
     "tracks.import_car": "track {title} car {n}",
+    "tracks.import_repo_no_pr": "{where}: pr_repo goes with pr",
     "tracks.import_unknown_stack": "car {n}: unknown stack object {id}",
     "tracks.done_needs_car": (
         "{id} is the object of {ref} ({status}): say what the car becomes: --car merged (its PR landed), --car "

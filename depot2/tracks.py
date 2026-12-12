@@ -91,7 +91,11 @@ CAR_KEYS = {
     "area",
     "model",
     "effort",
+    "model_why",
 }
+# How `tracks import` hands a car's keys on (one rule: every key CAR_KEYS accepts reaches the car, never dropped unseen;
+# test_tracks checks it): these `_new_car` takes as they are; the rest `_import_car` reads its own way.
+CAR_KEYS_AS_IS = CAR_KEYS - {"title", "est_pct", "est_mtok", "brief", "model", "effort", "model_why"}
 
 
 def car_notes(c):
@@ -1752,25 +1756,7 @@ class Tracks:
             for n in it.get("notes") or []:
                 t["notes"].append(n)
             for ci in it.get("cars") or []:
-                _known_keys(ci, CAR_KEYS, i18n.t("tracks.import_car", title=repr(it.get("title")), n=repr(ci.get("n"))))
-                c = self._new_car(
-                    t,
-                    ci["title"],
-                    n=ci.get("n"),
-                    after=ci.get("after") or (),
-                    size=ci.get("size"),
-                    est_mtok=eff.est_from(self.cfg, ci.get("est_pct"), ci.get("est_mtok")),
-                    brief=typed_key(self.state.root, ci["brief"]) if ci.get("brief") else None,  # as a person types it
-                    branch=ci.get("branch"),
-                    pr=ci.get("pr"),
-                    status=ci.get("status", "waiting"),
-                    spent_mtok=ci.get("spent_mtok"),
-                    st=ci.get("st"),
-                    note=ci.get("note"),
-                    by="tracks import",
-                    priority=ci.get("priority"),
-                )
-                t["cars"].append(c)
+                t["cars"].append(self._import_car(t, it, ci))
             self.data["tracks"].append(t)
             made.append(t)
         for t in made:  # every ref, now that all tracks and cars exist
@@ -1790,6 +1776,26 @@ class Tracks:
                 tracks=[t["id"] for t in made],
             )
         return made
+
+    def _import_car(self, t, it, ci):
+        """A car of a `tracks import` JSON: every key CAR_KEYS accepts reaches it — CAR_KEYS_AS_IS as `_new_car` takes
+        them, the estimate, brief and model here (`model_why`: a model or effort other than the default, as `--why`);
+        a `pr_repo` with no `pr` is refused, never dropped.
+        """
+        where = i18n.t("tracks.import_car", title=repr(it.get("title")), n=repr(ci.get("n")))
+        _known_keys(ci, CAR_KEYS, where)
+        if ci.get("pr_repo") and ci.get("pr") is None:
+            raise TrackError(i18n.t("tracks.import_repo_no_pr", where=where))
+        c = self._new_car(
+            t,
+            ci["title"],
+            est_mtok=eff.est_from(self.cfg, ci.get("est_pct"), ci.get("est_mtok")),
+            brief=typed_key(self.state.root, ci["brief"]) if ci.get("brief") else None,  # as a person types it
+            by="tracks import",
+            **{k: ci[k] for k in CAR_KEYS_AS_IS if k in ci},
+        )
+        self._set_model(c, ci.get("model"), ci.get("effort"), ci.get("model_why"), {})
+        return c
 
     # --- the tables ------------------------------------------------------------------------------
 

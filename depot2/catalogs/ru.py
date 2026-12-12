@@ -2242,6 +2242,7 @@ MESSAGES = {
     "tracks.import_once": "в tracks.json уже {n} треков: импорт — разовый",
     "tracks.import_track": "трек {title}",
     "tracks.import_car": "трек {title}, вагон {n}",
+    "tracks.import_repo_no_pr": "{where}: pr_repo — только вместе с pr",
     "tracks.import_unknown_stack": "вагон {n}: неизвестный объект стека {id}",
     "tracks.done_needs_car": (
         "{id} — объект вагона {ref} ({status}): скажите, чем станет вагон: --car merged (его PR влит), --car "
