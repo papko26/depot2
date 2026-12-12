@@ -147,8 +147,6 @@ MESSAGES = {
     ),
     "briefs.imported": "бриф {path}: версия {version}",
     "briefs.same": "бриф {path}: версия {version}, без изменений",
-    "briefs.refused": "бриф: {why}; остаётся последняя версия",
-    "briefs.no_file": "бриф {path}: нет такого файла, ничего не импортировано",
     "texts.too_big": "{where}: {size} байт, больше texts.max_bytes ({max}): остаётся файлом",
     "texts.not_utf8": "{where}: не текст UTF-8: остаётся файлом",
     "texts.nul": "{where}: в нём байт NUL, это не текст: остаётся файлом",
@@ -675,9 +673,7 @@ MESSAGES = {
     ),
     "agents.moved_why": "переставлен к {id}",
     "agents.say_brief": " Бриф: прочитай командой `{cmd}` (версия {version}).",
-    "agents.brief_refused": "{why}: это последняя версия, что была.",
     "agents.brief_none": "Брифа нет в базе ({why}): не продолжай без него, скажи оркестратору.",
-    "agents.rule_refused": "Правило: {why}: это последняя версия, что была.",
     "agents.say_rules": "Правила: прочитай каждое командой {cmds}.",
     "agents.say_next": (
         "Следующий вагон: {ref} «{title}» ({role}).{brief} Когда готов — сдай короткий отчёт по нему; "
@@ -843,7 +839,6 @@ MESSAGES = {
     "cli.agent_brief": "бриф, из базы: `{cmd}` (версия {version})",
     "cli.agent_brief_none": "⚠ бриф: {why}",
     "cli.agent_rule_not": "правило {path} не передано прогону: {why}",
-    "cli.agent_rule_refused": "правило: {why}; передана последняя версия",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, ходов {turns}, потрачено {spent}",
     "cli.agent_stopped": "{id} остановлен ({why}): процесс останавливает оркестратор",
     "cli.agents_settled_none": "сводить нечего: все закончившие прогоны записаны",

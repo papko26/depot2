@@ -41,11 +41,11 @@ def bugs_path(cfg):
     return os.path.expanduser((cfg.get("repair") or {}).get("bugs") or "")
 
 
-def read_bugs(state, cfg, meet=False):
+def read_bugs(state, cfg, meet=False, lines=None):
     """{id: row} of the table of defects (repair.bugs), read from the database (storage/texts.py, kind `bugs`); meet:
     the file is met first the one way (textsrc.read: it enters, or enters again as a new version when it changed; one
-    that is no text now leaves the last version): a command of `repair` does, a report does not open the file. {} when
-    the settings name none or the database holds no text of it.
+    that is no text now leaves the last version, the one phrase that says so appended to `lines`): a command of
+    `repair` does, a report does not open the file. {} when the settings name none or the database holds no text of it.
     """
     from . import textsrc
 
@@ -54,7 +54,11 @@ def read_bugs(state, cfg, meet=False):
     if not path:
         return out
     try:
-        body = textsrc.read(state, cfg, path, textsrc.BUGS_KIND, "repair") if meet else textsrc.stored(state, cfg, path)
+        body = (
+            textsrc.read(state, cfg, path, textsrc.BUGS_KIND, "repair", lines=lines)
+            if meet
+            else textsrc.stored(state, cfg, path)
+        )
     except ValueError:  # a file that is no text and no version kept: no table (repair add says why: not_imported)
         body = None
     if body is None:
@@ -200,7 +204,8 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
     from . import textsrc
     from .storage.texts import key_of, settings
 
-    bugs = read_bugs(state, cfg, meet=True)
+    said: list[str] = []  # the table's file that is no text now: its last version is read, and the lines say so
+    bugs = read_bugs(state, cfg, meet=True, lines=said)
     if bug and bug not in bugs:
         path = bugs_path(cfg)
         if textsrc.stored(state, cfg, path) is not None:
@@ -249,7 +254,7 @@ def add(state, cfg, of, bug=None, title=None, brief=None, why=None, size=None, b
         L.append(t("claims.bugs_md", bug=bug, id=obj["id"]))
     if forced:
         L.append(t("claims.forced", id=obj["id"], why=why, gates=gates.gates_text(forced)))
-    return obj, ref, claim, L
+    return obj, ref, claim, L + said
 
 
 def link(state, cfg, repair, of, why=None, by="repair link", force=False):

@@ -69,14 +69,11 @@ EXPORT_SKIP_KINDS = (FILE_KIND,)  # the kinds `push`'s export into the depot's g
 # Born in the depot first (a file never names them: source_of); then what a record or a setting names by its file (a
 # brief, a rule, the table of defects, the decisions, a document); a round's input, which one command took; last a
 # car's file, which only the walk over its run's folder met (the one kind the git export leaves out).
+# BORN_KINDS: the kinds born in the depot, which only the depot writes (never `texts put --kind`: a file given one
+# would hold the strongest kind with a source).
+BORN_KINDS = (TOPIC_KIND, RESULT_KIND, ROUND_KIND, REFLECTION_KIND, CHARACTER_KIND, RESOLUTION_KIND, ARCHIVE_KIND)
 KINDS = (
-    TOPIC_KIND,
-    RESULT_KIND,
-    ROUND_KIND,
-    REFLECTION_KIND,
-    CHARACTER_KIND,
-    RESOLUTION_KIND,
-    ARCHIVE_KIND,
+    *BORN_KINDS,
     BRIEF_KIND,
     RULE_KIND,
     BUGS_KIND,
@@ -106,15 +103,24 @@ class NotText(ValueError):
 REFUSED = (NotText, OSError)
 
 
-def kind_of(held, given):
-    """The kind of a text a source names as `given` when the database holds it as `held` (None: not yet): the stronger
-    of the two by KINDS, so a weaker source never lowers it — a brief in a run's folder stays a brief when the run
-    closes, one a round takes as its --input too. The one rule of every writer (Texts.write: meet, import_file, sync,
-    `texts put`, a run's folder at its end) and of the sources' listing (textsrc.sources).
+def rank(kind):
+    """A kind's place in KINDS, the strongest 0 (a kind KINDS does not know, an old database's: after all of them): the
+    one order of kind_of and of a body's copies in a search's hit (storage.search: the strongest names it).
     """
-    if held is None or held not in KINDS or KINDS.index(given) <= KINDS.index(held):
-        return given
-    return held
+    return KINDS.index(kind) if kind in KINDS else len(KINDS)
+
+
+def kind_of(held, given):
+    """(kind, owner) of a text a source names as `given` ((kind, owner) as the source has them) when the database holds
+    it as `held` ((kind, owner); None: not yet): the stronger kind by KINDS (rank) with the owner of the side that has
+    it, so a weaker source never lowers the kind nor takes the owner — a brief in a run's folder stays its car's brief
+    when the run closes, edited there or not; one a round takes as its --input too. The one decision, made in
+    Texts.write, whose every writer hands it the source's kind and owner as they are (meet, import_file, sync, `texts
+    put`, a run's folder at its end); `sync` asks it only beforehand (whether a source changes what is held: read then
+    even as last read; how a file that is no text is counted), the sources' listing (textsrc.sources) to keep the
+    stronger of two sources of one file.
+    """
+    return given if held is None or rank(given[0]) <= rank(held[0]) else held
 
 
 def refusal(e, where):
@@ -130,10 +136,15 @@ def refusal(e, where):
 
 
 def refused_words(err, where):
-    """The words of what a meeting met (Texts.meet's error) when the last version stays because of it: a file that is
-    no text now or cannot be read (refusal); None for none and for no file there (the text stays as it was).
+    """The words of what a meeting met (Texts.meet's error) when the last version stays because of it — a file that is
+    no text now or cannot be read (refusal) — in the one phrase that says the last version is read (texts.last_version:
+    a command's line, a run's hand-over, a brief's, a rule's, the table of defects'); None for none and for no file
+    there (the text stays as it was). Asked only where the database holds a version: with none, the refusal alone is
+    the error.
     """
-    return None if err is None or isinstance(err, FileNotFoundError) else refusal(err, where)
+    if err is None or isinstance(err, FileNotFoundError):
+        return None
+    return t("texts.last_version", why=refusal(err, where))
 
 
 # The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
@@ -262,7 +273,9 @@ def source_of(key, head=None):
     that meets a key the records keep (a brief) or one key_of gave it: a project's file is keyed by its full path,
     which is its file; a text born in the depot — at its place (a relative key: storage.depot_text) or in a folder set
     elsewhere (its head has no source) — has none: it is the database's alone, never read from a file. key_of gives a
-    key back as it is, so a key and the path it came from lead to the same text and the same file.
+    key back as it is, so a key and the path it came from lead to the same text and the same file. The one answer to
+    «born in the depot?»: `texts put` (import_file), a meeting (meet) and `texts sync` ask it with the text's head,
+    the web view's brief too; with no head (None) only for a key the database holds no text of (textsrc.not_imported).
     """
     if not key.startswith("/") or (head is not None and not head.get("source")):
         return None
@@ -514,10 +527,10 @@ class Texts:
     # --- writing -----------------------------------------------------------------------------------------------
 
     def write(self, key, body, kind, owner=None, source=None, by="depot2", why=None, mtime=None):
-        """The text's body as its key's current version → {key, version, changed}. The kind is the stronger of the one
-        held and the one given (kind_of), with the owner of that kind's source. Bytes the same as the current
-        version's write no version (its head takes the kind, owner and source so given); else a new version over the body
-        those bytes have (kept once: a copy of another text's bytes adds no body and no chunk). A body's chunks are
+        """The text's body as its key's current version → {key, version, changed}. The kind and the owner: the one
+        decision (kind_of) between those held and those given — every caller gives its source's as they are, none
+        decides them itself. Bytes the same as the current version's write no version (its head takes the kind, owner
+        and source so given); else a new version over the body those bytes have (kept once: a copy of another text's bytes adds no body and no chunk). A body's chunks are
         indexed by the owner and name of every head that shows it: a body whose heads the write changes (the one this
         head leaves, the one it takes, an owner changed) leaves the index with what it holds and comes back as the view
         now gives it; a body no head shows any more loses its chunks, one shown for the first time gets them. One
@@ -539,8 +552,8 @@ class Texts:
         with self.repo.connection(write=True) as db:
             row = db.execute("SELECT id,version,sha256,owner,kind FROM texts WHERE key=?", (key,)).fetchone()
             self._forget(key)
-            if row is not None and kind_of(row[4], kind) != kind:  # a weaker source: the kind and owner held stay
-                kind, owner = row[4], row[3]
+            if row is not None:  # the one decision: a weaker source leaves the kind and the owner held
+                kind, owner = kind_of((row[4], row[3]), (kind, owner))
             if row is None:
                 clash = _folder_clash(db, key)
                 if clash:
@@ -605,31 +618,45 @@ class Texts:
         return file_text(path, self.max_bytes)
 
     def import_file(self, path, kind, owner=None, by="depot2", why=None):
-        """A project's file into its text (its key: key_of; its source: the file) → write's. A file at a place of the
-        depot's own texts (`texts put rounds/…`) gives the text born there its body, no source: it is the database's
-        alone (source_of), never met from the file again.
+        """`texts put`: the file a path names into its text → write's. Its key by the one rule from the path as typed
+        (key_of: a place of the depot's own texts is that place, never a path from the current folder), its file by the
+        way back (source_of, asked with the text's head): a project's file is its key, read again by `texts sync` and
+        every meeting. A text born in the depot takes the file's body and keeps no source — the database's alone,
+        never met from the file again: one in a folder set elsewhere (a topic) from the file at its key; one at its
+        place, from that place in the depot (State.text_key's: the place gives its kind and owner, as the depot's own
+        writes do).
         """
-        path = full_path(path)
-        body, st = self.read_file(path)
         key = key_of(self.root, path)
-        source = source_of(key)
+        source = source_of(key, self.head(key))
+        file = source
+        if source is None:
+            file = key
+            if not key.startswith("/"):  # a place of the depot's own texts (key_of gives no other relative key)
+                from .repository import depot_text  # repository imports this module: taken when called
+
+                file, (kind, owner) = os.path.join(self.root or os.curdir, key), depot_text(key)
+        return self._take(key, file, source, kind, owner, by, why)
+
+    def _take(self, key, file, source, kind, owner, by, why):
+        """The file's body as the key's text (write), the file kept as its source (None: a text born in the depot)."""
+        body, st = self.read_file(file)
         return self.write(key, body, kind, owner, source=source, by=by, why=why,
                           mtime=st.st_mtime_ns if source else None)  # fmt: skip
 
     def meet(self, key, kind, owner=None, by="depot2", why=None):
         """The depot meets the text a key names as a command takes it or hands it on — the one way for a run's brief
         and rules, a round's input, context and decisions, the table of defects: its file (source_of) enters, or enters
-        again as a new version when its bytes differ; a text born in the depot is the database's alone. What the
-        database holds then is the answer, the file or no file → (its head or None, what the file met or None: one of
-        REFUSED — FileNotFoundError, no file there: the text stays as it was; a file that is no text now or cannot be
-        read: the last version stays). Words for it: refusal.
+        again as a new version when its bytes differ, as the key asked (never a key of the file's again); a text born
+        in the depot is the database's alone. What the database holds then is the answer, the file or no file → (its
+        head or None, what the file met or None: one of REFUSED — FileNotFoundError, no file there: the text stays as
+        it was; a file that is no text now or cannot be read: the last version stays). Words for it: refusal.
         """
         head = self.head(key)
         source = source_of(key, head)
         if source is None:
             return head, None
         try:
-            self.import_file(source, kind, owner, by=by, why=why)
+            self._take(key, source, source, kind, owner, by, why)
         except REFUSED as e:
             return head, e
         return self.head(key), None
@@ -642,22 +669,25 @@ class Texts:
         one (a run's folder at its end). A copy of a text (the same bytes at another path) is a text of its own like
         any, over the one body (write). A path no key may be (a line break in its name: check_key) or one whose key a
         folder of another text's holds is refused, named, and the others go on; so is a file that cannot be read (its
-        words: refusal). A text born in the depot is never met from a file (source_of), whatever a source names. A text
-        keeps the stronger kind of the one held and the one a source gives (kind_of): a weaker source leaves it, a
-        stronger one is taken even when its file is as last read. →
-        {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a walked
-        folder (WALKED_KINDS) that are no text or cannot be read, counted and not refused.
+        words: refusal). A source's key and file: key_of, then source_of with the text's head — a text born in the
+        depot is never met from a file, whatever a source names. Each source goes to write with its own kind and owner
+        (write decides: kind_of); asked beforehand, kind_of says only whether a source would change what is held (a
+        stronger one is read and taken even when its file is as last read) and how a file that is no text is counted.
+        → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a
+        walked folder (WALKED_KINDS) that are no text or cannot be read, counted and not refused.
         """
-        with self.repo.connection() as db:
-            query = "SELECT key,source,kind,owner,bytes,mtime,gone,sha256 FROM texts WHERE source IS NOT NULL"
-            known_rows = {r[0]: r[1:] for r in db.execute(query).fetchall()}
-            born = {r[0] for r in db.execute("SELECT key FROM texts WHERE source IS NULL AND key LIKE '/%'")}
-        todo = {key: (r[0], r[1], r[2]) for key, r in known_rows.items() if source_of(key)} if all_known else {}
-        known = known_rows
+        with self.repo.connection() as db:  # every text a file may name: a key of a path (a relative one never has)
+            heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE key LIKE '/%'")}
+        todo: dict = {}
+        if all_known:
+            for key, h in heads.items():
+                source = source_of(key, h)
+                if source is not None:
+                    todo[key] = (source, h["kind"], h["owner"])
         for path, kind, owner in sources:
-            source = full_path(path)
-            key = key_of(self.root, source)
-            if source_of(key, {"source": None} if key in born else None) is not None:
+            key = key_of(self.root, path)
+            source = source_of(key, heads.get(key))
+            if source is not None:
                 todo[key] = (source, kind, owner)
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
 
@@ -674,14 +704,15 @@ class Texts:
             except ValueError as e:
                 out["refused"].append((key, str(e)))
                 continue
-            head = known.get(key)  # (source, kind, owner, bytes, mtime, gone, sha256)
-            kind = kind_of(head[1] if head else None, kind)  # the kind it has; a stronger one given is read and taken
+            head = heads.get(key)
+            held = (head["kind"], head["owner"]) if head else None
+            has = kind_of(held, (kind, owner or None))  # what write will keep (it decides; asked here only to know)
             try:
                 st = os.stat(path)
             except FileNotFoundError as e:
                 if head is None:
                     out["refused"].append((key, refusal(e, path)))
-                elif not head[5]:
+                elif not head["gone"]:
                     out["gone"].append(key)
                     if not dry_run:
                         self._mark_gone(key)
@@ -689,17 +720,21 @@ class Texts:
             except (
                 OSError
             ) as e:  # permission, a loop of links, a folder on the way that is a file: named, the rest go on
-                refused(key, path, kind, e)
+                refused(key, path, has[0], e)
                 continue
-            if head is not None and kind == head[1] and source_state(st, head[3], head[4], head[5]) == "same":
+            if (
+                head is not None
+                and has == held
+                and source_state(st, head["bytes"], head["mtime"], head["gone"]) == "same"
+            ):
                 out["same"] += 1
                 continue
             try:
                 body, st = self.read_file(path)
             except REFUSED as e:
-                refused(key, path, kind, e)
+                refused(key, path, has[0], e)
                 continue
-            same = head is not None and head[6] == hashlib.sha256(body.encode("utf-8")).hexdigest()
+            same = head is not None and head["sha256"] == hashlib.sha256(body.encode("utf-8")).hexdigest()
             if not dry_run:
                 try:
                     self.write(key, body, kind, owner, source=path, by=by, why="sync", mtime=st.st_mtime_ns)
@@ -708,7 +743,7 @@ class Texts:
                     continue
             if not same:
                 out["changed"].append(key)
-            elif head[5]:
+            elif head["gone"]:
                 out["back"].append(key)
             else:
                 out["same"] += 1
@@ -961,13 +996,16 @@ def rechunk(db):
 
 
 def _key_of_body(db, body_id):
-    """A key that names the body (a check's words), else its sha256."""
-    row = db.execute(
-        "SELECT coalesce((SELECT min(t.key) FROM texts t JOIN text_versions v ON v.text_id=t.id "
-        "WHERE v.sha256=b.sha256), b.sha256) FROM text_bodies b WHERE b.id=?",
-        (body_id,),
-    ).fetchone()
-    return row[0] if row else str(body_id)
+    """A key that names the body (a check's words): of the texts a version of which holds it, the one the order of
+    a body's copies puts first (rank, as a search's hit: the strongest kind, then the key); else its sha256.
+    """
+    row = db.execute("SELECT sha256 FROM text_bodies WHERE id=?", (body_id,)).fetchone()
+    if row is None:
+        return str(body_id)
+    named = db.execute(
+        "SELECT DISTINCT t.key,t.kind FROM texts t JOIN text_versions v ON v.text_id=t.id WHERE v.sha256=?", (row[0],)
+    ).fetchall()
+    return min(named, key=lambda r: (rank(r[1]), r[0]))[0] if named else row[0]
 
 
 def check_texts(db):

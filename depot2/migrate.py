@@ -663,7 +663,8 @@ def run(state, cfg, dry_run=False, names=None):
 def step_tree(state, cfg, dry_run=False, planned=False):
     """The data step `tree` (storage.texts.STEP_TREE), once: the texts a depot2 of before left in the depot's tree as
     files (tree_files) come into the database, read back and compared (load_tree) in the transaction that leaves the
-    step's mark; only then do they leave the tree, one commit in the depot's git, which keeps them. `pending` reads the
+    step's mark, and a record that named one of them by its full path (a brief of before) names its key (key_of's);
+    only then do they leave the tree, one commit in the depot's git, which keeps them. `pending` reads the
     mark, never the disk. Once it has run, a file of the tree that is back (a move cut short after its commit, git)
     goes when its text holds its bytes, else is refused (_tree_held). planned: the schema steps above are not on the
     disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
@@ -696,6 +697,8 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
         load_tree(repo, cfg, files)
         with repo.connection(write=True) as conn:
+            for table in ("cars", "stack_objects"):  # a brief named by its file's full path: now by its key (key_of)
+                conn.executemany(f"UPDATE {table} SET brief=? WHERE brief=?", list(files.items()))
             texts_.mark_step(conn, (texts_.STEP_TREE,))
     if files:
         _leave_tree(state, files, "team: migrate: the depot's texts left the tree for the database")

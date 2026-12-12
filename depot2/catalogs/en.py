@@ -143,8 +143,6 @@ MESSAGES = {
     ),
     "briefs.imported": "brief {path}: version {version}",
     "briefs.same": "brief {path}: version {version}, unchanged",
-    "briefs.refused": "brief: {why}; the last version stays",
-    "briefs.no_file": "brief {path}: no such file, nothing imported",
     "texts.too_big": "{where}: {size} bytes, over texts.max_bytes ({max}): it stays a file",
     "texts.not_utf8": "{where}: not UTF-8 text: it stays a file",
     "texts.nul": "{where}: holds a NUL byte, not a text: it stays a file",
@@ -687,9 +685,7 @@ MESSAGES = {
     ),
     "agents.moved_why": "carried to {id}",
     "agents.say_brief": " Its brief: read it with `{cmd}` (version {version}).",
-    "agents.brief_refused": "{why}: that is the last version that was.",
     "agents.brief_none": "Its brief is not in the database ({why}): do not go on without it, tell the orchestrator.",
-    "agents.rule_refused": "Rule: {why}: that is the last version that was.",
     "agents.say_rules": "Rules: read each with {cmds}.",
     "agents.say_next": (
         "Next car: {ref} «{title}» ({role}).{brief} When it is done, hand back a short report on it; "
@@ -861,7 +857,6 @@ MESSAGES = {
     "cli.agent_brief": "brief, read from the database: `{cmd}` (version {version})",
     "cli.agent_brief_none": "⚠ brief: {why}",
     "cli.agent_rule_not": "rule {path} not handed to the run: {why}",
-    "cli.agent_rule_refused": "rule: {why}; the last version is handed on",
     "cli.agent_attached": "{id} → {agent} ({path}): {state}, turns {turns}, spent {spent}",
     "cli.agent_stopped": "{id} stopped ({why}): the orchestrator stops the process",
     "cli.agents_settled_none": "nothing to settle: every run that is over is booked",

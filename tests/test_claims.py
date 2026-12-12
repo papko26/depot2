@@ -219,6 +219,18 @@ class RepairTest(ClaimBase):
         self.assertEqual(rc, 1)
         self.assertIn("нет таблицы багов (repair.bugs): %s: нет такого файла" % self.bugs, err)  # noqa: UP031
 
+    def test_a_table_of_defects_no_text_now_says_its_last_version_is_read(self):
+        """The table entered the database; its file is no text now: `repair add` reads the last version and says so in
+        the one phrase every reader says it with (storage.texts.refused_words).
+        """
+        from depot2.i18n import t
+
+        self.ok("repair", "add", "--of", "t1_q1")  # met: the table enters
+        with open(self.bugs, "wb") as f:
+            f.write(b"\xff\xfe\0| id |")
+        out = self.ok("repair", "add", "--of", "t1_q2")  # its last version still knows t1_q2: no gate
+        self.assertIn(t("texts.last_version", why=t("texts.not_utf8", where=self.bugs)), out)
+
     def test_a_bug_with_no_culprit_then_repair_link(self):
         culprit = self.arrived()
         out = self.ok("repair", "add", "--of", "t1_q1")

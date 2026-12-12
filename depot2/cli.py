@@ -147,14 +147,14 @@ def _texts_given(ags):
         else:
             out.append(t("cli.agent_brief", cmd=briefs.show_command(ref, version), version=version))
             if refused:
-                out.append("⚠ " + t("agents.brief_refused", why=refused))
+                out.append("⚠ " + refused)
     items = [
         t("cli.agent_rule_item", cmd=briefs.show_command(key_of(root, p), v), version=v if v is not None else "—")
         for p, v, _ in ags.rules_given
     ]
     if items:
         out.append(t("cli.agent_rules", items=", ".join(items)))
-    out += ["⚠ " + t("cli.agent_rule_refused", why=w) for _, _, w in ags.rules_given if w]
+    out += ["⚠ " + w for _, _, w in ags.rules_given if w]  # the last version is handed on: refused_words
     out += ["⚠ " + t("cli.agent_rule_not", path=p, why=why) for p, why in ags.rules_named[1]]
     return out
 
@@ -172,8 +172,8 @@ def cmd_texts(state, cfg, a):
         for path in a.paths:
             try:
                 r = texts.import_file(path, a.kind, a.owner, by="texts put", why=a.why)
-            except REFUSED as e:
-                refused.append((path, refusal(e, path)))
+            except REFUSED as e:  # named by the file it read (a place of the depot's own texts: there, key_of)
+                refused.append((path, refusal(e, getattr(e, "filename", None) or path)))
                 continue
             print(t("cli.texts_put_new" if r["changed"] else "cli.texts_put_same", text=r["key"], version=r["version"]))
             if r["changed"]:
@@ -2521,6 +2521,7 @@ def build_parser():
     p.add_argument("--embeddings", action="store_true", help=t("cli.arg.search.embeddings"))
     p.set_defaults(fn=cmd_search, mutates=False)
 
+    from .storage.texts import BORN_KINDS
     from .storage.texts import KINDS as TEXT_KINDS
 
     p = sub.add_parser("texts", help=t("cli.cmd.texts"))
@@ -2537,7 +2538,8 @@ def build_parser():
         q.add_argument("--json", action="store_true", help=t("cli.arg.texts.json"))
     q = xsub.add_parser("put", help=t("cli.cmd.texts.put"))
     q.add_argument("paths", nargs="+", metavar="PATH", help=t("cli.arg.texts.paths"))
-    q.add_argument("--kind", choices=TEXT_KINDS, default="doc", help=t("cli.arg.texts.put_kind"))
+    put_kinds = [k for k in TEXT_KINDS if k not in BORN_KINDS]  # never a kind born in the depot: only it writes those
+    q.add_argument("--kind", choices=put_kinds, default="doc", help=t("cli.arg.texts.put_kind"))
     q.add_argument("--owner", help=t("cli.arg.texts.put_owner"))
     q.add_argument("--why", help=t("cli.arg.texts.why"))
     q.set_defaults(mutates=True)

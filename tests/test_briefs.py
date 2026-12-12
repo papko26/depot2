@@ -343,7 +343,7 @@ class RefusedTest(QueueBase):
         self.ok("agents", "attach", aid, RUN)
         out = self.ok("agents", "role", aid, "build", "--usage", "0.5")
         self.assertIn("версия 1", out)  # the last version stays
-        self.assertIn(t("agents.brief_refused", why=t("texts.not_utf8", where=self.brief)), out)  # the line says so
+        self.assertIn(t("texts.last_version", why=t("texts.not_utf8", where=self.brief)), out)  # the line says so
         rewrite(self.brief, BRIEF_TEXT)
         os.chmod(self.brief, 0)
         if os.access(self.brief, os.R_OK):
@@ -351,7 +351,8 @@ class RefusedTest(QueueBase):
         version, refused = briefs.version_of(self.t.state, self.t.cfg, self.brief, "test")  # no PermissionError out
         self.assertEqual(version, 1)
         self.assertIn("Permission", refused)
-        self.assertNotIn("не текст", t("agents.brief_refused", why=refused))  # unreadable: never called no text
+        self.assertTrue(refused.endswith(t("texts.last_version", why="")))  # the one phrase of the last version
+        self.assertNotIn("не текст", refused)  # unreadable: never called no text
 
     def ok(self, *argv):
         rc, out, err = self.team(*argv)

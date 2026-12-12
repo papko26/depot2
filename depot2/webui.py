@@ -414,9 +414,9 @@ def served_md(path, dirs, base=DOCS_BASE, extensions=None):
 
 
 def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
-    """`/api/doc?path=`: the path of the document (below web.docs.base; its text's key: key_of): a relative path, never
-    absolute, never `..`, that is a document of the read dirs the web view serves (served_md, `extensions` its); None
-    when it is not one.
+    """`/api/doc?path=`: the path of the document as the documents' walk names it (its text's key: key_of), from a
+    path relative to web.docs.base, never absolute, never `..`, that is a document of the read dirs the web view
+    serves (served_md, `extensions` its; the base named through a link to a dir too); None when it is not one.
     """
     if (
         not base
@@ -430,8 +430,8 @@ def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
     parts = rel.split("/")
     if any(x in ("", ".", "..") for x in parts):
         return None  # the extension: served_md's (textsrc.document), the one check
-    joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)  # its text: textsrc.stored (key_of)
-    return joined if served_md(joined, dirs, base, extensions) else None
+    joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)
+    return served_md(joined, dirs, base, extensions)  # as the documents' walk names it: its text's key (key_of)
 
 
 def not_served(key, path, extensions):

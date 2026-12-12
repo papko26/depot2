@@ -76,11 +76,11 @@ def meet(state, cfg, key, by, why=None):
     old = tx.head(key)
     h, err = tx.meet(key, KIND, by=by, why=why)
     if isinstance(err, FileNotFoundError):
-        return t("briefs.no_file", path=key)
+        return refusal(err, key)  # no file there: the one set of words
     if err is not None:
         if h is None:
             raise ValueError(refusal(err, key))
-        return t("briefs.refused", why=refusal(err, key))
+        return refused_words(err, key)  # the last version stays: the one phrase
     if h is None:
         return t("texts.no_text", path=key)
     changed = old is None or old["version"] != h["version"]
@@ -96,7 +96,7 @@ def version_of(state, cfg, key, by, why=None):
     if tx is None or not key:
         return None, None
     h, err = tx.meet(key, KIND, by=by, why=why)
-    return (h["version"] if h else None), refused_words(err, key)
+    return (h["version"], refused_words(err, key)) if h else (None, None)  # no version: not_imported says why
 
 
 def brief_in(recs):

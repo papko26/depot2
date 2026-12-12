@@ -344,6 +344,34 @@ class TreeTextsTest(Base):
         self.assertLessEqual(set(STAYING), set(tracked))
         self.assertEqual(st.git("status", "--porcelain").stdout, "")
 
+    def test_a_brief_named_by_its_full_path_in_the_tree_is_named_by_its_key(self):
+        """A record of before named a text of the tree by its file's full path: the step names it by its key (key_of's),
+        so the brief is the text the step brought.
+        """
+        from depot2 import briefs
+
+        st = self.t.state
+        tr = Tracks(st, self.t.cfg)
+        tr.add("одна тема")
+        tr.car_add("tr-0001", "отчёт как бриф")
+        Stack(st, self.t.cfg).add("объект стека")
+        key = f"rounds/{RID}/report.md"
+        with st.repository.connection(write=True) as db:  # as a depot2 of before kept them
+            for table in ("cars", "stack_objects"):
+                db.execute(f"UPDATE {table} SET brief=?", (st.path(*key.split("/")),))
+        at_schema(st, SCHEMA)
+        st.init_git()
+        old_tree(st)
+        st.git("add", "--", ".")
+        st.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "tree")
+        rc, _out, err = self.team("migrate")
+        self.assertEqual(rc, 0, err)
+        st = State(self.t.dir)
+        with st.repository.connection() as db:
+            for table in ("cars", "stack_objects"):
+                self.assertEqual({r[0] for r in db.execute(f"SELECT brief FROM {table}")}, {key}, table)
+        self.assertEqual(briefs.read(st, key).encode(), OLD_TREE[key])
+
     def test_a_database_of_storage_schema_3_moves_its_tree_after_its_storage(self):
         """The depot as the depot2 before the texts left it: a database of storage schema 3 and its texts in the tree.
         One `migrate` moves the storage, then the tree, then marks the briefs' step.

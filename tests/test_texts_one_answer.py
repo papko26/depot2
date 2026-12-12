@@ -10,10 +10,19 @@
 - A text's kind: two sources name one file — a brief in its run's folder, a brief a round takes as its input — and the
   text keeps the stronger kind (kind_of) whoever writes last: the run's end, `texts sync`, the round.
 - An extension: `X.MD` is Markdown for the documents' walk, the web view's /api/doc and the Rules tab alike.
+- A text's owner goes with its kind (kind_of, decided in Texts.write alone): a brief edited in its run's folder stays its
+  car's when the run closes, and the next start hands the edit on.
+- `texts put`: its key by key_of from the path as typed, its file by source_of with the head — what it writes `texts
+  show` finds from any folder; a text born in the depot keeps no source; no kind born in the depot is put.
+- A body's copies in a search: the strongest kind names the hit (rank, kind_of's order).
+- A document's dir: compared by its real path (_within), a link back up inside the dirs stays a loop.
+- The last version: one phrase (texts.last_version) for every reader.
 
 Every name and text is made up.
 """
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -25,10 +34,14 @@ from test_texts import _Depot
 from test_web import Served
 
 from depot2 import briefs, bundle, extras, gates, locomotive, rules, textsrc, webui
+from depot2.catalogs import en
 from depot2.characters import IDS
+from depot2.cli import main
 from depot2.i18n import t
 from depot2.stack import Stack, round_title
+from depot2.storage.search import search
 from depot2.storage.texts import (
+    BORN_KINDS,
     EXPORT_SKIP_KINDS,
     FILE_KIND,
     RESULT_KIND,
@@ -185,8 +198,8 @@ class RuleAsBriefTest(AgentsBase):
         lines = self.start("tr-0001:2")
         self.assertEqual(self.given(lines), (True, True))  # no text now: the last version, for both, with the words
         why = t("texts.not_utf8", where=self.rule)
-        self.assertIn("⚠ " + t("cli.agent_rule_refused", why=why), lines)
-        self.assertIn("⚠ " + t("agents.brief_refused", why=t("texts.not_utf8", where=self.brief)), lines)
+        self.assertIn("⚠ " + t("texts.last_version", why=why), lines)  # the one phrase, for both
+        self.assertIn("⚠ " + t("texts.last_version", why=t("texts.not_utf8", where=self.brief)), lines)
         shown = rules.listing(self.t.state, self.t.cfg)["files"][0]
         self.assertEqual((shown["shown"], shown["text"]), (True, "# Builders\n\nrun the tests\n"))
 
@@ -312,8 +325,8 @@ class KindTest(AgentsBase):
         return any(p == name for p, _ in export_items(self.t.state.repository, EXPORT_SKIP_KINDS))
 
     def test_the_run_s_end_and_a_round_s_input_leave_a_brief_a_brief(self):
-        self.assertEqual(kind_of("brief", FILE_KIND), "brief")
-        self.assertEqual(kind_of(FILE_KIND, "brief"), "brief")
+        self.assertEqual(kind_of(("brief", "tr-0001:4"), (FILE_KIND, "tr-0001-4")), ("brief", "tr-0001:4"))
+        self.assertEqual(kind_of((FILE_KIND, "tr-0001-4"), ("brief", None)), ("brief", None))
         rc, _, err = self.team(*self.sets, "agents", "start", "tr-0001:4", "--role", "build", "--usage", "0.5")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.kind(), ("brief", None))
@@ -325,6 +338,32 @@ class KindTest(AgentsBase):
         bundle.build("discuss", self.t.cfg, self.kept, state=self.t.state)  # a round's input
         self.assertEqual(self.kind(), ("brief", None))
         self.assertTrue(self.exported())
+
+    def test_a_brief_edited_in_its_run_s_folder_stays_its_car_s(self):
+        """The run edits its brief in its folder; the run's end meets the folder as a car's files: the edit is the
+        brief's new version with the kind and owner it had (the one decision, Texts.write), the next start hands it on,
+        and the search names the car, never the folder.
+        """
+        start = (*self.sets, "agents", "start", "tr-0001:4", "--role", "build", "--usage", "0.5")
+        rc, _, err = self.team(*start)
+        self.assertEqual(rc, 0, err)
+        with open(self.kept, "w", encoding="utf-8") as f:
+            f.write("# Kept in its run's folder\n\nEdited in the run: квазарный шаг.\n")
+        self.assertEqual(self.team(*self.sets, "agents", "stop", "ag-0001", "--why", "done")[0], 0)  # the run's end
+        h = self.tx.head(self.kept)
+        self.assertEqual((h["kind"], h["owner"], h["version"]), ("brief", None, 2))
+        rc, out, err = self.team(*start)
+        self.assertEqual(rc, 0, err)
+        self.assertIn(t("cli.agent_brief", cmd=briefs.show_command("tr-0001:4", 2), version=2), out)
+        hit = search(self.t.state.repository, "квазарный")["results"][0]
+        self.assertEqual((hit["key"], hit["type"]), (self.kept, "brief"))
+        self.assertIn("tr-0001:4", hit["refs"])  # the records that name it: the hit is theirs, never the folder's
+        self.assertEqual(hit["ref"], hit["refs"][0])
+        with open(self.kept, "w", encoding="utf-8") as f:  # `texts sync` meets it the same way
+            f.write("# Kept in its run's folder\n\nEdited again.\n")
+        self.assertEqual(self.team(*self.sets, "texts", "sync")[0], 0)
+        h = self.tx.head(self.kept)
+        self.assertEqual((h["kind"], h["owner"], h["version"]), ("brief", None, 3))
 
     def test_texts_sync_gives_a_lowered_brief_its_kind_back(self):
         self.tx.import_file(self.kept, "brief")
@@ -363,3 +402,103 @@ class ExtensionCaseTest(_Depot):
             web.close()
         self.assertEqual((doc[0], doc[1]["text"]), (200, "# Guide\n"))
         self.assertEqual((tab[0], tab[1]["files"][0]["shown"], tab[1]["files"][0]["text"]), (200, True, "# Rules\n"))
+
+
+class PutTest(_Elsewhere, _Depot):
+    """`texts put`: the key by the one rule from the path as typed (key_of), the file by the way back (source_of with
+    the head); what it writes `texts show` finds from any folder, and a text born in the depot keeps no source.
+    """
+
+    def test_a_place_of_the_depot_typed_from_elsewhere_is_that_place(self):
+        self.elsewhere()
+        self.trap("topics/a.md")  # a file at the same path below the current folder: never read
+        place = os.path.join(self.dir, "topics", "a.md")
+        _, err = self.cli("texts", "put", "topics/a.md", rc=1)
+        self.assertIn(t("texts.missing", where=place), err)  # the depot's place, which has no file
+        self.assertEqual(self.texts.listing(), [])  # nothing written, least of all at the current folder's path
+        os.makedirs(os.path.dirname(place))
+        with open(place, "w", encoding="utf-8") as f:
+            f.write("# A topic\n")
+        self.cli("texts", "put", "topics/a.md")
+        h = self.texts.head("topics/a.md")
+        self.assertEqual((h["kind"], h["source"]), ("topic", None))  # the place's kind, the database's alone
+        self.assertIn("# A topic", self.cli("texts", "show", "topics/a.md")[0])
+        self.assertEqual(self.texts.find("topics/a.md"), ["topics/a.md"])
+
+    def test_a_project_s_file_typed_relative_is_its_full_path(self):
+        self.elsewhere()
+        os.makedirs("docs")
+        with open(os.path.join("docs", "a.md"), "w", encoding="utf-8") as f:
+            f.write("# A doc\n")
+        self.cli("texts", "put", "docs/a.md")
+        full = os.path.join(os.getcwd(), "docs", "a.md")
+        self.assertEqual(self.texts.head(full)["source"], full)
+        self.assertIn("# A doc", self.cli("texts", "show", "docs/a.md")[0])
+
+    def test_a_text_born_in_the_depot_keeps_no_source_whatever_is_put_over_it(self):
+        born = os.path.join(self.files, "topics", "t.md")  # a topic born in a folder set elsewhere (topics_dir)
+        self.texts.write(born, "# born\n", "topic")
+        self.file("topics/t.md", "# put there later\n")
+        self.assertEqual(self.texts.import_file(born, "doc")["version"], 2)
+        h = self.texts.head(born)
+        self.assertEqual((h["kind"], h["source"]), ("topic", None))
+        self.file("topics/t.md", "# changed again\n")
+        self.assertEqual(self.texts.meet(born, "brief")[0]["version"], 2)  # still the database's alone
+        self.assertEqual(self.texts.sync([(born, "doc", None)])["checked"], 0)
+        self.assertEqual(self.texts.read(born), "# put there later\n")
+
+    def test_no_kind_born_in_the_depot_is_put(self):
+        path = self.file("x.md", "# x\n")
+        for kind in BORN_KINDS:
+            with self.assertRaises(SystemExit, msg=kind) as c, contextlib.redirect_stderr(io.StringIO()):
+                main(["--state", self.dir, "texts", "put", "--kind", kind, path])
+            self.assertEqual(c.exception.code, 2)
+        self.assertIsNone(self.texts.head(path))
+
+
+class CopiesTest(_Depot):
+    """A body two texts show: the strongest kind names the search's hit (rank: kind_of's order), then the key."""
+
+    def test_the_strongest_kind_names_the_hit(self):
+        body = "# Общий\n\nпериклазовый текст\n"
+        self.texts.write("/p/a.md", body, "doc")
+        self.texts.write("/p/b.md", body, "brief")
+        self.texts.write("/p/c.md", body, FILE_KIND, "tr-0001-1")
+        hit = search(self.state.repository, "периклазовый")["results"][0]
+        self.assertEqual(
+            (hit["key"], hit["type"], hit["keys"]), ("/p/b.md", "brief", ["/p/b.md", "/p/a.md", "/p/c.md"])
+        )
+
+
+class DocumentLinkTest(_Depot):
+    """A document's dir is compared by its real path, as every comparison with web.docs.dirs is (_within): a path
+    through a link to the dir, or the dir named through a link, is below it; a link back up inside the dirs, or a
+    dot-folder, is never a dir of its own.
+    """
+
+    def test_a_link_to_the_dir_either_way(self):
+        top = os.path.realpath(self.files)
+        docs, link = os.path.join(top, "docs"), os.path.join(top, "docs-link")
+        real = self.file("docs/a/x.md", "# X\n")
+        os.symlink(docs, link)
+        via = os.path.join(link, "a", "x.md")
+        exts = settings(self.cfg)[1]
+        self.assertEqual(textsrc.document(via, (docs,), exts), real)  # a path through a link to the dir: the walk's
+        self.assertEqual(textsrc.document(real, (link,), exts), via)  # the dir named through a link: named so
+        self.assertEqual(webui.served_md(via, (docs,), None, exts), real)  # the web view's guard of a brief
+        self.assertIsNone(rules.why_not(via, (docs,), exts))
+        os.symlink(docs, os.path.join(docs, "a", "up"))
+        os.symlink(docs, os.path.join(docs, "a", ".up"))
+        for name in ("up", ".up"):  # a loop, a dot-folder: as the walk, never a dir of their own
+            self.assertIsNone(textsrc.document(os.path.join(docs, "a", name, "a", "x.md"), (docs,), exts), name)
+        self.cfg.update(web={"docs": {"dirs": [docs], "base": link}})  # the base named through a link
+        self.assertEqual([p for p, *_ in textsrc.documents(self.cfg)], [real])
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual(webui.url_doc("a/x.md", (docs,), link, exts), real)  # /api/doc: the walk's key
+        self.assertEqual(textsrc.stored(self.state, self.cfg, webui.url_doc("a/x.md", (docs,), link, exts)), "# X\n")
+
+
+class LastVersionWordsTest(unittest.TestCase):
+    def test_one_phrase_says_the_last_version_is_read(self):
+        said = [k for k, v in en.MESSAGES.items() if "last version" in str(v)]
+        self.assertEqual(said, ["texts.last_version"])

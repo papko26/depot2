@@ -306,14 +306,14 @@ class HandMixin:
 
             return " " + t("agents.brief_none", why=textsrc.not_imported(path, settings(self.cfg)[0]))
         out = t("agents.say_brief", cmd=briefs.show_command(ref, version), version=version)
-        return out + (" " + t("agents.brief_refused", why=refused) if refused else "")
+        return out + (" " + refused if refused else "")  # the last version: refused_words, the one phrase
 
     def rules_words(self):
         """The words that hand the rules on: the commands that read them, pinned to their versions; "" when none."""
         if not self.rules_given:
             return ""
         cmds = ", ".join(f"`{briefs.show_command(key_of(self.state.root, p), v)}`" for p, v, _ in self.rules_given)
-        stale = "".join(" " + t("agents.rule_refused", why=w) for _, _, w in self.rules_given if w)
+        stale = "".join(" " + w for _, _, w in self.rules_given if w)
         return " " + t("agents.say_rules", cmds=cmds) + stale
 
     def hand_text(self, old, nag, c, ref, handed):

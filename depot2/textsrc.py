@@ -54,12 +54,14 @@ def read(state, cfg, path, kind, by, why=None, lines=None):
     tx = Texts(state.repository, cfg)
     key = key_of(state.root, path)
     head, err = tx.meet(key, kind, by=by, why=why)
-    words = refused_words(err, key)
-    if words and head is None:
-        raise ValueError(words)
+    if head is None:
+        if err is not None and not isinstance(err, FileNotFoundError):
+            raise ValueError(refusal(err, key))  # no version to read: the refusal is the error
+        return None
+    words = refused_words(err, key)  # the last version is read: the one phrase that says so
     if words and lines is not None:
-        lines.append(t("texts.last_version", why=words))
-    return tx.read(key) if head is not None else None
+        lines.append(words)
+    return tx.read(key)
 
 
 def stored(state, cfg, path):
@@ -75,8 +77,40 @@ def _real_dirs(dirs):
     return tuple(os.path.realpath(full_path(d)) for d in dirs)
 
 
-def _within(real, rdirs):
-    return any(real == r or real.startswith(r + os.sep) for r in rdirs)
+def _within(real, rdirs, exact=False):
+    """Whether a real path is one of the dirs (their real paths: _real_dirs) or, unless `exact`, lies below one: the one
+    comparison of a path with web.docs.dirs (a document's dir, a link's target), by real paths, so a path through a
+    link to a dir, or a dir named through a link, compares as the same.
+    """
+    return any(real == r or (not exact and real.startswith(r + os.sep)) for r in rdirs)
+
+
+def _tops(full, dirs, rdirs):
+    """[(folder, its real path, the dir as the settings name it)]: where a document's walk down the rest of a full path
+    starts — each folder on the path's own way that is one of the dirs: as the settings name it (the walk's own top:
+    documents), or by its real path where the way enters the dirs there (its parent's real path is not within them: a
+    path through a link to a dir, or a dir named through a link; _within, the one comparison). A folder the way meets
+    once inside the dirs is the walk's to judge (a dot-folder is not walked, a link back up is a loop), never a top of
+    its own. The third is where the walk names the file (its key).
+    """
+    named: dict = {}
+    for d in dirs:
+        named.setdefault(os.path.realpath(full_path(d)), full_path(d))
+    names = {full_path(d) for d in dirs}
+    way, cur = [], os.path.dirname(full)
+    while True:
+        way.append(cur)
+        up = os.path.dirname(cur)
+        if up == cur:
+            break
+        cur = up
+    way.reverse()  # the root first
+    reals = [os.path.realpath(p) for p in way]
+    return [
+        (p, real, p if p in names else named[real])
+        for i, (p, real) in enumerate(zip(way, reals, strict=True))
+        if p in names or (_within(real, rdirs, exact=True) and not (i and _within(reals[i - 1], rdirs)))
+    ]
 
 
 def _folder(path, name, real_parent, way, rdirs, link):
@@ -98,23 +132,22 @@ def _file(path, name, extensions, rdirs, link):
 
 
 def document(path, dirs, extensions):
-    """The full path (its key's: key_of) of a document of the depot, else None: the one rule of what below
-    web.docs.dirs is a document, for the web view (webui.served_md: served_extensions) and for `texts sync`
-    (documents: the walk takes exactly these). A file below one of the dirs by the path as it is named there: no
-    folder or file whose name starts with a dot, no node_modules (the rule of every walk: walked_folder, walked_file),
-    one of the extensions; a symbolic link (a folder's or the file's) only to a place inside the dirs, and never back
-    to a folder on its own way (a loop: not followed). Nothing is opened: the path is only resolved.
+    """The full path of a document of the depot as the documents' walk names it (its text's key: key_of), else None:
+    the one rule of what below web.docs.dirs is a document, for the web view (webui.served_md: served_extensions) and
+    for `texts sync` (documents: the walk takes exactly these, below the dirs as the settings name them). A file below
+    one of the dirs — its folder on the path's way as named, or by its real path (_tops: a path through a link to a
+    dir, or a dir named through one, is below it all the same, and named below the dir as the settings name it) —,
+    below it no folder or file whose name starts with a dot, no node_modules (the rule of every walk: walked_folder,
+    walked_file), one of the extensions; a symbolic link (a folder's or the file's) only to a place inside the dirs,
+    and never back to a folder on its own way (a loop: not followed). Nothing is opened: the path is only resolved.
     """
     if not isinstance(path, str) or not path or "\0" in path:
         return None
     full, rdirs = full_path(path), _real_dirs(dirs)
-    for d in dirs:
-        top = full_path(d)
-        if not full.startswith(top + os.sep):
-            continue
-        *folders, name = full[len(top) + 1 :].split(os.sep)
+    for top, top_real, key_top in _tops(full, dirs, rdirs):
+        *folders, name = full[len(top) :].lstrip(os.sep).split(os.sep)
         cur = top
-        real: str | None = os.path.realpath(top)
+        real: str | None = top_real
         way = {real}
         for part in folders:
             cur = os.path.join(cur, part)
@@ -123,7 +156,7 @@ def document(path, dirs, extensions):
                 break
             way.add(real)
         if real is not None and _file(full, name, extensions, rdirs, os.path.islink(full)):
-            return full
+            return os.path.join(key_top, *folders, name)
     return None
 
 
@@ -179,9 +212,10 @@ def bugs(cfg):
 
 
 def sources(state, cfg):
-    """[(path, kind, owner)] of every project file the settings name, for `texts sync`: the briefs the records name, the
-    rules, the documents, the decisions, the table of defects, the cars' folders. A file two of them name is listed
-    once, by the stronger kind (kind_of: the one rule; Texts.write keeps it against the kind the database holds too).
+    """[(path, kind, owner)] of every project file the settings name, for `texts sync`: the briefs the records name (a
+    key, its own path: sync asks source_of whether a file names it), the rules, the documents, the decisions, the table
+    of defects, the cars' folders. A file two of them name is listed once, by the stronger (kind_of, the one rule;
+    Texts.write decides with it against what the database holds).
     """
     from . import artifacts, rules
 
@@ -189,13 +223,13 @@ def sources(state, cfg):
     for src in (
         *documents(cfg),
         *artifacts.text_sources(cfg),
-        *((key, briefs.KIND, None) for key in briefs.named(state) if source_of(key)),  # a key, its own file
+        *((key, briefs.KIND, None) for key in briefs.named(state)),
         *rules.sources(cfg),
         *decisions(cfg),
         *bugs(cfg),
     ):
         key = key_of(state.root, src[0])
-        if key not in listed or kind_of(listed[key][1], src[1]) == src[1]:
+        if key not in listed or kind_of(listed[key][1:], src[1:]) == src[1:]:
             listed[key] = src
     return list(listed.values())
 
