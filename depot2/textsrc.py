@@ -1,14 +1,17 @@
-"""Where the depot's project texts come from: the files the settings name, and the one way a command takes one.
+"""Where the depot's project texts come from: the files the records and the settings name, and the one way a command
+takes one.
 
 A text of the project is a file the depot meets (storage/texts.py): by its path it is the text's key, and by the rule
-of briefs.py it enters the database when met and again, as a new version, when met changed. Four settings name such
-files, besides the briefs the records name: `rules.files` (kind `rule`), `web.docs.dirs` (its documents: `document`,
-the one rule the web view asks too; kind `doc`), the newest file `bundle.decisions_glob` names (kind `decisions`) and
-`repair.bugs` (kind `bugs`); the folders of the cars' files (artifacts.py, kind `file`) are the last. `sources` lists
-them all, once, for `texts sync`; a command that takes one file takes it with `read` (the one way: Texts.meet, the
-way a run's brief and rules are handed on too); a key whose text the database does not hold says why with
-`not_imported`, the one set of words. Nothing here decides what is a text: the one rule (`file_text`) does; nor what a
-path's key is: the one rule (`key_of`) does, and its way back (`source_of`): a key the records keep is never a path.
+of briefs.py it enters the database when met and again, as a new version, when met changed. The records name such
+files (`named`, the one answer: a brief, a rule handed on, a round's input, contexts and decisions, and the topics and
+results a depot2 of before left as files), and so do four settings: `rules.files` (kind `rule`), `web.docs.dirs` (its
+documents: `document`, the one rule the web view asks too; kind `doc`), the newest file `bundle.decisions_glob` names
+(kind `decisions`) and `repair.bugs` (kind `bugs`); the folders of the cars' files (artifacts.py, kind `file`) are the
+last. `sources` lists them all, once, for `texts sync` and `migrate`; a command that takes one file takes it with
+`read` (the one way: Texts.meet, the way a run's brief and rules are handed on too); a key whose text the database
+does not hold says why with `not_imported`, the one set of words. Nothing here decides what is a text: the one rule
+(`file_text`) does; nor what a path's key is: the one rule (`key_of`) does, and its way back (`source_of`): a key the
+records keep is never a path.
 """
 
 import os
@@ -19,8 +22,11 @@ from .storage.texts import (
     BUGS_KIND,
     DECISIONS_KIND,
     DOC_KIND,
-    INPUT_KIND,  # noqa: F401  (textsrc.INPUT_KIND: the kind of a round's --input and --context, bundle.py)
+    INPUT_KIND,  # also textsrc.INPUT_KIND: a round's --context (bundle.py)
     REFUSED,
+    RESULT_KIND,
+    RULE_KIND,
+    TOPIC_KIND,
     Texts,
     file_text,
     full_path,
@@ -47,9 +53,10 @@ def served_extensions(extensions):
 def read(state, cfg, path, kind, by, why=None, lines=None):
     """The body of the text a path names (its key: key_of), for a command that takes it: met the one way (Texts.meet:
     a project's file enters, or enters again when its bytes differ; a text born in the depot is the database's alone),
-    then what the database holds. None: no text of it (no file and none kept; a text whose file went stays). A file that
-    is no text now leaves the last version, its words appended to `lines` when given; with no version kept, they are a
-    ValueError. The database is there: a command runs after the migration that makes it (cli._migrate_first).
+    then what the database holds. None: no text of it (no file and none kept). No file there now, or a file that is no
+    text now or cannot be read, leaves the last version, the one phrase that says so (refused_words) appended to
+    `lines` when given; with no version kept, a file that is no text is a ValueError. The database is there: a command
+    runs after the migration that makes it (cli._migrate_first).
     """
     tx = Texts(state.repository, cfg)
     key = key_of(state.root, path)
@@ -211,11 +218,65 @@ def bugs(cfg):
     return [(path, BUGS_KIND, None)] if path else []
 
 
+def input_kind(round_kind):
+    """The kind of a round's --input: a brainstorm's is its topic (born in the depot: no source, whoever meets it
+    first — the round, `texts sync`, `migrate`), any other round's a project's file it reads (input). The one rule
+    of bundle.build and of `named`.
+    """
+    return TOPIC_KIND if round_kind == "brainstorm" else INPUT_KIND
+
+
+def _paths(value):
+    """The paths a record's field keeps: a string, or each string of a list."""
+    items = value if isinstance(value, list) else [value]
+    return [p for p in items if isinstance(p, str) and p]
+
+
+def named(state):
+    """[(path, kind, owner)] of every path the depot's records name — the one answer to «which paths do the records
+    name», for `texts sync` and `migrate` alike (both take `sources`). Each path as the record keeps it (key_of makes
+    its key; a key gives itself back):
+    - a car's and a stack object's `brief` (brief);
+    - the rules a run was handed, its agent's `rules` (rule);
+    - a round's `input` and `contexts` and a team-stack object's `input` (input; a brainstorm's input is its topic:
+      input_kind); the other path a round's `sources` keeps — from `/`, the one other file a round reads — its
+      decisions file (decisions);
+    - a brainstorm's `topic_file` (topic) and an order's `results` (result, owner the order): born in the depot, so
+      one a depot2 of before left as a file is read once and kept with no source (Texts.write), as the depot's own
+      place keeps one (migrate's step `tree`); an order's result that is no text (a picture) stays a file.
+    Nothing for a state with no database (the files of a migration's work folder).
+    """
+    from .extras import Brainstorms, Orders
+    from .round import round_ids
+
+    if not state.is_sqlite or not state.repository.available():
+        return []
+    out = [(key, briefs.KIND, None) for key in briefs.named(state)]
+    for ag in (state.load(state.path("agents.json")) or {}).get("agents") or []:
+        out += [(p, RULE_KIND, None) for p in _paths(ag.get("rules"))]
+    for rid in round_ids(state):
+        rec = state.load(os.path.join(state.rounds_dir(), rid, "round.json")) or {}
+        out += [(p, input_kind(rec.get("kind")), None) for p in _paths(rec.get("input"))]
+        out += [(p, INPUT_KIND, None) for p in _paths(rec.get("contexts"))]
+        taken = {key_of(state.root, p) for p in _paths(rec.get("input")) + _paths(rec.get("contexts"))}
+        out += [
+            (p, DECISIONS_KIND, None)
+            for p in _paths(rec.get("sources"))
+            if p.startswith("/") and key_of(state.root, p) not in taken
+        ]
+    for o in (state.load(state.path("team-stack.json")) or {}).get("objects") or []:
+        out += [(p, input_kind(o.get("kind")), None) for p in _paths(o.get("input"))]
+    out += [(p, TOPIC_KIND, None) for e in Brainstorms(state).items() for p in _paths(e.get("topic_file"))]
+    out += [(p, RESULT_KIND, o["id"]) for o in Orders(state).items() for p in _paths(o.get("results"))]
+    return out
+
+
 def sources(state, cfg):
-    """[(path, kind, owner)] of every project file the settings name, for `texts sync`: the briefs the records name (a
-    key, its own path: sync asks source_of whether a file names it), the rules, the documents, the decisions, the table
-    of defects, the cars' folders. A file two of them name is listed once, by the stronger (kind_of, the one rule;
-    Texts.write decides with it against what the database holds).
+    """[(path, kind, owner)] of every file the records and the settings name, for `texts sync` and `migrate`'s step
+    `texts`: the paths the records name (named: briefs, rules handed on, a round's input, contexts and decisions,
+    topics, results — a key, its own path: sync asks source_of whether a file names it), the rules, the documents, the
+    decisions, the table of defects, the cars' folders. A file two of them name is listed once, by the stronger
+    (kind_of, the one rule; Texts.write decides with it against what the database holds).
     """
     from . import artifacts, rules
 
@@ -223,7 +284,7 @@ def sources(state, cfg):
     for src in (
         *documents(cfg),
         *artifacts.text_sources(cfg),
-        *((key, briefs.KIND, None) for key in briefs.named(state)),
+        *named(state),
         *rules.sources(cfg),
         *decisions(cfg),
         *bugs(cfg),

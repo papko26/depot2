@@ -14,7 +14,7 @@ from helpers import BRIEF_TEXT
 from test_agents_queue import RUN, QueueBase
 from test_board import GateBase
 
-from depot2 import briefs, gates, migrate
+from depot2 import briefs, gates, migrate, textsrc
 from depot2.i18n import t
 from depot2.stack import Stack
 from depot2.storage.search import search
@@ -172,11 +172,13 @@ class MigrateTextsTest(GateBase):
             s.add("два", brief=b)
             s.add("три", brief=a)
             s.add("нет файла", brief=gone)
-        self.assertEqual(briefs.unimported(self.t.state), sorted([a, b, gone]))
+        named = [(a, "brief", None), (b, "brief", None), (gone, "brief", None)]
+        self.assertEqual(sorted(textsrc.named(self.t.state)), sorted(named))  # the records' paths: the one answer
         self.assertTrue(migrate.pending(self.t.state))
         rc, out, err = self.team("migrate", "--dry-run")
         self.assertEqual(rc, 0, err)
-        self.assertIn("к импорту 3", out)
+        self.assertIn("к импорту 2", out)  # what `texts sync` would bring; the gone one is said
+        self.assertIn(f"{gone}: нет такого файла", out)
         self.assertTrue(migrate.pending(self.t.state))  # a dry run writes nothing
         rc, out, err = self.team("migrate")
         self.assertEqual(rc, 0, err)

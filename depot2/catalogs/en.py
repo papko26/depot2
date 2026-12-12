@@ -285,11 +285,11 @@ MESSAGES = {
         "the texts of the depot's tree → the database ({db}): {files} files as {n} texts (a portrait's history: its "
         "text's versions), each read back and compared byte for byte"
     ),
-    "migrate.in_briefs": "{v}, the briefs the records name are not in the database yet",
-    "migrate.texts_planned": "the briefs the records name come into the database (after the steps above)",
-    "migrate.texts_due": "the briefs the records name come into the database: {n} to import",
-    "migrate.texts_done": "the briefs the records name are in the database: {n} imported",
-    "migrate.texts_refused": "brief {path}: not imported: {why}",
+    "migrate.in_briefs": "{v}, the texts the records and the settings name are not in the database yet",
+    "migrate.texts_planned": "the texts the records and the settings name come into the database (after the steps above)",
+    "migrate.texts_due": "the texts the records and the settings name come into the database: {n} to import",
+    "migrate.texts_done": "the texts the records and the settings name are in the database: {n} imported",
+    "migrate.texts_refused": "{path}: not imported: {why}",
     "migrate.texts": (
         "the texts → the database ({db}): {n} texts, {versions} versions, each written out again and compared byte "
         "for byte"
@@ -4550,7 +4550,6 @@ MESSAGES = {
     "webui.no_text_version": "the text {text} has no version {version}",
     "webui.brief_not_served": "the brief is not served: {path} ({why})",
     "webui.file_not_served": "the file is not served: {path} ({why})",
-    "webui.served_rule": "only the .md documents of web.docs.dirs: no dot-folder, no node_modules, no link out",
     "in.webui.yes": r"1|true|yes",
     "webui.loopback_only": "{name} web listens on loopback only ({hosts}), not {got}",
     # --- the page (web/index.html): T(key) there names these keys without the `web.` prefix ---

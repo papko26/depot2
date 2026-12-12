@@ -64,25 +64,26 @@ def note(state, cfg, key, by, lines):
 
 def meet(state, cfg, key, by, why=None):
     """The depot meets a brief by the key its record keeps (Texts.meet, the one way) → the line that names the version
-    the database holds, or None when there is no database: a file that enters (again) is a new version; no file there
-    leaves what the database holds (the record keeps the key: a gate says it when there is no text); a brief born in
-    the depot is the database's alone. A file that is no text (binary, over texts.max_bytes) is refused as a new brief
-    (ValueError); one the database already holds keeps its last version, and the line says the file stopped being a
-    text.
+    the database holds, or None when there is no database: a file that enters (again) is a new version; a brief born in
+    the depot is the database's alone. No file there, or a file that is no text now (binary, over texts.max_bytes) or
+    cannot be read, leaves the last version the database holds, and the line says so in the one phrase
+    (refused_words); with no version, a file that is no text is refused as a new brief (ValueError), and no text at
+    all says why in the one set of words (textsrc.not_imported: no file there, born with no text) — the record keeps
+    the key, and a gate says the same.
     """
+    from .textsrc import not_imported  # textsrc imports this module: taken when called
+
     tx = texts(state, cfg)
     if tx is None or not key:
         return None
     old = tx.head(key)
     h, err = tx.meet(key, KIND, by=by, why=why)
-    if isinstance(err, FileNotFoundError):
-        return refusal(err, key)  # no file there: the one set of words
-    if err is not None:
-        if h is None:
-            raise ValueError(refusal(err, key))
-        return refused_words(err, key)  # the last version stays: the one phrase
     if h is None:
-        return t("texts.no_text", path=key)
+        if err is not None and not isinstance(err, FileNotFoundError):
+            raise ValueError(refusal(err, key))
+        return not_imported(key, tx.max_bytes)
+    if err is not None:
+        return refused_words(err, key)  # the last version stays: the one phrase
     changed = old is None or old["version"] != h["version"]
     return t("briefs.imported" if changed else "briefs.same", path=key, version=h["version"])
 
@@ -90,7 +91,7 @@ def meet(state, cfg, key, by, why=None):
 def version_of(state, cfg, key, by, why=None):
     """The version of the brief the depot hands on, and what the meeting said against it (Texts.meet, the one way the
     rules are handed on too) → (version or None when the database holds none, the refusal's words or None). No file
-    there, or a file that stopped being a text, leaves the last version; the words say the second.
+    there, or a file that stopped being a text, leaves the last version; the words say so (refused_words).
     """
     tx = texts(state, cfg)
     if tx is None or not key:
@@ -123,20 +124,19 @@ def of_ref(state, ref):
         return True, brief_in([{"brief": row[0]}, {"brief": row[1]}])
 
 
-def unimported(state):
-    """The brief paths the records name that have no text, from the database alone (no disk look)."""
-    if not state.is_sqlite or not state.repository.available():
-        return []
-    with state.repository.connection() as db:
-        if not state.repository.keeps_texts():
-            return []
-        return [
-            r[0]
-            for r in db.execute(
-                f"SELECT DISTINCT b.brief FROM ({BRIEF_OWNERS}) b "
-                "WHERE NOT EXISTS (SELECT 1 FROM texts x WHERE x.key=b.brief) ORDER BY 1"
-            ).fetchall()
-        ]
+def rekey(state, db):
+    """A record's brief kept by a full path that the one rule from a path to a key (key_of) keys otherwise — a place of
+    the depot's own texts below its root (`rounds/<id>/report.md`), as a depot2 of before kept it — is renamed to that
+    key, in the cars and the stack objects, in the caller's transaction (migrate's step `tree`). Asked of every brief
+    the records keep, whatever the tree holds (a text the database already holds too). → how many briefs it renamed.
+    """
+    from .storage.texts import key_of
+
+    kept = [r[0] for r in db.execute(f"SELECT DISTINCT brief FROM ({BRIEF_OWNERS})").fetchall()]
+    renamed = [(key, b) for b in kept if b.startswith("/") and (key := key_of(state.root, b)) != b]
+    for table in ("cars", "stack_objects"):
+        db.executemany(f"UPDATE {table} SET brief=? WHERE brief=?", renamed)
+    return len(renamed)
 
 
 def step_due(state):
@@ -148,7 +148,7 @@ def step_due(state):
 
 
 def named(state):
-    """Every brief path the records name, sorted (for `texts sync`: their sources, read again when changed)."""
+    """Every brief path the records name, sorted (textsrc.named: the paths of every record, for `texts sync`)."""
     if not state.is_sqlite or not state.repository.available():
         return []
     with state.repository.connection() as db:

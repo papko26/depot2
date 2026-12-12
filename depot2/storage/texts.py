@@ -64,6 +64,10 @@ RESULT_KIND = "result"  # an order's result that is a text, written by the depot
 # The kinds of the folders a walk meets: a file there that is not a text (binary, over the limit, unreadable) stays a file,
 # `sync` counts it (`kept`), it is no refusal; a source the settings name by its file is refused.
 WALKED_KINDS = (DOC_KIND, FILE_KIND)
+# The kinds whose content decides whether a file is a text: one that is not (a picture) is a file by design, never a
+# refusal (migrate's walk of the tree; `sync`, which counts it as a walked folder's: `kept`).
+CONTENT_KINDS = (RESOLUTION_KIND, RESULT_KIND)
+KEPT_KINDS = (*WALKED_KINDS, *CONTENT_KINDS)  # sync: a file of these kinds that is no text is counted (`kept`)
 EXPORT_SKIP_KINDS = (FILE_KIND,)  # the kinds `push`'s export into the depot's git leaves out (export_items(skip_kinds))
 # Every kind, the strongest first: the one order that says which kind a text has when two sources name it (kind_of).
 # Born in the depot first (a file never names them: source_of); then what a record or a setting names by its file (a
@@ -136,18 +140,18 @@ def refusal(e, where):
 
 
 def refused_words(err, where):
-    """The words of what a meeting met (Texts.meet's error) when the last version stays because of it — a file that is
-    no text now or cannot be read (refusal) — in the one phrase that says the last version is read (texts.last_version:
-    a command's line, a run's hand-over, a brief's, a rule's, the table of defects'); None for none and for no file
-    there (the text stays as it was). Asked only where the database holds a version: with none, the refusal alone is
-    the error.
+    """The words of what a meeting met (Texts.meet's error) when the last version stays because of it — no file there,
+    a file that is no text now or cannot be read (refusal) — in the one phrase that says the last version is read
+    (texts.last_version: a command's line, a run's hand-over, a brief's, a rule's, a round's input, the table of
+    defects'); None for none. Asked only where the database holds a version: with none, the refusal alone is the error
+    (no file there: textsrc.not_imported's words).
     """
-    if err is None or isinstance(err, FileNotFoundError):
+    if err is None:
         return None
     return t("texts.last_version", why=refusal(err, where))
 
 
-# The metadata key that says the data step `texts` of `migrate` (the briefs the records name come into the database)
+# The metadata key that says the data step `texts` of `migrate` (the files the records and the settings name come in)
 # has run: a depot born at this storage schema has it from its start (sqlite.py, remote.py), one moved from schema 3
 # gets it from the step.
 STEP_TEXTS = "data_step.texts"
@@ -529,8 +533,11 @@ class Texts:
     def write(self, key, body, kind, owner=None, source=None, by="depot2", why=None, mtime=None):
         """The text's body as its key's current version → {key, version, changed}. The kind and the owner: the one
         decision (kind_of) between those held and those given — every caller gives its source's as they are, none
-        decides them itself. Bytes the same as the current version's write no version (its head takes the kind, owner
-        and source so given); else a new version over the body those bytes have (kept once: a copy of another text's bytes adds no body and no chunk). A body's chunks are
+        decides them itself. A text of a kind born in the depot (BORN_KINDS) keeps no source, whatever file it was read
+        from (a topic or an order's result a depot2 of before left as a file): the database's alone (source_of), the
+        one way for every writer. Bytes the same as the current version's write no version (its head takes the kind,
+        owner and source so given); else a new version over the body those bytes have (kept once: a copy of another
+        text's bytes adds no body and no chunk). A body's chunks are
         indexed by the owner and name of every head that shows it: a body whose heads the write changes (the one this
         head leaves, the one it takes, an owner changed) leaves the index with what it holds and comes back as the view
         now gives it; a body no head shows any more loses its chunks, one shown for the first time gets them. One
@@ -550,24 +557,29 @@ class Texts:
 
         at = now_iso()
         with self.repo.connection(write=True) as db:
-            row = db.execute("SELECT id,version,sha256,owner,kind FROM texts WHERE key=?", (key,)).fetchone()
+            row = db.execute(
+                "SELECT id,version,sha256,owner,kind,source,mtime FROM texts WHERE key=?", (key,)
+            ).fetchone()
             self._forget(key)
             if row is not None:  # the one decision: a weaker source leaves the kind and the owner held
                 kind, owner = kind_of((row[4], row[3]), (kind, owner))
+                source = row[5] if source is None else source  # a writer that names no source leaves the one held
+            born = kind in BORN_KINDS  # born in the depot: no source, no mtime, whatever file the body came from
+            if born:
+                source = mtime = None
             if row is None:
                 clash = _folder_clash(db, key)
                 if clash:
                     raise ValueError(t("texts.folder_clash", text=key, other=clash))
             elif row[2] == digest:
-                text_id, version, _, old_owner, _ = row
+                text_id, version, _, old_owner, *_ = row
                 body_id = _body_id(db, digest) if old_owner != owner else None
                 renamed = body_id is not None and _chunked(db, body_id)  # its chunks' ref names this head's owner
                 if renamed:
                     _index(db, body_id, False)
                 db.execute(
-                    "UPDATE texts SET kind=?,owner=?,source=coalesce(?,source),gone=NULL,mtime=coalesce(?,mtime) "
-                    "WHERE id=?",
-                    (kind, owner, source, mtime, text_id),
+                    "UPDATE texts SET kind=?,owner=?,source=?,gone=NULL,mtime=? WHERE id=?",
+                    (kind, owner, source, None if born else row[6] if mtime is None else mtime, text_id),
                 )
                 if renamed:
                     _index(db, body_id, True)
@@ -589,7 +601,7 @@ class Texts:
             else:
                 text_id, version = row[0], row[1] + 1
                 db.execute(
-                    "UPDATE texts SET kind=?,owner=?,source=coalesce(?,source),version=?,sha256=?,bytes=?,lines=?,"
+                    "UPDATE texts SET kind=?,owner=?,source=?,version=?,sha256=?,bytes=?,lines=?,"
                     "title=?,at=?,by=?,gone=NULL,mtime=? WHERE id=?",
                     (kind, owner, source, version, digest, len(data), lines_of(body), title_of(key, body), at, by,
                      mtime, text_id),
@@ -673,8 +685,12 @@ class Texts:
         depot is never met from a file, whatever a source names. Each source goes to write with its own kind and owner
         (write decides: kind_of); asked beforehand, kind_of says only whether a source would change what is held (a
         stronger one is read and taken even when its file is as last read) and how a file that is no text is counted.
+        A source of a kind born in the depot (a topic or an order's result a depot2 of before left as a file, which a
+        record names) is read once, when the database holds no text of it, and kept with no source (write: the
+        database's alone from then on, as the depot's own place keeps it).
         → {"checked", "changed", "gone", "back", "refused": [(key, why)], "same", "kept"}; "kept": the files of a
-        walked folder (WALKED_KINDS) that are no text or cannot be read, counted and not refused.
+        walked folder (WALKED_KINDS) or of a kind whose content decides (CONTENT_KINDS: an order's result that is a
+        picture) that are no text or cannot be read, counted and not refused.
         """
         with self.repo.connection() as db:  # every text a file may name: a key of a path (a relative one never has)
             heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE key LIKE '/%'")}
@@ -692,8 +708,8 @@ class Texts:
         out: dict = {"checked": 0, "changed": [], "gone": [], "back": [], "refused": [], "same": 0, "kept": 0}
 
         def refused(key, path, kind, e):
-            if kind in WALKED_KINDS:  # by the kind it has (kind_of): a brief kept in a run's folder is named
-                out["kept"] += 1  # a walked folder's file that is no text or cannot be read: it stays a file
+            if kind in KEPT_KINDS:  # by the kind it has (kind_of): a brief kept in a run's folder is named
+                out["kept"] += 1  # a walked folder's file, or an order's result, that is no text: it stays a file
             else:
                 out["refused"].append((key, refusal(e, path)))
 
@@ -863,10 +879,11 @@ class Texts:
         """
         out = {}
         for h in heads:
-            if not h.get("source"):
+            source = source_of(h["key"], h)  # the one way back: a text born in the depot has no file to look at
+            if source is None:
                 continue
             try:
-                st = os.stat(h["source"])
+                st = os.stat(source)
             except FileNotFoundError:
                 out[h["key"]] = "gone"
                 continue
@@ -995,17 +1012,37 @@ def rechunk(db):
     return _chunk_shown(db)
 
 
-def _key_of_body(db, body_id):
-    """A key that names the body (a check's words): of the texts a version of which holds it, the one the order of
-    a body's copies puts first (rank, as a search's hit: the strongest kind, then the key); else its sha256.
+def copies(db, body_ids, kind=None):
+    """{body id: [(key, kind, owner, version, title)]}: the heads that show each body now (their current version holds
+    it), only those of `kind` when one is asked; the strongest kind first (rank, kind_of's order), then by key. The one
+    answer to «which path names a body»: its first copy names a search's hit (storage.search) and a body in the words
+    of `db check` (check_texts). A body no head shows has none.
     """
+    out: dict = {}
+    ids = list(dict.fromkeys(body_ids))
+    for i in range(0, len(ids), READ_BATCH):
+        part = ids[i : i + READ_BATCH]
+        sql = (
+            "SELECT b.id,t.key,t.kind,t.owner,t.version,t.title FROM text_bodies b JOIN texts t ON t.sha256=b.sha256 "
+            f"WHERE b.id IN ({','.join('?' * len(part))})"
+        )
+        args = [*part, kind] if kind is not None else part
+        for body_id, *head in db.execute(sql + (" AND t.kind=?" if kind is not None else ""), args).fetchall():
+            out.setdefault(body_id, []).append(tuple(head))
+    for heads in out.values():
+        heads.sort(key=lambda h: (rank(h[1]), h[0]))
+    return out
+
+
+def _key_of_body(db, body_id):
+    """A key that names the body (a check's words): its first copy (copies, as a search's hit is named); a body no
+    head shows (only an earlier version holds it) by its sha256.
+    """
+    named = copies(db, [body_id]).get(body_id)
+    if named:
+        return named[0][0]
     row = db.execute("SELECT sha256 FROM text_bodies WHERE id=?", (body_id,)).fetchone()
-    if row is None:
-        return str(body_id)
-    named = db.execute(
-        "SELECT DISTINCT t.key,t.kind FROM texts t JOIN text_versions v ON v.text_id=t.id WHERE v.sha256=?", (row[0],)
-    ).fetchall()
-    return min(named, key=lambda r: (rank(r[1]), r[0]))[0] if named else row[0]
+    return row[0] if row else str(body_id)
 
 
 def check_texts(db):

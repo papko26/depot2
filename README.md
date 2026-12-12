@@ -1009,17 +1009,23 @@ A file of the project stays its author's draft: depot2 reads it and never writes
 it (`texts put`, `texts sync`), and again, as a new version, when one meets it changed; a source that went missing
 leaves its text as it is, marked gone. Its size and mtime as last read are kept with the head (and in the export):
 `texts` marks a source whose size or mtime differs, without reading it; a head without an mtime is not marked, and
-`texts sync` reads its source and keeps its mtime. `texts sync` meets, besides the briefs the records name:
-`rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc` serves the Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs`
-(`bugs`) and the text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a
-run ends; never node_modules or a dot-folder; the `artifacts --car` listing marks them). A round's `--input` and
-`--context` come in when the round takes them (`input`). A file two of them name keeps the stronger kind, whoever
+`texts sync` reads its source and keeps its mtime. `texts sync` (and `migrate`, once) meets every path the records
+name, by the kind the record gives it: a car's and a stack object's brief (`brief`), the rules a run was handed
+(`rule`), a round's `--input` and `--context` and a team-stack item's input (`input`; also when a round takes them),
+the decisions file a round read (`decisions`), a brainstorm's topic (`topic`) and an order's results (`result`).
+Beside them it meets `rules.files` (kind `rule`), the documents of `web.docs.dirs` (kind `doc`; `/api/doc` serves the
+Markdown among them), the newest file `bundle.decisions_glob` names (`decisions`), `repair.bugs` (`bugs`) and the
+text files of the cars' folders under `artifacts.dir` (kind `file`, owner the folder; also when a run ends; never
+node_modules or a dot-folder; the `artifacts --car` listing marks them). A file two of them name keeps the stronger kind, whoever
 meets it last: born in the depot, then `brief`, `rule`, `bugs`, `decisions`, `doc`, `input`, `file` (a brief kept in
 its run's folder stays a brief, in the git export, when the run ends; `texts put --kind` never lowers a kind). An order's text results (`result`: a picture or a file over
 the limit is copied as before) and a brainstorm's topic (`topic`) are born in the database wherever their folder is
 set (`orders.results_dir`, `brainstorm.topics_dir`; by default the depot's own `orders/`, `topics/`), keyed by the
 same rule, with no file there and no source, so `texts sync` has nothing to miss: `order done`, `orders` and the next round name such a result
-by its key and the `texts show` command (no file is there), and the round reads its topic by its path. A path the settings name whose text the database
+by its key and the `texts show` command (no file is there), and the round reads its topic by its path. One a depot2
+of before left as a file, which its record names, is read once — by `migrate`, `texts sync` or the brainstorm's
+round, whichever meets it first — and kept as a new one is: the same kind, no source; a result that is no text stays
+a file and is counted, not refused. A path the settings name whose text the database
 does not hold says why, in one set of words (a brief's gate, `/api/brief`, `agents start`, the rules' list, `/api/doc`,
 `repair add`): no file there, a file that is no text (it stays a file), or the command that brings it. A document of
 `web.docs.dirs` is one rule for the web view and `texts sync` alike: a file below one of them by its path, one of
@@ -1034,7 +1040,8 @@ blank line), and the one FTS5 index reads the records' entries and the texts' ch
 is stored twice: a chunk is a byte range of a body some text shows, cut once however many paths hold it; the chunks'
 rows lie at 2^40 and above). A chunk is indexed with the name and owner of every text that shows its body and the title
 «the body's title › its section», so a copy is found by its owner and its name as the text it copies is; a hit is a
-body, and names every path that holds it (`keys`). `search --rebuild` makes the
+body, and names every path that shows it now (`keys`), the strongest kind first, then by path — the same path
+`db check` names a body by. `search --rebuild` makes the
 chunks anew, and `db check` compares them with the current versions. The export (`db export`, `backup.git.export`) writes `texts.json` (the heads and each version's
 data, no body), `texts/<key>` (each current body) and `texts-versions/<key>/<NNNN>` (each earlier one), as their
 bytes; a key from `/` lies below the folder `%2F`. Restoring from the export (its files in the depot's top, then
@@ -1052,11 +1059,11 @@ it enters (version 1); it meets it changed, a new version enters. It meets it
   all go the same way: the car's brief and the rules (`rules.files`) are met again, a changed file entering as a new
   version, and the message to the run names the command that reads each, pinned to its version: `depot2 texts show
   <car or object ref> --version N` for the brief (`texts show` leads a car's ref to its brief and to nothing else),
-  `depot2 texts show <path> --version N` for a rule. A file that stopped being a text leaves the last version, and the
-  message says so;
-- in `depot2 texts sync`, which takes the briefs the records name beside every text with a source;
-- once in `depot2 migrate` (the data step `texts`): every brief path the records name whose file exists and has no text
-  yet. Until then `migrate` counts as pending, as for any other step.
+  `depot2 texts show <path> --version N` for a rule. No file there, or a file that stopped being a text, leaves the
+  last version, and the message says so in one phrase (as a round's input and the defects table do);
+- in `depot2 texts sync`, which takes every path the records name beside every text with a source;
+- once in `depot2 migrate` (the data step `texts`): every path the records and the settings name, as `texts sync`
+  takes them; a file that is gone or is no text is said. Until then `migrate` counts as pending, as for any other step.
 
 The gates (the DoR's brief and checks, the sketch's `Docs:` line), the locomotive's sections of its pulled cars, `GET
 /api/brief/<ref>` (with the version, when and by whom) and the agents' hand-over read only the database: no command of

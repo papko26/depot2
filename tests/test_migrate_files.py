@@ -372,6 +372,35 @@ class TreeTextsTest(Base):
                 self.assertEqual({r[0] for r in db.execute(f"SELECT brief FROM {table}")}, {key}, table)
         self.assertEqual(briefs.read(st, key).encode(), OLD_TREE[key])
 
+    def test_a_brief_of_a_text_the_database_already_holds_is_named_by_its_key_too(self):
+        """The record's brief is the full path of a place of the depot whose text the database already holds and the
+        tree no longer has (a storage moved before the step's mark): the step asks the one rule (key_of) of every brief
+        the records keep, not the files at hand, so the brief is that text, for the gates too.
+        """
+        from depot2 import briefs, gates
+
+        st = self.t.state
+        key = f"rounds/{RID}/report.md"
+        st.atomic_write(st.path(*key.split("/")), "# Отчёт\n")  # the database holds it at its place; no file
+        self.assertFalse(os.path.exists(st.path(*key.split("/"))))
+        tr = Tracks(st, self.t.cfg)
+        tr.add("одна тема")
+        tr.car_add("tr-0001", "отчёт как бриф")
+        Stack(st, self.t.cfg).add("объект стека")
+        with st.repository.connection(write=True) as db:  # as a depot2 of before kept it, and no mark of the step
+            for table in ("cars", "stack_objects"):
+                db.execute(f"UPDATE {table} SET brief=?", (st.path(*key.split("/")),))
+            db.execute("DELETE FROM metadata WHERE key='data_step.tree'")
+        self.assertEqual(migrate.steps_due(st), ("data_step.tree",))
+        self.assertTrue(migrate.step_tree(st, self.t.cfg)[1])
+        with st.repository.connection() as db:
+            for table in ("cars", "stack_objects"):
+                self.assertEqual({r[0] for r in db.execute(f"SELECT brief FROM {table}")}, {key}, table)
+        self.assertEqual(briefs.read(st, key), "# Отчёт\n")
+        stk = Stack(st, self.t.cfg)
+        unmet = gates.dor_unmet(stk, None, obj=stk.get("st-0001"))
+        self.assertFalse([x for x in unmet if key in x], unmet)  # the gate finds the brief's text
+
     def test_a_database_of_storage_schema_3_moves_its_tree_after_its_storage(self):
         """The depot as the depot2 before the texts left it: a database of storage schema 3 and its texts in the tree.
         One `migrate` moves the storage, then the tree, then marks the briefs' step.

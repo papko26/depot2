@@ -283,11 +283,11 @@ MESSAGES = {
         "тексты дерева депо → база ({db}): файлов {files}, текстов {n} (история портрета — версии его текста), каждый "
         "прочитан обратно и сверен байт в байт"
     ),
-    "migrate.in_briefs": "{v}, брифов, которые называют записи, ещё нет в базе",
-    "migrate.texts_planned": "брифы, которые называют записи, попадут в базу (после шагов выше)",
-    "migrate.texts_due": "брифы, которые называют записи, попадут в базу: к импорту {n}",
-    "migrate.texts_done": "брифы, которые называют записи, в базе: импортировано {n}",
-    "migrate.texts_refused": "бриф {path}: не импортирован: {why}",
+    "migrate.in_briefs": "{v}, текстов, которые называют записи и настройки, ещё нет в базе",
+    "migrate.texts_planned": "тексты, которые называют записи и настройки, попадут в базу (после шагов выше)",
+    "migrate.texts_due": "тексты, которые называют записи и настройки, попадут в базу: к импорту {n}",
+    "migrate.texts_done": "тексты, которые называют записи и настройки, в базе: импортировано {n}",
+    "migrate.texts_refused": "{path}: не импортирован: {why}",
     "migrate.texts": (
         "тексты → база ({db}): текстов {n}, версий {versions}, каждая выгружена снова и сверена байт в байт"
     ),
@@ -4477,7 +4477,6 @@ MESSAGES = {
     "webui.no_text_version": "у текста {text} нет версии {version}",
     "webui.brief_not_served": "бриф не отдаётся: {path} ({why})",
     "webui.file_not_served": "файл не отдаётся: {path} ({why})",
-    "webui.served_rule": "только документы .md в web.docs.dirs: без папок с точкой, node_modules и ссылок наружу",
     "in.webui.yes": r"да",
     "webui.loopback_only": "{name} web слушает только loopback ({hosts}), а не {got}",
     # --- the page (web/index.html): T(key) there names these keys without the `web.` prefix ---

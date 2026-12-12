@@ -10,7 +10,7 @@ and never the disk: `tree`, the texts a depot2 of before left in the depot's tre
 round's and a reflection's Markdown, a character's spec and portrait with the versions of its history/, a merge
 resolution that is UTF-8, the archives of before), each becoming its text (storage/texts.py), read back and compared
 byte for byte, before it leaves the tree (the raw streams and a resolution that is not a text stay files); `texts`, the
-briefs the records name.
+files the records and the settings name (textsrc.sources, as `texts sync` takes them).
 
 Each step reads the data of one schema and writes the next, with a history row that keeps what it moved; a step that
 has nothing to move says so. A reading never migrates: the web view answers 503 and a reading command says «the depot
@@ -257,8 +257,8 @@ def tree_scan(state, cfg=None):
     them (pending reads its mark); the folders are those of storage.repository (TEXT_DIRS, text_walk).
     """
     from .storage import depot_text, portrait_version
-    from .storage.repository import CONTENT_KINDS, TEXT_DIRS, text_walk
-    from .storage.texts import REFUSED, file_text, settings
+    from .storage.repository import TEXT_DIRS, text_walk
+    from .storage.texts import CONTENT_KINDS, REFUSED, file_text, settings
 
     root = state.root
     out, refused = {}, []
@@ -651,7 +651,7 @@ def history_rows(state):
 
 def run(state, cfg, dry_run=False, names=None):
     """The schemas' steps and the move into the database, as far as they are due, then the data steps, each once: `tree`
-    (the texts of the depot's tree), `texts` (the briefs the records name). → (lines, 1 when it wrote).
+    (the texts of the depot's tree), `texts` (the files the records and the settings name). → (lines, 1 when it wrote).
     """
     lines, n = _run_schemas(state, cfg, dry_run, names)
     planned = dry_run and bool(n)
@@ -663,8 +663,9 @@ def run(state, cfg, dry_run=False, names=None):
 def step_tree(state, cfg, dry_run=False, planned=False):
     """The data step `tree` (storage.texts.STEP_TREE), once: the texts a depot2 of before left in the depot's tree as
     files (tree_files) come into the database, read back and compared (load_tree) in the transaction that leaves the
-    step's mark, and a record that named one of them by its full path (a brief of before) names its key (key_of's);
-    only then do they leave the tree, one commit in the depot's git, which keeps them. `pending` reads the
+    step's mark, and a record's brief kept by a full path of such a place (a brief of before) names its key, by the one
+    rule asked of every brief the records keep (briefs.rekey: key_of; a text the database already holds too); only
+    then do they leave the tree, one commit in the depot's git, which keeps them. `pending` reads the
     mark, never the disk. Once it has run, a file of the tree that is back (a move cut short after its commit, git)
     goes when its text holds its bytes, else is refused (_tree_held). planned: the schema steps above are not on the
     disk yet (a dry run): it only counts. Returns (lines, whether it wrote).
@@ -697,8 +698,7 @@ def step_tree(state, cfg, dry_run=False, planned=False):
     with state.transaction():  # the texts, their reading back and the mark: all of it or nothing
         load_tree(repo, cfg, files)
         with repo.connection(write=True) as conn:
-            for table in ("cars", "stack_objects"):  # a brief named by its file's full path: now by its key (key_of)
-                conn.executemany(f"UPDATE {table} SET brief=? WHERE brief=?", list(files.items()))
+            briefs.rekey(state, conn)  # a brief kept by a full path of a place of the depot: now by its key (key_of)
             texts_.mark_step(conn, (texts_.STEP_TREE,))
     if files:
         _leave_tree(state, files, "team: migrate: the depot's texts left the tree for the database")
@@ -716,37 +716,35 @@ def _leave_tree(state, files, message):
 
 
 def step_texts(state, cfg, dry_run=False, planned=False, by="migrate"):
-    """The data step `texts` (storage schema 4), once: every brief path a record names that has no text yet is imported
-    (kind `brief`, by the one rule of storage/texts.py); a file that is gone or is no text is said and left. The step
-    leaves its mark in the database (`storage.texts.STEP_TEXTS`), and `pending` reads that mark, never the disk. planned: the schema
-    steps above are not on the disk yet (a dry run): it only says so.
+    """The data step `texts` (storage schema 4), once: every file the records and the settings name (textsrc.sources,
+    the one list `texts sync` takes: the paths the records name — briefs, rules handed on, a round's input, contexts
+    and decisions, topics, results — and the files of the settings) is met by `texts sync`'s one way (Texts.sync): a
+    file that is a text comes in, by the kind its source gives (a topic or a result a depot2 of before left as a file:
+    born in the depot, no source); a file that is gone or is no text is said and left. The step leaves its mark in the
+    database (`storage.texts.STEP_TEXTS`), and `pending` reads that mark, never the disk. planned: the schema steps
+    above are not on the disk yet (a dry run): it only says so; a dry run counts what would come in.
     Returns (lines, whether it wrote).
     """
     if planned:
         return [t("migrate.texts_planned")], False
     if not briefs.step_due(state):
         return [], False
-    paths = briefs.unimported(state)
-    if dry_run:
-        return [t("migrate.texts_due", n=len(paths))], False
     from .storage import texts as texts_
 
-    L, done = [], 0
     tx = briefs.texts(state, cfg)
+    if dry_run:
+        met = tx.sync(textsrc.sources(state, cfg), dry_run=True, by=by)
+        return [t("migrate.texts_due", n=len(met["changed"])), *_refused_lines(met)], False
     with state.transaction():  # one write for all of them, and the mark with them
-        for key in paths:  # the records' keys, as they keep them: met the one way (Texts.meet, source_of)
-            if tx.meet(key, briefs.KIND, by=by, why="migrate")[0] is not None:
-                done += 1
-            else:
-                L.append(t("migrate.texts_refused", path=key, why=textsrc.not_imported(key, tx.max_bytes)))
-        # the other files the settings name (rules, documents, decisions, the table of defects, the cars' folders): met once
         met = tx.sync(textsrc.sources(state, cfg), by=by)
-        done += len(met["changed"])
-        named = set(paths)  # said above
-        L += [t("migrate.texts_refused", path=k, why=w) for k, w in met["refused"] if k not in named]
         with state.repository.connection(write=True) as db:
             texts_.mark_step(db, (texts_.STEP_TEXTS,))
-    return [t("migrate.texts_done", n=done), *L], True
+    return [t("migrate.texts_done", n=len(met["changed"])), *_refused_lines(met)], True
+
+
+def _refused_lines(met):
+    """The lines of the files `texts sync` could not take (Texts.sync's `refused`), each with why."""
+    return [t("migrate.texts_refused", path=k, why=w) for k, w in met["refused"]]
 
 
 def _queue_idle(state):

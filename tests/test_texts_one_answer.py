@@ -4,7 +4,7 @@
   reader — the gates, the locomotive, the web view, `agents start`, `texts show`, `texts sync` — from a folder that is
   not the depot's, and a file of the same name below that folder is never taken for it.
 - What is handed on: a rule with no file, or one that is no text now, is handed on as a brief is — the last version the
-  database holds, the words saying the second; the Rules tab shows the same version.
+  database holds, the one phrase saying so; the Rules tab shows the same version.
 - What is a document: Markdown left out of texts.extensions is no document for the web view, the rules or `texts sync`.
 - The words: a file that cannot be looked at is named and the rest go on; it is not called gone.
 - A text's kind: two sources name one file — a brief in its run's folder, a brief a round takes as its input — and the
@@ -14,9 +14,13 @@
   car's when the run closes, and the next start hands the edit on.
 - `texts put`: its key by key_of from the path as typed, its file by source_of with the head — what it writes `texts
   show` finds from any folder; a text born in the depot keeps no source; no kind born in the depot is put.
-- A body's copies in a search: the strongest kind names the hit (rank, kind_of's order).
+- A body's copies: the strongest kind names the search's hit (rank, kind_of's order), and the words of `db check` name
+  the same copy (copies: the heads that show it now).
 - A document's dir: compared by its real path (_within), a link back up inside the dirs stays a loop.
-- The last version: one phrase (texts.last_version) for every reader.
+- The last version: one phrase (texts.last_version) for every reader, no file there included.
+- The paths the records name (textsrc.named): `texts sync` and `migrate` take each by its record's kind; a topic or an
+  order's result left as a file by a depot2 of before is born in the depot — one kind, no source, whoever meets it.
+- Why a path is not shown: one set of words (rules.not_shown) for the Rules tab, /api/doc and /api/brief.
 
 Every name and text is made up.
 """
@@ -33,7 +37,7 @@ from test_agents import AgentsBase
 from test_texts import _Depot
 from test_web import Served
 
-from depot2 import briefs, bundle, extras, gates, locomotive, rules, textsrc, webui
+from depot2 import briefs, bundle, extras, gates, locomotive, migrate, rules, textsrc, webui
 from depot2.catalogs import en
 from depot2.characters import IDS
 from depot2.cli import main
@@ -46,7 +50,10 @@ from depot2.storage.texts import (
     FILE_KIND,
     RESULT_KIND,
     ROUND_KIND,
+    STEP_TEXTS,
     Texts,
+    _key_of_body,
+    copies,
     export_items,
     export_name,
     key_of,
@@ -55,6 +62,7 @@ from depot2.storage.texts import (
     source_of,
 )
 from depot2.tracks import Tracks
+from depot2.tstack import TeamStack
 
 BORN = "# Born in the depot\n\n## tr-0001:1\n\nWhat the car does.\n\n## Сверка с кодом\n\n## Проверка по принципам\n"
 
@@ -186,8 +194,9 @@ class RuleAsBriefTest(AgentsBase):
         os.unlink(self.rule)
         os.unlink(self.brief)
         lines = self.start("tr-0001:2")
-        self.assertEqual(self.given(lines), (True, True))  # no file: the last version, for both, no words
-        self.assertEqual([x for x in lines if x.startswith("⚠")], [])
+        self.assertEqual(self.given(lines), (True, True))  # no file: the last version, for both, the one phrase
+        gone = [t("texts.last_version", why=t("texts.missing", where=p)) for p in (self.brief, self.rule)]
+        self.assertEqual(sorted(x for x in lines if x.startswith("⚠")), sorted("⚠ " + w for w in gone))
         shown = rules.listing(self.t.state, self.t.cfg)["files"][0]  # the Rules tab: the same version
         self.assertEqual((shown["shown"], shown["text"]), (True, "# Builders\n\nrun the tests\n"))
         self.assertEqual(self.agents().get("ag-0002")["rules"], [self.rule])
@@ -469,6 +478,20 @@ class CopiesTest(_Depot):
             (hit["key"], hit["type"], hit["keys"]), ("/p/b.md", "brief", ["/p/b.md", "/p/a.md", "/p/c.md"])
         )
 
+    def test_the_search_and_the_check_name_a_body_by_the_same_copy(self):
+        """A brief that left the body (a new version) no longer shows it: the search's hit and the words of `db check`
+        name the copy that shows it now (copies, the one answer), never a head whose earlier version held it.
+        """
+        body = "# Заметки\n\nхризолитовый текст\n"
+        self.texts.write("/p/a.md", body, "brief")
+        self.texts.write("/p/b.md", body, FILE_KIND, "tr-0001-1")
+        self.texts.write("/p/a.md", "# Другое\n\nаметист\n", "brief")
+        hit = search(self.state.repository, "хризолитовый")["results"][0]
+        with self.state.repository.connection() as db:
+            body_id = db.execute("SELECT id FROM text_bodies WHERE body=?", (body,)).fetchone()[0]
+            named, shown = _key_of_body(db, body_id), copies(db, [body_id])[body_id]
+        self.assertEqual((hit["key"], named, [c[0] for c in shown]), ("/p/b.md", "/p/b.md", ["/p/b.md"]))
+
 
 class DocumentLinkTest(_Depot):
     """A document's dir is compared by its real path, as every comparison with web.docs.dirs is (_within): a path
@@ -503,3 +526,132 @@ class LastVersionWordsTest(unittest.TestCase):
     def test_one_phrase_says_the_last_version_is_read(self):
         said = [k for k, v in en.MESSAGES.items() if "last version" in str(v)]
         self.assertEqual(said, ["texts.last_version"])
+
+
+class RecordsPathsTest(_Depot):
+    """Every path the records name (textsrc.named, the one answer) — a round's input, contexts and decisions, a
+    team-stack object's input, a brainstorm's topic, an order's results — `texts sync` and `migrate` take by the kind
+    its record gives. A topic and an order's result a depot2 of before left as files are born in the depot: one kind
+    and no source, as the depot writes a new one, whoever meets it first.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.files = os.path.realpath(self.files)  # the keys are the paths as written (macOS: /private/var)
+        topics, results = os.path.join(self.files, "topics"), os.path.join(self.files, "orders")
+        self.cfg = dict(self.cfg, brainstorm=dict(self.cfg["brainstorm"], topics_dir=topics),
+                        orders=dict(self.cfg["orders"], results_dir=results))  # fmt: skip
+        self.topic = self.file("topics/2026-01-01-brainstorm-old.md", "# Old topic\n\nchrysolite\n")
+        self.ballot = self.file("ballot/ballot-1.md", "# Ballot\n\n### B1. One\n\nWhat?\n")
+        self.context = self.file("ctx/notes.md", "# Notes\n")
+        self.decided = self.file("ballot/decisions-old.md", "# Decided\n")
+        self.asked = self.file("team/ask.md", "# Ask\n")
+        self.result = self.file("orders/ord-0001/out.md", "# Result\n\nlabradorite\n")
+        shot = self.file("orders/ord-0001/shot.png", b"\x89PNG\r\n\x1a\n\0\0")  # no text: it stays a file
+        extras.Brainstorms(self.state).add(
+            "bs-0001", "approved", round="r0", initiator=IDS[0], topic="Old", topic_file=self.topic
+        )
+        extras.Orders(self.state).add("ord-0001", "done", results=[self.result, shot])
+        rid = "2026-01-02-ballot"
+        sources = [self.ballot, self.context, "gh pr list -R o/r --state open", self.decided]
+        rec = {"id": rid, "kind": "ballot", "input": self.ballot, "contexts": [self.context], "sources": sources}
+        self.state.save(os.path.join(self.state.rounds_dir(), rid, "round.json"), rec)
+        TeamStack(self.state, self.cfg).add("discuss", input_path=self.asked)
+        self.texts = Texts(self.state.repository, self.cfg)
+
+    def heads(self):
+        """{path below the files: (kind, owner, whether it has a source)} of every text."""
+        return {os.path.relpath(h["key"], self.files): (h["kind"], h["owner"], bool(h["source"]))
+                for h in self.texts.listing()}  # fmt: skip
+
+    WANTED = {  # noqa: RUF012
+        "topics/2026-01-01-brainstorm-old.md": ("topic", None, False),
+        "ballot/ballot-1.md": ("input", None, True),
+        "ctx/notes.md": ("input", None, True),
+        "ballot/decisions-old.md": ("decisions", None, True),
+        "team/ask.md": ("input", None, True),
+        "orders/ord-0001/out.md": ("result", "ord-0001", False),
+    }
+
+    def test_texts_sync_takes_every_path_the_records_name(self):
+        self.assertEqual(
+            {(os.path.relpath(p, self.files), k) for p, k, _ in textsrc.named(self.state)},
+            {(p, w[0]) for p, w in self.WANTED.items()} | {("orders/ord-0001/shot.png", RESULT_KIND)},
+        )
+        r = self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual((r["refused"], r["kept"]), ([], 1))  # the picture: a file by design, counted
+        self.assertEqual(self.heads(), self.WANTED)
+        self.assertEqual(search(self.state.repository, "chrysolite")["results"][0]["key"], self.topic)
+        os.unlink(self.topic)
+        os.unlink(self.result)
+        self.assertEqual(self.texts.sync(textsrc.sources(self.state, self.cfg))["gone"], [])  # nothing to miss
+
+    def test_migrate_takes_them_once(self):
+        with self.state.repository.connection(write=True) as db:  # a depot before the data step
+            db.execute("DELETE FROM metadata WHERE key=?", (STEP_TEXTS,))
+        lines, wrote = migrate.step_texts(self.state, self.cfg)
+        self.assertEqual((lines, wrote), ([t("migrate.texts_done", n=len(self.WANTED))], True))
+        self.assertEqual(self.heads(), self.WANTED)
+        self.assertEqual(migrate.step_texts(self.state, self.cfg), ([], False))  # once
+
+    def test_one_topic_one_kind_whoever_meets_it_first(self):
+        bundle.build("brainstorm", self.cfg, self.topic, state=self.state)  # its round, before any sync
+        self.assertEqual(self.heads()[os.path.relpath(self.topic, self.files)], ("topic", None, False))
+        self.texts.sync(textsrc.sources(self.state, self.cfg))
+        self.assertEqual(self.heads(), self.WANTED)
+        entry = {"id": "bs-0002", "round": "r1", "initiator": IDS[0], "topic": "New", "why": "w",
+                 "questions": ["a?", "b?", "c?"]}  # fmt: skip
+        new = extras.write_topic(self.state, self.cfg, entry, "f")  # a new one: the same kind, no source, one way
+        self.assertEqual(self.heads()[os.path.relpath(new, self.files)], ("topic", None, False))
+        input_written = self.texts.head(self.topic)["version"]
+        with open(self.topic, "w", encoding="utf-8") as f:  # its file of before, edited: never met again
+            f.write("# Edited\n")
+        bundle.build("brainstorm", self.cfg, self.topic, state=self.state)
+        self.assertEqual(self.texts.head(self.topic)["version"], input_written)
+
+    def test_a_text_born_in_the_depot_is_never_looked_for_on_disk(self):
+        """source_states asks the one way back (source_of): a head of a place of the depot is never looked at."""
+        head = {"key": "topics/a.md", "source": os.path.join(self.files, "nowhere.md"), "bytes": 1, "mtime": 1}
+        self.assertEqual(self.texts.source_states([head]), {})
+        self.assertEqual(self.texts.source_states([dict(head, key=head["source"])]), {head["source"]: "gone"})
+
+
+class NotShownWordsTest(_Depot):
+    """Why a path is not shown: one set of words (rules.not_shown) for the Rules tab, a brief's and a document's 404."""
+
+    def test_the_rules_tab_and_the_web_view_say_the_same(self):
+        docs = os.path.join(os.path.realpath(self.files), "docs")
+        notes, outside = self.file("docs/notes.txt", "notes\n"), self.file("out/brief.md", "# Brief\n")
+        notes = os.path.join(docs, "notes.txt")
+        sets = ["web.docs.dirs=" + json.dumps([docs]), "web.docs.base=" + docs]
+        cfg = dict(self.cfg, rules={"files": [notes, outside]}, web={"docs": {"dirs": [docs], "base": docs}})
+        tab = dict(rules.named(cfg)[1])
+        self.assertEqual(tab, {notes: t("rules.not_md"), outside: t("rules.outside")})
+        Stack(self.state, self.cfg).add("brief outside", brief=outside)
+        web = Served(self.state, sets)
+        try:
+            doc = web.json("/api/doc?path=notes.txt")[1]["error"]
+            brief = web.json("/api/brief/st-0001")[1]["error"]
+            up = web.json("/api/doc?path=../out/brief.md")[1]["error"]
+        finally:
+            web.close()
+        self.assertEqual(doc, t("webui.file_not_served", path="notes.txt", why=tab[notes]))
+        self.assertEqual(brief, t("webui.brief_not_served", path=outside, why=tab[outside]))
+        self.assertEqual(up, t("webui.file_not_served", path="../out/brief.md", why=tab[outside]))
+
+
+class MissingFileWordsTest(_Depot):
+    """No file there, a version kept: every reader says the last version is read, in the one phrase."""
+
+    def test_briefs_meet_version_of_and_read_say_the_last_version(self):
+        brief = self.file("b.md", "# Brief\n")
+        Stack(self.state, self.cfg).add("one", brief=brief)
+        os.unlink(brief)
+        said = t("texts.last_version", why=t("texts.missing", where=brief))
+        self.assertEqual(briefs.meet(self.state, self.cfg, brief, "test"), said)
+        self.assertEqual(briefs.version_of(self.state, self.cfg, brief, "test"), (1, said))
+        lines: list = []
+        self.assertEqual(textsrc.read(self.state, self.cfg, brief, "input", "test", lines=lines), "# Brief\n")
+        self.assertEqual(lines, [said])
+        gone = os.path.join(self.files, "never.md")  # no version: why there is no text, the one set of words
+        self.assertEqual(briefs.meet(self.state, self.cfg, gone, "test"), textsrc.not_imported(gone, 1000))

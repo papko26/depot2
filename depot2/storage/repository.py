@@ -104,9 +104,6 @@ CHARACTER_TEXTS = ("spec.md", "portrait.md", "portrait.en.md")  # characters/<id
 # The top folders of the depot's tree that hold texts born in the depot (depot_text, below): the one list that
 # migrate's walk of the tree and the export's taken names (push.EXPORT_TAKEN) are made of.
 TEXT_DIRS = ("rounds", "reflections", "characters", RESOLUTION_DIR, TOPIC_DIR, RESULT_DIR, *ARCHIVE_DIRS)
-# The kinds whose place does not make a file a text: the content decides, and one that is not a text is a file there by
-# design (a picture), not a refusal (migrate's walk of the tree).
-CONTENT_KINDS = (RESOLUTION_KIND, RESULT_KIND)
 
 
 def text_walk(top, depth, name):

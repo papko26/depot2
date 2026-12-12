@@ -57,6 +57,15 @@ def words(key):
     return t(key, ext=SERVED_EXTENSION)
 
 
+def not_shown(path, dirs, extensions):
+    """The words for a path the web view does not show — the one set, for the Rules tab, `agents start`'s line, a
+    brief's and a document's 404 (webui.not_served): why_not's reason, by the path alone; a path it passes was refused
+    by the form the request gave it (/api/doc takes a path relative to web.docs.base): not a document of web.docs.dirs
+    as named.
+    """
+    return words(why_not(path, dirs, extensions) or "rules.outside")
+
+
 def title_of(text, path):
     """The first line when it is a `# heading`, else the file's name."""
     for line in text.split("\n"):
@@ -67,12 +76,11 @@ def title_of(text, path):
 
 
 def check(path, dirs, base, extensions):
-    """(its full path, None) when the file is shown, else (None, why not: a catalog key); by the path alone."""
+    """(its full path, None) when the file is shown, else (None, why not: not_shown's words); by the path alone."""
     from .webui import served_md
 
-    key = why_not(path, dirs, extensions)
-    real = served_md(path, dirs, base, extensions) if key is None else None  # the briefs' own check, last
-    return (real, None) if real else (None, key or "rules.outside")
+    real = served_md(path, dirs, base, extensions) if why_not(path, dirs, extensions) is None else None
+    return (real, None) if real else (None, not_shown(path, dirs, extensions))
 
 
 def entry(tx, path, dirs, base=None):
@@ -96,7 +104,7 @@ def entry(tx, path, dirs, base=None):
     }
     real, why = check(path, dirs, base, tx.extensions)
     if real is None:
-        out["why"] = words(why)
+        out["why"] = why
         return out
     key = key_of(tx.root, path)
     head = tx.head(key)
@@ -134,14 +142,14 @@ def named(cfg):
     """
     dirs, base = docs_of(cfg)
     extensions = settings(cfg)[1]
-    shown, not_shown = [], []
+    shown, refused = [], []
     for p in (cfg.get("rules") or {}).get("files") or []:
-        real, key = check(p, tuple(dirs), base, extensions)
+        real, why = check(p, tuple(dirs), base, extensions)
         if real:
             shown.append(p)
         else:
-            not_shown.append((p, words(key)))
-    return shown, not_shown
+            refused.append((p, why))
+    return shown, refused
 
 
 def sources(cfg):
@@ -152,8 +160,8 @@ def sources(cfg):
 def give(state, cfg, by="agents start"):
     """The rules the run is handed, in rules.files' order: each the Rules tab may show (named) met the one way a brief
     is (Texts.meet): its file enters, or enters again as a new version when it changed, and the run reads what the
-    database holds with `texts show`; no file there, or one that is no text now, leaves the last version (the words say
-    the second). → ([(path, version, the refusal's words or None)], [(path, why)] for a rule not handed: named's why,
+    database holds with `texts show`; no file there, or one that is no text now, leaves the last version (the one
+    phrase says so: refused_words). → ([(path, version, those words or None)], [(path, why)] for a rule not handed: named's why,
     or the words for no text in the database, textsrc.not_imported); a state with no database gives the paths bare.
     """
     from .storage.texts import Texts, key_of, refused_words

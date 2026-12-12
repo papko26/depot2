@@ -274,7 +274,7 @@ def build(kind, cfg, input_path=None, contexts=(), since=None, gh=gh_json, pr=No
         raise ValueError(t("bundle.input_needed", kind=kind))
     if input_path:
         key = key_of(state.root, input_path)  # the key it is read by
-        text = textsrc.read(state, cfg, input_path, textsrc.INPUT_KIND, "round", lines=b.cuts)
+        text = textsrc.read(state, cfg, input_path, textsrc.input_kind(kind), "round", lines=b.cuts)
         if text is None:  # why, in the one set of words
             raise ValueError(textsrc.not_imported(key, settings(cfg)[0]))
         b.sources.append(key)

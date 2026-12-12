@@ -392,9 +392,6 @@ def reexec(srv):
 # --- the files: only the Markdown documents of the read dirs --------------------------------------------------
 
 
-SERVED_EXTENSION = textsrc.SERVED_EXTENSION  # the web view serves Markdown only: textsrc.served_extensions
-
-
 def served_md(path, dirs, base=DOCS_BASE, extensions=None):
     """The full path of a document the web view may serve, by the path alone (nothing is opened or stat-ed beyond
     resolving it): a document of the read dirs by the one rule `texts sync` walks by (textsrc.document), of the
@@ -413,10 +410,9 @@ def served_md(path, dirs, base=DOCS_BASE, extensions=None):
     return textsrc.document(p, dirs, textsrc.served_extensions(extensions))
 
 
-def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
-    """`/api/doc?path=`: the path of the document as the documents' walk names it (its text's key: key_of), from a
-    path relative to web.docs.base, never absolute, never `..`, that is a document of the read dirs the web view
-    serves (served_md, `extensions` its; the base named through a link to a dir too); None when it is not one.
+def below_base(rel, base=DOC_BASE):
+    """The full path `/api/doc?path=` names: below web.docs.base, from a path relative to it — never absolute, never
+    `..`; None when it is not one (the document's rule is served_md's).
     """
     if (
         not base
@@ -430,17 +426,26 @@ def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
     parts = rel.split("/")
     if any(x in ("", ".", "..") for x in parts):
         return None  # the extension: served_md's (textsrc.document), the one check
-    joined = os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)
-    return served_md(joined, dirs, base, extensions)  # as the documents' walk names it: its text's key (key_of)
+    return os.path.join(os.path.abspath(os.path.expanduser(base)), *parts)
 
 
-def not_served(key, path, extensions):
-    """The words of a path the web view does not serve (`key`: a brief's or a file's): texts.extensions that leave the
-    Markdown out are named as the reason (the Rules tab's words), else the rule of what it serves.
+def url_doc(rel, dirs, base=DOC_BASE, extensions=None):
+    """`/api/doc?path=`: the path of the document as the documents' walk names it (its text's key: key_of), from a
+    path relative to web.docs.base (below_base) that is a document of the read dirs the web view serves (served_md,
+    `extensions` its; the base named through a link to a dir too); None when it is not one.
     """
-    none = not textsrc.served_extensions(extensions)
-    why = i18n.t("rules.not_walked", ext=SERVED_EXTENSION) if none else i18n.t("webui.served_rule")
-    return i18n.t(key, path=path, why=why)
+    joined = below_base(rel, base)
+    return served_md(joined, dirs, base, extensions) if joined else None  # the walk's name: its text's key (key_of)
+
+
+def not_served(key, shown, path, dirs, extensions):
+    """The words of a path the web view does not serve (`key`: a brief's or a file's; `shown`: the path as the request
+    or the record gives it; `path`: the full path it names): why, in the one set of words of the Rules tab
+    (rules.not_shown).
+    """
+    from .rules import not_shown
+
+    return i18n.t(key, path=shown, why=not_shown(path, dirs, extensions))
 
 
 def cut_md(data):
@@ -837,7 +842,7 @@ class Server(http.server.ThreadingHTTPServer):
         text, h = briefs.read(self.state, path), briefs.head(self.state, path)
         born = source_of(path, h) is None  # a text born in the depot (a topic, a report, a result): no file to guard
         if not born and served_md(path, self.read_dirs, self.docs_base, settings(cfg)[1]) is None:  # by its path
-            raise NotFound(not_served("webui.brief_not_served", path, settings(cfg)[1]))
+            raise NotFound(not_served("webui.brief_not_served", path, path, self.read_dirs, settings(cfg)[1]))
         if text is None:
             raise NotFound(textsrc.not_imported(path, settings(cfg)[0]))
         shown, cut = cut_md(text.encode("utf-8"))
@@ -864,7 +869,8 @@ class Server(http.server.ThreadingHTTPServer):
         cfg = self.cfg()
         path = url_doc(rel, self.read_dirs, self.doc_base, settings(cfg)[1])
         if path is None:
-            raise NotFound(not_served("webui.file_not_served", rel, settings(cfg)[1]))
+            full = below_base(rel, self.doc_base) or rel  # the path it names, for the words of why
+            raise NotFound(not_served("webui.file_not_served", rel, full, self.read_dirs, settings(cfg)[1]))
         body = textsrc.stored(self.state, cfg, path)
         if body is None:
             raise NotFound(textsrc.not_imported(key_of(self.state.root, path), settings(cfg)[0]))

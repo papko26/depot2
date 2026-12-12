@@ -17,7 +17,7 @@ import urllib.request
 
 from ..config import DEFAULTS
 from ..i18n import t
-from .texts import BRIEF_KIND, BRIEF_OWNERS, rank
+from .texts import BRIEF_KIND, BRIEF_OWNERS, copies
 
 
 def embedding_config(cfg):
@@ -122,8 +122,7 @@ LOOKUP_BATCH = 64  # the ranked hits are looked up (a record's or a chunk's head
 def _heads(db, ids, kind, stage):
     """{rowid: head} of the hits that pass the filters: a record's (ref, type, stage, title), a chunk's ("text", its
     body, the chunk's title, [(key, type, owner, version, title)] of the texts that show the body, of the kind when
-    one is asked: the strongest kind first, by the one order of a text's kind (storage.texts.rank, kind_of's), then
-    by key — the first names the hit).
+    one is asked: storage.texts.copies, the one answer to which path names a body — the first names the hit).
     """
     out: dict = {}
     marks = ",".join("?" * len(ids))
@@ -133,17 +132,11 @@ def _heads(db, ids, kind, stage):
         if (kind is None or k == kind) and (stage is None or st == stage):
             out[rid] = ("entity", ref, k, st, title)
     if stage is None:
-        for rid, body_id, chunk_title, key, k, owner, version, title in db.execute(
-            "SELECT c.id,c.body_id,c.title,t.key,t.kind,t.owner,t.version,t.title FROM text_chunks c "
-            "JOIN text_bodies b ON b.id=c.body_id JOIN texts t ON t.sha256=b.sha256 "
-            f"WHERE c.id IN ({marks})",
-            ids,
-        ).fetchall():
-            if kind is None or k == kind:
-                out.setdefault(rid, ("text", body_id, chunk_title, []))[3].append((key, k, owner, version, title))
-        for head in out.values():
-            if head[0] == "text":
-                head[3].sort(key=lambda c: (rank(c[1]), c[0]))
+        chunks = db.execute(f"SELECT id,body_id,title FROM text_chunks WHERE id IN ({marks})", ids).fetchall()
+        named = copies(db, [c[1] for c in chunks], kind)
+        for rid, body_id, chunk_title in chunks:
+            if named.get(body_id):
+                out[rid] = ("text", body_id, chunk_title, named[body_id])
     return out
 
 
