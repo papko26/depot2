@@ -57,7 +57,7 @@ STREAMS = frozenset(
             "merge",
         )
     ]
-    + ["ledger.jsonl", "pending.jsonl", "decisions.jsonl", "brainstorms.jsonl", "orders.jsonl"]
+    + ["ledger.jsonl", "pending.jsonl", "decisions.jsonl", "brainstorms.jsonl", "orders.jsonl", "exits.jsonl"]
 )
 
 

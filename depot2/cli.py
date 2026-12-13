@@ -1047,6 +1047,22 @@ def cmd_board(state, cfg, a):
     return 0
 
 
+def cmd_exits(state, cfg, a):
+    from . import exits
+
+    if a.action == "log":
+        row = exits.log(state, a.path, a.what, a.verdict, a.by)
+        state.commit(f"exits: {row['path']} {row['verdict']}")
+        print(t("exits.logged", path=row["path"], verdict=row["verdict"]))
+        return 0
+    rows = exits.show(state, since=a.since, path=a.path, limit=a.limit)
+    if a.json:
+        print(json.dumps({"v": exits.V, "rows": rows, "quiet": exits.quiet(state, cfg)}, ensure_ascii=False, indent=1))
+    else:
+        print(exits.md(rows), end="")
+    return 0
+
+
 def _agents_try(state, ags, fn, *args, **kw):
     """An agents command that writes: refused, it still prints and commits what its settle booked first (an agent
     that finished meanwhile).
@@ -3488,6 +3504,23 @@ def build_parser():
     p.add_argument("--limit", type=int, help=t("cli.arg.decisions.limit"))
     p.set_defaults(fn=cmd_decisions, mutates=False)
 
+    from .exits import VERDICTS as EXIT_VERDICTS
+
+    p = sub.add_parser("exits", help=t("cli.cmd.exits"))
+    xsub = p.add_subparsers(dest="action", required=True)
+    q = xsub.add_parser("log", help=t("cli.cmd.exits.log"))
+    q.add_argument("--path", required=True, help=t("cli.arg.exits.path"))
+    q.add_argument("--what", required=True, help=t("cli.arg.exits.what"))
+    q.add_argument("--verdict", required=True, choices=EXIT_VERDICTS, help=t("cli.arg.exits.verdict"))
+    q.add_argument("--by", help=t("cli.arg.exits.by"))
+    q.set_defaults(mutates=True)
+    q = xsub.add_parser("show", help=t("cli.cmd.exits.show"))
+    q.add_argument("--since", metavar="DATE|Nd", help=t("cli.arg.exits.since"))
+    q.add_argument("--path", help=t("cli.arg.exits.show_path"))
+    q.add_argument("--limit", type=int, help=t("cli.arg.exits.limit"))
+    q.add_argument("--json", action="store_true", help=t("cli.arg.texts.json"))
+    p.set_defaults(fn=cmd_exits, mutates=False)
+
     p = sub.add_parser("reflect", help=t("cli.cmd.reflect"))
     p.add_argument("--only")
     p.add_argument("--dry-run", action="store_true")
@@ -3663,6 +3696,7 @@ def main(argv=None):
             "ledger",
             "show",
             "texts",
+            "exits",
         ):
             with state.snapshot():
                 return a.fn(state, cfg, a)

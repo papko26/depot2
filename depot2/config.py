@@ -19,6 +19,7 @@ DEFAULT_STATE = "~/.local/share/depot2/depot"  # or $DEPOT2_STATE, or --state
 # how long a private scan may run, whole seconds: the depot's of a PR's head (gates.scan_timeout_s), the backup's before
 # its push (backup.git.scan_timeout_s)
 SCAN_TIMEOUT_S = 1800
+RE_EXIT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")  # a way out's name (exits.RE_NAME is this)
 SCAN_ARGS = ("{dir}",)  # gates.scan_args by default: the scan's args, {dir} the head's tree (DEFAULTS and its readers)
 DEFAULTS = {
     "storage": {"backend": "sqlite", "path": None, "url": None, "token_env": "DEPOT2_DB_AUTH_TOKEN", "timeout_s": 10.0},
@@ -149,6 +150,9 @@ DEFAULTS = {
         "scan_args": list(SCAN_ARGS),
         "scan_timeout_s": SCAN_TIMEOUT_S,
     },
+    # the log of the ways out (exits.py): a watched path with no row for stale_days is quiet; paths: the names to watch;
+    # backup_path, head_path: the names the backup and the scan of a PR's head log under
+    "exits_log": {"stale_days": 7, "paths": [], "backup_path": "backup", "head_path": "head"},
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
     "team_stack": {"slots": 2, "queue_max": 4},
     "usage": {
@@ -634,6 +638,12 @@ def check(cfg):
     gsa = cfg["gates"].get("scan_args", list(SCAN_ARGS))
     if not isinstance(gsa, list) or not all(isinstance(x, str) for x in gsa) or not any("{dir}" in x for x in gsa):
         raise ValueError(t("config.gates_scan_args"))
+    xl = cfg["exits_log"]
+    if isinstance(xl.get("stale_days"), bool) or not isinstance(xl.get("stale_days"), int) or xl["stale_days"] < 1:
+        raise ValueError(t("config.exits_stale_days"))
+    names = [xl.get("backup_path"), xl.get("head_path"), *(xl.get("paths") or [])]
+    if not isinstance(xl.get("paths"), list) or not all(isinstance(x, str) and RE_EXIT_NAME.match(x) for x in names):
+        raise ValueError(t("config.exits_paths"))
     if not isinstance(cfg["usage"]["mtok_per_pct"], (int, float)) or cfg["usage"]["mtok_per_pct"] <= 0:
         raise ValueError(t("config.mtok_per_pct"))
     if not isinstance(cfg["usage"]["usd_per_mtok"], (int, float)) or cfg["usage"]["usd_per_mtok"] <= 0:

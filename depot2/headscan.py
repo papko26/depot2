@@ -28,7 +28,7 @@ import shutil
 import tarfile
 import tempfile
 
-from . import checks, i18n, scan
+from . import checks, exits, i18n, scan
 from .config import SCAN_ARGS
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
@@ -170,10 +170,14 @@ def run(state, cfg, pr, now, by):
         "by": by,
         "cmd": cmd_text(cfg),
     }
+    what = "#{} {}".format(pr, str(rec["head"] or "?")[:12])  # the way out's row: the PR and its head, nothing more
+    book = exits.sink(state, cfg, "head", what, by)  # a command holds the lock (the gates are commands' steps)
     if not scan_setting(cfg):
+        book("skipped")
         return dict(rec, why="not_set")
     exe = os.path.expanduser(str(scan_setting(cfg)))
     if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
+        book("missing")
         return dict(rec, why="missing")
     rider, timeout = Rider(state, cfg), scan_timeout_s(cfg)
     d = tempfile.mkdtemp(prefix="depot2-head-scan-")
@@ -181,11 +185,12 @@ def run(state, cfg, pr, now, by):
         tree = os.path.join(d, "tree")
         error, links = fetch(rider, rec["repo"], rec["head"], tree, timeout)
         if error is not None:
+            book("unsaid")
             return dict(rec, why="fetch", error=error)
         if links:  # none: no word of it
             rec["links"] = links
         word = scan_dirty(cfg)
-        verdict, _argv, code = scan.scan_folder(gates(cfg), tree, sh=rider.sh)
+        verdict, _argv, code = scan.scan_folder(gates(cfg), tree, sh=rider.sh, journal=book)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     if verdict in ("missing", "timeout"):

@@ -27,9 +27,10 @@ import sys
 import tempfile
 import time
 
-from . import backup, i18n, scan
+from . import backup, exits, i18n, scan
 from .i18n import t
 from .storage.repository import TEXT_DIRS
+from .storage.rows import canonical
 from .storage.texts import EXPORT_BODIES, EXPORT_SKIP_KINDS, EXPORT_VERSIONS
 from .store import now_iso
 
@@ -39,7 +40,7 @@ LOCK = "git.lock"
 SPAWNED = "git.spawned"
 # The export: what it leaves out (the backup's own stamps: git never held them), and the note in its folder that says
 # the folder is the export's (a folder without it is someone else's, and the export never writes into it).
-EXPORT_SKIP = (backup.DIR + "/",)
+EXPORT_SKIP = (backup.DIR + "/", exits.STREAM)  # the backup's stamps and the log of the ways out (its own rows)
 # EXPORT_SKIP_KINDS (storage/texts.py): the texts of a run's folder are left out too; the database's snapshot keeps them.
 EXPORT_NOTE = "README"
 EXPORT_NOTE_TEXT = (
@@ -231,13 +232,14 @@ def export_folder(state, g):
 def db_writes(state):
     """The database's writes so far to what the export carries: the sum of its resources' revisions and of its texts'
     versions. A write that changes nothing leaves a revision (a version) as it is and no resource or text is ever
-    deleted, so it only grows; the backup's own stamps (EXPORT_SKIP) are left out, or each push would count its own
-    stamp.
+    deleted, so it only grows; the backup's own stamps (EXPORT_SKIP) and the rows it logs on the ways out (exits.py)
+    are left out, or each push would count its own stamp and its own rows.
     """
     skip = EXPORT_SKIP[0]
     with state.repository.connection() as db:
         row = db.execute(
-            "SELECT COALESCE(SUM(revision), 0) FROM resources WHERE substr(name, 1, ?) != ?", (len(skip), skip)
+            "SELECT COALESCE(SUM(revision), 0) FROM resources WHERE substr(name, 1, ?) != ? AND name != ?",
+            (len(skip), skip, canonical(exits.STREAM)),
         ).fetchone()
         texts = (
             db.execute("SELECT COALESCE(SUM(version), 0) FROM texts").fetchone()[0]
@@ -575,7 +577,7 @@ def classify(code, err, tail):
 
 class Pusher:
     def __init__(self, state, cfg, auto=False) -> None:
-        self.state, self.g, self.auto = state, cfg["backup"]["git"], auto
+        self.state, self.cfg, self.g, self.auto = state, cfg, cfg["backup"]["git"], auto
         self.lock_wait_s = float(cfg["backup"].get("lock_wait_s") or 1800)
         self.secrets = backup.Secrets()
 
@@ -605,12 +607,13 @@ class Pusher:
         if len(pw) >= 4 and (":" in info or len(info) >= 16):
             self.secrets.add(pw)
 
-    def run_scan(self, folder, args, kind):
+    def run_scan(self, folder, args, kind, what):
         """One run of the private scan (scan.scan_folder: {dir} the folder, {state} the depot). Only its verdict is
         shown: its lines name private things.
         """
         t0 = time.time()
-        verdict, argv, code = scan.scan_folder(self.g, folder, args, state=self.state.root)
+        book = exits.sink(self.state, self.cfg, "backup", what, "backup", locked=False)  # the backup runs on its own
+        verdict, argv, code = scan.scan_folder(self.g, folder, args, journal=book, state=self.state.root)
         if verdict == "missing":
             raise PushError(t("push.scan_missing", path=argv[0]), "scan", person=True)
         if verdict == "timeout":
@@ -635,8 +638,10 @@ class Pusher:
 
     def scan(self, base, head):
         """Both scans of one push: what it carries (base..head, exported to a temp dir), then the files."""
+        carried = f"{base[:12]}..{head[:12]}" if base else f"..{head[:12]}"
         if self.g.get("scan") is False:  # no scan, by the project's choice
             self.say(t("push.no_scan"))
+            exits.sink(self.state, self.cfg, "backup", carried, "backup", locked=False)("skipped")
             return
         d = tempfile.mkdtemp(prefix="team-push-scan-")
         try:
@@ -649,10 +654,10 @@ class Pusher:
                     mb=f"{size / 1e6:.1f}",
                 )
             )
-            self.run_scan(d, "scan_pushed_args", "push")
+            self.run_scan(d, "scan_pushed_args", "push", carried)
         finally:
             shutil.rmtree(d, ignore_errors=True)
-        self.run_scan(self.state.root, "scan_args", "files")
+        self.run_scan(self.state.root, "scan_args", "files", "files @" + head[:12])
 
     def git_push(self, remote, branch, sha):
         timeout = int(self.g["timeout_s"])

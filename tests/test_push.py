@@ -474,7 +474,8 @@ class ExportTest(PushBase):
             os.path.relpath(os.path.join(d, n), out_dir) for d, _, names in os.walk(out_dir) for n in names
         )
         carried = sorted(f[len("db-export/") :] for f in files if f != "db-export/README")
-        self.assertEqual(carried, [f for f in exported if not f.startswith(".backup/")])
+        # (and the log of the ways out: the push's own scans write it)
+        self.assertEqual(carried, [f for f in exported if not f.startswith(".backup/") and f != "exits.jsonl"])
         for rel in carried:
             self.assertEqual(
                 slurp(os.path.join(self.root, "db-export", rel)), slurp(os.path.join(out_dir, rel)), rel

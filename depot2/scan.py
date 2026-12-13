@@ -8,6 +8,8 @@
   `scan_dirty`; with none set, any other last line with exit 0 or 1), "unsaid" (it ended with neither: it failed, or
   the folder could not be made), "missing" (no executable file), "timeout". Its lines never come back: they name
   private things.
+- The journal: a caller that logs the way it guards (exits.py) hands `journal`, a callable (exits.sink); it gets the
+  verdict word, once, whichever way the scan ended, and nothing else.
 """
 
 import os
@@ -45,10 +47,18 @@ def timeout_s(settings):
     return int(settings.get("scan_timeout_s") or SCAN_TIMEOUT_S)
 
 
-def scan_folder(settings, folder, args="scan_args", sh=None, **subs):
+def scan_folder(settings, folder, args="scan_args", sh=None, journal=None, **subs):
     """The one scan of a folder: the settings' command ({dir}: the folder, other {name}s by subs), run at a low
-    priority from the temp folder, for at most `scan_timeout_s`. → (verdict, argv, exit code or None).
+    priority from the temp folder, for at most `scan_timeout_s`. → (verdict, argv, exit code or None). journal:
+    called with the verdict (the journal's gate: every scan of a folder passes here).
     """
+    verdict, argv, code = _scan_folder(settings, folder, args, sh, **subs)
+    if journal is not None:
+        journal(verdict)
+    return verdict, argv, code
+
+
+def _scan_folder(settings, folder, args, sh, **subs):
     from .backup import _nice
     from .merge import Sh, argv_of
 
@@ -65,7 +75,7 @@ def scan_folder(settings, folder, args="scan_args", sh=None, **subs):
     return ("dirty" if said else "unsaid"), argv, code
 
 
-def scan_files(settings, files, args="scan_args", sh=None, **subs):
+def scan_files(settings, files, args="scan_args", sh=None, journal=None, **subs):
     """Files that are not on disk yet, or not alone (files: [(name, bytes or str)]), in one throwaway folder by their
     names (one file: at its top; more: each in a folder of its own, so no two names meet), scanned once (scan_folder)
     and removed. → scan_folder's.
@@ -80,7 +90,9 @@ def scan_files(settings, files, args="scan_args", sh=None, **subs):
                 with open(path, "wb") as f:
                     f.write(data.encode("utf-8") if isinstance(data, str) else data)
         except OSError:  # no folder to scan: the scan could not say
+            if journal is not None:
+                journal("unsaid")
             return "unsaid", command(settings, args), None
-        return scan_folder(settings, d, args, sh, **subs)
+        return scan_folder(settings, d, args, sh, journal, **subs)
     finally:
         shutil.rmtree(d, ignore_errors=True)

@@ -6,7 +6,7 @@ train, its size, where it is, how long it has stood on its stage, and the next g
 and the acceptance have soft limits (`stack.slots`, `stack.post_max`).
 """
 
-from . import briefs, gates, headscan, i18n
+from . import briefs, exits, gates, headscan, i18n
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -438,6 +438,7 @@ class Board:
             "columns": cols,
             "summary": {c["stage"]: c["count"] for c in cols},
             "slots": self.slots([it for c in cols for it in c["items"]]),
+            "exits": exits.view(self.state, self.cfg),
         }
         if view == "stack":
             q = self.stk.queue()
@@ -505,7 +506,7 @@ class Board:
             if len(shown) < len(c["items"]):
                 L.append("")
                 L.append(t("board.more_limit", n=len(c["items"]) - len(shown)))
-        return "\n".join(L) + "\n"
+        return "\n".join(L) + "\n" + exits.board_md(exits.view(self.state, self.cfg))
 
 
 NEXT_ORDER = ("now", "next", "gated", "owner")

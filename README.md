@@ -39,6 +39,7 @@ License 2.0 ([License](#license)).
 - [Texts](#texts)
 - [Briefs in the database](#briefs-in-the-database)
 - [The state's backup](#the-states-backup)
+- [Exits](#exits)
 - [JSON formats](#json-formats)
 - [Languages](#languages)
 - [Glossary](#glossary)
@@ -1164,12 +1165,36 @@ set; `depot2 backup --drive` by hand). The archive includes a consistent databas
 artifacts, including when the live database is remote. Raw executor streams are scanned too before the depot's git
 takes them; a stream that is not CLEAN goes to a quarantine outside the depot.
 
+## Exits
+
+The log of the ways out: each time something leaves the depot's reach, one row — when, the path (a name the project
+gives the way), what left (a range, a ref or a text's id: one short line), the verdict (`clean`, `dirty`, `error`,
+`skipped`) and who. The rows are append-only (`exits.jsonl`) and hold no finding and no text: a scan's verdict is all
+the log takes. The backup's git export leaves the log out (the backup's own scans write it); the database's snapshot keeps it.
+
+```
+depot2 exits log --path P --what W --verdict V [--by WHO]   # one row, stamped now
+depot2 exits show [--since DATE|Nd] [--path P] [--limit N] [--json]   # newest first
+```
+
+The backup writes a row for each of its two scans (the range it carries, then the files) and the scan of a PR's head
+writes one per scan, both through the one scan of a folder (`depot2/scan.py`: its `journal` argument). A log that
+cannot be written never stops the way it logs. The board's last section shows the newest rows and the watched paths
+that have been quiet too long. Settings (`exits_log`):
+
+| key | default | meaning |
+|---|---|---|
+| `stale_days` | `7` | a watched path with no row for this many days is quiet |
+| `paths` | `[]` | the names to watch on the board |
+| `backup_path` | `"backup"` | the name the backup logs under |
+| `head_path` | `"head"` | the name the scan of a PR's head logs under |
+
 ## JSON formats
 
 Every `--json` output is a stable format; the web view reads nothing else:
 `board --json` (the columns, their cars and limits), `tracks --json`, `track ID --json`, `trains --json [next]`,
 `stack --json`, `merge --json`, `agents --json`, `car show --json`, `principles --json`,
-`decisions --json`, `queues --json`, `artifacts --json`, `artifacts --car REF --json` (the web view asks it for a
+`decisions --json`, `exits show --json`, `queues --json`, `artifacts --json`, `artifacts --car REF --json` (the web view asks it for a
 folder's name alone), `rules --json`, `texts list --json`, `texts show --json` and `texts log --json`. Each is one JSON object; new fields may be added, existing ones keep their meaning.
 `merge report --json [--last N]` (the merge queue's tab reads it too) is a list: the last merges' entries, the same
 ones `merge report` shows (a PR dropped from the queue after its merge is not among them).
@@ -1360,6 +1385,9 @@ depot2 rules                       # the project's rules for its builders: the M
 depot2 gender                      # set a character's grammatical gender (meta.json + spec.md)
 depot2 decide                      # record the owner's decision about a character (or all)
 depot2 decisions                   # the owner's decisions, newest first; only reads (decide writes)
+depot2 exits                       # the log of the ways out (log, show)
+depot2 exits log --path P --what W --verdict V   # one row: when (now), path, what left, verdict, who
+depot2 exits show                  # the rows, newest first; --since DATE|Nd, --path, --limit, --json
 depot2 reflect                     # rewrite the portraits the owner's actions touched
 depot2 backup                      # artifact Git backup or encrypted full-depot archive; no option: status
 depot2 config                      # print the effective config (defaults + config.json + --set)
