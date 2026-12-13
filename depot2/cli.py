@@ -545,6 +545,8 @@ def cmd_order(state, cfg, a):
             except REFUSED:  # a picture, a binary, a file over the limit: a file, copied as it is
                 body = None
             todo.append((f, to, body))
+        # the texts scanned at once (gates.scan): one held back stops the order before anything is copied or written
+        texts.vet([(key_of(state.root, to), body) for _, to, body in todo if body is not None], strict=True)
         dest = []
         with state.transaction():
             for f, to, body in todo:

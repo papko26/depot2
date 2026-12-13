@@ -365,7 +365,8 @@ def load_tree(repo, cfg, tree):
     its kind and owner), a portrait's version file of before a version of its text (storage.portrait_version), a
     version the same as the one before it none of its own; then every file read back from the database, the version
     written for it, and compared byte for byte (MigrateError on a difference). Inside the caller's transaction, the
-    reading back too: a difference leaves nothing written. → {key: (the text's key, version)}.
+    reading back too: a difference leaves nothing written; so does a text the depot's scan holds back (Texts.vet: the
+    tree scanned at once, before any write). → {key: (the text's key, version)}.
     """
     from .storage import depot_text, portrait_version
     from .storage.repository import tree_order
@@ -373,15 +374,18 @@ def load_tree(repo, cfg, tree):
 
     texts = Texts(repo, cfg)
     written = {}
+    bodies = []  # (key, its target, its body): the tree scanned at once (vet), before anything is written
+    for key in sorted(tree, key=tree_order):
+        with open(tree[key], "rb") as f:
+            data = f.read()
+        pv = portrait_version(key)
+        bodies.append((key, pv[0] if pv else key, data.decode("utf-8")))
+    texts.vet([(target, body) for _, target, body in bodies], strict=True)
     with repo.transaction():
-        for key in sorted(tree, key=tree_order):
-            with open(tree[key], "rb") as f:
-                data = f.read()
-            pv = portrait_version(key)
-            target = pv[0] if pv else key
+        for key, target, body in bodies:
             kind, owner = depot_text(target)
-            r = texts.write(target, data.decode("utf-8"), kind, owner, by="migrate")
-            written[key] = (target, r["version"], hashlib.sha256(data).hexdigest())
+            r = texts.write(target, body, kind, owner, by="migrate")
+            written[key] = (target, r["version"], hashlib.sha256(body.encode("utf-8")).hexdigest())
     with repo.snapshot():
         for key, (target, version, digest) in written.items():
             body = texts.read(target, version)

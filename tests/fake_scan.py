@@ -3,12 +3,15 @@
 
 - `--root DIR …` (what the push carries, exported by the tool): every file under DIR.
 - `--repo DIR …` (the files on disk): every file under DIR but .git/.
+- $FAKE_SCAN_RESULT: how it ends (crash, dirty, dirty0, late, spaced, clean1, hang); with $FAKE_SCAN_RESULT_ON, only
+  for a folder of that name (the depot's other scans, of the texts it writes, end as a plain scan).
 """
 
 import json
 import os
 import subprocess
 import sys
+import time
 
 
 def files_under(d, skip_git):
@@ -64,6 +67,9 @@ def main():
     else:
         sys.stderr.write(f"fake scan: wants --root or --repo, got {argv}\n")
         return 2
+    on = os.environ.get("FAKE_SCAN_RESULT_ON")  # the mode only for a folder of this name (a PR head's `tree`)
+    if on and os.path.basename(d.rstrip("/")) != on:
+        mode = ""
     seen = files_under(d, skip_git)
     if log:
         with open(log, "a") as f:
@@ -71,6 +77,8 @@ def main():
     commit = os.environ.get("FAKE_SCAN_COMMIT", "")
     if commit and n == 0:
         move_head(commit, n)
+    if mode == "hang":  # it never ends: the caller's timeout stops it
+        time.sleep(60)
     if mode == "crash":  # it fails on its own: a progress line, a traceback on stderr, exit 1 (no verdict)
         print(f"== files under {d}", flush=True)
         raise RuntimeError("the scan crashed")

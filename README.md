@@ -1006,12 +1006,17 @@ A text has a key, by one rule from its path, for every command that writes, read
 the depot's own texts (below) is keyed by that place (`rounds/<id>/report.md`), so a depot moved elsewhere keeps its
 keys; any other path by itself (from `/`, as a car's brief and as the record keeps it). No key is a folder of another's.
 A person names such a place as `depot:<place>` (`depot2 texts show depot:rounds/<id>/report.md`): `texts`, `order done` and every hint print it so, `texts show|log|put`, `--brief`, `--input` and `--context` take it, and any other word is a path from the current folder (a file named `depot:…` is typed `./depot:…`).
-`texts put` runs the depot's scan over the one text before it writes anything: the text goes alone into a throwaway
-folder, `gates.scan` runs on it with `gates.scan_args` (`{dir}`: that folder) and `gates.scan_timeout_s`, the same call
-as the scan of a PR's head. A last line other than exactly `CLEAN` (or a scan that failed, is missing or runs out of
-time) refuses the text like any other it cannot take: the line names the file and says the scan did not pass it, never
-what it found, and the database stays as it was. With `gates.scan` null the text is written as before (the gates of
-the DoD hold); with `false` no scan runs.
+Every new version passes the depot's scan before it is written, whoever writes it (`texts put`, `texts sync`, a run's
+brief and rules as a run starts, a round's texts, a decision, an order's result, a topic, `migrate`): the one gate is
+where a version is born, so bytes the same as the current version's are not scanned again. The text goes into a
+throwaway folder and `gates.scan` runs on it with `gates.scan_args` (`{dir}`: that folder) and `gates.scan_timeout_s`:
+the same scan of a folder as that of a PR's head and of the backup's push (`depot2/scan.py`). `texts sync` (and the
+end of a run, and `migrate`) puts all its new versions into one folder and scans it once; a folder the scan does not
+pass is halved until each text it holds is found, and the others are written. A last line other than exactly `CLEAN`
+(or a scan that failed, is missing or runs out of time) refuses the text like any other a command cannot take: the line
+names the text and says the scan did not pass it, never what it found, and the database keeps the version before (a
+meeting reads that one; `order done` and `migrate` write nothing then). With `gates.scan` null the text is written as
+before (the gates of the DoD hold); with `false` no scan runs.
 Its head says its kind
 (`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
 `resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
@@ -1420,6 +1425,7 @@ depot2/executors/    the executor interface; cli_agent.py, the bundled adapter
 depot2/hooks.py      the plugin interface
 depot2/checks.py     the principles' check by a fresh run: its rule, its staleness, its filing
 depot2/headscan.py   the depot's own scan of a PR's head at the stage check: its rule, its run, its record
+depot2/scan.py       the one scan of a folder: a PR's head, the backup's push and raw streams, the texts written
 depot2/web/          the web view's one page (HTML, CSS and JS, nothing from outside)
 examples/demo/       make-demo.sh: an invented project's depot; builder-rules.md, its rules for builders
 examples/plugins/    example_checks.py: a neutral plugin

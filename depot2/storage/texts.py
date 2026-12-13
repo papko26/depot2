@@ -108,7 +108,9 @@ REFUSED = (NotText, OSError)
 
 
 class ScanRefused(NotText):
-    """The depot's scan (gates.scan) did not let a text in: not clean, or it could not say. The words name no finding."""
+    """The depot's scan (gates.scan) did not let a new version in: not clean, or it could not say. Its words name the
+    text and never a finding.
+    """
 
 
 def rank(kind):
@@ -141,6 +143,14 @@ def refusal(e, where):
     if isinstance(e, OSError):
         return t("texts.unreadable", where=where, why=e.strerror or e)
     return str(e)
+
+
+def _count(out, said, key):
+    """sync's answer (out) for a text met: «same» counted, any other (changed, back) named."""
+    if said == "same":
+        out["same"] += 1
+    else:
+        out[said].append(key)
 
 
 def _refuse(out, key, path, kind, e):
@@ -606,6 +616,8 @@ class Texts:
         self.max_bytes, self.extensions = settings(cfg)
         self.cfg = cfg
         self.root = getattr(repo, "state_root", None)
+        self._passed: set = set()  # the bodies (sha256) the scan let in, this object's life: never scanned again
+        self._held: dict = {}  # the bodies it held back: {sha256: its word, "dirty", "unsaid", "missing", "timeout"}
 
     # --- writing -----------------------------------------------------------------------------------------------
 
@@ -665,6 +677,7 @@ class Texts:
                 if renamed:
                     _index(db, body_id, True)
                 return {"key": key, "version": version, "changed": False}
+            self._gate(key, body, digest)  # a new version: the scan lets it in, or nothing is written
             old_id = _body_id(db, row[2]) if row is not None else None
             new_id = _store_body(db, digest, body)
             # Out of the index with what it holds: each body whose heads change (the one left, the one taken) and that
@@ -727,23 +740,66 @@ class Texts:
         place = depot_text(key) if source is None else None  # a place of the depot's own texts: the one rule says
         if place is not None:
             file, (kind, owner) = os.path.join(self.root or os.curdir, key), place
-        return self._take(key, file, source, kind, owner, by, why, scan=True)
+        return self._take(key, file, source, kind, owner, by, why)
 
-    def scan(self, key, body):
-        """The scan of a text on its way in (headscan.scan_text: `gates.scan`, one folder of the one file): refused
-        (ScanRefused) when it is not clean or could not say — the database stays as it was. No scan set: no hold.
+    # --- the scan: the one gate of a new version ------------------------------------------------------------------
+
+    def scanning(self):
+        """`gates.scan` set: every new version passes the depot's scan before it is written (write). Null: none, the
+        gates of the DoD hold as before; false: the project goes without one.
         """
-        from ..headscan import scan_text  # headscan imports checks: taken when called
+        return bool(((self.cfg or {}).get("gates") or {}).get("scan"))
 
-        why = scan_text(self.cfg or {}, key, body)
-        if why is not None:
-            raise ScanRefused(t("texts.scan_" + why, where=shown_key(key)))
+    def vet(self, items, strict=False):
+        """The texts a caller is about to write ([(key, body)]), scanned at once before it writes (scan.scan_files: one
+        folder for them all, by `gates`): sync's, migrate's, an order's results. A folder the scan does not pass is
+        halved till each text it holds is found; one that could not say holds them all. What it lets in and holds back
+        is kept for write's gate (no second scan). strict: the first held back raises ScanRefused (a caller that
+        writes all or nothing, before it writes any).
+        """
+        if not self.scanning():
+            return
+        todo: dict = {}
+        for key, body in items:
+            digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+            if digest not in self._passed and digest not in self._held:
+                todo.setdefault(digest, (key, body))
+        self._vet(list(todo.items()))
+        if strict:
+            for key, body in items:
+                self._refuse_held(key, hashlib.sha256(body.encode("utf-8")).hexdigest())
 
-    def _take(self, key, file, source, kind, owner, by, why, scan=False):
+    def _vet(self, todo):
+        from ..scan import scan_files  # scan imports the merge's call: taken when called
+
+        if not todo:
+            return
+        verdict = scan_files(self.cfg["gates"], [kb for _, kb in todo])[0]
+        if verdict == "clean":
+            self._passed.update(d for d, _ in todo)
+        elif verdict == "dirty" and len(todo) > 1:
+            self._vet(todo[: len(todo) // 2])
+            self._vet(todo[len(todo) // 2 :])
+        else:
+            self._held.update((d, verdict) for d, _ in todo)
+
+    def _refuse_held(self, key, digest):
+        if digest in self._held:
+            raise ScanRefused(t("texts.scan_" + self._held[digest], where=shown_key(key)))
+
+    def _gate(self, key, body, digest):
+        """The one gate of a new version (write): its body scanned alone unless vet scanned it; not clean, or a scan
+        that could not say → ScanRefused, and nothing is written. No scan set: no hold.
+        """
+        if not self.scanning():
+            return
+        if digest not in self._passed and digest not in self._held:
+            self._vet([(digest, (key, body))])
+        self._refuse_held(key, digest)
+
+    def _take(self, key, file, source, kind, owner, by, why):
         """The file's body as the key's text (write), the file kept as its source (None: a text born in the depot)."""
         body, st = self.read_file(file)
-        if scan:
-            self.scan(key, body)
         return self.write(key, body, kind, owner, source=source, by=by, why=why,
                           mtime=st.st_mtime_ns if source else None)  # fmt: skip
 
@@ -783,7 +839,8 @@ class Texts:
         is met by the one rule of meet_born (migrate's too): every file of the depot's tree at a place of its own texts
         (repository.tree_texts, the one walk: migrate's), a source at such a place, and a source keyed by a full path
         whose text is born (a topic a depot2 of before wrote elsewhere, edited since); no source is ever named by a
-        place, and no such file is ever removed. A word no key may be (kept_key) is refused, named.
+        place, and no such file is ever removed. A word no key may be (kept_key) is refused, named. The run's new
+        versions pass the depot's scan together, one folder (_write_all): one it holds back is refused, named.
         → {"checked", "changed", "gone", "back", "refused": [(key, why)], "missing", "same", "kept"}; "kept": the files of a
         walked folder (WALKED_KINDS) or of a kind whose content decides (CONTENT_KINDS: an order's result that is a
         picture) that are no text or cannot be read, counted and not refused. may_miss: the keys whose file may be gone
@@ -794,6 +851,7 @@ class Texts:
         with self.repo.connection() as db:  # every text a file may name (FILE_KEYS: born's first rule, in SQL)
             heads = {r[0]: _head(r) for r in db.execute(f"SELECT {HEAD_COLUMNS} FROM texts WHERE {FILE_KEYS}")}
         todo: dict = {}
+        writes: list = []  # written once each is read: after one scan of the new versions (_write_all)
         born_files: dict = {}  # a file where a text born in the depot is kept: {key: that file} (meet_born)
         out: dict = {
             "checked": 0,
@@ -864,20 +922,28 @@ class Texts:
                 _refuse(out, key, path, has[0], e)
                 continue
             same = head is not None and head["sha256"] == hashlib.sha256(body.encode("utf-8")).hexdigest()
-            if not dry_run:
-                try:
-                    self.write(key, body, kind, owner, source=path, by=by, why="sync", mtime=st.st_mtime_ns)
-                except ValueError as e:  # a key a folder of another's holds (write): said and left
-                    out["refused"].append((key, str(e)))
-                    continue
-            if not same:
-                out["changed"].append(key)
-            elif head["gone"]:
-                out["back"].append(key)
+            said = "changed" if not same else "back" if head["gone"] else "same"
+            if dry_run:
+                _count(out, said, key)
             else:
-                out["same"] += 1
-        self.meet_born(born_files, out, dry_run, by)
+                writes.append((key, body, kind, owner, path, st.st_mtime_ns, said))
+        writes += [(*w, None, None, "changed") for w in self._born(born_files, out, dry_run)]
+        self._write_all(writes, out, by)
         return out
+
+    def _write_all(self, writes, out, by):
+        """sync's writes ([(key, body, kind, owner, source, mtime, what it is: changed, back, same)]), after one scan of
+        the new versions among them (vet: one folder a run, not one a file): each counted in out as it is, or refused
+        — by the scan, or a key a folder of another's holds (write) — named, and the others go on.
+        """
+        self.vet([(w[0], w[1]) for w in writes if w[6] == "changed"])
+        for key, body, kind, owner, source, mtime, said in writes:
+            try:
+                self.write(key, body, kind, owner, source=source, by=by, why="sync", mtime=mtime)
+            except ValueError as e:
+                out["refused"].append((key, str(e)))
+                continue
+            _count(out, said, key)
 
     def meet_born(self, files, out=None, dry_run=False, by="depot2"):
         """The one rule for a file where a text born in the depot is kept (files: {key: that file}), for texts sync and
@@ -893,10 +959,18 @@ class Texts:
         read over the database's. A file that is no text: refused, or kept when its kind's content decides (a picture
         of a result). → out, sync's answer (checked, changed, refused, same, kept).
         """
-        from .repository import depot_text, portrait_version, tree_order  # repository imports this module
-
         if out is None:
             out = {"checked": 0, "changed": [], "refused": [], "same": 0, "kept": 0}
+        self._write_all([(*w, None, None, "changed") for w in self._born(files, out, dry_run)], out, by)
+        return out
+
+    def _born(self, files, out, dry_run):
+        """meet_born's rule over the files, counted in out → the texts it comes to write [(key, body, kind, owner)]
+        (a dry run: none, each counted as changed).
+        """
+        from .repository import depot_text, portrait_version, tree_order  # repository imports this module
+
+        writes = []
         for key in sorted(files, key=tree_order):
             file = files[key]
             out["checked"] += 1
@@ -926,13 +1000,8 @@ class Texts:
             elif dry_run:
                 out["changed"].append(key)
             else:
-                try:
-                    self.write(key, body, kind, owner, by=by, why="sync")
-                except ValueError as e:  # a key a folder of another's holds (write): said and left
-                    out["refused"].append((key, str(e)))
-                    continue
-                out["changed"].append(key)
-        return out
+                writes.append((key, body, kind, owner))
+        return writes
 
     def _mark_gone(self, key):
         from ..store import now_iso  # store imports storage: taken when called

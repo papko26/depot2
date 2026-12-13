@@ -16,7 +16,7 @@ import unittest
 
 from helpers import BALLOT, HERE, TempState, slurp
 
-from depot2 import backup, push
+from depot2 import backup, push, scan
 
 TEAM = os.path.join(os.path.dirname(HERE), "depot2", "__main__.py")
 FAKE_SCAN = os.path.join(HERE, "fake_scan.py")
@@ -554,10 +554,10 @@ class ExportTest(PushBase):
 
 class CheckUnitTest(unittest.TestCase):
     def test_verdict_and_porcelain(self):
-        self.assertTrue(push.is_clean("== x\nCLEAN\n"))
-        self.assertTrue(push.is_clean("CLEAN\n\n"))
+        self.assertTrue(scan.is_clean("== x\nCLEAN\n"))
+        self.assertTrue(scan.is_clean("CLEAN\n\n"))
         for out in ("", "NOT CLEAN\n", "CLEAN\nmore\n", "CLEAN \n", " CLEAN\n", "clean\n"):
-            self.assertFalse(push.is_clean(out), out)
+            self.assertFalse(scan.is_clean(out), out)
         rows = push.parse_porcelain("To /x\n!\tHEAD:refs/heads/master\t[rejected] (fetch first)\nDone\n")
         self.assertEqual(rows, [("!", "HEAD:refs/heads/master", "[rejected] (fetch first)")])
         self.assertEqual(

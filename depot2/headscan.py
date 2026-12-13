@@ -11,8 +11,8 @@
 - What: the tree of the PR's head where the PR is open (marks.pr_view: the project's repo or one of `pr_repos`), as
   GitHub archives it (`gh api repos/R/tarball/SHA`, the rule of `git archive`), unpacked into a throwaway folder that
   is removed after the scan: its files and folders only — a link is left out, counted, and the scan's line says so.
-  The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once (`command`), run by one rule
-  of the call (`run_scan`); every setting of the scan is read through `gates` (`scan_setting`, `scan_args`, …). Its
+  The command: `gates.scan` with `gates.scan_args` ({dir}: the folder), assembled once (`command`), run by the one
+  scan of a folder (scan.scan_folder); every setting of the scan is read through `gates` (`scan_setting`, …). Its
   last line exactly CLEAN: clean; a last line that starts with `gates.scan_dirty`: dirty (with none set: any other
   last line with exit 0 or 1); any other end (a scan that failed, the time out, no scan, no tree): an error.
 - What it records on the car (its `scan`, a history row): the verdict, the exit code or why it could not run, the PR,
@@ -28,8 +28,8 @@ import shutil
 import tarfile
 import tempfile
 
-from . import checks, i18n
-from .config import SCAN_ARGS, SCAN_TIMEOUT_S
+from . import checks, i18n, scan
+from .config import SCAN_ARGS
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars.lifecycle import HANDED, ON_SLOT
@@ -37,8 +37,6 @@ from .store import now_iso
 
 VERDICTS = ("clean", "dirty", "error")
 STATE_LABELS = i18n.Labels("headscan.state", VERDICTS)
-# with no `gates.scan_dirty`: a scan that ran and did not say CLEAN; any other exit code is its own failure (an error)
-DIRTY_CODES = (0, 1)
 # what a user runs to see the findings in a console: the same tree, the same scan (never in the depot's records)
 LOOK = (
     'd=$(mktemp -d) && gh api repos/{repo}/tarball/{head} | tar -xz -C "$d" --strip-components=1 && {scan}; rm -rf "$d"'
@@ -73,14 +71,14 @@ def scan_dirty(cfg):
 
 def scan_timeout_s(cfg):
     """Whole seconds (config.check refuses any other), never floored."""
-    return gates(cfg).get("scan_timeout_s") or SCAN_TIMEOUT_S
+    return scan.timeout_s(gates(cfg))
 
 
 def command(cfg):
-    """The scan's command as the config names it, {dir} for the folder: `gates.scan` and `gates.scan_args`. The one
-    assembly: the record keeps it (cmd_text), a user's console runs it (look), the depot runs it (run).
+    """The scan's command as the config names it, {dir} for the folder: `gates.scan` and `gates.scan_args`, by the one
+    assembly (scan.command): the record keeps it (cmd_text), a user's console runs it (look), the depot runs it (run).
     """
-    return [str(scan_setting(cfg) or ""), *(str(x) for x in scan_args(cfg))]
+    return scan.command(gates(cfg))
 
 
 def cmd_text(cfg):
@@ -125,58 +123,6 @@ def unpack(tgz, dest):
                 with src, open(path, "wb") as f:
                     shutil.copyfileobj(src, f)
     return links
-
-
-def run_scan(sh, cmd, timeout, dirty_word=None, **subs):
-    """The private scan, one rule of the call (the depot's scan of a PR's head at the stage «check»): cmd — the scan
-    and its args (`command`), {name} substituted (merge.argv_of) — run at a low priority from the temp folder.
-    → (verdict, argv, exit code): "clean" (its last line exactly CLEAN, push.is_clean), "dirty" (it found something:
-    its last line starts with `dirty_word`, gates.scan_dirty; with none set, any other last line with exit 0 or 1,
-    DIRTY_CODES), "unsaid" (it ended with neither: it failed, an error), "missing" (no executable file), "timeout".
-    Its lines never come back: they name private things.
-    """
-    from .backup import _nice
-    from .merge import argv_of
-    from .push import is_clean, last_line
-
-    argv = argv_of(cmd, **subs)
-    if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
-        return "missing", argv, None
-    code, out, _ = sh.run(_nice(argv), cwd=tempfile.gettempdir(), timeout=timeout)
-    if code is None:
-        return "timeout", argv, None
-    if is_clean(out):
-        return "clean", argv, code
-    said = code in DIRTY_CODES if dirty_word is None else last_line(out).startswith(dirty_word)
-    return ("dirty" if said else "unsaid"), argv, code
-
-
-def scan_folder(sh, cfg, folder):
-    """The one scan of a folder by the settings (`command`, `scan_timeout_s`, `scan_dirty`): the PR head's tree here,
-    one text's folder in `Texts` (`scan_text`). → (verdict as run_scan gives it, the exit code).
-    """
-    verdict, _argv, code = run_scan(sh, command(cfg), scan_timeout_s(cfg), dirty_word=scan_dirty(cfg), dir=folder)
-    return verdict, code
-
-
-def scan_text(cfg, name, body):
-    """The scan of one text before it is written: a throwaway folder with the one file `name` holding `body`, the
-    settings' scan over it. → None: nothing to hold it back (clean, or no scan to run: `gates.scan` null or false —
-    the gates of the DoD hold as before); else the word of what stopped it, never what the scan found: "dirty",
-    "unsaid" (it failed), "missing", "timeout".
-    """
-    if not scan_setting(cfg):
-        return None
-    from .merge import Sh
-
-    d = tempfile.mkdtemp(prefix="depot2-text-scan-")
-    try:
-        with open(os.path.join(d, os.path.basename(name) or "text"), "w", encoding="utf-8", newline="") as f:
-            f.write(body)
-        verdict, _ = scan_folder(Sh(), cfg, d)
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
-    return None if verdict == "clean" else verdict
 
 
 def fetch(rider, repo, head, dest, timeout):
@@ -226,8 +172,8 @@ def run(state, cfg, pr, now, by):
     }
     if not scan_setting(cfg):
         return dict(rec, why="not_set")
-    scan = os.path.expanduser(str(scan_setting(cfg)))
-    if not (os.path.isfile(scan) and os.access(scan, os.X_OK)):
+    exe = os.path.expanduser(str(scan_setting(cfg)))
+    if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
         return dict(rec, why="missing")
     rider, timeout = Rider(state, cfg), scan_timeout_s(cfg)
     d = tempfile.mkdtemp(prefix="depot2-head-scan-")
@@ -239,7 +185,7 @@ def run(state, cfg, pr, now, by):
         if links:  # none: no word of it
             rec["links"] = links
         word = scan_dirty(cfg)
-        verdict, code = scan_folder(rider.sh, cfg, tree)
+        verdict, _argv, code = scan.scan_folder(gates(cfg), tree, sh=rider.sh)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     if verdict in ("missing", "timeout"):

@@ -508,7 +508,9 @@ class Storage4Test(_Filled):
 
 
 class TextScanTest(_Depot):
-    """`texts put` and the gate's scan (gates.scan): one text's folder through the same scan, before anything is written."""
+    """The one gate of a new version (Texts.write) and the depot's scan (gates.scan): every writer — `texts put`,
+    `texts sync`, a meeting, the depot's own writes — passes it before anything is written; sync's in one folder a run.
+    """
 
     HIT = "zebra-quokka-private"
 
@@ -603,6 +605,83 @@ class TextScanTest(_Depot):
         t0 = time.time()
         self.texts.import_file(path, "doc")
         self.assertLess(time.time() - t0, 0.5)
+
+    def test_a_scan_out_of_time_refuses_and_writes_nothing(self):
+        import time
+
+        self.scanned(scan_timeout_s=1)
+        os.environ["FAKE_SCAN_RESULT"] = "hang"
+        self.addCleanup(os.environ.pop, "FAKE_SCAN_RESULT", None)
+        path = self.file("n/ok.md", "fine\n")
+        t0 = time.time()
+        _, err = self.put(path, rc=1)
+        self.assertLess(time.time() - t0, 10)  # stopped at the timeout, not at the scan's end
+        self.assertIn(t("texts.scan_timeout", where=path), err)
+        self.assertEqual(self.texts.listing(), [])
+        with self.assertRaises(texts_.ScanRefused):
+            self.texts.write("/x/a.md", "fine\n", "doc")
+        self.assertIsNone(self.texts.head("/x/a.md"))
+
+    def test_a_text_put_refused_is_refused_by_sync_too(self):
+        self.scanned()
+        path = self.file("n/plan.md", "# Plan\nfine\n")
+        self.put(path)
+        with open(path, "a") as f:
+            f.write(f"{self.HIT}\n")
+        self.put(path, rc=1)
+        _, err = self.cli_with_cfg("texts", "sync", rc=1)
+        self.assertIn(path, err)
+        self.assertNotIn(self.HIT, err)
+        self.assertEqual(self.texts.head(path)["version"], 1)  # the version before stays, none with the finding
+        self.assertEqual(len(self.texts.versions(path)), 1)
+
+    def test_sync_scans_one_folder_a_run_and_finds_the_text_it_holds(self):
+        self.scanned()
+        paths = [self.file(f"n/{name}.md", f"# {name}\n") for name in ("a", "b", "c", "d")]
+        for p in paths:
+            self.put(p)
+        n = len(self.calls())
+        for p in paths:
+            with open(p, "a") as f:
+                f.write("more\n")
+        self.cli_with_cfg("texts", "sync")
+        calls = self.calls()[n:]
+        self.assertEqual(len(calls), 1)  # four new versions, one scan
+        self.assertEqual(len(calls[0]["files"]), 4)
+        self.assertEqual([self.texts.head(p)["version"] for p in paths], [2, 2, 2, 2])
+        for p in paths:
+            with open(p, "a") as f:
+                f.write(f"{self.HIT}\n" if p == paths[2] else "again\n")
+        _, err = self.cli_with_cfg("texts", "sync", rc=1)
+        self.assertEqual(len(self.calls()[n + 1 :]), 5)  # the folder, its halves, the half's halves
+        self.assertEqual([self.texts.head(p)["version"] for p in paths], [3, 3, 2, 3])
+        self.assertIn(paths[2], err)
+        self.assertNotIn(self.HIT, err)
+        n = len(self.calls())
+        self.cli_with_cfg("texts", "sync", rc=1)  # still held; the others as last read: one text scanned
+        self.assertEqual([len(c["files"]) for c in self.calls()[n:]], [1])
+
+    def test_a_meeting_and_the_depots_own_write_pass_the_same_gate(self):
+        self.scanned()
+        path = self.file("n/brief.md", "# Brief\nfine\n")
+        self.texts.meet(path, "brief")  # no text of it yet: nothing to meet
+        self.put(path)
+        with open(path, "a") as f:
+            f.write(f"{self.HIT}\n")
+        head, err = self.texts.meet(path, "brief")
+        self.assertIsInstance(err, texts_.ScanRefused)
+        self.assertNotIn(self.HIT, str(err))
+        self.assertEqual(head["version"], 1)  # the last version stays
+        self.state.cfg = self.cfg  # as the command line gives it (configure_storage)
+        place = os.path.join(self.dir, "rounds", "r1", "report.md")
+        self.state.atomic_write(place, "# Report\nfine\n")
+        self.assertEqual(self.texts.head("rounds/r1/report.md")["version"], 1)
+        n = len(self.calls())
+        self.state.atomic_write(place, "# Report\nfine\n")  # the same bytes: no new version, no scan
+        self.assertEqual(len(self.calls()), n)
+        with self.assertRaises(texts_.ScanRefused):
+            self.state.atomic_write(place, f"# Report\n{self.HIT}\n")
+        self.assertEqual(self.texts.head("rounds/r1/report.md")["version"], 1)
 
 
 class TextsCliTest(_Depot):

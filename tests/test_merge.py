@@ -114,6 +114,7 @@ class MergeBase(unittest.TestCase):
             "merge.worktrees=" + self.wt,
             "merge.poll_s=0",
             "gates.scan=" + FAKE_SCAN,
+            'gates.scan_args=["--root", "{dir}"]',  # the texts the depot writes pass the same scan (Texts.write)
             "merge.githubstatus=null",
             "merge.github_rerun_after_min=0",
             "merge.github_wait_max_min=0",

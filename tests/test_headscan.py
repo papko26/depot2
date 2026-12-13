@@ -41,7 +41,15 @@ class ScanBase(CheckBase):
         write_json(self.gh, d)
 
     def scans(self):
-        """The scan's calls: [{argv, files}] (fake_scan.py's log)."""
+        """The scan's calls over a PR's head: [{argv, files}] (fake_scan.py's log; its folder is the head's `tree`).
+        The same scan's calls over the texts the depot writes (Texts.write's gate) are text_scans.
+        """
+        return [c for c in self.all_scans() if os.path.basename(c["argv"][1]) == "tree"]
+
+    def text_scans(self):
+        return [c for c in self.all_scans() if os.path.basename(c["argv"][1]) != "tree"]
+
+    def all_scans(self):
         return [json.loads(x) for x in slurp(self.slog).splitlines()] if os.path.exists(self.slog) else []
 
     def tarballs(self):
@@ -242,8 +250,10 @@ class FailedScanTest(ScanBase):
         return super().team(*(("--set", "gates.scan_dirty=" + self.word) if self.word else ()), *argv)
 
     def result(self, mode):
-        self.addCleanup(self.restore, "FAKE_SCAN_RESULT", os.environ.get("FAKE_SCAN_RESULT"))
-        os.environ["FAKE_SCAN_RESULT"] = mode
+        """The scan of a PR's head ends so; the same scan of the texts the depot writes on the way stays plain."""
+        for k, v in {"FAKE_SCAN_RESULT": mode, "FAKE_SCAN_RESULT_ON": "tree"}.items():
+            self.addCleanup(self.restore, k, os.environ.get(k))
+            os.environ[k] = v
 
     def test_with_no_word_a_crash_is_dirty_as_before(self):
         self.result("crash")

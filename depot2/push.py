@@ -10,7 +10,7 @@
   so the remote keeps the state and its readable history of changes, as when the state was files.
 - The scans (`backup.git.scan`): what the push carries (its blobs and commit messages, exported) and the files on disk;
   the last line of each must be exactly CLEAN, and only that verdict is shown. Null refuses to push; false pushes
-  without a scan.
+  without a scan. Each is the one scan of a folder (scan.scan_folder), as a PR's head's and a text's.
 - gate_raw: an executor's raw stream is scanned the same way before the depot's git takes it; one that is not CLEAN
   goes to `backup.git.quarantine`, outside the depot, and a marker takes its place.
 """
@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-from . import backup, i18n
+from . import backup, i18n, scan
 from .i18n import t
 from .storage.repository import TEXT_DIRS
 from .storage.texts import EXPORT_BODIES, EXPORT_SKIP_KINDS, EXPORT_VERSIONS
@@ -150,9 +150,10 @@ def check_cfg(g):
 
 
 def scan_argv(state, g, key="scan_args", d=""):
-    return [os.path.expanduser(g["scan"] or "")] + [
-        x.replace("{state}", state.root).replace("{dir}", d) for x in g[key]
-    ]
+    """A scan's command as the backup runs it (scan.command, {state} the depot, {dir} the folder): status shows it."""
+    from .merge import argv_of
+
+    return argv_of(scan.command(g, key), state=state.root, dir=d)
 
 
 # --- git, read-only ---------------------------------------------------------------------------
@@ -417,19 +418,6 @@ def run_group(argv, env, timeout, cwd=None, stdout=None):
         return None, "", ""
 
 
-def last_line(out):
-    """A scan's last line, the one that says its verdict: trailing empty lines left out; "" when it printed none."""
-    lines = (out or "").split("\n")
-    while lines and lines[-1] == "":
-        lines.pop()
-    return lines[-1].rstrip("\r") if lines else ""
-
-
-def is_clean(out):
-    """The scan's verdict: its last line is exactly CLEAN (whatever its exit code)."""
-    return last_line(out) == "CLEAN"
-
-
 RAW_OFF = ("0", "off", "no", "false")
 
 
@@ -456,21 +444,19 @@ def gate_raw(state, cfg, path, out=print):
 
 
 def raw_verdict(state, g, path):
-    """One scan of one raw stream, copied alone into a temp dir. None: CLEAN; else why not, naming no pattern."""
+    """One scan of one raw stream, alone in a folder (scan.scan_files). None: CLEAN; else why not, naming no pattern."""
     if g.get("scan") is False:  # no scan, by the project's choice
         return None
-    d = tempfile.mkdtemp(prefix="team-raw-scan-")
-    try:
-        shutil.copyfile(path, os.path.join(d, os.path.basename(path)))
-        argv = scan_argv(state, g, "scan_pushed_args", d)
-        if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
-            return t("push.raw_no_scan", path=argv[0])
-        code, text, _ = run_group(backup._nice(argv), None, int(g["scan_timeout_s"]), cwd=tempfile.gettempdir())
-        if code is None:
-            return t("push.raw_timeout", s=int(g["scan_timeout_s"]))
-        return None if is_clean(text) else t("push.raw_not_clean")
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
+    with open(path, "rb") as f:
+        data = f.read()
+    verdict, argv, _ = scan.scan_files(g, [(path, data)], "scan_pushed_args", state=state.root)
+    if verdict == "clean":
+        return None
+    if verdict == "missing":
+        return t("push.raw_no_scan", path=argv[0])
+    if verdict == "timeout":
+        return t("push.raw_timeout", s=scan.timeout_s(g))
+    return t("push.raw_not_clean")
 
 
 def _safe_rel(path):
@@ -619,16 +605,17 @@ class Pusher:
         if len(pw) >= 4 and (":" in info or len(info) >= 16):
             self.secrets.add(pw)
 
-    def run_scan(self, argv, kind):
-        """One run of the private scan. Only its verdict is shown: its lines name private things."""
-        g = self.g
-        if not (os.path.isfile(argv[0]) and os.access(argv[0], os.X_OK)):
-            raise PushError(t("push.scan_missing", path=argv[0]), "scan", person=True)
+    def run_scan(self, folder, args, kind):
+        """One run of the private scan (scan.scan_folder: {dir} the folder, {state} the depot). Only its verdict is
+        shown: its lines name private things.
+        """
         t0 = time.time()
-        code, out, _ = run_group(backup._nice(argv), None, int(g["scan_timeout_s"]), cwd=tempfile.gettempdir())
-        if code is None:
-            raise PushError(t("push.scan_timeout", s=int(g["scan_timeout_s"])), "scan")
-        clean = is_clean(out)
+        verdict, argv, code = scan.scan_folder(self.g, folder, args, state=self.state.root)
+        if verdict == "missing":
+            raise PushError(t("push.scan_missing", path=argv[0]), "scan", person=True)
+        if verdict == "timeout":
+            raise PushError(t("push.scan_timeout", s=scan.timeout_s(self.g)), "scan")
+        clean = verdict == "clean"
         self.say(
             t(
                 "push.scan_line",
@@ -662,10 +649,10 @@ class Pusher:
                     mb=f"{size / 1e6:.1f}",
                 )
             )
-            self.run_scan(scan_argv(self.state, self.g, "scan_pushed_args", d), "push")
+            self.run_scan(d, "scan_pushed_args", "push")
         finally:
             shutil.rmtree(d, ignore_errors=True)
-        self.run_scan(scan_argv(self.state, self.g), "files")
+        self.run_scan(self.state.root, "scan_args", "files")
 
     def git_push(self, remote, branch, sha):
         timeout = int(self.g["timeout_s"])
