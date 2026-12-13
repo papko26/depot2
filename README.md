@@ -1209,11 +1209,12 @@ A project lists every way out in one setting, `exits`, and `depot2 exits check` 
 | `logged` | default `true`: the way writes rows, so one older than `exits_log.stale_days` fails; `false`: its gate leaves no row |
 
 ```
-depot2 exits check [--json]   # the map and each gap; exit 1 on a way with no gate or no recent row
+depot2 exits check [--json]   # the map and each gap; exit 1 on a way with no gate, no recent row or no place in the map
 ```
 
-A way with no gate also shows on the board's exits section. An empty map has nothing to fail; the logged ways are
-watched like `exits_log.paths`.
+A way with no gate also shows on the board's exits section. So does a path the depot knows by itself and the map
+does not describe: a path in a row of the log, in `exits_log.paths`, or the names `backup_path` and `head_path`. That
+fails the check too, an empty map included. The logged ways are watched like `exits_log.paths`.
 
 ## JSON formats
 
@@ -1414,7 +1415,7 @@ depot2 decisions                   # the owner's decisions, newest first; only r
 depot2 exits                       # the log of the ways out (log, show, check)
 depot2 exits log --path P --what W --verdict V   # one row: when (now), path, what left, verdict, who
 depot2 exits show                  # the rows, newest first; --since DATE|Nd, --path, --limit, --json
-depot2 exits check                 # the map of the ways out; exit 1 on a way with no gate or no recent row
+depot2 exits check                 # the map of the ways out; exit 1 on a way with no gate, no recent row or no place in the map
 depot2 reflect                     # rewrite the portraits the owner's actions touched
 depot2 backup                      # artifact Git backup or encrypted full-depot archive; no option: status
 depot2 config                      # print the effective config (defaults + config.json + --set)

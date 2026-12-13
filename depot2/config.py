@@ -154,7 +154,8 @@ DEFAULTS = {
     # backup_path, head_path: the names the backup and the scan of a PR's head log under
     "exits_log": {"stale_days": 7, "paths": [], "backup_path": "backup", "head_path": "head"},
     # the map of the ways out (exits.py): [{name, kind (git|gh|backup|upload|deploy), where, gate[, logged]}]; a way whose
-    # gate is none fails `exits check`, and so does a logged one with no row for exits_log.stale_days
+    # gate is none fails `exits check`, and so does a logged one with no row for exits_log.stale_days, and a path the depot
+    # knows (rows, exits_log.paths, backup_path, head_path) that the map leaves out
     "exits": [],
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
     "team_stack": {"slots": 2, "queue_max": 4},

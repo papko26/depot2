@@ -109,6 +109,12 @@ MAP = [
     {"name": "mirror", "kind": "git", "where": "a remote", "gate": "scan"},
     {"name": "pages", "kind": "deploy", "where": "a site", "gate": "ci", "logged": False},
 ]
+# the two names the depot's own writers log under: a full map describes them too
+OWN = [
+    {"name": "backup", "kind": "backup", "where": "the backup remote", "gate": "scan", "logged": False},
+    {"name": "head", "kind": "gh", "where": "a PR's checks", "gate": "scan", "logged": False},
+]
+FULL = [*MAP, *OWN]
 
 
 class ExitsMapTest(Base):
@@ -119,21 +125,48 @@ class ExitsMapTest(Base):
 
     def test_a_way_without_a_gate_fails(self):
         exits.log(self.t.state, "mirror", "x", "clean")
-        self.assertEqual(exits.check(self.t.state, self.cfg(MAP)), [])
+        self.assertEqual(exits.check(self.t.state, self.cfg(FULL)), [])
         for word in ("none", "None", " ", "-"):
-            bad = exits.check(self.t.state, self.cfg([{**MAP[0], "gate": word if word.strip() else "none"}]))
+            bad = exits.check(self.t.state, self.cfg([{**MAP[0], "gate": word if word.strip() else "none"}, *OWN]))
             self.assertEqual([(b["path"], b["why"]) for b in bad], [("mirror", "no_gate")], word)
 
     def test_a_logged_way_with_no_recent_row_fails_and_an_unlogged_one_does_not(self):
-        bad = exits.check(self.t.state, self.cfg(MAP))
+        bad = exits.check(self.t.state, self.cfg(FULL))
         self.assertEqual([(b["path"], b["why"], b["last"]) for b in bad], [("mirror", "quiet", None)])
         exits.log(self.t.state, "mirror", "x", "clean", at="2020-01-01T00:00:00+00:00")
-        self.assertEqual([b["why"] for b in exits.check(self.t.state, self.cfg(MAP))], ["quiet"])
+        self.assertEqual([b["why"] for b in exits.check(self.t.state, self.cfg(FULL))], ["quiet"])
         exits.log(self.t.state, "mirror", "y", "clean")
-        self.assertEqual(exits.check(self.t.state, self.cfg(MAP)), [])
+        self.assertEqual(exits.check(self.t.state, self.cfg(FULL)), [])
 
-    def test_an_empty_map_has_nothing_to_fail(self):
-        self.assertEqual(exits.check(self.t.state, self.cfg([])), [])
+    def test_a_path_the_depot_knows_and_the_map_leaves_out_fails(self):
+        exits.log(self.t.state, "mirror", "x", "clean")
+        exits.log(self.t.state, "stray", "x", "clean")
+        cfg = self.cfg(FULL)
+        cfg["exits_log"] = {**cfg["exits_log"], "paths": ["listed"]}
+        bad = exits.check(self.t.state, cfg)
+        self.assertEqual(sorted((b["path"], b["why"]) for b in bad), [("listed", "unmapped"), ("stray", "unmapped")])
+        self.assertEqual([b["last"] is None for b in bad if b["path"] == "listed"], [True])
+        # the writers' own names are known without a single row
+        bad = exits.check(self.t.state, self.cfg([MAP[0]]))
+        self.assertEqual(sorted(b["path"] for b in bad if b["why"] == "unmapped"), ["backup", "head", "stray"])
+        self.assertIn("- stray: ", exits.check_md([MAP[0]], bad))
+
+    def test_an_empty_map_with_known_paths_fails_and_says_so(self):
+        bad = exits.check(self.t.state, self.cfg([]))
+        self.assertEqual([(b["path"], b["why"]) for b in bad], [("backup", "unmapped"), ("head", "unmapped")])
+        md = exits.check_md([], bad)
+        self.assertIn("backup", md)
+        self.assertIn("head", md)
+        self.assertNotIn("ok", md.lower().split())
+        rc, out, _ = self.team("exits", "check")
+        self.assertEqual(rc, 1)
+        self.assertIn("backup", out)
+
+    def test_the_board_shows_a_path_the_map_leaves_out(self):
+        exits.log(self.t.state, "stray", "x", "clean")
+        b = Board(self.t.state, self.cfg(FULL))
+        self.assertEqual(b.to_json()["exits"]["unmapped"], ["stray"])
+        self.assertIn("stray: ", b.md().split("### Выходы")[1])
 
     def test_the_board_shows_a_way_with_no_gate(self):
         cfg = self.cfg([{**MAP[0], "gate": "none"}])
@@ -159,14 +192,14 @@ class ExitsMapTest(Base):
             with self.assertRaises(ValueError, msg=bad):
                 config.check(cfg)
         cfg = json.loads(json.dumps(self.t.cfg))
-        cfg["exits"] = MAP
+        cfg["exits"] = FULL
         config.check(cfg)
 
     def test_the_command_exits_one_on_a_gap_and_zero_when_none(self):
         self.team("exits", "log", "--path", "mirror", "--what", "x", "--verdict", "clean")
-        rc, out, _ = self.team("--set", "exits=" + json.dumps([MAP[0]]), "exits", "check")
+        rc, out, _ = self.team("--set", "exits=" + json.dumps([MAP[0], *OWN]), "exits", "check")
         self.assertEqual((rc, "mirror" in out), (0, True))
-        gap = json.dumps([{**MAP[0], "gate": "none"}])
+        gap = json.dumps([{**MAP[0], "gate": "none"}, *OWN])
         rc, out, _ = self.team("--set", "exits=" + gap, "exits", "check", "--json")
         self.assertEqual(rc, 1)
         self.assertEqual(json.loads(out)["bad"][0]["why"], "no_gate")

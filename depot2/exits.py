@@ -11,7 +11,8 @@ paths that have been quiet too long.
   through the one scan of a folder (scan.py), under the names `exits_log.backup_path` and `exits_log.head_path`.
 - The map (`exits`, a list in the settings): every way out with its kind, where it goes and the gate it passes. `exits
   check` fails on a way with no gate, and on a way that has not been logged for `stale_days` (unless it says `logged:
-  false`: a gate that leaves no row of its own).
+  false`: a gate that leaves no row of its own), and on a path the depot knows (a row in the log, `exits_log.paths`,
+  `backup_path`, `head_path`) that the map does not describe: an empty map is no exception.
 - The settings (`exits_log`): `stale_days` (a path in `paths` with no row for this many days is quiet), `paths` (the
   names to watch; none by default), `backup_path`, `head_path` (the names the two writers use).
 """
@@ -195,12 +196,28 @@ def quiet(state, cfg, now=None):
     return [{"path": p, "last": when.get(p)} for p in watched(cfg) if last.get(p, -1.0) < edge]
 
 
+def known(state, cfg):
+    """The paths the depot knows by itself: the two writers' names, `exits_log.paths`, every path in the log's rows.
+    → {path: the newest row's time, or None}.
+    """
+    out: dict[str, str | None] = dict.fromkeys((path_name(cfg, "backup"), path_name(cfg, "head")))
+    for p in settings(cfg).get("paths") or []:
+        out.setdefault(p, None)
+    for r in entries(state):
+        p = r.get("path")
+        if isinstance(p, str) and p and (out.get(p) is None or _key(r) >= _key_of(out[p] or "")):
+            out[p] = r.get("at")
+    return out
+
+
 def check(state, cfg, now=None):
-    """The ways that do not hold: [{path, why, last}]. why: `no_gate` (the way passes none) or `quiet` (a way that is
-    logged has no row within `stale_days`). An empty map has nothing to fail.
+    """The ways that do not hold: [{path, why, last}]. why: `no_gate` (the way passes none), `quiet` (a way that is
+    logged has no row within `stale_days`) or `unmapped` (the depot knows the path, the map does not describe it).
     """
     quiet_at = {q["path"]: q["last"] for q in quiet(state, cfg, now)}
     bad = []
+    mapped = {e["name"] for e in exit_map(cfg)}
+    bad += [{"path": p, "why": "unmapped", "last": last} for p, last in known(state, cfg).items() if p not in mapped]
     for e in exit_map(cfg):
         if not has_gate(e):
             bad.append({"path": e["name"], "why": "no_gate", "last": None})
@@ -212,9 +229,10 @@ def check(state, cfg, now=None):
 def check_md(map_, bad):
     lines = [t("exits.check_heading"), ""]
     if not map_:
-        return "\n".join([*lines, t("exits.map_empty")]) + "\n"
-    lines += [t("exits.map_table"), "|---|---|---|---|"]
-    lines += ["| {} |".format(" | ".join(_cell(e.get(k)) for k in ("name", "kind", "where", "gate"))) for e in map_]
+        lines.append(t("exits.map_empty"))
+    else:
+        lines += [t("exits.map_table"), "|---|---|---|---|"]
+        lines += ["| {} |".format(" | ".join(_cell(e.get(k)) for k in ("name", "kind", "where", "gate"))) for e in map_]
     lines.append("")
     lines += [_bad_line(b) for b in bad] or [t("exits.check_ok", n=len(map_))]
     return "\n".join(lines) + "\n"
@@ -223,6 +241,8 @@ def check_md(map_, bad):
 def _bad_line(b):
     if b["why"] == "no_gate":
         return t("exits.no_gate", path=b["path"])
+    if b["why"] == "unmapped":
+        return t("exits.unmapped", path=b["path"])
     return t("exits.unlogged", path=b["path"], last=b["last"] or t("exits.never"))
 
 
@@ -234,6 +254,7 @@ def view(state, cfg, latest=5):
         "latest": show(state, limit=latest),
         "quiet": quiet(state, cfg),
         "ungated": [b["path"] for b in check(state, cfg) if b["why"] == "no_gate"],
+        "unmapped": [b["path"] for b in check(state, cfg) if b["why"] == "unmapped"],
     }
 
 
@@ -264,10 +285,12 @@ def board_md(v):
     """The board's section: the latest rows, then each quiet path on a line."""
     lines = ["", t("exits.board_heading"), ""]
     lines += md(v["latest"], heading=False).rstrip("\n").split("\n")
-    if v["quiet"] or v.get("ungated"):
+    if v["quiet"] or v.get("ungated") or v.get("unmapped"):
         lines.append("")
     for q in v["quiet"]:
         lines.append(t("exits.quiet", path=q["path"], days=v["stale_days"], last=q["last"] or t("exits.never")))
     for p in v.get("ungated", []):
         lines.append(t("exits.no_gate", path=p))
+    for p in v.get("unmapped", []):
+        lines.append(t("exits.unmapped", path=p))
     return "\n".join(lines) + "\n"
