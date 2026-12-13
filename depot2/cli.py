@@ -1055,6 +1055,13 @@ def cmd_exits(state, cfg, a):
         state.commit(f"exits: {row['path']} {row['verdict']}")
         print(t("exits.logged", path=row["path"], verdict=row["verdict"]))
         return 0
+    if a.action == "check":
+        bad = exits.check(state, cfg)
+        if a.json:
+            print(json.dumps({"v": exits.V, "map": exits.exit_map(cfg), "bad": bad}, ensure_ascii=False, indent=1))
+        else:
+            print(exits.check_md(exits.exit_map(cfg), bad), end="")
+        return 1 if bad else 0
     rows = exits.show(state, since=a.since, path=a.path, limit=a.limit)
     if a.json:
         print(json.dumps({"v": exits.V, "rows": rows, "quiet": exits.quiet(state, cfg)}, ensure_ascii=False, indent=1))
@@ -3518,6 +3525,8 @@ def build_parser():
     q.add_argument("--since", metavar="DATE|Nd", help=t("cli.arg.exits.since"))
     q.add_argument("--path", help=t("cli.arg.exits.show_path"))
     q.add_argument("--limit", type=int, help=t("cli.arg.exits.limit"))
+    q.add_argument("--json", action="store_true", help=t("cli.arg.texts.json"))
+    q = xsub.add_parser("check", help=t("cli.cmd.exits.check"))
     q.add_argument("--json", action="store_true", help=t("cli.arg.texts.json"))
     p.set_defaults(fn=cmd_exits, mutates=False)
 

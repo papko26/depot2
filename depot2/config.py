@@ -153,6 +153,9 @@ DEFAULTS = {
     # the log of the ways out (exits.py): a watched path with no row for stale_days is quiet; paths: the names to watch;
     # backup_path, head_path: the names the backup and the scan of a PR's head log under
     "exits_log": {"stale_days": 7, "paths": [], "backup_path": "backup", "head_path": "head"},
+    # the map of the ways out (exits.py): [{name, kind (git|gh|backup|upload|deploy), where, gate[, logged]}]; a way whose
+    # gate is none fails `exits check`, and so does a logged one with no row for exits_log.stale_days
+    "exits": [],
     "repair": {"bugs": None},  # the bug table (a Markdown file whose first column is the bug id); null: none
     "team_stack": {"slots": 2, "queue_max": 4},
     "usage": {
@@ -644,6 +647,11 @@ def check(cfg):
     names = [xl.get("backup_path"), xl.get("head_path"), *(xl.get("paths") or [])]
     if not isinstance(xl.get("paths"), list) or not all(isinstance(x, str) and RE_EXIT_NAME.match(x) for x in names):
         raise ValueError(t("config.exits_paths"))
+    from .exits import check_map
+
+    bad_map = check_map(cfg)
+    if bad_map:
+        raise ValueError(t(bad_map[0], **bad_map[1]))
     if not isinstance(cfg["usage"]["mtok_per_pct"], (int, float)) or cfg["usage"]["mtok_per_pct"] <= 0:
         raise ValueError(t("config.mtok_per_pct"))
     if not isinstance(cfg["usage"]["usd_per_mtok"], (int, float)) or cfg["usage"]["usd_per_mtok"] <= 0:

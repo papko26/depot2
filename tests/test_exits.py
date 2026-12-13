@@ -105,6 +105,73 @@ class ExitsQuietTest(Base):
                 config.check(cfg)
 
 
+MAP = [
+    {"name": "mirror", "kind": "git", "where": "a remote", "gate": "scan"},
+    {"name": "pages", "kind": "deploy", "where": "a site", "gate": "ci", "logged": False},
+]
+
+
+class ExitsMapTest(Base):
+    def cfg(self, m):
+        c = dict(self.t.cfg)
+        c["exits"] = m
+        return c
+
+    def test_a_way_without_a_gate_fails(self):
+        exits.log(self.t.state, "mirror", "x", "clean")
+        self.assertEqual(exits.check(self.t.state, self.cfg(MAP)), [])
+        for word in ("none", "None", " ", "-"):
+            bad = exits.check(self.t.state, self.cfg([{**MAP[0], "gate": word if word.strip() else "none"}]))
+            self.assertEqual([(b["path"], b["why"]) for b in bad], [("mirror", "no_gate")], word)
+
+    def test_a_logged_way_with_no_recent_row_fails_and_an_unlogged_one_does_not(self):
+        bad = exits.check(self.t.state, self.cfg(MAP))
+        self.assertEqual([(b["path"], b["why"], b["last"]) for b in bad], [("mirror", "quiet", None)])
+        exits.log(self.t.state, "mirror", "x", "clean", at="2020-01-01T00:00:00+00:00")
+        self.assertEqual([b["why"] for b in exits.check(self.t.state, self.cfg(MAP))], ["quiet"])
+        exits.log(self.t.state, "mirror", "y", "clean")
+        self.assertEqual(exits.check(self.t.state, self.cfg(MAP)), [])
+
+    def test_an_empty_map_has_nothing_to_fail(self):
+        self.assertEqual(exits.check(self.t.state, self.cfg([])), [])
+
+    def test_the_board_shows_a_way_with_no_gate(self):
+        cfg = self.cfg([{**MAP[0], "gate": "none"}])
+        b = Board(self.t.state, cfg)
+        self.assertEqual(b.to_json()["exits"]["ungated"], ["mirror"])
+        self.assertIn("mirror: без ворот", b.md())
+
+    def test_the_map_is_checked(self):
+        from depot2 import config
+
+        for bad in (
+            "x",
+            [{"name": "a b", "kind": "git", "where": "w", "gate": "g"}],
+            [{"name": "a", "kind": "ftp", "where": "w", "gate": "g"}],
+            [{"name": "a", "kind": "git", "where": "", "gate": "g"}],
+            [{"name": "a", "kind": "git", "where": "w"}],
+            [{"name": "a", "kind": "git", "where": "w", "gate": "g", "logged": "no"}],
+            [{"name": "a", "kind": "git", "where": "w", "gate": "g", "x": 1}],
+            [MAP[0], MAP[0]],
+        ):
+            cfg = json.loads(json.dumps(self.t.cfg))
+            cfg["exits"] = bad
+            with self.assertRaises(ValueError, msg=bad):
+                config.check(cfg)
+        cfg = json.loads(json.dumps(self.t.cfg))
+        cfg["exits"] = MAP
+        config.check(cfg)
+
+    def test_the_command_exits_one_on_a_gap_and_zero_when_none(self):
+        self.team("exits", "log", "--path", "mirror", "--what", "x", "--verdict", "clean")
+        rc, out, _ = self.team("--set", "exits=" + json.dumps([MAP[0]]), "exits", "check")
+        self.assertEqual((rc, "mirror" in out), (0, True))
+        gap = json.dumps([{**MAP[0], "gate": "none"}])
+        rc, out, _ = self.team("--set", "exits=" + gap, "exits", "check", "--json")
+        self.assertEqual(rc, 1)
+        self.assertEqual(json.loads(out)["bad"][0]["why"], "no_gate")
+
+
 class ScanJournalTest(unittest.TestCase):
     def test_the_one_scan_hands_its_verdict_to_the_journal_once(self):
         got = []

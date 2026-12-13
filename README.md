@@ -1189,12 +1189,38 @@ that have been quiet too long. Settings (`exits_log`):
 | `backup_path` | `"backup"` | the name the backup logs under |
 | `head_path` | `"head"` | the name the scan of a PR's head logs under |
 
+### The map of the ways out
+
+A project lists every way out in one setting, `exits`, and `depot2 exits check` fails when a way holds no gate:
+
+```json
+{"exits": [
+  {"name": "mirror", "kind": "git", "where": "the public remote", "gate": "scan"},
+  {"name": "pages", "kind": "deploy", "where": "the site", "gate": "ci", "logged": false}
+]}
+```
+
+| key | meaning |
+|---|---|
+| `name` | the way's name; the same name its writer logs under (letters, digits, . _ -) |
+| `kind` | `git`, `gh`, `backup`, `upload` or `deploy` |
+| `where` | where it goes: one short line |
+| `gate` | what a thing passes before it leaves: a word; `none` says there is none |
+| `logged` | default `true`: the way writes rows, so one older than `exits_log.stale_days` fails; `false`: its gate leaves no row |
+
+```
+depot2 exits check [--json]   # the map and each gap; exit 1 on a way with no gate or no recent row
+```
+
+A way with no gate also shows on the board's exits section. An empty map has nothing to fail; the logged ways are
+watched like `exits_log.paths`.
+
 ## JSON formats
 
 Every `--json` output is a stable format; the web view reads nothing else:
 `board --json` (the columns, their cars and limits), `tracks --json`, `track ID --json`, `trains --json [next]`,
 `stack --json`, `merge --json`, `agents --json`, `car show --json`, `principles --json`,
-`decisions --json`, `exits show --json`, `queues --json`, `artifacts --json`, `artifacts --car REF --json` (the web view asks it for a
+`decisions --json`, `exits show --json`, `exits check --json`, `queues --json`, `artifacts --json`, `artifacts --car REF --json` (the web view asks it for a
 folder's name alone), `rules --json`, `texts list --json`, `texts show --json` and `texts log --json`. Each is one JSON object; new fields may be added, existing ones keep their meaning.
 `merge report --json [--last N]` (the merge queue's tab reads it too) is a list: the last merges' entries, the same
 ones `merge report` shows (a PR dropped from the queue after its merge is not among them).
@@ -1385,9 +1411,10 @@ depot2 rules                       # the project's rules for its builders: the M
 depot2 gender                      # set a character's grammatical gender (meta.json + spec.md)
 depot2 decide                      # record the owner's decision about a character (or all)
 depot2 decisions                   # the owner's decisions, newest first; only reads (decide writes)
-depot2 exits                       # the log of the ways out (log, show)
+depot2 exits                       # the log of the ways out (log, show, check)
 depot2 exits log --path P --what W --verdict V   # one row: when (now), path, what left, verdict, who
 depot2 exits show                  # the rows, newest first; --since DATE|Nd, --path, --limit, --json
+depot2 exits check                 # the map of the ways out; exit 1 on a way with no gate or no recent row
 depot2 reflect                     # rewrite the portraits the owner's actions touched
 depot2 backup                      # artifact Git backup or encrypted full-depot archive; no option: status
 depot2 config                      # print the effective config (defaults + config.json + --set)
