@@ -507,6 +507,104 @@ class Storage4Test(_Filled):
         self.assertEqual(search(st.repository, '"Третий"')["results"][0]["keys"], ["/p/brief.md", "/p/copy/brief.md"])
 
 
+class TextScanTest(_Depot):
+    """`texts put` and the gate's scan (gates.scan): one text's folder through the same scan, before anything is written."""
+
+    HIT = "zebra-quokka-private"
+
+    def setUp(self):
+        super().setUp()
+        self.log = os.path.join(self.files, "scan.log")
+        for k, v in {"FAKE_SCAN_HIT": self.HIT, "FAKE_SCAN_LOG": self.log}.items():
+            self.addCleanup(self.restore, k, os.environ.get(k))
+            os.environ[k] = v
+
+    @staticmethod
+    def restore(k, v):
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+    def scanned(self, **gates):
+        fake = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_scan.py")
+        self.gates = {"scan": fake, "scan_args": ["--root", "{dir}"], **gates}
+        self.cfg["gates"].update(self.gates)
+        self.texts = Texts(self.state.repository, self.cfg)
+
+    def calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [json.loads(x) for x in f if x.strip()]
+
+    def put(self, path, rc=0):
+        return self.cli_with_cfg("texts", "put", path, "--kind", "doc", rc=rc)
+
+    def cli_with_cfg(self, *argv, rc=0):
+        sets = []
+        for k, v in getattr(self, "gates", {}).items():
+            sets += ["--set", f"gates.{k}={json.dumps(v) if not isinstance(v, str) else v}"]
+        return self.cli(*sets, *argv, rc=rc)
+
+    def test_a_found_text_is_refused_and_the_database_stays(self):
+        self.scanned()
+        bad = self.file("n/bad.md", f"# Title\nline with {self.HIT} inside\n")
+        said, err = self.put(bad, rc=1)
+        self.assertIn(bad, err)
+        self.assertNotIn(self.HIT, said + err)  # the verdict only, never the finding
+        self.assertEqual(self.texts.listing(), [])
+        self.assertEqual(self.calls()[0]["files"], ["bad.md"])  # one folder, the one file
+
+    def test_a_clean_text_gets_a_new_version(self):
+        self.scanned()
+        path = self.file("n/ok.md", "# Title\nfine\n")
+        self.put(path)
+        self.assertEqual(self.texts.head(path)["version"], 1)
+        with open(path, "a") as f:
+            f.write("more\n")
+        self.put(path)
+        self.assertEqual(self.texts.head(path)["version"], 2)
+        with open(path, "a") as f:
+            f.write(f"{self.HIT}\n")
+        self.put(path, rc=1)
+        self.assertEqual(self.texts.head(path)["version"], 2)  # the version before stays
+
+    def test_a_scan_that_cannot_say_refuses_too(self):
+        self.scanned()
+        os.environ["FAKE_SCAN_RESULT"] = "crash"
+        self.addCleanup(os.environ.pop, "FAKE_SCAN_RESULT", None)
+        path = self.file("n/ok.md", "fine\n")
+        _, err = self.put(path, rc=1)
+        self.assertIn(path, err)
+        self.assertEqual(self.texts.listing(), [])
+
+    def test_no_scan_set_or_false_writes_as_before(self):
+        for setting in (None, False):
+            self.gates = {"scan": setting}
+            self.cfg["gates"].update(self.gates)
+            self.texts = Texts(self.state.repository, self.cfg)
+            path = self.file(f"n/{setting}.md", f"{self.HIT}\n")
+            self.put(path)
+            self.assertEqual(self.texts.head(path)["version"], 1)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_missing_scan_command_refuses(self):
+        self.scanned(scan=os.path.join(self.files, "nowhere"))
+        path = self.file("n/ok.md", "fine\n")
+        self.put(path, rc=1)
+        self.assertEqual(self.texts.listing(), [])
+
+    def test_one_text_is_scanned_fast(self):
+        import time
+
+        self.scanned()
+        path = self.file("n/ok.md", "fine\n")
+        t0 = time.time()
+        self.texts.import_file(path, "doc")
+        self.assertLess(time.time() - t0, 0.5)
+
+
 class TextsCliTest(_Depot):
     def test_put_show_log_list_and_sync(self):
         path = self.file("notes/plan.md", BRIEF_V1)

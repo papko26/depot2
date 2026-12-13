@@ -107,6 +107,10 @@ class NotText(ValueError):
 REFUSED = (NotText, OSError)
 
 
+class ScanRefused(NotText):
+    """The depot's scan (gates.scan) did not let a text in: not clean, or it could not say. The words name no finding."""
+
+
 def rank(kind):
     """A kind's place in KINDS, the strongest 0 (a kind KINDS does not know, an old database's: after all of them): the
     one order of kind_of and of a body's copies in a search's hit (storage.search: the strongest names it).
@@ -600,6 +604,7 @@ class Texts:
     def __init__(self, repo, cfg=None) -> None:
         self.repo = repo
         self.max_bytes, self.extensions = settings(cfg)
+        self.cfg = cfg
         self.root = getattr(repo, "state_root", None)
 
     # --- writing -----------------------------------------------------------------------------------------------
@@ -722,11 +727,23 @@ class Texts:
         place = depot_text(key) if source is None else None  # a place of the depot's own texts: the one rule says
         if place is not None:
             file, (kind, owner) = os.path.join(self.root or os.curdir, key), place
-        return self._take(key, file, source, kind, owner, by, why)
+        return self._take(key, file, source, kind, owner, by, why, scan=True)
 
-    def _take(self, key, file, source, kind, owner, by, why):
+    def scan(self, key, body):
+        """The scan of a text on its way in (headscan.scan_text: `gates.scan`, one folder of the one file): refused
+        (ScanRefused) when it is not clean or could not say — the database stays as it was. No scan set: no hold.
+        """
+        from ..headscan import scan_text  # headscan imports checks: taken when called
+
+        why = scan_text(self.cfg or {}, key, body)
+        if why is not None:
+            raise ScanRefused(t("texts.scan_" + why, where=shown_key(key)))
+
+    def _take(self, key, file, source, kind, owner, by, why, scan=False):
         """The file's body as the key's text (write), the file kept as its source (None: a text born in the depot)."""
         body, st = self.read_file(file)
+        if scan:
+            self.scan(key, body)
         return self.write(key, body, kind, owner, source=source, by=by, why=why,
                           mtime=st.st_mtime_ns if source else None)  # fmt: skip
 

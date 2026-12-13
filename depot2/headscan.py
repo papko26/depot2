@@ -151,6 +151,34 @@ def run_scan(sh, cmd, timeout, dirty_word=None, **subs):
     return ("dirty" if said else "unsaid"), argv, code
 
 
+def scan_folder(sh, cfg, folder):
+    """The one scan of a folder by the settings (`command`, `scan_timeout_s`, `scan_dirty`): the PR head's tree here,
+    one text's folder in `Texts` (`scan_text`). → (verdict as run_scan gives it, the exit code).
+    """
+    verdict, _argv, code = run_scan(sh, command(cfg), scan_timeout_s(cfg), dirty_word=scan_dirty(cfg), dir=folder)
+    return verdict, code
+
+
+def scan_text(cfg, name, body):
+    """The scan of one text before it is written: a throwaway folder with the one file `name` holding `body`, the
+    settings' scan over it. → None: nothing to hold it back (clean, or no scan to run: `gates.scan` null or false —
+    the gates of the DoD hold as before); else the word of what stopped it, never what the scan found: "dirty",
+    "unsaid" (it failed), "missing", "timeout".
+    """
+    if not scan_setting(cfg):
+        return None
+    from .merge import Sh
+
+    d = tempfile.mkdtemp(prefix="depot2-text-scan-")
+    try:
+        with open(os.path.join(d, os.path.basename(name) or "text"), "w", encoding="utf-8", newline="") as f:
+            f.write(body)
+        verdict, _ = scan_folder(Sh(), cfg, d)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return None if verdict == "clean" else verdict
+
+
 def fetch(rider, repo, head, dest, timeout):
     """The tree of `head` in `repo` into dest (unpack). → (None, the links left out), or (why it could not be read,
     None).
@@ -211,7 +239,7 @@ def run(state, cfg, pr, now, by):
         if links:  # none: no word of it
             rec["links"] = links
         word = scan_dirty(cfg)
-        verdict, _argv, code = run_scan(rider.sh, command(cfg), timeout, dirty_word=word, dir=tree)
+        verdict, code = scan_folder(rider.sh, cfg, tree)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     if verdict in ("missing", "timeout"):

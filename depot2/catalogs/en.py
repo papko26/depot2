@@ -149,6 +149,10 @@ MESSAGES = {
     "texts.not_a_file": "{where}: not a regular file",
     "texts.missing": "{where}: no such file",
     "texts.unreadable": "{where}: cannot be read ({why})",
+    "texts.scan_dirty": "{where}: the scan did not pass it: not written",
+    "texts.scan_unsaid": "{where}: the scan did not give a verdict: not written",
+    "texts.scan_missing": "{where}: the scan is not there to run (gates.scan): not written",
+    "texts.scan_timeout": "{where}: the scan did not finish in time (gates.scan_timeout_s): not written",
     "texts.last_version": "{why}: the last version the database holds is read",
     "texts.no_text": "{path}: the database holds no text of it (born in the depot, it has no file)",
     "texts.missing_closed": (

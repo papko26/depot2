@@ -1006,6 +1006,12 @@ A text has a key, by one rule from its path, for every command that writes, read
 the depot's own texts (below) is keyed by that place (`rounds/<id>/report.md`), so a depot moved elsewhere keeps its
 keys; any other path by itself (from `/`, as a car's brief and as the record keeps it). No key is a folder of another's.
 A person names such a place as `depot:<place>` (`depot2 texts show depot:rounds/<id>/report.md`): `texts`, `order done` and every hint print it so, `texts show|log|put`, `--brief`, `--input` and `--context` take it, and any other word is a path from the current folder (a file named `depot:…` is typed `./depot:…`).
+`texts put` runs the depot's scan over the one text before it writes anything: the text goes alone into a throwaway
+folder, `gates.scan` runs on it with `gates.scan_args` (`{dir}`: that folder) and `gates.scan_timeout_s`, the same call
+as the scan of a PR's head. A last line other than exactly `CLEAN` (or a scan that failed, is missing or runs out of
+time) refuses the text like any other it cannot take: the line names the file and says the scan did not pass it, never
+what it found, and the database stays as it was. With `gates.scan` null the text is written as before (the gates of
+the DoD hold); with `false` no scan runs.
 Its head says its kind
 (`brief`, `rule`, `doc`, `decisions`, `input`, `topic`, `result`, `bugs`, `file`, `round`, `reflection`, `character`,
 `resolution`, `archive`), its owner (the record it belongs to, when there is one), its source (the file it was read
