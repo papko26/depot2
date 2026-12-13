@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# Cancel superseded runs of the same ref (PR or branch).
+# Cancel superseded runs of the same pull request; each push run has its own group and is never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -36,7 +36,7 @@ jobs:
 
   storage-extras:
     runs-on: ubuntu-latest
-    # Last 20 runs finished in about a minute; 10 min leaves room and still stops a hang.
+    # Last 20 runs finished in about 15 s; 10 min leaves room and still stops a hang.
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
