@@ -8,9 +8,16 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs of the same ref (PR or branch).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ${{ matrix.os }}
+    # Slowest of the last 20 runs: 12 min (macOS); twice that, so a hang cannot burn runner time.
+    timeout-minutes: 25
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -29,6 +36,8 @@ jobs:
 
   storage-extras:
     runs-on: ubuntu-latest
+    # Last 20 runs finished in about a minute; 10 min leaves room and still stops a hang.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
