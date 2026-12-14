@@ -1740,6 +1740,8 @@ class Rider(TrialsMixin, WorktreesMixin):
             if res.get("golden"):
                 raise Stop(i18n.t("merge.probe_golden", n=n))
             probe, note = res["head"], res["note"]
+            if probe != own:  # main is the first parent: main's first-parent history walks main's own commits
+                probe = self.main_first(probe, self.rev(self.clone, main_ref), own)
             for f in res["resolved"]:
                 self.say(eid, i18n.t("merge.resolved_prepared", file=f))
             if res["auto"]:
@@ -1782,6 +1784,18 @@ class Rider(TrialsMixin, WorktreesMixin):
             say=i18n.t("merge.probe_pushed", name=name, sha=probe[:7], what=main_ref, own=own[:7], note=note),
         )
         return "ci"
+
+    def main_first(self, merge_sha, main, own):
+        """The merge commit `merge_sha` (parents: the PR's head, main) as a commit of the same tree and message with
+        the parents the other way round: main first, the PR's head second (what `gh pr merge` makes).
+        """
+        code, msg, err = self.git(self.clone, "log", "-1", "--format=%B", merge_sha)
+        code2, out, err2 = self.git(
+            self.clone, "commit-tree", merge_sha + "^{tree}", "-p", main, "-p", own, "-m", msg.rstrip("\n")
+        )
+        if code != 0 or code2 != 0 or not out.strip():
+            raise Stop(i18n.t("merge.commit_failed", why=clip(err or err2 or out, 200)))
+        return out.strip()
 
     def step_probe_ci(self, e):
         """The CI step in bors mode: the full run of the probe, the one gate. → the next step (merge)."""
@@ -1852,6 +1866,13 @@ class Rider(TrialsMixin, WorktreesMixin):
             n, "state", lambda p: p.get("state") == "MERGED", i18n.t("merge.the_merged_pr"), MERGED_LOOKS
         )
         if (seen or pr).get("state") not in ("MERGED", "CLOSED"):  # (CLOSED: closed by the queue before a resume)
+            now = self.pr_view(n).get("headRefOid")
+            if now != own:  # a commit came after the head check: main does not hold it, the PR stays open
+                raise Stop(
+                    i18n.t(
+                        "merge.ff_late_commit", n=n, base=self.base, sha=probe[:7], now=(now or "?")[:7], own=own[:7]
+                    )
+                )
             code, out, err = self.gh(
                 "pr",
                 "close",
@@ -2842,7 +2863,9 @@ class Rider(TrialsMixin, WorktreesMixin):
             kind=i18n.t("merge.plan_ci_kind." + kind) if kind in CI_KINDS else kind,
             text="" if kind == "green" else f" ({text})",
         )
-        if res["push"]:
+        if self.bors():
+            L.append(i18n.t("merge.plan_probe", what=label, branch=br, name=self.trial_branch(n), note=res["note"]))
+        elif res["push"]:
             L.append(
                 i18n.t(
                     "merge.plan_sync",
@@ -2859,7 +2882,10 @@ class Rider(TrialsMixin, WorktreesMixin):
         else:
             L.append(i18n.t("merge.plan_sync_none", note=res["note"], ci=ci))
         L += trial
-        L.append(i18n.t("merge.plan_merge", n=n))
+        if self.bors():
+            L.append(i18n.t("merge.plan_ff", n=n, base=self.base, remote=self.remote))
+        else:
+            L.append(i18n.t("merge.plan_merge", n=n))
         after = []
         st, car = e.get("st"), e.get("car")
         if not st and not car:  # the ones of its branch, as the merge's stack done finds them (link)

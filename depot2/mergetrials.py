@@ -52,6 +52,8 @@ class TrialsMixin:
     out: Callable[[str], None]
 
     def depth(self):
+        if self.m.get("mode") == "bors":  # the probe is the one trial: none is built ahead of its turn
+            return 0
         return int(self.m.get("presync_depth") or 0)
 
     def trial_branch(self, n):

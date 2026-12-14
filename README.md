@@ -423,7 +423,11 @@ head is still the one the probe holds, and the base has not moved past the probe
 new probe, as when a head goes stale. Once the base holds the PR's head GitHub shows the PR as merged (`gh pr merge`
 is not used); if it does not, the queue closes the PR with a comment naming the commit. The merge commit the queue
 records, and the deploy it waits for, are the probe's. A recorded file that needs re-recording after the push
-(`merge.auto.golden`) is a stop in this mode. The base branch's rules must let the push through: the probe's commit has the
+(`merge.auto.golden`) is a stop in this mode. The probe's first parent is the base branch and its second the PR's head
+(as `gh pr merge` makes it), so the base's first-parent history stays its own. Just before closing a PR GitHub has not
+marked as merged, the queue looks at its head once more: a commit that came after the check stops the queue and the PR
+stays open. No trial is built ahead of its turn (`merge.presync_depth` is not used), and a dry run plans the probe and
+the push in this mode. The base branch's rules must let the push through: the probe's commit has the
 checks that passed on `mq/<PR>`.
 
 When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move

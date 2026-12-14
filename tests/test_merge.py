@@ -2151,8 +2151,8 @@ class BorsTest(MergeBase):
         self.assertEqual(
             self.bare_head("refs/heads/main"), probe
         )  # main is the probe's commit, no merge commit of its own
-        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", probe + "^1"), head)
-        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", probe + "^2"), main0)
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", probe + "^1"), main0)  # main first
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", probe + "^2"), head)
         self.assertEqual(self.bare_head("refs/heads/feat-a"), head)  # the PR's branch: no new commit
         self.assertEqual([p for p in self.branch_pushes() if "feat-a" in p["argv"]], [])
         self.assertEqual(self.gh_calls("pr", "merge"), [])  # no `gh pr merge`
@@ -2266,10 +2266,10 @@ class BorsTest(MergeBase):
         self.assertEqual(rc, 0, out + err)
         a, b = self.probe_sha(301), self.probe_sha(302)
         self.assertEqual(self.bare_head("refs/heads/main"), b)
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", b + "^1"), a)
         self.assertEqual(
-            self.g(self.tmp, "--git-dir", self.bare, "rev-parse", b + "^1"), self.bare_head("refs/heads/feat-b")
+            self.g(self.tmp, "--git-dir", self.bare, "rev-parse", b + "^2"), self.bare_head("refs/heads/feat-b")
         )
-        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "rev-parse", b + "^2"), a)
         self.assertEqual([p for p in self.branch_pushes() if "refs/heads/main" not in " ".join(p["argv"])], [])
 
     def test_sync_mode_still_pushes_the_branch_and_merges_on_github(self):
@@ -2281,6 +2281,238 @@ class BorsTest(MergeBase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual([c[2] for c in self.gh_calls("pr", "merge")], ["301"])
         self.assertTrue(self.branch_pushes())
+
+    # --- the races and refusals the probe's fast-forward must survive ---
+    def main_pushes(self):
+        return [p for p in self.pushes() if any(a.endswith(":refs/heads/main") for a in p["argv"])]
+
+    def runs_of(self, branch):
+        return [c[c.index("--commit") + 1] for c in self.gh_calls("run", "list") if branch in c and "--commit" in c]
+
+    def change_pr(self, **fields):
+        gh = self.load_gh()
+        gh["prs"]["301"].update(fields)
+        self.gh = gh
+        self.save_gh()
+
+    def after_probe_ci(self, fn):
+        orig = merge.Rider.step_probe_ci
+
+        def ci(r, e2):
+            nxt = orig(r, e2)
+            fn()
+            return nxt
+
+        return mock.patch.object(merge.Rider, "step_probe_ci", ci)
+
+    def test_main_moving_right_before_the_ff_push_is_refused_and_a_new_probe_follows(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        orig = merge.Rider.git
+        moved = []
+
+        def git(r, cwd, *args, **kw):
+            if not moved and args[:1] == ("push",) and any(str(a).endswith(":refs/heads/main") for a in args):
+                moved.append(args)
+                self.main_commit({"b.txt": "B9\n"}, "main moves at the push")
+            return orig(r, cwd, *args, **kw)
+
+        with mock.patch.object(merge.Rider, "git", git):
+            rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        e = self.entry(301)
+        main = self.bare_head("refs/heads/main")
+        self.assertEqual(main, e["head"])
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "show", "main:b.txt"), "B9")
+        self.assertIn(main, self.runs_of("mq/301"))  # the commit main got was run on the probe branch
+        self.assertEqual(len(self.main_pushes()), 2)  # the refused one and the new probe's
+        self.assertFalse(any(a.startswith("+") or a == "--force" for p in self.main_pushes() for a in p["argv"]))
+        self.assertEqual(len([x for x in e["log"] if "новая проба" in x]), 1, e["log"])
+
+    def test_a_refused_ff_push_is_a_stop_not_a_success(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        main0 = self.bare_head("refs/heads/main")
+        orig = merge.Rider.git
+
+        def git(r, cwd, *args, **kw):
+            if args[:1] == ("push",) and any(str(a).endswith(":refs/heads/main") for a in args):
+                return 1, "", "remote: protected branch hook declined"
+            return orig(r, cwd, *args, **kw)
+
+        with mock.patch.object(merge.Rider, "git", git):
+            rc, out, err = self.team("merge", "run")
+        e = self.entry(301)
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
+        self.assertIsNone(e.get("ff_sha"))
+        self.assertIsNone(e["merged"])
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.load_gh()["prs"]["301"]["state"], "OPEN")
+        self.assertEqual(self.gh_calls("pr", "close"), [])
+
+    def test_a_pr_closed_after_a_green_probe_is_a_stop_and_main_is_not_pushed(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        with self.after_probe_ci(lambda: self.change_pr(state="CLOSED")):
+            rc, out, err = self.team("merge", "run")
+        e = self.entry(301)
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.main_pushes(), [])
+
+    def test_a_pr_renamed_after_a_green_probe_is_a_stop_and_main_is_not_pushed(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+
+        def rename():
+            self.g(self.tmp, "--git-dir", self.bare, "branch", "feat-renamed", "feat-a")
+            self.change_pr(headRefName="feat-renamed")
+
+        with self.after_probe_ci(rename):
+            rc, out, err = self.team("merge", "run")
+        e = self.entry(301)
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.main_pushes(), [])
+
+    def test_a_pr_with_another_base_after_a_green_probe_is_a_stop(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        with self.after_probe_ci(lambda: self.change_pr(baseRefName="other")):
+            rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.main_pushes(), [])
+
+    def test_a_golden_conflict_stops_the_probe_and_re_records_nothing(self):
+        g = "test/golden/ranking.golden.json"
+        os.makedirs(os.path.join(self.seed, "test", "golden"))
+        self.main_commit({g: "golden of s1\n"})
+        self.pr(301, "feat-a", {g: "golden of branch\n"})
+        self.main_commit({g: "golden of main\n"})
+        main0 = self.bare_head("refs/heads/main")
+        head = self.bare_head("refs/heads/feat-a")
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run")
+        e = self.entry(301)
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
+        self.assertIn("перезаписать", e["stop"]["reason"])
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.bare_head("refs/heads/feat-a"), head)
+        self.assertEqual(self.pushes(), [])  # no probe, no re-record
+
+    def test_a_probe_branch_overwritten_by_another_sha_is_not_the_gate(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        orig = merge.Rider.step_probe
+        stranger = []
+
+        def probe_then_overwritten(r, e2, pr):
+            nxt = orig(r, e2, pr)
+            if not stranger:
+                self.g(self.seed, "fetch", "-q", "origin")
+                self.g(self.seed, "checkout", "-q", "-B", "other", "origin/main")
+                self.write(self.seed, {"x.txt": "stranger\n"})
+                self.g(self.seed, "add", "-A")
+                self.g(self.seed, "commit", "-q", "-m", "someone else's commit")
+                sha = self.g(self.seed, "rev-parse", "HEAD")
+                self.g(self.seed, "push", "-q", "-f", "origin", "other:refs/heads/mq/301")
+                self.g(self.seed, "checkout", "-q", "main")
+                stranger.append(sha)
+            return nxt
+
+        with mock.patch.object(merge.Rider, "step_probe", probe_then_overwritten):
+            rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        main = self.bare_head("refs/heads/main")
+        self.assertNotEqual(main, stranger[0])
+        self.assertEqual(
+            self.g(self.tmp, "--git-dir", self.bare, "ls-tree", "--name-only", main + ":").count("x.txt"), 0
+        )
+        self.assertEqual(main, self.entry(301)["head"])
+        self.assertNotIn(stranger[0], self.runs_of("mq/301"))  # its run was never waited for
+        probes = [a for p in self.pushes() for a in p["argv"] if a.endswith(":refs/heads/mq/301")]
+        self.assertEqual(len(probes), 2, probes)  # the probe was pushed again, not taken as run where it is not
+
+    def test_a_commit_after_the_head_check_keeps_the_pr_open_with_a_stop(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        self.gh = self.load_gh()
+        self.gh["ff_marks_merged"] = False  # (GitHub has not marked it yet)
+        self.save_gh()
+        orig = merge.Rider.look_until
+        late = []
+
+        def look(r, n, fields, done, what, looks):
+            if not late:
+                self.g(self.seed, "fetch", "-q", "origin")
+                self.g(self.seed, "checkout", "-q", "-B", "feat-a", "origin/feat-a")
+                self.write(self.seed, {"a.txt": "A-late\n"})
+                self.g(self.seed, "commit", "-q", "-am", "late work")
+                self.g(self.seed, "push", "-q", "origin", "feat-a")
+                self.g(self.seed, "checkout", "-q", "main")
+                late.append(self.bare_head("refs/heads/feat-a"))
+            return orig(r, n, fields, done, what, looks)
+
+        with mock.patch.object(merge.Rider, "look_until", look):
+            rc, out, err = self.team("merge", "run")
+        e = self.entry(301)
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "merge"))
+        self.assertEqual(self.load_gh()["prs"]["301"]["state"], "OPEN")
+        self.assertEqual(self.gh_calls("pr", "close"), [])
+        self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "show", "main:a.txt"), "A")  # only the tested head
+        self.assertIn(late[0][:7], e["stop"]["reason"])
+
+    def test_the_probe_has_main_first_and_the_pr_head_second(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        head = self.bare_head("refs/heads/feat-a")
+        self.main_commit({"c.txt": "C2\n"})
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        probe = self.bare_head("refs/heads/main")
+        parents = self.g(self.tmp, "--git-dir", self.bare, "rev-list", "--parents", "-n", "1", probe).split()[1:]
+        self.assertEqual(parents, [main0, head])
+        walk = self.g(self.tmp, "--git-dir", self.bare, "rev-list", "--first-parent", probe).split()
+        self.assertIn(main0, walk)
+        self.assertNotIn(head, walk)  # main's first-parent history holds main's own commits and the probes
+
+    def test_the_probes_trees_are_the_merges_and_no_trial_is_pushed_ahead_of_its_turn(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        self.team("merge", "add", "301", "--word", "мердж 301")
+        self.team("merge", "add", "302", "--word", "мердж 302")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        pushed = [a for p in self.pushes() for a in p["argv"] if a.endswith(":refs/heads/mq/302")]
+        self.assertEqual(len(pushed), 1, pushed)  # the probe of #302, once
+
+    def test_the_dry_run_plans_the_probe_and_the_ff_not_the_sync(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run", "--dry-run")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("проба: влила бы", out)
+        self.assertIn(":refs/heads/main (без force)", out)
+        self.assertNotIn("gh pr merge", out)
+        self.assertNotIn("синхронизация:", out)
+        self.assertEqual(self.pushes(), [])
 
 
 class DryRunTest(MergeBase):
