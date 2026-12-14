@@ -26,6 +26,9 @@
 - "after_merge": {"net_fail": {…}, "gh_error": {…}}: put into the state once a `pr merge` went through (GitHub
   fails right after a merge); "head_lag": {"301": n}: the next n `pr view` calls of the open PR show the parent of
   its head (GitHub has not seen the last push yet);
+- "ff_marks_merged": true: an open PR whose head is in the bare's base branch (a fast-forward push of a commit
+  holding it) reads MERGED, as GitHub shows it, its mergeCommit the base's head; `pr close N --comment TEXT` makes
+  the PR CLOSED and keeps the comment in its "comment";
 Every call is a JSON line in $FAKE_GH_LOG. Its "now" is the tests' clock ($FAKE_GH_NOW).
 """  # noqa: EXE001
 
@@ -255,6 +258,10 @@ def pr_view(d, n, argv=()):
     seq = d.get("view_states", {}).get(str(n))
     if seq and "state" in (opt(list(argv), "--json") or "").split(","):
         pr["state"] = seq.pop(0) if len(seq) > 1 else seq[0]
+    if pr["state"] == "OPEN" and d.get("bare") and d.get("ff_marks_merged"):
+        base, head = head_of(d, pr["baseRefName"]), head_of(d, pr["headRefName"])
+        if base and head and git(d, "--git-dir", d["bare"], "merge-base", "--is-ancestor", head, base).returncode == 0:
+            pr.update(state="MERGED", mergeCommit={"oid": base})
     pr.setdefault("url", f"https://github.com/x/y/pull/{n}")
     pr.setdefault("mergeCommit", None)
     if pr["state"] == "OPEN" and d.get("bare"):
@@ -330,6 +337,15 @@ def pr_merge(d, n, argv):
     pr["mergeCommit"] = {"oid": sha}
     for k, v in (d.pop("after_merge", None) or {}).items():
         d.setdefault(k, {}).update(v)
+    return 0
+
+
+def pr_close(d, n, argv):
+    pr = d["prs"].get(str(n))
+    if pr is None or pr["state"] != "OPEN":
+        return fail(f"pull request #{n} is not open")
+    pr["state"] = "CLOSED"
+    pr["comment"] = opt(argv, "--comment")
     return 0
 
 
@@ -508,6 +524,8 @@ def main():
         rc = pr_diff(d, argv[2], argv)
     elif argv[:2] == ["pr", "merge"]:
         rc = pr_merge(d, argv[2], argv)
+    elif argv[:2] == ["pr", "close"]:
+        rc = pr_close(d, argv[2], argv)
     elif argv[:2] == ["pr", "list"]:
         rc = pr_list(d, argv)
     elif argv[:2] == ["run", "list"]:

@@ -259,6 +259,11 @@ DEFAULTS = {
     # that writes refuses (nothing written) until then, as a reading waits: a person moves a depot that matters.
     "migrate": {"auto": True},
     "merge": {
+        # how a PR reaches main. sync: its branch gets main merged in and pushed, CI runs on that head, then the PR
+        # is merged on GitHub. bors: the probe (main + the PR, merged in a throwaway worktree, pushed to
+        # <trial_prefix><PR>) is the only gate; the PR's branch is never touched and main fast-forwards to the
+        # probe's commit (the PR is then closed as merged); main moved on: a new probe
+        "mode": "sync",
         "clone": None,  # the project's main clone: fetch, the dry run's throwaway worktree, the smoke's cwd
         "worktrees": None,  # a PR's branch rides in <worktrees>/<branch>
         "remote": "origin",
@@ -823,6 +828,8 @@ def check_merge(m):
         raise ValueError(t("config.trial_prefix"))
     if m.get("trial_lead_step") is not None and (not isinstance(m["trial_lead_step"], str) or not m["trial_lead_step"]):
         raise ValueError(t("config.trial_lead_step"))
+    if m.get("mode") not in ("sync", "bors"):
+        raise ValueError(t("config.merge_mode"))
     if not isinstance(m.get("trial_run_lead"), bool):
         raise ValueError(t("config.trial_run_lead"))  # noqa: TRY004
     pats = m.get("ci_net_patterns")

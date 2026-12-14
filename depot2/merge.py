@@ -1562,6 +1562,8 @@ class Rider(TrialsMixin, WorktreesMixin):
             )
             return "merge"
         self.gates(e)
+        if self.bors():
+            return self.step_probe(e, pr)
         if not os.path.isdir(wt):
             raise Stop(i18n.t("merge.no_worktree", wt=wt, clone=self.clone, branch=br))
         cur = self.git(wt, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
@@ -1694,6 +1696,174 @@ class Rider(TrialsMixin, WorktreesMixin):
                 say=i18n.t("merge.golden_own", branch=br, file=g.get("file"), sha=pend[:7]),
             )
         return "ci"
+
+    # --- merge.mode bors: the trial is the only gate, main fast-forwards to it, the PR's branch is never touched ---
+    def bors(self):
+        return self.m.get("mode") == "bors"
+
+    def step_probe(self, e, pr):
+        """The sync step in bors mode: main merged into the PR's head in a throwaway worktree of the main clone (the
+        same merge and auto-resolution as the sync's), the result pushed to `<merge.trial_prefix><PR>` and recorded as
+        the entry's head and trial; the PR's branch gets no push and no commit. A head main already holds needs no
+        merge: the PR's head is the probe. → the next step (ci).
+        """
+        eid, br, n = e["id"], e["branch"], e["pr"]
+        if not os.path.isdir(self.clone):
+            raise Stop(i18n.t("merge.no_clone", clone=self.clone))
+        code, _, err = self.git(self.clone, "fetch", "-q", self.remote, timeout=300)
+        if code != 0:
+            raise Stop(i18n.t("merge.fetch_failed", wt=self.clone, why=clip(err, 160)))
+        own = self.rev(self.clone, f"{self.remote}/{br}")
+        if not own:
+            raise Stop(i18n.t("merge.no_remote_branch", ref=f"{self.remote}/{br}"))
+        if pr.get("headRefOid"):
+            shown, why = self.pr_head(n, own, pr)
+            if shown != own:
+                raise Stop(
+                    i18n.t(
+                        "merge.head_on_github",
+                        pr=n,
+                        shown=(shown or "?")[:7],
+                        ref=f"{self.remote}/{br}",
+                        sha=own[:7],
+                        looks=i18n.t("merge.looks_failed", n=HEAD_LOOKS, s=f"{self.look_s():g}", why=why)
+                        if why
+                        else "",
+                    )
+                )
+        main_ref = f"{self.remote}/{self.base}"
+        if self.is_ancestor(self.clone, main_ref, own):
+            probe, note = own, i18n.t("merge.in_already", what=main_ref, branch=br)
+        else:
+            with self.scratch(self.clone, own, "probe") as tw:
+                res = self.merge_in(tw, main_ref, br, main_ref, "real")
+            if res.get("golden"):
+                raise Stop(i18n.t("merge.probe_golden", n=n))
+            probe, note = res["head"], res["note"]
+            for f in res["resolved"]:
+                self.say(eid, i18n.t("merge.resolved_prepared", file=f))
+            if res["auto"]:
+                self.say(
+                    eid,
+                    i18n.t(
+                        "merge.resolved_auto",
+                        what=main_ref,
+                        sha=(self.rev(self.clone, main_ref) or "?")[:7],
+                        branch=br,
+                        how="; ".join(res["auto"]),
+                    ),
+                )
+        name = self.trial_branch(n)
+        ok, why = self.push_trial(self.clone, name, probe)
+        if not ok:
+            raise Stop(i18n.t("merge.probe_not_pushed", name=name, n=n, head=probe[:7], why=why))
+        main = self.rev(self.clone, main_ref)
+        rec = {
+            "branch": name,
+            "own": own,
+            "base": main,
+            "base_tree": self.tree(self.clone, main) if main else None,
+            "on": main_ref,
+            "ts": stamp(self.clock()),
+            "status": "pushed",
+            "sha": probe,
+            "tree": self.tree(self.clone, probe),
+            "riding": True,
+            "bors": True,
+        }
+        self.trial_put(e, rec, riding=True)
+        self.update(
+            eid,
+            "pushed",
+            head=probe,
+            pr_head=own,
+            ff_sha=None,
+            pushed=True,
+            say=i18n.t("merge.probe_pushed", name=name, sha=probe[:7], what=main_ref, own=own[:7], note=note),
+        )
+        return "ci"
+
+    def step_probe_ci(self, e):
+        """The CI step in bors mode: the full run of the probe, the one gate. → the next step (merge)."""
+        eid = e["id"]
+        tr, head = e.get("trial") or {}, e["head"]
+        name = tr.get("branch") or self.trial_branch(e["pr"])
+        remote = self.remote_head(self.clone, name)
+        if tr.get("sha") != head or remote != head:  # a probe GitHub lacks: back to the step that builds it
+            self.say(
+                eid,
+                i18n.t(
+                    "merge.remote_not_head",
+                    ref=f"{self.remote}/{name}",
+                    sha=(remote or "?")[:7],
+                    head=head[:7],
+                ),
+            )
+            return "sync"
+        what = i18n.t("merge.probe_run", n=e["pr"], branch=name, sha=head[:7])
+        self.wait_runs(eid, name, head, float(self.m["ci_timeout_min"]), what, newest=True)
+        self.say(eid, i18n.t("merge.green", what=what))
+        return "merge"
+
+    def ff_probe(self, e, pr):
+        """The merge step in bors mode: main fast-forwards to the green probe (`<probe>:refs/heads/<base>`, never
+        forced), after the checks a merge makes: the PR's head is the one the probe holds, main has not moved past
+        the probe's base. Either gone: a new probe (back to the sync), as when a head goes stale. Then the PR counts
+        as merged (GitHub shows it so once its head is in main; else the queue closes it with the commit's link).
+        → the step to go back to (str), or the PR as merged: {"state": "MERGED", "mergeCommit": {"oid": probe}}.
+        """
+        eid, n = e["id"], e["pr"]
+        probe, own = e.get("head"), e.get("pr_head")
+        if not probe or not own:
+            raise Stop(i18n.t("merge.no_tested_head", n=n))
+        if not e.get("ff_sha"):  # (a resume after the push: main has the probe, only the PR is left to close)
+            self.check_pr(e, pr)
+            if pr.get("headRefOid") != own:
+                self.say(eid, i18n.t("merge.probe_pr_moved", n=n, sha=(pr.get("headRefOid") or "?")[:7], own=own[:7]))
+                return "sync"
+            self.gates(e)
+            self.alive(eid)
+            main_ref = f"{self.remote}/{self.base}"
+            code, _, err = self.git(self.clone, "fetch", "-q", self.remote, timeout=300)
+            if code != 0:
+                raise Stop(i18n.t("merge.fetch_failed", wt=self.clone, why=clip(err, 160)))
+            if not self.is_ancestor(self.clone, main_ref, probe):
+                self.say(
+                    eid, i18n.t("merge.probe_stale", base=self.base, sha=(self.rev(self.clone, main_ref) or "?")[:7])
+                )
+                return "sync"
+            code, out, err = self.git(
+                self.clone, "push", "-q", self.remote, f"{probe}:refs/heads/{self.base}", timeout=300
+            )
+            if code != 0:
+                self.git(self.clone, "fetch", "-q", self.remote, timeout=300)
+                if not self.is_ancestor(self.clone, main_ref, probe):  # main moved while the push went
+                    self.say(
+                        eid,
+                        i18n.t("merge.probe_stale", base=self.base, sha=(self.rev(self.clone, main_ref) or "?")[:7]),
+                    )
+                    return "sync"
+                raise Stop(
+                    self.net_gave_up(i18n.t("merge.the_merge_of", n=n), code, out, err)
+                    or i18n.t("merge.ff_refused", n=n, base=self.base, sha=probe[:7], why=clip(err or out, 200))
+                )
+            self.update(eid, "ff", ff_sha=probe, say=i18n.t("merge.ff_done", base=self.base, sha=probe[:7], n=n))
+        seen, why = self.look_until(
+            n, "state", lambda p: p.get("state") == "MERGED", i18n.t("merge.the_merged_pr"), MERGED_LOOKS
+        )
+        if (seen or pr).get("state") not in ("MERGED", "CLOSED"):  # (CLOSED: closed by the queue before a resume)
+            code, out, err = self.gh(
+                "pr",
+                "close",
+                str(n),
+                "-R",
+                self.repo,
+                "--comment",
+                i18n.t("merge.closed_comment", base=self.base, sha=probe),
+            )
+            if code != 0:
+                raise Stop(i18n.t("merge.close_failed", n=n, sha=probe[:7], why=clip(err or out or why, 200)))
+        return {"state": "MERGED", "mergeCommit": {"oid": probe}}
 
     def golden(self, eid, wt, br, head):
         g = (self.m.get("auto") or {}).get("golden") or {}
@@ -2135,6 +2305,8 @@ class Rider(TrialsMixin, WorktreesMixin):
 
     # --- step 2: the branch's CI ---
     def step_ci(self, e):
+        if self.bors():
+            return self.step_probe_ci(e)
         head = e["head"]
         wt = e["worktree"]
         if os.path.isdir(wt):  # CI runs only on a head GitHub has: one it lacks goes back to the sync (and its push)
@@ -2177,6 +2349,10 @@ class Rider(TrialsMixin, WorktreesMixin):
     def step_merge(self, e):
         eid, n = e["id"], e["pr"]
         pr = self.pr_view(n)
+        if self.bors() and pr["state"] != "MERGED":  # main fast-forwards to the probe; the PR counts as merged then
+            pr = self.ff_probe(e, pr)
+            if isinstance(pr, str):
+                return pr
         if pr["state"] != "MERGED":
             self.check_pr(e, pr)
             if not e.get("head"):

@@ -412,7 +412,21 @@ does not contain is deleted first: `mq/<PR>` is the queue's own branch, never a 
 the queue, as a red CI on the head does; a trial of another tree does not count. A stop keeps the stopped PR's own
 trial: a resume with the same tree waits for that same run (`gh run rerun` it when it failed by chance), a new head
 gets a new trial. `merge.presync_depth` 0 turns the trials off, the riding one's too:
-the PR's own CI is then the gate. When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
+the PR's own CI is then the gate.
+
+**Bors mode.** `merge.mode` is `sync` (the default: everything above) or `bors`. In `bors` the trial is the only gate and
+a PR's branch is never touched: the queue merges the base branch into the PR's head in a throwaway worktree of
+`merge.clone` (the same merge and automatic resolutions as the sync's), pushes the result to `mq/<PR>` as the probe,
+and waits for its full run, with no push and no CI run on the PR's own branch. A green probe is merged by a plain
+fast-forward push of its commit to the base branch (`<probe>:refs/heads/<base>`, never forced), after two checks: the PR's
+head is still the one the probe holds, and the base has not moved past the probe's base. Either gone, the queue builds a
+new probe, as when a head goes stale. Once the base holds the PR's head GitHub shows the PR as merged (`gh pr merge`
+is not used); if it does not, the queue closes the PR with a comment naming the commit. The merge commit the queue
+records, and the deploy it waits for, are the probe's. A recorded file that needs re-recording after the push
+(`merge.auto.golden`) is a stop in this mode. The base branch's rules must let the push through: the probe's commit has the
+checks that passed on `mq/<PR>`.
+
+When a runner pool is offline, `merge.cd_fallback` / `merge.ci_fallback` can move
 the jobs to a spare pool through a repository variable and move them back after the attempt; each attempt queued with
 no main runner online gets its own (a failed job rerun too), `merge.fallback_attempts_max` a run, and each fallback
 counts its own: one run can take CI's and then the deploy's. CI's names its `jobs`; the deploy's watches
