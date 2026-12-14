@@ -2234,6 +2234,33 @@ class BorsTest(MergeBase):
         self.assertEqual(self.gh_calls("pr", "close"), [])
         self.assertEqual([a for p in self.pushes() for a in p["argv"] if a.endswith(":refs/heads/mq/301")], [])
 
+    def test_a_merge_that_adds_nothing_to_a_pr_with_its_own_change_still_gets_a_probe_with_main_first(self):
+        # main holds the PR's c.txt as its own commit; the PR's own a.txt is the only thing to land
+        self.pr(301, "feat-a", {"a.txt": "A\n", "c.txt": "C2\n"})
+        self.main_commit({"c.txt": "C2\n"}, "main: the same C2")
+        head = self.bare_head("refs/heads/feat-a")
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        orig = merge.Rider.step_probe
+        calls = []
+
+        def probe_step(r, e2, pr):
+            calls.append(1)
+            if len(calls) > 4:
+                raise RuntimeError(f"step_probe called {len(calls)} times: a loop")
+            return orig(r, e2, pr)
+
+        with mock.patch.object(merge.Rider, "step_probe", probe_step):
+            rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        self.assertLessEqual(len(calls), 2)
+        probe = self.entry(301)["head"]
+        self.assertNotEqual(probe, head)
+        self.assertEqual(self.bare_head("refs/heads/main"), probe)
+        self.assertEqual(self.parents(probe), [main0, head])
+        self.assertEqual(self.entry(301)["status"], "merged")
+        self.assertEqual(len([a for p in self.pushes() for a in p["argv"] if a.endswith(":refs/heads/mq/301")]), 1)
+
     def test_the_probe_branch_is_removed_after_the_merge(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
         self.main_commit({"c.txt": "C2\n"})
