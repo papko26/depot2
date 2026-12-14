@@ -3644,6 +3644,8 @@ MESSAGES = {
     "merge.conflicts_left": "остались конфликты: {files}",
     "merge.commit_failed": "мердж-коммит не прошёл: {why}",
     "merge.adds_nothing": "{what} ничего не добавляет в {branch}: его голова остаётся",
+    "merge.probe_message": "Слияние {own} в {base}",
+    "merge.nothing_to_merge": "#{n}: PR ничего не добавляет в {base}: нечего вливать, PR остаётся открытым",
     "merge.merged_into": "влит {what} ({sha}) в {branch}",
     "merge.conflict_deleted": (
         "конфликт в {file}: одна сторона его удалила ({ours} / {theirs}): готовое разрешение такое не покрывает"

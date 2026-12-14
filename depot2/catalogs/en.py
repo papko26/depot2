@@ -3713,6 +3713,8 @@ MESSAGES = {
     "merge.conflicts_left": "conflicts left: {files}",
     "merge.commit_failed": "the merge commit failed: {why}",
     "merge.adds_nothing": "{what} adds nothing to {branch}: its head stays",
+    "merge.probe_message": "Merge {own} into {base}",
+    "merge.nothing_to_merge": "#{n}: the PR adds nothing to {base}: nothing to merge, the PR stays open",
     "merge.merged_into": "merged {what} ({sha}) into {branch}",
     "merge.conflict_deleted": (
         "conflict in {file}: one side deleted it ({ours} / {theirs}): no prepared resolution covers that"

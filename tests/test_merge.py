@@ -2178,14 +2178,81 @@ class BorsTest(MergeBase):
         self.assertIn(e["head"], pr["comment"])
         self.assertEqual(self.bare_head("refs/heads/main"), e["head"])
 
-    def test_main_ahead_of_nothing_needs_no_merge_the_head_is_the_probe(self):
+    def parents(self, ref):
+        return self.g(self.tmp, "--git-dir", self.bare, "rev-list", "--parents", "-n", "1", ref).split()[1:]
+
+    def walk(self, ref):
+        return self.g(self.tmp, "--git-dir", self.bare, "rev-list", "--first-parent", ref).split()
+
+    def test_a_head_on_main_still_gets_a_probe_commit_with_main_first(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
         head = self.bare_head("refs/heads/feat-a")
+        main0 = self.bare_head("refs/heads/main")
         self.team("merge", "add", "301", "--word", "мердж")
         rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.entry(301)["head"], head)
-        self.assertEqual(self.bare_head("refs/heads/main"), head)
+        probe = self.entry(301)["head"]
+        self.assertNotEqual(probe, head)
+        self.assertEqual(self.bare_head("refs/heads/main"), probe)
+        self.assertEqual(self.parents(probe), [main0, head])
+        tree = lambda r: self.g(self.tmp, "--git-dir", self.bare, "rev-parse", r + "^{tree}")  # noqa: E731
+        self.assertEqual(tree(probe), tree(head))
+
+    def test_a_head_that_holds_main_keeps_mains_own_commits_on_the_first_parent_line(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        p1 = self.bare_head("refs/heads/feat-a")
+        self.main_commit({"c.txt": "C2\n"}, "main: C2")
+        m2 = self.bare_head("refs/heads/main")
+        self.g(self.seed, "fetch", "-q", "origin")
+        self.g(self.seed, "checkout", "-q", "-B", "feat-a", "origin/feat-a")
+        self.g(self.seed, "merge", "-q", "--no-edit", "origin/main")  # (as «Update branch» does)
+        self.g(self.seed, "push", "-q", "origin", "feat-a")
+        self.g(self.seed, "checkout", "-q", "main")
+        p2 = self.bare_head("refs/heads/feat-a")
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        main = self.bare_head("refs/heads/main")
+        self.assertNotEqual(main, p2)
+        self.assertEqual(self.parents(main), [m2, p2])
+        self.assertIn(m2, self.walk(main))
+        self.assertNotIn(p1, self.walk(main))
+
+    def test_a_merge_that_adds_nothing_stops_without_a_new_probe_and_the_pr_stays_open(self):
+        self.pr(301, "feat-a", {"c.txt": "C2\n"})
+        self.main_commit({"c.txt": "C2\n"}, "main: the same C2")  # the PR's content is main's already
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        for _ in range(2):
+            rc, out, err = self.team("merge", "run")
+            self.assertEqual(rc, 1, out + err)
+        e = self.entry(301)
+        self.assertEqual(e["status"], "stopped")
+        self.assertIn("нечего вливать", e["stop"]["reason"])
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.load_gh()["prs"]["301"]["state"], "OPEN")
+        self.assertEqual(self.gh_calls("pr", "close"), [])
+        self.assertEqual([a for p in self.pushes() for a in p["argv"] if a.endswith(":refs/heads/mq/301")], [])
+
+    def test_the_probe_branch_is_removed_after_the_merge(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.main_commit({"c.txt": "C2\n"})
+        self.team("merge", "add", "301", "--word", "мердж")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        left = self.g(self.tmp, "--git-dir", self.bare, "for-each-ref", "--format=%(refname)", "refs/heads/mq/")
+        self.assertEqual(left, "")
+
+    def test_no_trial_is_pushed_ahead_of_its_turn_even_when_the_ci_is_slow(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        self.pr(302, "feat-b", {"b.txt": "B\n"})
+        self.ci(**{"mq/301": ["in_progress", "in_progress", "success"]})  # time for a presync to fit in
+        self.team("merge", "add", "301", "--word", "мердж 301")
+        self.team("merge", "add", "302", "--word", "мердж 302")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 0, out + err)
+        pushed = [a for p in self.pushes() for a in p["argv"] if a.endswith(":refs/heads/mq/302")]
+        self.assertEqual(len(pushed), 1, pushed)
 
     def test_a_red_probe_stops_and_main_does_not_move(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})

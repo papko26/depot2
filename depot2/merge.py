@@ -1732,16 +1732,15 @@ class Rider(TrialsMixin, WorktreesMixin):
                     )
                 )
         main_ref = f"{self.remote}/{self.base}"
+        main = self.rev(self.clone, main_ref)
         if self.is_ancestor(self.clone, main_ref, own):
-            probe, note = own, i18n.t("merge.in_already", what=main_ref, branch=br)
+            tree, note, merged = self.tree(self.clone, own), i18n.t("merge.in_already", what=main_ref, branch=br), None
         else:
             with self.scratch(self.clone, own, "probe") as tw:
                 res = self.merge_in(tw, main_ref, br, main_ref, "real")
             if res.get("golden"):
                 raise Stop(i18n.t("merge.probe_golden", n=n))
-            probe, note = res["head"], res["note"]
-            if probe != own:  # main is the first parent: main's first-parent history walks main's own commits
-                probe = self.main_first(probe, self.rev(self.clone, main_ref), own)
+            tree, note, merged = self.tree(self.clone, res["head"]), res["note"], res["head"]
             for f in res["resolved"]:
                 self.say(eid, i18n.t("merge.resolved_prepared", file=f))
             if res["auto"]:
@@ -1750,11 +1749,17 @@ class Rider(TrialsMixin, WorktreesMixin):
                     i18n.t(
                         "merge.resolved_auto",
                         what=main_ref,
-                        sha=(self.rev(self.clone, main_ref) or "?")[:7],
+                        sha=(main or "?")[:7],
                         branch=br,
                         how="; ".join(res["auto"]),
                     ),
                 )
+        if not tree or not main:
+            raise Stop(i18n.t("merge.commit_failed", why="?"))
+        if tree == self.tree(self.clone, main):  # the probe would be main's own tree: nothing to land
+            raise Stop(i18n.t("merge.nothing_to_merge", n=n, base=self.base))
+        # one rule: the probe is always a new commit, main its first parent and the PR's head the second
+        probe = self.main_first(tree, main, own, merged)
         name = self.trial_branch(n)
         ok, why = self.push_trial(self.clone, name, probe)
         if not ok:
@@ -1785,14 +1790,14 @@ class Rider(TrialsMixin, WorktreesMixin):
         )
         return "ci"
 
-    def main_first(self, merge_sha, main, own):
-        """The merge commit `merge_sha` (parents: the PR's head, main) as a commit of the same tree and message with
-        the parents the other way round: main first, the PR's head second (what `gh pr merge` makes).
+    def main_first(self, tree, main, own, merge_sha=None):
+        """The probe: a commit of `tree` with main first and the PR's head second (what `gh pr merge` makes). The
+        message is the merge commit's when there is one.
         """
-        code, msg, err = self.git(self.clone, "log", "-1", "--format=%B", merge_sha)
-        code2, out, err2 = self.git(
-            self.clone, "commit-tree", merge_sha + "^{tree}", "-p", main, "-p", own, "-m", msg.rstrip("\n")
-        )
+        code, msg, err = 0, i18n.t("merge.probe_message", own=own[:7], base=self.base), ""
+        if merge_sha:
+            code, msg, err = self.git(self.clone, "log", "-1", "--format=%B", merge_sha)
+        code2, out, err2 = self.git(self.clone, "commit-tree", tree, "-p", main, "-p", own, "-m", msg.rstrip("\n"))
         if code != 0 or code2 != 0 or not out.strip():
             raise Stop(i18n.t("merge.commit_failed", why=clip(err or err2 or out, 200)))
         return out.strip()
@@ -2730,7 +2735,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             if self.git(self.clone, "worktree", "add", "-q", "--detach", sim, sim_main)[0] != 0:
                 return [*L, i18n.t("merge.plan_no_scratch", dir=tmp)]
             label, ahead, bases = main_ref, [], [("main", sim_main)]
-            if self.depth() > 0:
+            if self.trials_on():
                 L.append(i18n.t("merge.plan_trials", n=self.depth(), prefix=self.m.get("trial_prefix")))
             for i, e in enumerate(items, 1):
                 L.append("")
@@ -2919,7 +2924,7 @@ class Rider(TrialsMixin, WorktreesMixin):
         """The dry run's line for e's trial: built while the PR ahead rides (the first one: its head, at its CI
         step); what the entry holds now.
         """
-        if self.depth() <= 0:
+        if not self.trials_on():
             return []
         name = self.trial_branch(e["pr"])
         now = trial_brief(e["pr"], e["trial"]) if e.get("trial") else i18n.t("merge.plan_trial_none")

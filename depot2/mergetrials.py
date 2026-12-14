@@ -52,9 +52,11 @@ class TrialsMixin:
     out: Callable[[str], None]
 
     def depth(self):
-        if self.m.get("mode") == "bors":  # the probe is the one trial: none is built ahead of its turn
-            return 0
         return int(self.m.get("presync_depth") or 0)
+
+    def trials_on(self):
+        """Trials built ahead of their turn: presync_depth deep, never in bors (the probe is its one trial)."""
+        return self.depth() > 0 and self.m.get("mode") != "bors"
 
     def trial_branch(self, n):
         return "%s%d" % (self.m.get("trial_prefix") or "mq/", int(n))  # noqa: UP031
@@ -70,7 +72,7 @@ class TrialsMixin:
         """Called by wait_runs before it sleeps: build (or rebuild) at most one trial. → True when it did (the poll
         needs no sleep then: the build took the time). Never raises: a trial never stops the queue.
         """
-        if self.depth() <= 0:
+        if not self.trials_on():
             return False
         try:
             return self._presync(eid)
@@ -241,7 +243,7 @@ class TrialsMixin:
         """
         from .merge import Stop, stamp
 
-        if self.depth() <= 0:
+        if not self.trials_on():
             return None
         n, br, head = e["pr"], e["branch"], e["head"]
         repo = e["worktree"] if os.path.isdir(e.get("worktree") or "") else self.clone
@@ -306,7 +308,7 @@ class TrialsMixin:
         """
         from .merge import stamp
 
-        if self.depth() <= 0:
+        if not self.trials_on():
             return None
         e = self.entry(eid)
         tree = self.tree(wt, head)
@@ -492,7 +494,7 @@ class TrialsMixin:
         → the runs waited for, or None.
         """
         tr = e.get("trial") or {}
-        if self.depth() <= 0 or tr.get("status") != "pushed" or not tr.get("tree") or not tr.get("sha"):
+        if not self.trials_on() or tr.get("status") != "pushed" or not tr.get("tree") or not tr.get("sha"):
             return None
         tree = self.tree(wt, head)
         if tree != tr["tree"]:
@@ -521,7 +523,11 @@ class TrialsMixin:
             return None
         tree = self.tree(wt, head)
         anew = (
-            "" if self.depth() <= 0 else t("mergetrials.anew_with_push") if with_push else t("mergetrials.anew_at_ci")
+            ""
+            if not self.trials_on()
+            else t("mergetrials.anew_with_push")
+            if with_push
+            else t("mergetrials.anew_at_ci")
         )
         if tree == tr["tree"] and tr.get("status") == "pushed":
             return t(
