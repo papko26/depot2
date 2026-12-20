@@ -62,6 +62,14 @@ def handed_day(recs, stage):
     return max([d for d in days if d] or [""])
 
 
+def mem222_since(cfg):
+    """The day from which a filed check must carry the sub-section «222» (`gates.mem222_since`, YYYY-MM-DD), or None:
+    never required (a sub-section filed anyway is read and counts at the gate).
+    """
+    day = (cfg.get("gates") or {}).get("mem222_since")
+    return str(day)[:10] if day else None
+
+
 def under_rule(cfg, recs, stage):
     """Whether the checker's marks count for the car's priority 1 (the module's head)."""
     if by(cfg) != "check":
@@ -289,6 +297,7 @@ def start_lines(state, cfg, ag, body):
             format=marks.format_line(),
         )
     )
+    L.append(t("checks.start_222", queries=t("marks.m222_head")))
     L.append(t("checks.start_fresh"))
     return L
 
@@ -356,6 +365,11 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
         except marks.MarksError as e:
             raise marks.MarksError(t("checks.bind_unread", pr=pr, error=str(e)))  # noqa: B904
     at = now_iso()
+    day222 = mem222_since(cfg)
+    if day222 and at[:10] >= day222:  # one refusal, one line, before anything is written
+        for parsed in [mine, *[p for p, own in carried.values() if own]]:
+            if not parsed["m222"]["found"] or not parsed["m222"]["searched"]:
+                raise marks.MarksError(t("checks.no_222", head=t("marks.m222_head"), day=day222))
 
     def filed(parsed, own=None):
         out = {
@@ -368,6 +382,8 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
             "changes": bound.get("changes"),
             "marks": {k: {"mark": m["mark"], "text": m["text"]} for k, m in parsed["marks"].items()},
         }
+        if parsed["m222"]["found"]:
+            out["m222"] = {k: parsed["m222"][k] for k in ("searched", "none", "items")}
         if own is not None:
             out["own"] = own
         return out
@@ -384,7 +400,7 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
             (r, i["label"], i["text"])
             for i in v["items"]
             if i["priority"] == 1 and i["mark"] == "bad" and i["by"] == aid
-        ]
+        ] + [(r, "222 " + h, None) for h in v["gate"].get("bad222") or ()]
 
     bad = []
     for r, (parsed, own) in carried.items():
@@ -433,6 +449,7 @@ def save(state, cfg, ref, filed, by, pl):
         "head": filed.get("head"),
         "changes": filed.get("changes"),
         "marks": {k: m["mark"] for k, m in filed["marks"].items()},
+        "bad222": [i["id"] for i in (filed.get("m222") or {}).get("items") or () if i.get("mark") == "bad"] or None,
         "own": filed.get("own"),
         "passed": v["gate"]["passed"],
         "by": by,

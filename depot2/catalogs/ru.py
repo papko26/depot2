@@ -1866,6 +1866,7 @@ MESSAGES = {
     "config.slots": "{name}.slots и {name}.queue_max должны быть >= 0",
     "config.gates": "gates.{name}: неизвестные {bad} (известные: {known})",
     "config.checks_since": "gates.checks_since — день, YYYY-MM-DD (получено {got})",
+    "config.mem222_since": "gates.mem222_since — день, YYYY-MM-DD (получено {got})",
     "config.principles_since": "gates.principles_since — день, YYYY-MM-DD (получено {got})",
     "config.principles_by": "gates.principles_by — author или check (получено {got})",
     "config.mtok_per_pct": "usage.mtok_per_pct должен быть числом > 0 (MTok в 1% окна расхода)",
@@ -3047,6 +3048,10 @@ MESSAGES = {
     ),
     "marks.gate_missing": "нет строки — {labels}",
     "marks.gate_bad": "нарушен — {labels}",
+    "marks.gate_222": "нарушен в проверке по 222 — {ids}",
+    "marks.m222_head": "222 — противоречия и известные ошибки",
+    "marks.m222_searched": "искал: {queries}",
+    "marks.m222_none": "- находок нет",
     "marks.gate_passed": "ворота пройдены",
     "marks.gate_failed": "ворота не пройдены: {parts}",
     "marks.score": "балл {score} из {max}",
@@ -3125,6 +3130,13 @@ MESSAGES = {
     "checks.start_author": "Строки автора (раздел «{section}» в PR, {n}): видны рядом с вашими; ворота считают ваши.",
     "checks.start_principles": "Третья проверка (`{depot2} principles checks`):",
     "checks.start_file": "Подать отметки: {cmd} — в FILE раздел «{section}», по строке на принцип: {format}",
+    "checks.start_222": (
+        "Шаг 222: ищи в памяти по сути PR (3-6 запросов, правила проверяющего выше) и подай в том же файле подраздел "
+        "«{queries}», первая строка «искал: …»; «нарушен» в нём останавливает вагон, как ворота."
+    ),
+    "checks.no_222": (
+        "в файле нет подраздела «{head}» со строкой «искал: …» (отметки, поданные с {day}, несут его обязательно)"
+    ),
     "checks.start_fresh": (
         "Свежая проверка: читать изменения, бриф и принципы; отчёт сборщика и файлы его прогона в неё не входят."
     ),
@@ -3177,6 +3189,9 @@ MESSAGES = {
     "headscan.cell_none": "депо: ещё нет",
     "headscan.words": "--scan «{words}» не засчитан: его перекрыл скан депо над головой PR (gates.principles_by: check)",
     "headscan.back_why": "скан депо {head}: грязно",
+    "in.marks.m222": r"222",
+    "in.marks.m222_searched": r"искал|запросы",
+    "in.marks.m222_none": r"находок\s+нет|ничего\s+не\s+найдено",
     "in.marks.section": r"проверка\s+по\s+принципам",
     "in.marks.sublabel": r"приоритет|ворота|балл",
     "in.marks.principle": r"принцип",
@@ -4954,6 +4969,9 @@ MESSAGES = {
     "web.marks.h_mark": "отметка",
     "web.marks.h_line": "строка",
     "web.marks.h_by": "откуда",
+    "web.marks.m222": "222 — противоречия и известные ошибки",
+    "web.marks.m222_searched": "искал",
+    "web.marks.m222_none": "находок нет",
     "web.marks.p1": "1 — ворота",
     "web.marks.p2": "2 — балл",
     "web.marks.h_author": "автор",

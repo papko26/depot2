@@ -59,6 +59,10 @@ def legend():
 
 RE_SECTION = re.compile(r"(?i){}".format(rx("in.marks.section")))
 RE_SUBLABEL = re.compile(r"(?i){}".format(rx("in.marks.sublabel")))  # a sub-heading inside the section, not its end
+RE_222 = re.compile(r"^\s*{}\b".format(rx("in.marks.m222")))  # the sub-section of the checker's memory search
+RE_222_SEARCHED = re.compile(r"^\s*[-*+]\s+(?:{})\s*:\s*(.*)$".format(rx("in.marks.m222_searched")), re.IGNORECASE)
+RE_222_NONE = re.compile(r"^\s*[-*+]\s+(?:{})\b".format(rx("in.marks.m222_none")), re.IGNORECASE)
+RE_222_ITEM = re.compile(r"^\s*[-*+]\s+([0-9a-f]{6,40})\b\s*[:.)—\u2013-]?\s*(.*)$", re.IGNORECASE)
 RE_HEAD = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 RE_BOLD = re.compile(r"^\s{0,3}\*\*(.+?)\*\*")
 RE_FENCE = re.compile(r"^\s{0,3}(```|~~~)")
@@ -109,7 +113,8 @@ def parse(body, labels=None):
     the third check; a number not among them is `unknown`. A number written twice is a repeat: the worse mark counts.
     """
     out = {"found": False, "marks": {}, "junk": [], "repeats": [], "unknown": []}
-    inside, level, fence = False, 0, False
+    m222 = {"found": False, "searched": [], "none": False, "items": [], "junk": []}
+    inside, level, fence, in222 = False, 0, False, False
     for no, line in enumerate((body or "").replace("\r\n", "\n").split("\n"), 1):
         if RE_FENCE.match(line):
             fence = not fence
@@ -121,10 +126,18 @@ def parse(body, labels=None):
         if h or b:
             title = h.group(2) if h else b.group(1)
             lv = len(h.group(1)) if h else 7
-            if RE_SECTION.search(title):
+            in222 = False
+            if RE_222.search(title):
+                in222, m222["found"] = True, True
+                if inside and (lv <= level or level == 7):
+                    inside = False
+            elif RE_SECTION.search(title):
                 inside, level, out["found"] = True, lv, True
             elif inside and not RE_SUBLABEL.search(title) and (lv <= level or level == 7):
                 inside = False
+            continue
+        if in222:
+            _read_222(m222, no, line)
             continue
         if not inside:
             continue
@@ -148,7 +161,34 @@ def parse(body, labels=None):
             if RANK[mark] >= RANK[old["mark"]]:
                 continue
         out["marks"][label] = {"mark": mark, "text": text, "line": no}
+    out["m222"] = m222
     return out
+
+
+def _read_222(m222, no, line):
+    """A line of the sub-section «222 — …» (the checker's memory search): `- searched: «query», …`, `- no findings`,
+    or `- <hash>: ok|violated|n/a — what the entry says and how the PR stands`. Any other line is ignored.
+    """
+    line = line.replace("**", "").replace("`", "")
+    m = RE_222_SEARCHED.match(line)
+    if m:
+        found = [next(x for x in g if x) for g in re.findall(r"«([^»]+)»|\"([^\"]+)\"|“([^”]+)”", m.group(1))]
+        qs = found or [q.strip() for q in m.group(1).split(",")]
+        m222["searched"] += [q for q in qs if q]
+        return
+    if RE_222_NONE.match(line):
+        m222["none"] = True
+        return
+    m = RE_222_ITEM.match(line)
+    if not m:
+        return
+    mk = RE_MARK.match(m.group(2).strip())
+    if not mk:
+        m222["junk"].append([no, _clip(line.strip())])
+        return
+    m222["items"].append(
+        {"id": m.group(1).lower()[:8], "mark": mark_of(mk.group(1)), "text": " ".join(mk.group(2).split()) or None}
+    )
 
 
 def car_part(body, ref):
@@ -244,6 +284,8 @@ def evaluate(marks, plist, side=None):
     counts_check = rule and filed is not None and side.get("stale") is not True and not side.get("error")
     names = {k: MARK_LABELS.get(k) for k in MARKS}  # once per verdict: a view evaluates every car
     names[None] = t("marks.unchecked")
+    m222 = checker_222(filed, names)
+    bad222 = [i["id"] for i in m222["items"] if i["mark"] == "bad"] if m222 and counts_check else []
     items, hands = [], set()
     for p in plist or ():
         m, c = marks.get(p["label"]) or {}, cmarks.get(p["label"]) or {}
@@ -313,9 +355,10 @@ def evaluate(marks, plist, side=None):
             "counts": rule,
         },
         "gate": {
-            "passed": not missing and not bad and not why,
+            "passed": not missing and not bad and not why and not bad222,
             "missing": missing,
             "bad": bad,
+            "bad222": bad222,
             "why": why,
             "of": [i["label"] for i in p1],
         },
@@ -324,6 +367,7 @@ def evaluate(marks, plist, side=None):
         "counts": counts,
         "unchecked": [i["label"] for i in p2 if i["mark"] is None],
         "items": items,
+        "m222": m222,
         "hand": [i["label"] for i in items if i["label"] in hands],
         "differ": [i["label"] for i in items if i["differ"]],
         "sources": sorted(
@@ -339,6 +383,35 @@ def evaluate(marks, plist, side=None):
     return v
 
 
+def checker_222(filed, names=None):
+    """The checker's sub-section «222» as filed (`m222` of the check), with its words for the views; None when none was
+    filed (a check from before the day `gates.mem222_since`). It counts at the gate beside priority 1 (evaluate).
+    """
+    m = (filed or {}).get("m222")
+    if not m:
+        return None
+    names = names or {k: MARK_LABELS.get(k) for k in MARKS}
+    return {
+        "searched": list(m.get("searched") or ()),
+        "none": bool(m.get("none")),
+        "items": [dict(i, mark_ru=names.get(i.get("mark"))) for i in m.get("items") or ()],
+    }
+
+
+def lines_222(m):
+    """The sub-section «222» in words, one line each (`car show`, `tracks car check`): what was searched, then each
+    entry with its verdict, or that nothing was found.
+    """
+    if not m:
+        return []
+    L = [t("marks.m222_searched", queries="; ".join(m["searched"]) or "—")]
+    if not m["items"]:
+        L.append(t("marks.m222_none"))
+    for i in m["items"]:
+        L.append("- {}: {}{}".format(i["id"], i["mark_ru"], " — " + _clip(i["text"], 160) if i.get("text") else ""))
+    return L
+
+
 def gate_parts(v):
     """What holds the gate of priority 1: why the check does not count (`why`), else the principles with no line; and
     the «violated» ones.
@@ -349,6 +422,8 @@ def gate_parts(v):
         out.append(t("marks.gate_missing", labels=", ".join(g["missing"])))
     if g["bad"]:
         out.append(t("marks.gate_bad", labels=", ".join(g["bad"])))
+    if g.get("bad222"):
+        out.append(t("marks.gate_222", ids=", ".join(g["bad222"])))
     return out
 
 
@@ -406,6 +481,7 @@ def compact(v):
         "passed": v["gate"]["passed"],
         "missing": v["gate"]["missing"],
         "bad": v["gate"]["bad"],
+        "bad222": v["gate"].get("bad222") or [],
         "score": v["score"],
         "max": v["max"],
         "counts": v["counts"],
@@ -499,6 +575,8 @@ def md(ref, v, heading=True):
     if v["differ"]:
         L.append("")
         L.append(t("marks.md_differ", labels=", ".join(v["differ"])))
+    if v.get("m222"):
+        L += ["", t("marks.m222_head"), *lines_222(v["m222"])]
     L.append("")
     L.append(legend())
     return "\n".join(L) + "\n"
@@ -533,6 +611,9 @@ def lines(v, title=None):
                         else "",
                     )
                 )
+    if v.get("m222"):
+        L.append(t("marks.m222_head") + ":")
+        L += ["  " + x for x in lines_222(v["m222"])]
     return L
 
 

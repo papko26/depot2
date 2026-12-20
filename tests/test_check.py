@@ -410,6 +410,88 @@ class GateTest(CheckBase):
         self.assertIn(", вручную: 5", Stack(self.t.state, self.t.cfg).md())
 
 
+SEC222 = """### 222 — противоречия и известные ошибки
+- искал: «проверка по принципам», «ворота вагона»
+"""
+
+
+class Memory222Test(CheckBase):
+    """The checker's sub-section «222»: parsed, required from `gates.mem222_since`, a «violated» in it holds the car
+    like priority 1.
+    """
+
+    def team(self, *argv):
+        return super().team("--set", "gates.mem222_since=" + self.since, *argv)
+
+    since = "2000-01-01"
+
+    def test_the_sub_section_is_read_and_its_lines_do_not_mix_with_the_principles(self):
+        from depot2 import marks
+
+        p = marks.parse(GOOD + SEC222 + "- 12345678: ок — запись об игре\n- 3f2a9c1b: нарушен — второе правило\n")
+        self.assertEqual(sorted(p["marks"]), ["11", "26", "4", "5"])
+        self.assertEqual(p["unknown"], [])
+        m = p["m222"]
+        self.assertEqual(m["searched"], ["проверка по принципам", "ворота вагона"])
+        self.assertEqual([(i["id"], i["mark"]) for i in m["items"]], [("12345678", "ok"), ("3f2a9c1b", "bad")])
+        none = marks.parse(GOOD + '### 222 — contradictions\n- searched: "a", "b"\n- no findings\n')["m222"]
+        self.assertEqual((none["searched"], none["none"], none["items"]), (["a", "b"], True, []))
+        self.assertFalse(marks.parse(GOOD)["m222"]["found"])
+
+    def test_a_filing_without_the_sub_section_or_its_searched_line_is_refused_from_the_day(self):
+        self.built()
+        aid = self.checker()
+        for text in (GOOD, GOOD + "### 222 — противоречия и известные ошибки\n- находок нет\n"):
+            rc, _, err = self.file(aid, text)
+            self.assertEqual(rc, 1)
+            self.assertIn("в файле нет подраздела «222 — противоречия и известные ошибки» со строкой «искал: …»", err)
+            self.assertNotIn("check", self.car())  # nothing written
+        self.assertEqual(self.file(aid, GOOD + SEC222 + "- находок нет\n")[0], 0)
+
+    def test_before_the_day_it_is_not_required(self):
+        self.since = "2999-01-01"
+        self.built()
+        aid = self.checker()
+        rc, out, err = self.file(aid, GOOD)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("ворота пройдены (проверка ag-0002)", out)
+
+    def test_violated_in_222_stops_the_car_like_a_gate(self):
+        self.built()
+        aid = self.checker()
+        text = (
+            GOOD + SEC222 + "- 3f2a9c1b: нарушен — запись решала иначе (lib/x.py:2)\n- 0a1b2c3d: ок — запись учтена\n"
+        )
+        rc, out, err = self.file(aid, text)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("нарушен в проверке по 222 — 3f2a9c1b", out)
+        self.assertIn("tr-0001:0 → «сборка»", out)
+        self.assertEqual(self.stage(), "build")
+        shown = self.ok("tracks", "car", "check", "tr-0001:0")
+        self.assertIn("222 — противоречия и известные ошибки", shown)
+        self.assertIn("3f2a9c1b: нарушен — запись решала иначе", shown)
+        self.assertIn("искал: проверка по принципам; ворота вагона", self.ok("car", "show", "tr-0001:0"))
+        self.ok("car", "stage", "tr-0001:0", "check")
+        err = self.post()[2]
+        self.assertIn("нарушен в проверке по 222 — 3f2a9c1b", err)
+        aid2 = self.checker(run="c0ffee02check")
+        self.assertEqual(self.file(aid2, GOOD + SEC222 + "- находок нет\n")[0], 0)
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.stage(), "acceptance")
+
+    def test_the_start_names_the_step_and_the_check_keeps_the_sub_section(self):
+        self.built()
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertIn("Шаг 222:", out)
+        aid = out.splitlines()[0]
+        self.ok("agents", "attach", aid, self.new_run(CHECK_RUN))
+        self.assertEqual(self.file(aid, GOOD + SEC222 + "- находок нет\n")[0], 0)
+        self.assertEqual(self.post()[0], 0)
+        rec = self.car()
+        self.assertIn("m222", rec["check"])
+
+
 class LocomotiveTest(CheckBase):
     def test_one_check_marks_every_car_the_locomotive_pulls(self):
         loco = os.path.join(self.files, "loco.md")

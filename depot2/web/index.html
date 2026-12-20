@@ -2647,7 +2647,13 @@ function marksTable(p) {  // with a check (or under its rule): the author's and 
       (two ? markCell(i.author, i.author_ru, i.author_text, i.author_by, i.priority === 1) + markCell(i.checker, i.checker_ru, i.checker_text, null, i.priority === 1) +
         markCell(i.mark, i.mark_ru, null, i.by, i.priority === 1) + '<td class="' + (i.differ ? "w" : "") + '">' + (i.differ ? "≠" : "") + "</td>"
         : '<td class="' + (MARK_CLS[i.mark] || (i.mark ? "" : i.priority === 1 ? "w" : "muted")) + '">' + esc(i.mark_ru) + "</td><td>" + esc(i.text || "") +
-          "</td><td>" + esc(i.by || "") + "</td>") + "</tr>").join("") + "</tbody></table>";
+          "</td><td>" + esc(i.by || "") + "</td>") + "</tr>").join("") + "</tbody></table>" + m222Block(p.m222);
+}
+function m222Block(m) {  // the checker's sub-section «222», beside the gates: what was searched and each entry's verdict
+  if (!m) return "";
+  return "<h4>" + T("marks.m222") + "</h4><p class=\"muted\">" + T("marks.m222_searched") + ": " + esc((m.searched || []).join("; ") || "—") + "</p>" +
+    ((m.items || []).length ? "<ul>" + m.items.map((i) => '<li class="' + (MARK_CLS[i.mark] || "") + '">' + esc(i.id) + ": " + esc(i.mark_ru) + (i.text ? " — " + esc(i.text) : "") + "</li>").join("") + "</ul>"
+      : '<p class="muted">' + T("marks.m222_none") + "</p>");
 }
 function trackCar(ref) {
   const m = /^(tr-\d{4}):(.+)$/.exec(ref || "");
