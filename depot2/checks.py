@@ -365,6 +365,10 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
         except marks.MarksError as e:
             raise marks.MarksError(t("checks.bind_unread", pr=pr, error=str(e)))  # noqa: B904
     at = now_iso()
+    for parsed in [mine, *[p for p, own in carried.values() if own]]:
+        if parsed["m222"]["junk"]:
+            no, text = parsed["m222"]["junk"][0]
+            raise marks.MarksError(t("checks.junk_222", head=t("marks.m222_head"), no=no, line=text))
     day222 = mem222_since(cfg)
     if day222 and at[:10] >= day222:  # one refusal, one line, before anything is written
         for parsed in [mine, *[p for p, own in carried.values() if own]]:

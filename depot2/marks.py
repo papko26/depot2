@@ -62,6 +62,7 @@ RE_SUBLABEL = re.compile(r"(?i){}".format(rx("in.marks.sublabel")))  # a sub-hea
 RE_222 = re.compile(r"^\s*{}\b".format(rx("in.marks.m222")))  # the sub-section of the checker's memory search
 RE_222_SEARCHED = re.compile(r"^\s*[-*+]\s+(?:{})\s*:\s*(.*)$".format(rx("in.marks.m222_searched")), re.IGNORECASE)
 RE_222_NONE = re.compile(r"^\s*[-*+]\s+(?:{})\b".format(rx("in.marks.m222_none")), re.IGNORECASE)
+RE_BULLET = re.compile(r"^\s*[-*+]\s+\S")
 RE_222_ITEM = re.compile(r"^\s*[-*+]\s+([0-9a-f]{6,40})\b\s*[:.)—\u2013-]?\s*(.*)$", re.IGNORECASE)
 RE_HEAD = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 RE_BOLD = re.compile(r"^\s{0,3}\*\*(.+?)\*\*")
@@ -137,8 +138,9 @@ def parse(body, labels=None):
                 inside = False
             continue
         if in222:
-            _read_222(m222, no, line)
-            continue
+            if _read_222(m222, no, line):
+                continue
+            in222 = False  # a principle's line ends the sub-section: it is read below as a principle's
         if not inside:
             continue
         m = RE_ITEM.match(line.replace("**", "").replace("`", ""))
@@ -167,7 +169,9 @@ def parse(body, labels=None):
 
 def _read_222(m222, no, line):
     """A line of the sub-section «222 — …» (the checker's memory search): `- searched: «query», …`, `- no findings`,
-    or `- <hash>: ok|violated|n/a — what the entry says and how the PR stands`. Any other line is ignored.
+    or `- <hash>: ok|violated|n/a — what the entry says and how the PR stands`. Returns False for a principle's line
+    (`- N: …`: the sub-section is over), else True. A list line that is none of these is junk (the filing is refused);
+    a line that is not a list line is ignored.
     """
     line = line.replace("**", "").replace("`", "")
     m = RE_222_SEARCHED.match(line)
@@ -175,20 +179,25 @@ def _read_222(m222, no, line):
         found = [next(x for x in g if x) for g in re.findall(r"«([^»]+)»|\"([^\"]+)\"|“([^”]+)”", m.group(1))]
         qs = found or [q.strip() for q in m.group(1).split(",")]
         m222["searched"] += [q for q in qs if q]
-        return
+        return True
     if RE_222_NONE.match(line):
         m222["none"] = True
-        return
+        return True
     m = RE_222_ITEM.match(line)
     if not m:
-        return
+        if RE_ITEM.match(line):
+            return False
+        if RE_BULLET.match(line):
+            m222["junk"].append([no, _clip(line.strip())])
+        return True
     mk = RE_MARK.match(m.group(2).strip())
     if not mk:
         m222["junk"].append([no, _clip(line.strip())])
-        return
+        return True
     m222["items"].append(
         {"id": m.group(1).lower()[:8], "mark": mark_of(mk.group(1)), "text": " ".join(mk.group(2).split()) or None}
     )
+    return True
 
 
 def car_part(body, ref):

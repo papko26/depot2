@@ -448,6 +448,34 @@ class Memory222Test(CheckBase):
             self.assertNotIn("check", self.car())  # nothing written
         self.assertEqual(self.file(aid, GOOD + SEC222 + "- находок нет\n")[0], 0)
 
+    def test_a_principle_line_after_the_sub_section_is_a_principle_again(self):
+        from depot2 import marks
+
+        tail = "- 12345678: ок — запись\n- 7: ок\n"
+        p = marks.parse(GOOD + SEC222 + tail)  # 222 after the principles, then a principle's line
+        self.assertIn("7", p["marks"])
+        self.assertEqual([i["id"] for i in p["m222"]["items"]], ["12345678"])
+        first = SEC222 + "- находок нет\n- 7: ок\n- 8: нарушен — x\n"  # 222 first, no new heading
+        p = marks.parse("## Проверка по принципам\n" + first + "\n" + GOOD.split("\n", 1)[1])
+        self.assertTrue(p["m222"]["none"])
+        self.assertEqual((p["marks"]["7"]["mark"], p["marks"]["8"]["mark"]), ("ok", "bad"))
+        self.assertEqual(p["m222"]["junk"], [])
+        mid = marks.parse("## Проверка по принципам\n- 4: ок\n" + SEC222 + "- 5: нарушен — y\n- 6: ок\n")
+        self.assertEqual(sorted(mid["marks"]), ["4", "5", "6"])
+        self.assertEqual(mid["marks"]["5"]["mark"], "bad")
+
+    def test_an_unreadable_line_in_the_sub_section_refuses_the_filing(self):
+        from depot2 import marks
+
+        p = marks.parse(GOOD + SEC222 + "- запись 3f2a9c1b: нарушен\n")
+        self.assertEqual([j[1] for j in p["m222"]["junk"]], ["- запись 3f2a9c1b: нарушен"])
+        self.built()
+        aid = self.checker()
+        rc, _, err = self.file(aid, GOOD + SEC222 + "- запись 3f2a9c1b: нарушен\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("запись 3f2a9c1b: нарушен", err)
+        self.assertNotIn("check", self.car())
+
     def test_before_the_day_it_is_not_required(self):
         self.since = "2999-01-01"
         self.built()
