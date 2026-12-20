@@ -3199,6 +3199,10 @@ MESSAGES = {
         "Step 222: search the memory by the PR's substance (3-6 queries, the check's rules above) and file a sub-section "
         "«{queries}» in the same file, first line «searched: …»; «violated» in it stops the car like a gate."
     ),
+    "checks.junk_222": (
+        "the sub-section «{head}» has a line that is not «searched: …», «no findings» or «<hash>: ok|violated|n/a — …»: "
+        "line {no}: {line}"
+    ),
     "checks.no_222": (
         "the file has no sub-section «{head}» with its line «searched: …» (filed from {day} it is required)"
     ),
