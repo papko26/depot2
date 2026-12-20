@@ -138,6 +138,9 @@ DEFAULTS = {
         # score). principles_since (YYYY-MM-DD): a car handed in before that day keeps the author's; null: every car.
         "principles_by": "author",
         "principles_since": None,
+        # The checker's sub-section «222» (memory search; marks.py): a check filed from this day (YYYY-MM-DD) must carry
+        # it with its line «searched»; null: not required. A «violated» in it holds the car at the same gate as priority 1.
+        "mem222_since": None,
         # Under that rule ("check", its day) the DoD's `scan` counts the depot's own scan of the PR's head at the stage
         # «check» (headscan.py), not the words of `stack post --scan`: `scan` run with `scan_args` ({dir}: the
         # head's tree, a plain folder, as GitHub archives it). The one private scan of a PR: the merge queue has none
@@ -629,7 +632,7 @@ def check(cfg):
         bad = [i for i in cfg["gates"].get(key) or [] if i not in known]
         if bad:
             raise ValueError(t("config.gates", name=key, bad=", ".join(map(str, bad)), known=", ".join(known)))
-    for key in ("checks_since", "principles_since"):
+    for key in ("checks_since", "principles_since", "mem222_since"):
         since = cfg["gates"].get(key)
         if since is not None and not (isinstance(since, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", since)):
             raise ValueError(t("config." + key, got=repr(since)))

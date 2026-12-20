@@ -1897,6 +1897,7 @@ MESSAGES = {
     "config.slots": "{name}.slots and {name}.queue_max must be >= 0",
     "config.gates": "gates.{name}: unknown {bad} (known: {known})",
     "config.checks_since": "gates.checks_since must be a day, YYYY-MM-DD (got {got})",
+    "config.mem222_since": "gates.mem222_since must be a day, YYYY-MM-DD (got {got})",
     "config.principles_since": "gates.principles_since must be a day, YYYY-MM-DD (got {got})",
     "config.principles_by": "gates.principles_by is author or check (got {got})",
     "config.mtok_per_pct": "usage.mtok_per_pct must be a number > 0 (MTok in 1% of the usage window)",
@@ -3108,6 +3109,10 @@ MESSAGES = {
     ),
     "marks.gate_missing": "no line — {labels}",
     "marks.gate_bad": "violated — {labels}",
+    "marks.gate_222": "violated in the memory search «222» — {ids}",
+    "marks.m222_head": "222 — contradictions and known mistakes",
+    "marks.m222_searched": "searched: {queries}",
+    "marks.m222_none": "- no findings",
     "marks.gate_passed": "gates passed",
     "marks.gate_failed": "gates not passed: {parts}",
     "marks.score": "score {score} of {max}",
@@ -3190,6 +3195,13 @@ MESSAGES = {
     ),
     "checks.start_principles": "The third check (`{depot2} principles checks`):",
     "checks.start_file": "File your marks: {cmd} — FILE has a section «{section}», a line per principle: {format}",
+    "checks.start_222": (
+        "Step 222: search the memory by the PR's substance (3-6 queries, the check's rules above) and file a sub-section "
+        "«{queries}» in the same file, first line «searched: …»; «violated» in it stops the car like a gate."
+    ),
+    "checks.no_222": (
+        "the file has no sub-section «{head}» with its line «searched: …» (filed from {day} it is required)"
+    ),
     "checks.start_fresh": (
         "A fresh check: read the changes, the brief and the principles; the builder's report and its run's "
         "files are not part of it."
@@ -3243,6 +3255,9 @@ MESSAGES = {
         "--scan «{words}» is not counted: the depot's own scan of the PR's head is (gates.principles_by: check)"
     ),
     "headscan.back_why": "the depot's scan of {head}: dirty",
+    "in.marks.m222": r"222",
+    "in.marks.m222_searched": r"searched|queries",
+    "in.marks.m222_none": r"no\s+findings|nothing\s+found",
     "in.marks.section": r"principles?\s+check",
     "in.marks.sublabel": r"priority|gates?|score",
     "in.marks.principle": r"principle",
@@ -5028,6 +5043,9 @@ MESSAGES = {
     "web.marks.h_mark": "mark",
     "web.marks.h_line": "line",
     "web.marks.h_by": "from",
+    "web.marks.m222": "222 — contradictions and known mistakes",
+    "web.marks.m222_searched": "searched",
+    "web.marks.m222_none": "no findings",
     "web.marks.p1": "1: gates",
     "web.marks.p2": "2: score",
     "web.marks.h_author": "author",
