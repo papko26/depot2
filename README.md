@@ -1236,14 +1236,23 @@ A project lists every way out in one setting, `exits`, and `depot2 exits check` 
 | `where` | where it goes: one short line |
 | `gate` | what a thing passes before it leaves: a word; `none` says there is none |
 | `logged` | default `true`: the way writes rows, so one older than `exits_log.stale_days` fails; `false`: its gate leaves no row |
+| `last` | `"clean"`, or left out: the way's newest row must be clean (for a way that looks again at what already left; a gate's `dirty` row is its normal work) |
+| `stale_days` | the way's own silence term, in place of `exits_log.stale_days` |
 
 ```
-depot2 exits check [--json]   # the map and each gap; exit 1 on a way with no gate, no recent row or no place in the map
+depot2 exits check [--json]   # the map and each gap; exit 1 on a way with no gate, no recent row, no place in the map
+                              # or a bad last row
 ```
 
 A way with no gate also shows on the board's exits section. So does a path the depot knows by itself and the map
 does not describe: a path in a row of the log, in `exits_log.paths`, or the names `backup_path` and `head_path`. That
 fails the check too, an empty map included. The logged ways are watched like `exits_log.paths`.
+
+A way with `last: "clean"` whose newest row is `dirty`, `error` or `skipped` is red: `exits check` fails on it
+(`bad_last`), and its line (the path, the verdict, the time, `where` and the command that shows the rows; never what
+was found) is on the board's exits section, in the web view's alerts and at the top of `depot2 stack`
+(`board --json`: `exits.alarms`). There a way of this kind that had rows and fell silent past its term is said too;
+one with no row yet is only quiet.
 
 ## JSON formats
 

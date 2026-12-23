@@ -5,6 +5,7 @@ one scan of a folder, the board's section. No row holds what a scan found (the f
 import json
 import os
 import unittest
+from datetime import datetime, timedelta
 
 from test_check import HEAD_A
 from test_extras import Base
@@ -12,8 +13,9 @@ from test_headscan import HIT as HEAD_HIT
 from test_headscan import ScanBase
 from test_push import HIT, PushBase, git
 
-from depot2 import exits, scan
+from depot2 import exits, i18n, scan
 from depot2.board import Board
+from depot2.stack import Stack
 
 
 class ExitsCliTest(Base):
@@ -203,6 +205,153 @@ class ExitsMapTest(Base):
         rc, out, _ = self.team("--set", "exits=" + gap, "exits", "check", "--json")
         self.assertEqual(rc, 1)
         self.assertEqual(json.loads(out)["bad"][0]["why"], "no_gate")
+
+
+# a way whose newest row has to be clean: a second look at what already left, with a silence term of its own
+SECOND = {"name": "rescan", "kind": "git", "where": "a second look", "gate": "scan", "last": "clean", "stale_days": 2}
+GATED = {"name": "mirror", "kind": "git", "where": "a remote", "gate": "scan"}
+
+
+def ago(days):
+    return (datetime.now().astimezone() - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+class ExitsLastTest(Base):
+    def cfg(self, second=SECOND):
+        c = dict(self.t.cfg)
+        c["exits"] = [GATED, second, *OWN]
+        return c
+
+    def log(self, path, verdict, at=None):
+        exits.log(self.t.state, path, "secret-range " + verdict, verdict, at=at)
+
+    def why(self, cfg=None):
+        return [(b["path"], b["why"]) for b in exits.check(self.t.state, cfg or self.cfg())]
+
+    def stack_lines(self, cfg=None):
+        return Stack(self.t.state, cfg or self.cfg()).md().splitlines()
+
+    def test_a_last_row_that_is_not_clean_fails_until_a_clean_one_comes(self):
+        self.log("mirror", "clean")
+        for verdict in ("dirty", "error", "skipped"):
+            self.log("rescan", verdict)
+            (bad,) = exits.check(self.t.state, self.cfg())
+            self.assertEqual((bad["path"], bad["why"], bad["verdict"]), ("rescan", "bad_last", verdict))
+            self.assertTrue(bad["last"])
+            self.log("rescan", "clean")
+            self.assertEqual(self.why(), [], verdict)
+
+    def test_the_newest_row_by_its_time_is_the_last_one(self):
+        self.log("mirror", "clean")
+        self.log("rescan", "clean", at=ago(0))
+        self.log("rescan", "dirty", at=ago(1))  # written later, older: not the last
+        self.assertEqual(self.why(), [])
+
+    def test_a_gates_dirty_row_is_its_normal_work(self):
+        self.log("mirror", "dirty")  # the gate stopped a push
+        self.log("rescan", "clean")
+        self.assertEqual(self.why(), [])
+        self.assertEqual(Board(self.t.state, self.cfg()).to_json()["exits"]["alarms"], [])
+        self.assertEqual(self.stack_lines()[0], i18n.t("stack.heading"))
+
+    def test_a_way_has_a_silence_term_of_its_own(self):
+        self.log("mirror", "clean", at=ago(3))
+        self.log("rescan", "clean", at=ago(3))
+        self.assertEqual(self.why(), [("rescan", "quiet")])  # 3 days: past its own 2, within the common 7
+        (q,) = exits.quiet(self.t.state, self.cfg())
+        self.assertEqual((q["path"], q["days"]), ("rescan", 2))
+        md = Board(self.t.state, self.cfg()).md()
+        self.assertIn("rescan: выходов нет 2 дн.", md)
+
+    def test_the_check_says_the_verdict_the_time_and_where_to_look_and_nothing_else(self):
+        self.log("mirror", "clean")
+        at = ago(0)
+        self.log("rescan", "dirty", at=at)
+        for lang, word in (("ru", "грязно"), ("en", "dirty")):
+            with i18n.using(lang):
+                bad = exits.check(self.t.state, self.cfg())
+                md = exits.check_md(self.cfg()["exits"], bad)
+                line = next(x for x in md.splitlines() if x.startswith("- rescan"))
+                for part in (word, at, "a second look", "exits show --path rescan"):
+                    self.assertIn(part, line, lang)
+                self.assertNotIn("secret-range", md)
+        for lang, word in (("ru", "ошибка"), ("en", "error")):
+            self.log("rescan", "error")
+            with i18n.using(lang):
+                self.assertIn(word, exits.check_md([], exits.check(self.t.state, self.cfg())))
+        for lang, word in (("ru", "пропущено"), ("en", "skipped")):
+            self.log("rescan", "skipped")
+            with i18n.using(lang):
+                self.assertIn(word, exits.check_md([], exits.check(self.t.state, self.cfg())))
+
+    def test_the_command_exits_one_on_a_bad_last_row(self):
+        self.log("mirror", "clean")
+        self.log("rescan", "error")
+        setting = "exits=" + json.dumps([GATED, SECOND, *OWN])
+        rc, out, _ = self.team("--set", setting, "exits", "check")
+        self.assertEqual(rc, 1)
+        self.assertIn("- rescan: ", out)
+        rc, out, _ = self.team("--set", setting, "exits", "check", "--json")
+        self.assertEqual((rc, json.loads(out)["bad"][0]["why"]), (1, "bad_last"))
+
+    def test_the_stack_opens_with_it_in_both_languages(self):
+        self.log("rescan", "error")
+        for lang, word in (("ru", "ошибка"), ("en", "error")):
+            with i18n.using(lang):
+                first = self.stack_lines()[0]
+                for part in ("rescan", word, "a second look", "exits show --path rescan"):
+                    self.assertIn(part, first, lang)
+                self.assertNotIn("secret-range", first)
+        setting = "exits=" + json.dumps([GATED, SECOND, *OWN])
+        for argv in (("stack",), ("stack", "--md"), ("board", "--view", "stack")):
+            rc, out, err = self.team("--set", setting, *argv)
+            self.assertEqual(rc, 0, err)
+            self.assertLess(out.index("rescan"), out.index(i18n.t("stack.heading")), argv)
+        self.log("rescan", "clean")
+        self.assertEqual(self.stack_lines()[0], i18n.t("stack.heading"))
+
+    def test_a_way_with_no_row_yet_is_quiet_and_does_not_shout_in_the_stack(self):
+        self.log("mirror", "clean")
+        self.assertEqual(self.why(), [("rescan", "quiet")])
+        self.assertEqual(self.stack_lines()[0], i18n.t("stack.heading"))
+        self.assertEqual(Board(self.t.state, self.cfg()).to_json()["exits"]["alarms"], [])
+
+    def test_a_way_that_had_rows_and_fell_silent_opens_the_stack_too(self):
+        self.log("rescan", "clean", at=ago(3))
+        first = self.stack_lines()[0]
+        self.assertIn("rescan", first)
+        self.assertIn("2 дн.", first)
+
+    def test_the_board_section_and_its_json_carry_the_alarm(self):
+        self.log("mirror", "clean")
+        self.log("rescan", "dirty")
+        b = Board(self.t.state, self.cfg())
+        (a,) = b.to_json()["exits"]["alarms"]
+        self.assertEqual((a["path"], a["why"], a["verdict"]), ("rescan", "bad_last", "dirty"))
+        self.assertNotIn("secret-range", json.dumps(a, ensure_ascii=False))
+        self.assertIn(a["line"], b.md().split("### Выходы")[1])
+
+    def test_the_two_fields_are_checked(self):
+        from depot2 import config
+
+        for bad in (
+            {"last": "dirty"},
+            {"last": True},
+            {"last": None},
+            {"last": ""},
+            {"stale_days": 0},
+            {"stale_days": True},
+            {"stale_days": "2"},
+            {"stale_days": 1.5},
+            {"stale_days": None},
+        ):
+            cfg = json.loads(json.dumps(self.t.cfg))
+            cfg["exits"] = [{**GATED, **bad}]
+            with self.assertRaises(ValueError, msg=bad):
+                config.check(cfg)
+        cfg = json.loads(json.dumps(self.t.cfg))
+        cfg["exits"] = [GATED, SECOND, *OWN]
+        config.check(cfg)
 
 
 class ScanJournalTest(unittest.TestCase):

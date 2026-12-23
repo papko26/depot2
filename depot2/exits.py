@@ -13,6 +13,11 @@ paths that have been quiet too long.
   check` fails on a way with no gate, and on a way that has not been logged for `stale_days` (unless it says `logged:
   false`: a gate that leaves no row of its own), and on a path the depot knows (a row in the log, `exits_log.paths`,
   `backup_path`, `head_path`) that the map does not describe: an empty map is no exception.
+- An entry with `last: "clean"` is a way whose newest row must be clean (a way that looks again at what already left: a
+  dirty or broken run is no gate's normal work); `exits check` fails on any other verdict. It is red where a person
+  already looks: the check, the board's section and JSON, the web view's alerts and the top of `stack`. There the same
+  way that had rows and fell silent is said too; one with no row yet is only quiet. An entry's own `stale_days` beats
+  `exits_log.stale_days`.
 - The settings (`exits_log`): `stale_days` (a path in `paths` with no row for this many days is quiet), `paths` (the
   names to watch; none by default), `backup_path`, `head_path` (the names the two writers use).
 """
@@ -23,7 +28,7 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from .config import RE_EXIT_NAME as RE_NAME
-from .i18n import t
+from .i18n import Labels, t
 from .store import LockBusy, now_iso
 
 V = 1
@@ -32,6 +37,8 @@ VERDICTS = ("clean", "dirty", "error", "skipped")
 WHAT_MAX = 200
 KINDS = ("git", "gh", "backup", "upload", "deploy")
 NO_GATE = ("none", "-", "")  # the words that say a way has no gate
+LAST = "clean"  # the one verdict a way's `last` may ask of its newest row
+VERDICT_LABELS = Labels("exits.verdict", VERDICTS)
 # what the one scan of a folder says (scan.scan_folder), as a row says it: a scan that did not say CLEAN or dirty is
 # an error
 SCAN_VERDICTS = {"clean": "clean", "dirty": "dirty", "unsaid": "error", "missing": "error", "timeout": "error"}
@@ -56,7 +63,7 @@ def watched(cfg):
 
 
 def exit_map(cfg):
-    """The map of the ways out: [{name, kind, where, gate[, logged]}]."""
+    """The map of the ways out: [{name, kind, where, gate[, logged, last, stale_days]}]."""
     return list((cfg or {}).get("exits") or [])
 
 
@@ -67,14 +74,15 @@ def has_gate(entry):
 
 def check_map(cfg):
     """Does the map hold up as a value: a list of entries with a name (unique), a kind, a place, a gate (a word; none
-    is a word too) and, if present, `logged` true or false. → the error's text key and its arguments, or None.
+    is a word too) and, if present, `logged` true or false, `last` "clean" and `stale_days` a whole number from 1.
+    → the error's text key and its arguments, or None.
     """
     m = (cfg or {}).get("exits", [])
     if not isinstance(m, list):
         return "config.exits_map", {}
     seen = set()
     for e in m:
-        if not isinstance(e, dict) or set(e) - {"name", "kind", "where", "gate", "logged"}:
+        if not isinstance(e, dict) or set(e) - {"name", "kind", "where", "gate", "logged", "last", "stale_days"}:
             return "config.exits_map", {}
         name = e.get("name")
         if not isinstance(name, str) or not RE_NAME.match(name) or name in seen:
@@ -87,6 +95,11 @@ def check_map(cfg):
                 return "config.exits_map_text", {"name": name, "field": k}
         if not isinstance(e.get("logged", True), bool):
             return "config.exits_map_text", {"name": name, "field": "logged"}
+        if e.get("last", LAST) != LAST:
+            return "config.exits_map_last", {"name": name}
+        days = e.get("stale_days", 1)
+        if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+            return "config.exits_map_days", {"name": name}
     return None
 
 
@@ -181,19 +194,81 @@ def _key(row):
     return _key_of(row.get("at") or "")
 
 
+def newest(state):
+    """{path: its newest row}, by the row's time; a tie: the later row."""
+    out: dict = {}
+    for r in entries(state):
+        p = r.get("path")
+        if p not in out or _key(r) >= _key(out[p]):
+            out[p] = r
+    return out
+
+
+def days_of(cfg, path):
+    """The silence term of a path: its entry's `stale_days`, else `exits_log.stale_days`."""
+    own = [e["stale_days"] for e in exit_map(cfg) if e["name"] == path and "stale_days" in e]
+    return own[0] if own else stale_days(cfg)
+
+
 def quiet(state, cfg, now=None):
-    """The watched paths with no row within `exits_log.stale_days`: [{path, last}] (last: the newest row's time, or
-    None: never).
+    """The watched paths with no row within their term: [{path, last, days}] (last: the newest row's time, or None:
+    never).
     """
     now = now or datetime.now().astimezone()
-    edge = (now - timedelta(days=stale_days(cfg))).timestamp()
-    last: dict[str, float] = {}
-    when: dict[str, str] = {}
-    for r in entries(state):
-        k = _key(r)
-        if k >= last.get(r.get("path"), -1.0):
-            last[r.get("path")], when[r.get("path")] = k, r.get("at")
-    return [{"path": p, "last": when.get(p)} for p in watched(cfg) if last.get(p, -1.0) < edge]
+    rows = newest(state)
+    out = []
+    for p in watched(cfg):
+        row, days = rows.get(p), days_of(cfg, p)
+        if row is None or _key(row) < (now - timedelta(days=days)).timestamp():
+            out.append({"path": p, "last": row and row.get("at"), "days": days})
+    return out
+
+
+def bad_last(state, cfg):
+    """The ways whose entry asks for a clean newest row (`last`) and whose newest row is not one. No row at all:
+    nothing to judge (such a way is quiet). → [{path, why: "bad_last", verdict, last, where}].
+    """
+    rows = newest(state)
+    return [
+        {
+            "path": e["name"],
+            "why": "bad_last",
+            "verdict": rows[e["name"]].get("verdict"),
+            "last": rows[e["name"]].get("at"),
+            "where": e["where"],
+        }
+        for e in exit_map(cfg)
+        if "last" in e and e["name"] in rows and rows[e["name"]].get("verdict") != e["last"]
+    ]
+
+
+def alarms(state, cfg, now=None):
+    """What must not wait to be looked for, of the ways with a `last`: a newest row that is not clean, and rows that
+    stopped coming (a way with no row yet is only quiet). → [{path, why, verdict, last, where, line}].
+    """
+    rows = newest(state)
+    out = bad_last(state, cfg)
+    said = {a["path"] for a in out}
+    silent = {q["path"]: q for q in quiet(state, cfg, now)}
+    for e in exit_map(cfg):
+        p = e["name"]
+        if "last" in e and p not in said and p in silent and p in rows:
+            out.append({**silent[p], "why": "quiet", "verdict": rows[p].get("verdict"), "where": e["where"]})
+    return [{**a, "line": alarm_line(a)} for a in out]
+
+
+def alarm_line(a):
+    """One alarm in words: the path, the verdict, the time, what the way is and how to read its rows — never what a
+    run found.
+    """
+    verdict = VERDICT_LABELS.get(a["verdict"], a["verdict"])
+    key = "exits.bad_last" if a["why"] == "bad_last" else "exits.silent"
+    return t(key, path=a["path"], verdict=verdict, at=a["last"], where=a["where"], days=a.get("days"))
+
+
+def head_lines(state, cfg, now=None):
+    """The alarms as the lines that open a view, each followed by an empty one; none: nothing."""
+    return [x for a in alarms(state, cfg, now) for x in (t("exits.red", line=a["line"]), "")]
 
 
 def known(state, cfg):
@@ -211,16 +286,20 @@ def known(state, cfg):
 
 
 def check(state, cfg, now=None):
-    """The ways that do not hold: [{path, why, last}]. why: `no_gate` (the way passes none), `quiet` (a way that is
-    logged has no row within `stale_days`) or `unmapped` (the depot knows the path, the map does not describe it).
+    """The ways that do not hold: [{path, why, last}]. why: `no_gate` (the way passes none), `bad_last` (its newest row
+    is not the clean one its entry asks for; with `verdict` and `where`), `quiet` (a way that is logged has no row
+    within its term) or `unmapped` (the depot knows the path, the map does not describe it).
     """
     quiet_at = {q["path"]: q["last"] for q in quiet(state, cfg, now)}
+    red = {b["path"]: b for b in bad_last(state, cfg)}
     bad = []
     mapped = {e["name"] for e in exit_map(cfg)}
     bad += [{"path": p, "why": "unmapped", "last": last} for p, last in known(state, cfg).items() if p not in mapped]
     for e in exit_map(cfg):
         if not has_gate(e):
             bad.append({"path": e["name"], "why": "no_gate", "last": None})
+        elif e["name"] in red:
+            bad.append(red[e["name"]])
         elif e["name"] in quiet_at and e.get("logged", True):
             bad.append({"path": e["name"], "why": "quiet", "last": quiet_at[e["name"]]})
     return bad
@@ -243,11 +322,13 @@ def _bad_line(b):
         return t("exits.no_gate", path=b["path"])
     if b["why"] == "unmapped":
         return t("exits.unmapped", path=b["path"])
+    if b["why"] == "bad_last":
+        return "- " + alarm_line(b)
     return t("exits.unlogged", path=b["path"], last=b["last"] or t("exits.never"))
 
 
 def view(state, cfg, latest=5):
-    """What the board shows: the newest rows and the quiet paths."""
+    """What the board shows: the newest rows, the quiet paths, the gaps of the map and the alarms."""
     return {
         "v": V,
         "stale_days": stale_days(cfg),
@@ -255,6 +336,7 @@ def view(state, cfg, latest=5):
         "quiet": quiet(state, cfg),
         "ungated": [b["path"] for b in check(state, cfg) if b["why"] == "no_gate"],
         "unmapped": [b["path"] for b in check(state, cfg) if b["why"] == "unmapped"],
+        "alarms": alarms(state, cfg),
     }
 
 
@@ -282,13 +364,16 @@ def _cell(x):
 
 
 def board_md(v):
-    """The board's section: the latest rows, then each quiet path on a line."""
+    """The board's section: the latest rows, then each bad last row and each quiet path on a line."""
     lines = ["", t("exits.board_heading"), ""]
     lines += md(v["latest"], heading=False).rstrip("\n").split("\n")
-    if v["quiet"] or v.get("ungated") or v.get("unmapped"):
+    red = [a for a in v.get("alarms", []) if a["why"] == "bad_last"]  # a silent one is among the quiet ones
+    if red or v["quiet"] or v.get("ungated") or v.get("unmapped"):
         lines.append("")
+    lines += ["- " + a["line"] for a in red]
     for q in v["quiet"]:
-        lines.append(t("exits.quiet", path=q["path"], days=v["stale_days"], last=q["last"] or t("exits.never")))
+        days = q.get("days", v["stale_days"])
+        lines.append(t("exits.quiet", path=q["path"], days=days, last=q["last"] or t("exits.never")))
     for p in v.get("ungated", []):
         lines.append(t("exits.no_gate", path=p))
     for p in v.get("unmapped", []):

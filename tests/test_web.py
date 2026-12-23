@@ -1378,6 +1378,7 @@ class WebFrameTest(WebBase):
             "const ALERT_TAKES = 3;",
             'T("alert.unsettled"',
             'T("alert.merge_last"',
+            'for (const a of (data.board.exits && data.board.exits.alarms) || []) out.push(al("bad", esc(a.line)));',
             "function goTo(go)",
         ):
             self.assertIn(part, self.js)

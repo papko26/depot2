@@ -820,6 +820,10 @@ class Stack:
         L = [t("stack.heading")] if heading else []
         if heading:
             L.append("")
+        if heading and self.STAGES:  # a way out that is red opens the view: this is where one looks
+            from . import exits
+
+            L = exits.head_lines(self.state, self.cfg) + L
         L.append(t("stack.header") + (t("stack.header_places") if places is not None else ""))
         L.append("|---|---|---|---|---|---|---|---|---|---|---|%s" % ("---|---|" if places is not None else ""))
         rows = self.rows()

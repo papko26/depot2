@@ -1252,6 +1252,8 @@ function renderAlerts() {
   const ids = (xs) => xs.map((a) => named(a.id)).join(" ");
   const part = (a) => (a.ctx !== null && a.ctx !== undefined && a.ctx_ceiling ? Number(a.ctx) / Number(a.ctx_ceiling) : null);
   const over = live.filter((a) => part(a) !== null && part(a) >= 1), near = live.filter((a) => part(a) !== null && part(a) >= CTX_HIGH && part(a) < 1);
+  // a way out whose last row is not clean, or that fell silent: the depot's own line (exits.py alarms)
+  for (const a of (data.board.exits && data.board.exits.alarms) || []) out.push(al("bad", esc(a.line)));
   if (over.length) out.push(al("bad", T("alert.ctx_over", { ids: ids(over) })));
   if (near.length) out.push(al("warn", T("alert.ctx_near", { ids: ids(near) })));
   for (const st of ["lost", "silent", "unattached"]) {
