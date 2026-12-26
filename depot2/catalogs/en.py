@@ -3653,7 +3653,17 @@ MESSAGES = {
     "merge.probe_not_pushed": "the probe {name} of #{n}'s head {head} is not pushed ({why})",
     "merge.probe_pushed": "probe {name} @ {sha} = {what} + the PR's head {own} ({note}); the PR's branch is not touched",
     "merge.probe_run": "the full run of the probe of #{n} on {branch} @ {sha}",
-    "merge.probe_pr_moved": "PR #{n}'s head moved: {sha}, not the {own} its probe holds: a new probe",
+    "merge.probe_pr_moved": "PR #{n}'s head moved: {sha}, not the {own} its probe holds: back to the probe's step",
+    "merge.head_unchecked": (
+        "PR #{n}'s head is {sha}, and the checked one is {want} (`merge add` read the check and the scan against it): "
+        "a commit pushed after that does not ride. The new head goes in by its own gates: {depot2} merge drop {id} "
+        "--reason «…», then {depot2} merge add {n} --word «…» (--at 1: first again)"
+    ),
+    "merge.head_unkept": (
+        "{id} keeps no checked head of PR #{n} (added before the queue kept it), and only a checked head rides ({sha} "
+        "is there now): {depot2} merge drop {id} --reason «…», then {depot2} merge add {n} --word «…» (--at 1: first "
+        "again)"
+    ),
     "merge.probe_stale": "{base} moved on ({sha}) past the probe's base: a new probe",
     "merge.ff_refused": "the push of the probe {sha} to {base} for #{n} was refused: {why}",
     "merge.ff_done": "{base} fast-forwarded to the probe {sha} (#{n})",
@@ -3974,6 +3984,7 @@ MESSAGES = {
     "merge.obj_branch": "{st}'s branch is {branch}, PR #{n}'s is {pr_branch}",
     "merge.added_log": "added on the owner's word: «{word}»",
     "merge.added": "{id}: PR #{n} ({branch}) is in the merge queue, place {place}; the owner's word: «{word}»",
+    "merge.holds_head": "only the checked head {head} rides: a commit pushed to the branch from now on stops the ride",
     "merge.status_car": " — car {car}",
     "merge.on_a_line": (
         "note: {st} is on a line: its agent must be done with {wt} before the ride (a dirty worktree stops it)"

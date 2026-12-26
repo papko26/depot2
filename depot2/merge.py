@@ -1701,11 +1701,29 @@ class Rider(TrialsMixin, WorktreesMixin):
     def bors(self):
         return self.m.get("mode") == "bors"
 
+    def only_checked(self, e, sha):
+        """Only the head `merge add` took in rides (`checked_head`): the gates read the check and the private scan
+        against that one. Another head — a commit pushed after it — is a stop, and so is an entry that keeps none (from
+        before the queue kept it). A new head goes in by a new `merge add`, which asks the gates about it.
+        """
+        want = e.get("checked_head")
+        if want and sha == want:
+            return
+        raise Stop(
+            i18n.t(
+                "merge.head_unchecked" if want else "merge.head_unkept",
+                n=e["pr"],
+                sha=(sha or "?")[:7],
+                want=(want or "?")[:7],
+                id=e["id"],
+            )
+        )
+
     def step_probe(self, e, pr):
-        """The sync step in bors mode: main merged into the PR's head in a throwaway worktree of the main clone (the
-        same merge and auto-resolution as the sync's), the result pushed to `<merge.trial_prefix><PR>` and recorded as
-        the entry's head and trial; the PR's branch gets no push and no commit. A head main already holds needs no
-        merge: the PR's head is the probe. → the next step (ci).
+        """The sync step in bors mode: main merged into the PR's checked head (only_checked) in a throwaway worktree of
+        the main clone (the same merge and auto-resolution as the sync's), the result pushed to
+        `<merge.trial_prefix><PR>` and recorded as the entry's head and trial; the PR's branch gets no push and no
+        commit. A head main already holds needs no merge: the PR's head is the probe. → the next step (ci).
         """
         eid, br, n = e["id"], e["branch"], e["pr"]
         if not os.path.isdir(self.clone):
@@ -1731,6 +1749,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                         else "",
                     )
                 )
+        self.only_checked(e, own)
         main_ref = f"{self.remote}/{self.base}"
         main = self.rev(self.clone, main_ref)
         if self.is_ancestor(self.clone, main_ref, own):
@@ -1826,8 +1845,9 @@ class Rider(TrialsMixin, WorktreesMixin):
 
     def ff_probe(self, e, pr):
         """The merge step in bors mode: main fast-forwards to the green probe (`<probe>:refs/heads/<base>`, never
-        forced), after the checks a merge makes: the PR's head is the one the probe holds, main has not moved past
-        the probe's base. Either gone: a new probe (back to the sync), as when a head goes stale. Then the PR counts
+        forced), after the checks a merge makes: the probe holds the checked head (only_checked), the PR's head is that
+        one, main has not moved past the probe's base. Either of the last two gone: back to the sync, which builds a
+        new probe — or stops, when the PR's head is no longer the checked one. Then the PR counts
         as merged (GitHub shows it so once its head is in main; else the queue closes it with the commit's link).
         → the step to go back to (str), or the PR as merged: {"state": "MERGED", "mergeCommit": {"oid": probe}}.
         """
@@ -1837,6 +1857,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             raise Stop(i18n.t("merge.no_tested_head", n=n))
         if not e.get("ff_sha"):  # (a resume after the push: main has the probe, only the PR is left to close)
             self.check_pr(e, pr)
+            self.only_checked(e, own)
             if pr.get("headRefOid") != own:
                 self.say(eid, i18n.t("merge.probe_pr_moved", n=n, sha=(pr.get("headRefOid") or "?")[:7], own=own[:7]))
                 return "sync"
@@ -2809,6 +2830,11 @@ class Rider(TrialsMixin, WorktreesMixin):
         if pr["state"] == "MERGED":
             return [*L, i18n.t("merge.plan_merged_github", sha=((pr.get("mergeCommit") or {}).get("oid") or "?")[:7])]
         head0 = self.rev(self.clone, f"{self.remote}/{br}") or pr.get("headRefOid")
+        if self.bors():
+            try:
+                self.only_checked(e, head0)
+            except Stop as s:
+                L.append(i18n.t("merge.plan_gate_stop", reason=s.reason))
         ahead = False
         if not os.path.isdir(wt):
             L.append(i18n.t("merge.plan_wt_none", wt=wt))
@@ -3202,6 +3228,7 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         "status": "waiting",
         "step": None,
         "head": None,
+        "checked_head": pr.get("headRefOid"),  # the head the gates above read: in bors mode the only one that rides
         "pushed": None,
         "github": None,
         "stop": None,
@@ -3234,6 +3261,8 @@ def add(state, cfg, pr_n, word, sh=None, at=None, force=False, why=None):
         gates=forced,
     )
     lines.append(i18n.t("merge.added", id=eid, n=n, branch=br, place=where, word=word))
+    if cfg["merge"].get("mode") == "bors":
+        lines.append(i18n.t("merge.holds_head", head=(e["checked_head"] or "?")[:7]))
     if forced:
         lines.append(i18n.t("merge.forced", id=eid, why=why, gates=gates.gates_text(forced)))
     lines += on_the_tracks(

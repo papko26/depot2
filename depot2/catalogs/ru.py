@@ -3585,7 +3585,17 @@ MESSAGES = {
     "merge.probe_not_pushed": "проба {name} головы #{n} {head} не запушена ({why})",
     "merge.probe_pushed": "проба {name} @ {sha} = {what} + голова PR {own} ({note}); ветку PR не трогаем",
     "merge.probe_run": "полный прогон пробы #{n} на {branch} @ {sha}",
-    "merge.probe_pr_moved": "голова PR #{n} сдвинулась: {sha}, а не {own}, которую держит проба: новая проба",
+    "merge.probe_pr_moved": "голова PR #{n} сдвинулась: {sha}, а не {own}, которую держит проба: назад к шагу пробы",
+    "merge.head_unchecked": (
+        "голова PR #{n} — {sha}, а проверена {want} (с ней `merge add` сверил проверку и скан): коммит, пришедший "
+        "после, не едет. Новую голову везут через её ворота: {depot2} merge drop {id} --reason «…», потом {depot2} "
+        "merge add {n} --word «…» (--at 1: снова первым)"
+    ),
+    "merge.head_unkept": (
+        "в {id} нет проверенной головы PR #{n} (его поставили раньше, чем очередь стала её помнить), а едет только "
+        "проверенная (сейчас там {sha}): {depot2} merge drop {id} --reason «…», потом {depot2} merge add {n} --word "
+        "«…» (--at 1: снова первым)"
+    ),
     "merge.probe_stale": "{base} ушёл вперёд ({sha}) за основу пробы: новая проба",
     "merge.ff_refused": "пуш пробы {sha} в {base} для #{n} отклонён: {why}",
     "merge.ff_done": "{base} перемотан на пробу {sha} (#{n})",
@@ -3905,6 +3915,7 @@ MESSAGES = {
     "merge.obj_branch": "ветка {st} — {branch}, а у PR #{n} — {pr_branch}",
     "merge.added_log": "добавлен по слову владельца: «{word}»",
     "merge.added": "{id}: PR #{n} ({branch}) в мердж-очереди, место {place}; слово владельца: «{word}»",
+    "merge.holds_head": "едет только проверенная голова {head}: коммит, отправленный в ветку с этой минуты, остановит поездку",
     "merge.status_car": " — вагон {car}",
     "merge.on_a_line": (
         "заметка: {st} на линии: его агент должен закончить с {wt} до поездки (грязное рабочее дерево её остановит)"

@@ -2317,28 +2317,78 @@ class BorsTest(MergeBase):
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "show", first + ":c.txt"), "C3")
         self.assertEqual(len([x for x in e["log"] if "новая проба" in x and "ушёл вперёд" in x]), 1)
 
-    def test_a_pr_head_that_moved_gets_a_new_probe(self):
+    # --- only the checked head rides ---
+    def late_commit(self, text="A3\n"):
+        """A commit pushed to the PR's branch after `merge add`. → its SHA."""
+        self.g(self.seed, "fetch", "-q", "origin")
+        self.g(self.seed, "checkout", "-q", "-B", "feat-a", "origin/feat-a")
+        self.write(self.seed, {"a.txt": text})
+        self.g(self.seed, "commit", "-q", "-am", "more work")
+        self.g(self.seed, "push", "-q", "origin", "feat-a")
+        self.g(self.seed, "checkout", "-q", "main")
+        return self.bare_head("refs/heads/feat-a")
+
+    def test_a_commit_pushed_after_merge_add_does_not_ride_and_the_stop_names_the_checked_head(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})
-        self.team("merge", "add", "301", "--word", "мердж")
-        orig = merge.Rider.step_probe_ci
-        moved = []
-
-        def ci_then_head_moves(r, e2):
-            nxt = orig(r, e2)
-            if not moved:
-                moved.append(1)
-                self.g(self.seed, "checkout", "-q", "feat-a")
-                self.write(self.seed, {"a.txt": "A3\n"})
-                self.g(self.seed, "commit", "-q", "-am", "more work")
-                self.g(self.seed, "push", "-q", "origin", "feat-a")
-                self.g(self.seed, "checkout", "-q", "main")
-            return nxt
-
-        with mock.patch.object(merge.Rider, "step_probe_ci", ci_then_head_moves):
+        checked = self.bare_head("refs/heads/feat-a")
+        main0 = self.bare_head("refs/heads/main")
+        out = self.team("merge", "add", "301", "--word", "мердж")[1]
+        self.assertIn("едет только проверенная голова " + checked[:7], out)
+        self.assertEqual(self.entry(301)["checked_head"], checked)
+        late = self.late_commit()
+        plan = self.team("merge", "run", "--dry-run")[1]
+        self.assertIn(f"СТОП на воротах: голова PR #301 — {late[:7]}, а проверена {checked[:7]}", plan)
+        for _ in range(2):  # a resume does not take the late commit in either
             rc, out, err = self.team("merge", "run")
+            self.assertEqual(rc, 1, out + err)
+            e = self.entry(301)
+            self.assertEqual((e["status"], e["stop"]["step"]), ("stopped", "sync"))
+            self.assertIn(f"голова PR #301 — {late[:7]}, а проверена {checked[:7]}", e["stop"]["reason"])
+            self.assertEqual(self.team("merge", "resume", "301", "--reason", "again")[0], 0)
+        self.assertEqual(self.pushes(), [])  # no probe of it
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        # the new head goes in by its own gates
+        self.assertEqual(self.team("merge", "drop", "301", "--reason", "a new head")[0], 0)
+        self.assertEqual(self.team("merge", "add", "301", "--word", "мердж")[0], 0)
+        rc, out, err = self.team("merge", "run")
         self.assertEqual(rc, 0, out + err)
+        self.assertEqual((self.entry(301)["checked_head"], self.entry(301)["pr_head"]), (late, late))
         self.assertEqual(self.g(self.tmp, "--git-dir", self.bare, "show", "main:a.txt"), "A3")
-        self.assertEqual(self.entry(301)["pr_head"], self.bare_head("refs/heads/feat-a"))
+
+    def test_a_pr_head_that_moved_under_a_green_probe_stops_the_ride(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        checked = self.bare_head("refs/heads/feat-a")
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        late = []
+        with self.after_probe_ci(lambda: late or late.append(self.late_commit())):
+            rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn(f"голова PR #301 — {late[0][:7]}, а проверена {checked[:7]}", self.entry(301)["stop"]["reason"])
+        self.assertEqual(self.bare_head("refs/heads/main"), main0)
+        self.assertEqual(self.main_pushes(), [])
+
+    def forget_the_checked_head(self):
+        """The entry as the queue of before kept it."""
+        q = self.q()
+        q.get(301).pop("checked_head")
+        q.save("test", "mq-0001")
+
+    def test_an_entry_without_a_checked_head_stops_at_the_probe_and_before_main_moves(self):
+        self.pr(301, "feat-a", {"a.txt": "A\n"})
+        main0 = self.bare_head("refs/heads/main")
+        self.team("merge", "add", "301", "--word", "мердж")
+        with self.after_probe_ci(self.forget_the_checked_head):  # probed by the queue of before, then this one
+            rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(self.entry(301)["stop"]["step"], "merge")
+        self.assertIn("в mq-0001 нет проверенной головы PR #301", self.entry(301)["stop"]["reason"])
+        self.team("merge", "resume", "301", "--reason", "again")
+        rc, out, err = self.team("merge", "run")
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(self.entry(301)["stop"]["step"], "sync")
+        self.assertIn("в mq-0001 нет проверенной головы PR #301", self.entry(301)["stop"]["reason"])
+        self.assertEqual((self.bare_head("refs/heads/main"), self.main_pushes()), (main0, []))
 
     def test_a_conflict_stops_at_the_probe_and_touches_nothing(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})

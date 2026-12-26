@@ -429,10 +429,13 @@ a PR's branch is never touched: the queue merges the base branch into the PR's h
 `merge.clone` (the same merge and automatic resolutions as the sync's), pushes the result to `mq/<PR>` as the probe,
 and waits for its full run, with no push and no CI run on the PR's own branch. A green probe is merged by a plain
 fast-forward push of its commit to the base branch (`<probe>:refs/heads/<base>`, never forced), after two checks: the PR's
-head is still the one the probe holds, and the base has not moved past the probe's base. Either gone, the queue builds a
-new probe, as when a head goes stale. Once the base holds the PR's head GitHub shows the PR as merged (`gh pr merge`
-is not used); if it does not, the queue closes the PR with a comment naming the commit. The merge commit the queue
-records, and the deploy it waits for, are the probe's. A recorded file that needs re-recording after the push
+head is still the one the probe holds, and the base has not moved past the probe's base (when it has, the queue builds a
+new probe). Only the checked head rides: `merge add` keeps the PR's head its gates read (`checked_head` of the entry), and
+a probe of any other — a commit pushed after it — is a stop that names both; `merge resume` does not take the new head
+in, `merge drop` and a new `merge add` do, by its own gates. An entry from before the queue kept that head stops the same
+way. No setting turns this off (in `sync` mode the queue itself moves the PR's branch, and no head is held). Once the
+base holds the PR's head GitHub shows the PR as merged (`gh pr merge` is not used); if it does not, the queue closes the
+PR with a comment naming the commit. The merge commit the queue records, and the deploy it waits for, are the probe's. A recorded file that needs re-recording after the push
 (`merge.auto.golden`) is a stop in this mode. The probe's first parent is the base branch and its second the PR's head
 (as `gh pr merge` makes it), so the base's first-parent history stays its own. Just before closing a PR GitHub has not
 marked as merged, the queue looks at its head once more: a commit that came after the check stops the queue and the PR
