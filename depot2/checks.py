@@ -22,9 +22,17 @@ agents' role `check`, and the checker's marks the gates count for priority 1 (`g
   gates do not count it; the base merged into the branch with the PR's own changes as they were keeps it (the head
   moved, the changes did not). The gates read it (`stack post`, `merge add`, `tracks car check REF --from-pr`); the
   views do not call GitHub and show the head the check was filed on.
+- By the fix (`second`, `gates.recheck_by_fix`): a stale check is still a whole one to the gates, but the check after it
+  judges only what the fix touches. The fix (`fix_of`): the files whose own changes differ between the two heads, the
+  base merged in left out. Judged anew (`due_marks`): what was violated, a line that names a file of the fix, an «ok»
+  that names no file of the PR, and whatever else the checker finds the fix touches; its file may leave the rest out,
+  and those marks stand on the new check under the name of the run that gave them. A file that leaves out one that is
+  due is refused. The marks alone go by this rule: the scan of the PR's head is run anew, whole, when it is stale.
 """
 
 import hashlib
+import re
+import shlex
 
 from . import briefs, i18n
 from .agentsbase import parse_ts, windows_of
@@ -46,6 +54,11 @@ def by(cfg):
 def beside(cfg):
     """Whether a check starts while a run of WORKERS is still live on the car (`gates.check_beside_build`)."""
     return (cfg.get("gates") or {}).get("check_beside_build") is not False
+
+
+def by_fix(cfg):
+    """Whether a second check judges only what the fix since the last one touches (`gates.recheck_by_fix`)."""
+    return (cfg.get("gates") or {}).get("recheck_by_fix") is not False
 
 
 def since(cfg):
@@ -104,27 +117,49 @@ def side(cfg, recs, stage, rec, stale=None, now=None, error=None):
 # --- the PR's own changes ----------------------------------------------------------------------------------------
 
 
-def changes_id(diff):
-    """The PR's own changes as one id, by the rule of `git patch-id --stable`: each file's diff hashed without its
-    `index` and hunk-header lines and with every whitespace taken away (a blank line counts for nothing), the files'
-    hashes summed (their order does not
-    count). None for an empty diff.
+def path_of(header):
+    """The path a `diff --git a/P b/P` line gives (a rename: the new one); git quotes one with other than ASCII."""
+    if not header.endswith('"'):
+        return header.rpartition(" b/")[2]
+    raw = header.rpartition('"b/')[2][:-1]
+    return (
+        raw.encode("latin-1", "replace").decode("unicode_escape").encode("latin-1", "replace").decode(errors="replace")
+    )
+
+
+def changes_of(diff):
+    """The PR's own changes as {changes: one id, files: {path: its own}}, by the rule of `git patch-id --stable`: each
+    file's diff hashed without its `index` and hunk-header lines and with every whitespace taken away (a blank line
+    counts for nothing), the files' hashes summed (their order does not count). An empty diff: None and no files.
+    A binary file's own id has its `index` line too: nothing else in the diff tells one version of it from another.
     """
-    files, cur = [], None
+    parts, cur, index = [], None, ""
     for line in (diff or "").replace("\r\n", "\n").split("\n"):
         if line.startswith("diff "):
-            cur = []
-            files.append(cur)
+            cur, index, binary = [], "", []
+            parts.append((path_of(line), cur, binary))
+        elif line.startswith("index "):
+            index = line
+        elif cur is not None and line.startswith(("Binary files ", "GIT binary patch")):
+            binary.append(index)
         bare = "".join(line.split())
         if cur is None or not bare or line.startswith(("index ", "@@")):
             continue
         cur.append(bare)
-    total = 0
-    for lines in files:
-        total = (total + int(hashlib.sha1("\n".join(lines).encode(), usedforsecurity=False).hexdigest(), 16)) % (
-            1 << 160
+    total, files = 0, {}
+    for path, lines, binary in parts:
+        n, own = (
+            int(hashlib.sha1("\n".join(x).encode(), usedforsecurity=False).hexdigest(), 16)
+            for x in (lines, lines + binary)
         )
-    return "%040x" % total if files else None  # noqa: UP031
+        total = (total + n) % (1 << 160)
+        files[path] = (files.get(path, 0) + own) % (1 << 160)  # (a file that became a link: two parts of one path)
+    return {"changes": f"{total:040x}" if parts else None, "files": {p: f"{n:040x}"[:16] for p, n in files.items()}}
+
+
+def changes_id(diff):
+    """The PR's own changes as one id (changes_of)."""
+    return changes_of(diff)["changes"]
 
 
 def pr_head(state, cfg, n, branch=None, repo=None):
@@ -149,12 +184,12 @@ def pr_diff(state, cfg, n, repo):
 
 
 def changes_now(state, cfg, n, branch=None, repo=None, head=None):
-    """{repo, head, changes} of PR N as it is now (head and repo: what the caller read already; repo alone: where a
+    """{repo, head, changes, files} of PR N as it is now (head and repo: what the caller read already; repo alone: where a
     record keeps it, marks.kept_repo — the head is read there).
     """
     if repo is None or head is None:
         repo, head = pr_head(state, cfg, n, branch, repo)
-    return {"repo": repo, "head": head, "changes": changes_id(pr_diff(state, cfg, n, repo))}
+    return {"repo": repo, "head": head, **changes_of(pr_diff(state, cfg, n, repo))}
 
 
 def stale_of(filed, now):
@@ -186,6 +221,77 @@ def staleness(state, cfg, n, filed, branch=None, repo=None, head=None, now=None)
     except MarksError as e:
         return None, None, str(e)
     return stale_of(filed, now), now, None
+
+
+# --- a second check, by the fix ---------------------------------------------------------------------------------
+
+
+def fix_of(old, new):
+    """The files whose own changes differ between two heads of a PR ({files}: changes_of), sorted; None: not known (a
+    check filed before it kept its files, a PR that was not read).
+    """
+    a, b = old.get("files"), new.get("files")
+    if a is None or b is None:
+        return None
+    return sorted(p for p in {*a, *b} if a.get(p) != b.get(p))
+
+
+def names(text, path):
+    """Whether a mark's line names the file: its path, or its name alone."""
+    return re.search(r"(?<!\w)%s(?!\w)" % re.escape(path.rpartition("/")[2]), text or "") is not None  # noqa: UP031
+
+
+def due_marks(prev, fix, labels):
+    """{label: why} — the marks of the check `prev` that the one after it judges anew (labels: today's principles):
+    violated; a line that names a file of the fix; an «ok» that names no file of the PR, so nothing says the fix leaves
+    it be. An entry of the memory check that was violated goes as «222 <id>».
+    """
+    out = {}
+    for k, m in prev["marks"].items():
+        named = sorted(p for p in {*prev["files"], *fix} if names(m.get("text"), p))
+        hit = [p for p in named if p in fix]
+        if k not in labels:
+            continue
+        if m["mark"] == "bad":
+            out[k] = t("checks.due_bad")
+        elif hit:
+            out[k] = hit[0]
+        elif fix and m["mark"] == "ok" and not named:
+            out[k] = t("checks.due_unnamed")
+    bad222 = [i["id"] for i in (prev.get("m222") or {}).get("items") or () if i["mark"] == "bad"]
+    return {**out, **{"222 " + i: t("checks.due_bad") for i in bad222}}
+
+
+def second(state, cfg, refs, given, aid=None):
+    """{ref: (the check on it, the fix since)} for the cars a second check goes on with: the setting is on, and the
+    check on the car is the one the run was given at its start (`over`) or its own (`aid`: it files again), of the same
+    PR, its files known. A car left out is checked whole.
+    """
+    from . import marks
+
+    out = {}
+    for r in refs if by_fix(cfg) else ():
+        prev = marks.holder(state, cfg, r)[1].get("check") or {}
+        fix = fix_of(prev, given)
+        same = str(prev.get("pr")) == str(given.get("pr")) and prev.get("repo") == given.get("repo")
+        if fix is not None and same and prev.get("agent") in (given.get("over"), aid):
+            out[r] = (prev, fix)
+    return out
+
+
+def stand(prev, fix, parsed, labels):
+    """(the marks of `prev` that stand beside the file's, each with the run, the time and the head that gave it; what the
+    file leaves out though it is due).
+    """
+    due, got = due_marks(prev, fix, labels), parsed["marks"]
+    ids = [i["id"] for i in parsed["m222"]["items"]]
+
+    def judged(k):
+        return k in got or (k.startswith("222 ") and any(k[4:].startswith(i) or i.startswith(k[4:]) for i in ids))
+
+    left = [f"{k} ({why})" for k, why in due.items() if not judged(k)]
+    who = {k: prev.get(k) for k in ("agent", "at", "head")}
+    return {k: {**who, **m} for k, m in prev["marks"].items() if k in labels and k not in got and k not in due}, left
 
 
 # --- the checker: a fresh agent ---------------------------------------------------------------------------------
@@ -238,9 +344,9 @@ def fresh_unmet(ags, ag, ref, refs, recs):
 
 
 def start_check(state, cfg, c, ref):
-    """What a run of the role `check` is given at its start: ({pr, repo, head, changes} of the car's PR as it is now and
-    the round of the check, the PR's body, the lines that say why GitHub could not be read — the check then binds to
-    the changes when filed).
+    """What a run of the role `check` is given at its start: ({pr, repo, head, changes, files} of the car's PR as it is
+    now, the round of the check and `over`: the run whose check it goes on from (second); the PR's body; the lines that
+    say why GitHub could not be read — the check then binds to the changes when filed).
     """
     from .locomotive import branch_of
     from .marks import MarksError, kept_repo, pr_view
@@ -255,7 +361,10 @@ def start_check(state, cfg, c, ref):
         now = changes_now(state, cfg, pr, branch, repo, d.get("headRefOid"))
     except MarksError as e:
         return {"pr": pr, "round": n}, None, [t("checks.start_unread", pr=pr, error=str(e))]
-    return dict(now, pr=pr, round=n), str(d.get("body") or ""), []
+    given = dict(now, pr=pr, round=n, over=(recs[0].get("check") or {}).get("agent"))
+    if not second(state, cfg, [ref], given):
+        given.pop("over")
+    return given, str(d.get("body") or ""), []
 
 
 def start_lines(state, cfg, ag, body):
@@ -278,6 +387,7 @@ def start_lines(state, cfg, ag, body):
     if c.get("carries"):
         L.append(t("checks.start_carries", cars=", ".join(c["carries"])))
     pl = marks.plist(state, cfg)
+    L += second_lines(state, cfg, [ag["car"], *(c.get("carries") or ())], given, {x["label"] for x in pl})
     if body is not None:
         p = marks.parse(body, {x["label"] for x in pl})
         L.append(t("checks.start_author", section=marks.section(), n=len(p["marks"])))
@@ -308,6 +418,27 @@ def start_lines(state, cfg, ag, body):
     L.append(t("checks.start_222", queries=t("marks.m222_head")))
     L.append(t("checks.start_fresh"))
     return L
+
+
+def second_lines(state, cfg, refs, given, labels):
+    """The start's lines of a second check: the fix, what is judged anew, what stands."""
+    over = second(state, cfg, refs, given) if given.get("over") else {}
+    if refs[0] not in over:
+        return []
+    prev, fix = over[refs[0]]
+    due = [
+        ("" if r == refs[0] else r + " ") + f"{k} ({why})"
+        for r, (p, f) in over.items()
+        if r == refs[0] or p.get("own")
+        for k, why in due_marks(p, f, labels).items()
+    ]
+    cmd = "git diff {} {} -- {}".format(prev["head"], given["head"], " ".join(shlex.quote(p) for p in fix))
+    return [
+        t("checks.start_fix", id=prev["agent"], head=str(prev["head"])[:7], n=len(fix), cmd=cmd)
+        if fix
+        else t("checks.start_no_fix", id=prev["agent"], head=str(prev["head"])[:7]),
+        t("checks.start_due", id=prev["agent"], due="; ".join(due) or "—"),
+    ]
 
 
 # --- the filing ---------------------------------------------------------------------------------------------------
@@ -361,7 +492,7 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
     given = ag.get("check") or {}
     lines = []
     if given.get("changes") and str(given.get("pr")) == str(pr):
-        bound = {k: given.get(k) for k in ("repo", "head", "changes")}
+        bound = {k: given.get(k) for k in ("repo", "head", "changes", "files", "over")}
         stale, _, error = staleness(state, cfg, pr, bound, branch, kept)
         if stale:
             lines.append(t("checks.stale_already", id=aid, head=str(bound["head"] or "")[:7]))
@@ -383,7 +514,23 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
             if not parsed["m222"]["found"] or not parsed["m222"]["searched"]:
                 raise marks.MarksError(t("checks.no_222", head=t("marks.m222_head"), day=day222))
 
-    def filed(parsed, own=None):
+    over = second(state, cfg, refs, dict(bound, pr=pr), aid)
+    stood, left = {}, []
+    for r, (parsed, own) in {cref: (mine, True), **carried}.items():
+        if r in over:
+            # a pulled car that had a section of its own is answered in one: the lead's lines do not clear its marks
+            apart = r != cref and (own or over[r][0].get("own"))
+            said = parsed if own or not apart else {"marks": {}, "m222": {"items": []}}
+            stood[r], miss = stand(*over[r], said, labels)
+            left += [f"{r} {x}" if apart else x for x in miss]
+    if cref in over and over[cref][1] and not mine["marks"] and not left:
+        left = [t("checks.due_any")]
+    if left:
+        prev = next(iter(over.values()))[0]
+        what = "; ".join(dict.fromkeys(left))
+        raise marks.MarksError(t("checks.due", id=prev["agent"], head=str(prev.get("head") or "?")[:7], what=what))
+
+    def filed(r, parsed, own=None):
         out = {
             "agent": aid,
             "run": ag.get("agent_id"),
@@ -392,10 +539,13 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
             "repo": bound.get("repo"),
             "head": bound.get("head"),
             "changes": bound.get("changes"),
-            "marks": {k: {"mark": m["mark"], "text": m["text"]} for k, m in parsed["marks"].items()},
+            "files": bound.get("files"),
+            "marks": {k: {"mark": m["mark"], "text": m["text"]} for k, m in parsed["marks"].items()} | stood.get(r, {}),
         }
         if parsed["m222"]["found"]:
             out["m222"] = {k: parsed["m222"][k] for k in ("searched", "none", "items")}
+        elif r in over and over[r][0].get("m222"):  # none of it violated: stand said so
+            out["m222"] = over[r][0]["m222"]
         if own is not None:
             out["own"] = own
         return out
@@ -405,6 +555,9 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
         mine,
         t("checks.read_lines", id=aid, n=len(ms), ok=ms.count("ok"), na=ms.count("na"), bad=ms.count("bad")),
     )
+    if stood.get(cref):
+        prev = over[cref][0]
+        lines.append(t("checks.stood", id=prev["agent"], head=str(prev["head"])[:7], labels=", ".join(stood[cref])))
     out = {"ref": cref, "lines": lines, "back": None}
 
     def violated(r, v):  # the priority 1 «violated» the gate counts from this check (a mark by hand beats it)
@@ -416,12 +569,12 @@ def file(state, cfg, ref, aid, body, by="tracks car check"):
 
     bad = []
     for r, (parsed, own) in carried.items():
-        save(state, cfg, r, filed(parsed, own), by, pl)
+        save(state, cfg, r, filed(r, parsed, own), by, pl)
         x, xrec = marks.holder(state, cfg, r)
         v = marks.of(xrec, pl, side(cfg, x.recs(), x.stage(), xrec, stale=False))
         bad += violated(r, v)
         lines.append(t("marks.read_carried_own" if own else "marks.read_carried", ref=r, text=v["text"]))
-    save(state, cfg, cref, filed(mine), by, pl)
+    save(state, cfg, cref, filed(cref, mine), by, pl)
     car, rec = marks.holder(state, cfg, cref)
     out["verdict"] = marks.of(rec, pl, side(cfg, car.recs(), car.stage(), rec, stale=False))
     bad = violated(cref, out["verdict"]) + bad
@@ -461,6 +614,7 @@ def save(state, cfg, ref, filed, by, pl):
         "head": filed.get("head"),
         "changes": filed.get("changes"),
         "marks": {k: m["mark"] for k, m in filed["marks"].items()},
+        "stood": {k: m["agent"] for k, m in filed["marks"].items() if m.get("agent")} or None,
         "bad222": [i["id"] for i in (filed.get("m222") or {}).get("items") or () if i.get("mark") == "bad"] or None,
         "own": filed.get("own"),
         "passed": v["gate"]["passed"],

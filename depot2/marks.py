@@ -303,7 +303,8 @@ def evaluate(marks, plist, side=None):
         am, cm = _mark(m), _mark(c) if c else None
         own, mark = m, am
         if rule and p["priority"] == 1 and p["label"] not in hands:
-            own = dict(c, by=filed["agent"], at=filed.get("at")) if counts_check and cm else {}
+            # (a mark that stood from the check before keeps the run that gave it: checks.stand)
+            own = dict({"at": filed.get("at")}, **c, by=c.get("agent") or filed["agent"]) if counts_check and cm else {}
             mark = cm if own else None
         items.append(
             dict(

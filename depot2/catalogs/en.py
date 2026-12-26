@@ -3191,6 +3191,23 @@ MESSAGES = {
         "A locomotive: it pulls {cars}; a heading that names a car, with a section of its own, gives that car "
         "its marks, else the file's section is every car's."
     ),
+    "checks.start_fix": (
+        "A second check, by the fix: {id} checked {head}; since then the PR's own changes differ in {n} files (the base "
+        "merged in is left out). The fix: `{cmd}`"
+    ),
+    "checks.start_no_fix": "A second check: the PR's own changes are the ones {id} checked at {head}.",
+    "checks.start_due": (
+        "Judge anew: {due}; and every other principle the fix touches, new files included. The marks left out of your "
+        "file stand as {id} gave them. A big fix, or a doubt: judge them all."
+    ),
+    "checks.due": (
+        "the check goes on from {id} ({head}), and these are judged anew, so the file needs a line for each: {what} — "
+        "nothing filed"
+    ),
+    "checks.due_bad": "it was violated",
+    "checks.due_unnamed": "its line names no file of the PR",
+    "checks.due_any": "one principle at least that the fix touches",
+    "checks.stood": "they stand from {id} ({head}), the fix does not touch them: {labels}",
     "checks.start_author": (
         "The author's lines (the PR's «{section}», {n}): shown beside yours; yours count for the gates."
     ),

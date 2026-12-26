@@ -230,6 +230,16 @@ author's lines; `tracks car check`, `car show` and the web view show both sides,
 (`tracks car check REF N MARK --why "…"`) is the owner's word and beats both. The cars handed in before the day
 `gates.principles_since` keep the author's lines (null: every car); no record changes form, so nothing is migrated.
 
+**A second check, by the fix** (`gates.recheck_by_fix`; false: every check is a whole one). A stale check never counts,
+so a commit with code after a check always needs another; but that one judges only what the fix touches. The fix is the
+files whose own changes differ between the two heads, so the base merged in between is not in it. `agents start REF
+--role check` names the run it goes on from, the `git diff` of the fix and what is judged anew: every mark that was
+violated (the memory check's too), every line that names a file of the fix, an «ok» that names no file of the PR. The
+checker adds whatever else the fix touches — a big fix it judges whole — and leaves the rest out of its file: those
+marks stand on the new check under the name of the run that gave them. A file that leaves out one of the named, or
+judges nothing of a fix, is refused and nothing is written. After a check filed before the depot kept its files the
+next one is whole. The depot's scan of the PR's head is not eased: stale, it is run anew on the whole tree.
+
 **The memory check («222»).** The checker's file carries a second sub-section next to the principles: a heading `###
 222 — contradictions and known mistakes` with a first line `- searched: «query», «query»` and then one line per entry
 found, `- <8 chars of the hash>: ok|violated|n/a — what the entry says and how the PR stands`, or `- no findings`. From
@@ -625,6 +635,7 @@ The config is read in layers, each deep-merged over the one before:
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)), whose stage also counts the depot's own scan of the PR's head for the DoD's `scan`; the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
 | `gates.check_beside_build` | `true` | a check starts while the run that built the car is still live, once the car is at the stage *check* with its PR; `false`: only after that run is over |
+| `gates.recheck_by_fix` | `true` | a check after another judges what was violated and what the fix since touches, and the other marks stand ([How it works](#how-it-works)); `false`: every check is a whole one |
 | `gates.mem222_since` | null | the day (YYYY-MM-DD) from which a filed check must carry the sub-section «222» with its `searched` line; null: not required ([How it works](#how-it-works)) |
 | `gates.scan`, `gates.scan_args`, `gates.scan_timeout_s`, `gates.scan_dirty` | null, `["{dir}"]`, 1800, null | the one private scan of a PR, the depot's own, of its head at the stage *check* (`{dir}`: the head's tree, a plain folder): its command (last line exactly `CLEAN`; null: not set, which holds the gate only with `gates.principles_by: check` — with the default `author` no scan runs and the words count; `false`: none, the words count), its args, its time limit, the word its last line starts with when it found something (null: any other last line with exit 0 or 1 is dirty). The merge queue has no scan of its own; the old `merge.scan` and `merge.scan_timeout_s` are read as these, `merge.scan_args` and `merge.trial_scan_args` are dropped, each with a warning |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |

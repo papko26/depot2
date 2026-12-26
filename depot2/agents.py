@@ -1040,7 +1040,7 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             model_from=self.model_from if ag.get("model") else None,
             effort=ag.get("effort"),
             queue=[e["car"] for e in ag.get("queue") or ()] or None,
-            check=ag.get("check"),
+            check={k: v for k, v in ag["check"].items() if k != "files"} if ag.get("check") else None,
         )
         return ag
 

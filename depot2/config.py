@@ -141,6 +141,10 @@ DEFAULTS = {
         # A check starts while the run that built the car is still live, once the car is at the stage «check» with its PR
         # on it (checks.beside); false: it waits for that run's end, as every other run of the car.
         "check_beside_build": True,
+        # A check after another one judges only what the fix since touches (checks.second): the marks that were violated,
+        # those whose line names a file of the fix or none, what the checker adds; the rest stand. false: every check
+        # is a whole one. The scan of the PR's head is not eased by it.
+        "recheck_by_fix": True,
         # The checker's sub-section «222» (memory search; marks.py): a check filed from this day (YYYY-MM-DD) must carry
         # it with its line «searched»; null: not required. A «violated» in it holds the car at the same gate as priority 1.
         "mem222_since": None,
@@ -641,7 +645,7 @@ def check(cfg):
             raise ValueError(t("config." + key, got=repr(since)))
     if cfg["gates"].get("principles_by", "author") not in ("author", "check"):
         raise ValueError(t("config.principles_by", got=repr(cfg["gates"].get("principles_by"))))
-    bad = [k for k in ("check_beside_build",) if not isinstance(cfg["gates"].get(k, True), bool)]
+    bad = [k for k in ("check_beside_build", "recheck_by_fix") if not isinstance(cfg["gates"].get(k, True), bool)]
     if bad:
         raise ValueError(t("config.gates_bool", name=bad[0], got=repr(cfg["gates"].get(bad[0]))))
     gscan = cfg["gates"].get("scan")

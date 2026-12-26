@@ -59,6 +59,9 @@ index 7777777..8888888 100644
  c = 3
 """
 DIFF_B = DIFF_A.replace("+b = 2", "+b = 3")  # a new commit with code
+DIFF_Z = (
+    "diff --git a/lib/z.py b/lib/z.py\nnew file mode 100644\n--- /dev/null\n+++ b/lib/z.py\n@@ -0,0 +1 @@\n+z = 1\n"
+)
 CHECK_RUN = "c0ffee00check"
 
 
@@ -94,6 +97,46 @@ class ChangesTest(unittest.TestCase):
             checks.under_rule({"gates": {"principles_by": "check"}}, [{}], "acceptance")
         )  # no day: every car
         self.assertEqual(config.DEFAULTS["models"]["check"], None)
+
+    def test_the_fix_between_two_heads_is_the_files_whose_own_changes_differ(self):
+        a, merged = checks.changes_of(DIFF_A), checks.changes_of(DIFF_A_MERGED)
+        self.assertEqual((a["changes"], sorted(a["files"])), (checks.changes_id(DIFF_A), ["lib/x.py", "lib/y.py"]))
+        self.assertEqual(checks.fix_of(a, merged), [])  # main merged in: no file's own changes moved
+        fixed = checks.changes_of(DIFF_A_MERGED.replace("+b = 2", "+b = 3") + DIFF_Z)
+        self.assertEqual(checks.fix_of(a, fixed), ["lib/x.py", "lib/z.py"])  # with main merged in: the fix alone
+        self.assertEqual(checks.fix_of(fixed, a), ["lib/x.py", "lib/z.py"])  # a file that left the PR too
+        moved = checks.changes_of("diff --git a/lib/x.py b/lib/w.py\nrename from lib/x.py\nrename to lib/w.py\n")
+        self.assertEqual(checks.fix_of(a, moved), ["lib/w.py", "lib/x.py", "lib/y.py"])
+        self.assertIsNone(checks.fix_of({"changes": a["changes"]}, a))  # a check of before kept no files
+
+    def test_the_fix_sees_a_binary_replaced_and_a_path_git_quotes(self):
+        diff = "diff --git a/i.png b/i.png\nindex 20b5be9..88f3700 100644\nBinary files a/i.png and b/i.png differ\n"
+        a, b = checks.changes_of(DIFF_A + diff), checks.changes_of(DIFF_A_MERGED + diff.replace("88f3700", "2c81034"))
+        self.assertEqual(checks.fix_of(a, b), ["i.png"])  # the text files' index lines, moved by the base, do not count
+        quoted = 'diff --git "a/lib/\\320\\264\\320\\276.md" "b/lib/\\320\\264\\320\\276.md"\n+x\n'
+        self.assertEqual(list(checks.changes_of(quoted)["files"]), ["lib/до.md"])
+
+    def test_the_marks_a_second_check_judges_anew(self):
+        texts = {
+            "1": ("bad", "lib/y.py:7 — the second rule"),
+            "2": ("ok", "lib/x.py:2 has it"),
+            "3": ("ok", "see x.py"),
+            "4": ("ok", "lib/y.py:7"),
+            "5": ("ok", "as in the library"),
+            "6": ("na", "no screen"),
+            "7": ("na", "max.py and lib/xx.py, not this one"),
+            "8": ("ok", "lib/x.py, a principle no longer asked"),
+        }
+        prev = {
+            "files": checks.changes_of(DIFF_A)["files"],
+            "marks": {k: {"mark": m, "text": x} for k, (m, x) in texts.items()},
+        }
+        labels = set("1234567")
+        self.assertEqual(
+            checks.due_marks(prev, ["lib/x.py"], labels),
+            {"1": "было нарушено", "2": "lib/x.py", "3": "lib/x.py", "5": "строка не называет файла PR"},
+        )
+        self.assertEqual(checks.due_marks(prev, [], labels), {"1": "было нарушено"})  # no fix: the violated one
 
 
 class CheckBase(DepotBase):
@@ -265,6 +308,7 @@ class StageRoleTest(CheckBase):
                 "repo": "example-org/example-project",
                 "head": HEAD_A,
                 "changes": checks.changes_id(DIFF_A),
+                "files": checks.changes_of(DIFF_A)["files"],
                 "round": 1,
             },
         )
@@ -479,6 +523,111 @@ class GateTest(CheckBase):
         self.assertIn(", вручную: 5", Stack(self.t.state, self.t.cfg).md())
 
 
+def section(*lines):
+    return "## Проверка по принципам\n" + "".join(f"- {x}\n" for x in lines)
+
+
+FIRST = section(
+    "5: нарушен — экземпляр без издания (lib/x.py:2)", "26: ок — lib/y.py:7", "11: не касается", "4: ок — lib/x.py:2"
+)
+
+
+class ByFixTest(CheckBase):
+    """`gates.recheck_by_fix`: a check after another judges what was violated and what the fix since touches."""
+
+    OFF = ("--set", "gates.recheck_by_fix=false")
+
+    def checked(self, text=FIRST, head=HEAD_B, diff=DIFF_B):
+        """tr-0001:0 checked by ag-0002 on HEAD_A, then a fix on head and the car at the check again."""
+        self.built()
+        self.assertEqual(self.file(self.checker(), text)[0], 0)
+        self.pr(head=head, diff=diff)
+        if self.stage() == "build":
+            self.ok("car", "stage", "tr-0001:0", "check")
+
+    def marks(self):
+        """{label: (the mark, the run that gave it: a mark that stood, else None)}"""
+        return {k: (m["mark"], m.get("agent")) for k, m in self.car()["check"]["marks"].items()}
+
+    def test_only_what_was_violated_and_what_the_fix_touches_is_judged_anew(self):
+        self.checked(diff=DIFF_A_MERGED.replace("+b = 2", "+b = 3"))  # main merged in too: not of the fix
+        self.assertEqual(self.car()["scan"]["head"], HEAD_B)  # the scan is anew and whole
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertIn("Вторая проверка, по правке: ag-0002 проверил aaaaaaa", out)
+        self.assertIn(f"в файлах: 1 (влитая база не в счёт). Правка: `git diff {HEAD_A} {HEAD_B} -- lib/x.py`", out)
+        self.assertIn("Судить заново: 5 (было нарушено); 4 (lib/x.py); и каждый другой принцип", out)
+        self.ok("agents", "attach", "ag-0003", self.new_run("c0ffee02check"))
+        before = json.dumps(self.car(), sort_keys=True)
+        for text in (section("5: ок — lib/x.py:2"), section("4: ок — lib/x.py:2"), section("26: ок")):
+            rc, _, err = self.file("ag-0003", text)
+            self.assertEqual(rc, 1)
+            self.assertIn("проверка продолжает ag-0002 (aaaaaaa), и это судят заново", err)
+        self.assertIn("5 (было нарушено); 4 (lib/x.py); ничего не подано", err)
+        self.assertEqual(json.dumps(self.car(), sort_keys=True), before)
+        rc, out, err = self.file("ag-0003", section("5: ок — lib/x.py:2", "4: ок — lib/x.py:2"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("остаются за ag-0002 (aaaaaaa), правка их не касается: 26, 11", out)
+        self.assertIn("ворота пройдены (проверка ag-0003)", out)
+        c = self.car()["check"]
+        self.assertEqual((c["agent"], c["head"]), ("ag-0003", HEAD_B))
+        self.assertEqual(
+            self.marks(), {"5": ("ok", None), "4": ("ok", None), "26": ("ok", "ag-0002"), "11": ("na", "ag-0002")}
+        )
+        shown = self.ok("car", "show", "tr-0001:0")
+        self.assertIn("Запись не теряется. — ок: lib/y.py:7 (ag-0002)", shown)  # who judged it
+        self.assertIn("- 5 (ворота) Модель как в библиотеке. — ок: lib/x.py:2 (ag-0003)", shown)
+        rc, out, err = self.post()
+        self.assertEqual(rc, 0, err)
+
+    def test_a_fix_never_passes_the_gates_with_no_second_check(self):
+        self.checked(section("5: ок — lib/y.py:7", "26: ок — lib/y.py:7"))  # no line names the file of the fix
+        self.assertIn("проверка ag-0002 устарела", self.post()[2])
+        aid = self.checker(run="c0ffee02check")
+        rc, _, err = self.file(aid, section())  # nor with a file that judges nothing
+        self.assertEqual(rc, 1)
+        self.assertIn("хотя бы один принцип, которого касается правка", err)
+        self.assertEqual(self.file(aid, section("26: ок — lib/x.py:2"))[0], 0)
+        self.assertEqual(self.marks(), {"26": ("ok", None), "5": ("ok", "ag-0002")})
+        self.pr(head=HEAD_C, diff=DIFF_A)  # the check is bound to the head it judged
+        self.assertIn("проверка ag-0003 устарела", self.post()[2])
+        self.pr(head=HEAD_B, diff=DIFF_B)
+        self.assertEqual(self.post()[0], 0)
+
+    def test_a_mark_that_stood_keeps_its_run_until_a_fix_touches_it(self):
+        self.checked()
+        self.assertEqual(self.file(self.checker(run="c0ffee02check"), section("5: ок — x.py", "4: ок — x.py"))[0], 0)
+        self.pr(head=HEAD_C, diff=DIFF_B + DIFF_Z)  # a new file: no line names it
+        aid = self.checker(run="c0ffee03check")
+        self.assertEqual(self.file(aid, section("4: нарушен — lib/z.py"))[0], 0)
+        self.assertEqual(
+            self.marks(), {"4": ("bad", None), "5": ("ok", "ag-0003"), "26": ("ok", "ag-0002"), "11": ("na", "ag-0002")}
+        )
+        self.assertEqual(self.file(aid, section("4: ок — lib/z.py"))[0], 0)  # its own file again: the rest is there
+        self.assertEqual(self.marks()["26"], ("ok", "ag-0002"))
+        self.pr(head="d" * 40, diff=DIFF_B.replace("+new", "+newer") + DIFF_Z)  # lib/y.py: 26's line names it
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertIn("Судить заново: 26 (lib/y.py); и каждый", out)
+
+    def test_off_and_after_a_check_that_kept_no_files_the_whole_is_checked(self):
+        self.checked()
+        out = self.ok(*self.OFF, "agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertNotIn("Вторая проверка", out)
+        self.ok("agents", "attach", "ag-0003", self.new_run("c0ffee02check"))
+        self.assertNotIn("over", Agents(self.t.state, self.t.cfg).get("ag-0003")["check"])
+        rc, out, err = self.file("ag-0003", section("5: ок"))  # not told to go on from ag-0002: nothing stands
+        self.assertEqual(rc, 0, err)
+        self.assertIn("нет строки — 26", out)
+        self.assertEqual(self.marks(), {"5": ("ok", None)})
+        tr = Tracks(self.t.state, self.t.cfg)
+        tr.car("tr-0001:0")[1]["check"].pop("files")  # as a check of before
+        tr._save("test", "tr-0001")
+        self.pr(head=HEAD_C, diff=DIFF_A)
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertNotIn("Вторая проверка", out)
+        err = self.refused("--set", "gates.recheck_by_fix=null", "board")
+        self.assertIn("gates.recheck_by_fix — true или false", err)
+
+
 SEC222 = """### 222 — противоречия и известные ошибки
 - искал: «проверка по принципам», «ворота вагона»
 """
@@ -572,7 +721,10 @@ class Memory222Test(CheckBase):
         err = self.post()[2]
         self.assertIn("нарушен в проверке по 222 — 3f2a9c1b", err)
         aid2 = self.checker(run="c0ffee02check")
-        self.assertEqual(self.file(aid2, GOOD + SEC222 + "- находок нет\n")[0], 0)
+        rc, _, err = self.file(aid2, GOOD + SEC222 + "- находок нет\n")  # the violated entry is judged anew, not lost
+        self.assertEqual(rc, 1)
+        self.assertIn("222 3f2a9c1b (было нарушено)", err)
+        self.assertEqual(self.file(aid2, GOOD + SEC222 + "- 3f2a9c1b77: ок — поправлено\n")[0], 0)
         rc, out, err = self.post()
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.stage(), "acceptance")
@@ -622,6 +774,25 @@ class LocomotiveTest(CheckBase):
         self.assertEqual((lead["marks"]["5"]["mark"], pulled["marks"]["5"]["mark"]), ("ok", "bad"))
         self.assertEqual((pulled["own"], pulled["agent"], pulled["head"]), (True, aid, HEAD_A))
         self.assertEqual((self.stage("tr-0001:0"), self.stage("tr-0001:1")), ("build", "build"))
+        # the second check, by the fix: each car's own marks stand or are judged anew
+        self.pr(head=HEAD_B, diff=DIFF_B)
+        self.ok("car", "stage", "tr-0001:0", "check")
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertIn("5 (строка не называет файла PR); tr-0001:1 5 (было нарушено); tr-0001:1 26 (строка", out)
+        self.ok("agents", "attach", "ag-0003", self.new_run("c0ffee02check"))
+        head = "## Проверка по принципам\n- 5: ок — lib/x.py:2\n\n## tr-0001:1 — вагон\n### Проверка по принципам\n"
+        rc, _, err = self.file("ag-0003", head + "- 26: ок — lib/x.py:2\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("нужна строка на каждое: tr-0001:1 5 (было нарушено); ничего не подано", err)
+        rc, _, err = self.file("ag-0003", section("5: ок — lib/x.py:2"))  # the lead's «ok» does not clear the car's own
+        self.assertEqual(rc, 1)
+        self.assertIn("tr-0001:1 5 (было нарушено); tr-0001:1 26 (строка", err)
+        rc, out, err = self.file("ag-0003", head + "- 5: ок — lib/x.py:2\n- 26: ок — lib/x.py:2\n")
+        self.assertEqual(rc, 0, err)
+        lead, pulled = self.car("tr-0001:0")["check"], self.car("tr-0001:1")["check"]
+        self.assertEqual((lead["marks"]["26"]["mark"], lead["marks"]["26"]["agent"]), ("na", aid))
+        self.assertEqual((pulled["marks"]["5"]["mark"], pulled["head"]), ("ok", HEAD_B))
+        self.assertIn("ворота пройдены (проверка ag-0003)", out)
 
 
 class OldCarsTest(CheckBase):
