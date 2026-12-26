@@ -3673,6 +3673,11 @@ MESSAGES = {
     "merge.arrived_with": "{car}: {was} → {now} (вместе с #{pr})",
     "merge.stage_by_hand_error": "стадия: влиты руками: {kind}: {why}",
     "merge.stop_say": "СТОП: {reason}",
+    "merge.after_fix_anew": (
+        '  очередь остановлена. Исправление, запушенное в ветку, — новая голова: {depot2} merge drop {id} --reason "…", '
+        'потом {depot2} merge add {pr} --word "…" --at 1. В ветку ничего не пушили (готовое разрешение, повтор '
+        "прогона): {depot2} merge resume {pr}"
+    ),
     "merge.stop_after_fix": (
         "  очередь остановлена: после исправления `{depot2} merge resume {pr}` или `{depot2} merge drop {pr} "
         '--reason "…"'
@@ -4740,7 +4745,8 @@ MESSAGES = {
     "web.mq.stopped": "остановлен на шаге «{step}», {at} ({ago}): {reason}",
     "web.mq.todo": (
         "что сделать: после исправления <code>{depot2} merge resume {pr}</code>; или "
-        "<code>{depot2} merge drop {pr} --reason …</code>"
+        "<code>{depot2} merge drop {pr} --reason …</code> (merge.mode bors, исправление запушено в ветку: drop, потом "
+        "<code>{depot2} merge add {pr} --word … --at 1</code>)"
     ),
     "web.mq.empty": "мердж-очередь пуста",
     "web.mq.none_merged": "очередь ещё не смерджила ни одного PR",

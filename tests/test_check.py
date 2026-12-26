@@ -113,6 +113,8 @@ class ChangesTest(unittest.TestCase):
         diff = "diff --git a/i.png b/i.png\nindex 20b5be9..88f3700 100644\nBinary files a/i.png and b/i.png differ\n"
         a, b = checks.changes_of(DIFF_A + diff), checks.changes_of(DIFF_A_MERGED + diff.replace("88f3700", "2c81034"))
         self.assertEqual(checks.fix_of(a, b), ["i.png"])  # the text files' index lines, moved by the base, do not count
+        self.assertNotEqual(a["changes"], b["changes"])
+        self.assertEqual(a["changes"], checks.changes_id(DIFF_A_MERGED + diff))
         quoted = 'diff --git "a/lib/\\320\\264\\320\\276.md" "b/lib/\\320\\264\\320\\276.md"\n+x\n'
         self.assertEqual(list(checks.changes_of(quoted)["files"]), ["lib/до.md"])
 
@@ -484,6 +486,20 @@ class GateTest(CheckBase):
         self.assertEqual(rc, 0, err)
         self.assertIn("ворота пройдены (проверка ag-0002)", out)
 
+    def test_a_binary_alone_replaced_makes_the_check_and_the_scan_stale(self):
+        png = "diff --git a/i.png b/i.png\nindex 20b5be9..88f3700 100644\nBinary files a/i.png and b/i.png differ\n"
+        self.built(body=GOOD)
+        self.pr(body=GOOD, diff=DIFF_A + png)
+        self.assertEqual(self.file(self.checker(), GOOD)[0], 0)
+        self.pr(head=HEAD_C, body=GOOD, diff=DIFF_A_MERGED + png)  # the base merged in: the same picture
+        self.assertEqual(self.post()[0], 0)
+        scanned = self.car()["scan"]["head"]
+        self.pr(head=HEAD_B, body=GOOD, diff=DIFF_A_MERGED + png.replace("88f3700", "2c81034"))
+        rc, out, err = self.team("merge", "add", "301", "--word", "мердж")
+        self.assertEqual(rc, 1)
+        self.assertIn("проверка ag-0002 устарела: собственные изменения PR поменялись", out + err)
+        self.assertNotEqual(self.car()["scan"]["head"], scanned)
+
     def test_merge_add_takes_the_checkers_marks(self):
         self.built(body=GOOD)
         aid = self.checker()
@@ -793,6 +809,27 @@ class LocomotiveTest(CheckBase):
         self.assertEqual((lead["marks"]["26"]["mark"], lead["marks"]["26"]["agent"]), ("na", aid))
         self.assertEqual((pulled["marks"]["5"]["mark"], pulled["head"]), ("ok", HEAD_B))
         self.assertIn("ворота пройдены (проверка ag-0003)", out)
+
+    def test_a_car_coupled_after_the_first_check_has_the_locomotive_checked_whole(self):
+        self.built()
+        self.assertEqual(self.file(self.checker(), FIRST)[0], 0)
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "позже", "--brief", self.brief, "--size", "S")
+        self.ok("tracks", "car", "carry", "tr-0001:0", "tr-0001:1", "--force", "--why", "едет вместе")
+        self.pr(head=HEAD_B, diff=DIFF_B)
+        self.ok("car", "stage", "tr-0001:0", "check")
+        out = self.ok("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+        self.assertNotIn("Вторая проверка", out)
+        self.ok("agents", "attach", "ag-0003", self.new_run("c0ffee02check"))
+        rc, out, err = self.file("ag-0003", section("5: ок — x.py", "4: ок — x.py"))  # by the fix alone
+        self.assertEqual(rc, 0, err)
+        for ref in ("tr-0001:0", "tr-0001:1"):  # nobody judged 26 for the later car: it stands for neither
+            self.assertEqual(sorted(self.car(ref)["check"]["marks"]), ["4", "5"])
+        self.assertIn("нет строки — 26", self.post()[2])
+        rc, out, err = self.team("merge", "add", "301", "--word", "мердж")
+        self.assertEqual(rc, 1)
+        self.assertIn("нет строки — 26", out + err)
+        self.assertEqual(self.file("ag-0003", section("26: ок — x.py"))[0], 0)  # it files the rest: whole now
+        self.assertEqual(self.post()[0], 0)
 
 
 class OldCarsTest(CheckBase):

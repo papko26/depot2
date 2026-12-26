@@ -223,12 +223,13 @@ still live (`gates.check_beside_build`; false: it must be over first), a commit 
 as any other, and it stays the car's run in every view and for its locomotive. The run files its marks in the depot:
 `depot2 tracks car check REF --agent ag-N --file FILE`, a «Principles check» section as a PR body has one (a
 locomotive's file has a part per car it pulls, as its PR body does). The check is bound to the PR's own changes (the
-rule of `git patch-id --stable` over `gh pr diff`): a commit with code makes it stale and the gates refuse until a new
-check; the base merged in does not. A priority 1 «violated» sends the car back to its build with the checker's line;
-the next check is a new run's. `stack post` and `merge add` take priority 1 from the check and the score from the
-author's lines; `tracks car check`, `car show` and the web view show both sides, a «≠» where they part. A mark by hand
-(`tracks car check REF N MARK --why "…"`) is the owner's word and beats both. The cars handed in before the day
-`gates.principles_since` keep the author's lines (null: every car); no record changes form, so nothing is migrated.
+rule of `git patch-id --stable` over `gh pr diff`, a binary file with its `index` line, which alone tells its versions
+apart): a commit with code makes it stale and the gates refuse until a new check; the base merged in does not. A
+priority 1 «violated» sends the car back to its build with the checker's line; the next check is a new run's. `stack
+post` and `merge add` take priority 1 from the check and the score from the author's lines; `tracks car check`, `car
+show` and the web view show both sides, a «≠» where they part. A mark by hand (`tracks car check REF N MARK --why "…"`)
+is the owner's word and beats both. The cars handed in before the day `gates.principles_since` keep the author's lines
+(null: every car); no record changes form, so nothing is migrated.
 
 **A second check, by the fix** (`gates.recheck_by_fix`; false: every check is a whole one). A stale check never counts,
 so a commit with code after a check always needs another; but that one judges only what the fix touches. The fix is the
@@ -238,7 +239,8 @@ violated (the memory check's too), every line that names a file of the fix, an �
 checker adds whatever else the fix touches — a big fix it judges whole — and leaves the rest out of its file: those
 marks stand on the new check under the name of the run that gave them. A file that leaves out one of the named, or
 judges nothing of a fix, is refused and nothing is written. After a check filed before the depot kept its files the
-next one is whole. The depot's scan of the PR's head is not eased: stale, it is run anew on the whole tree.
+next one is whole, and so is a locomotive's when a car was coupled to it since. The depot's scan of the PR's head is
+not eased: stale, it is run anew on the whole tree.
 
 **The memory check («222»).** The checker's file carries a second sub-section next to the principles: a heading `###
 222 — contradictions and known mistakes` with a first line `- searched: «query», «query»` and then one line per entry

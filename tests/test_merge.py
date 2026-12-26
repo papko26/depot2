@@ -1287,6 +1287,8 @@ class ConflictTest(MergeBase):
             f"СТОП: нет готового разрешения для a.txt ({self.ours[:12]} / {self.theirs[:12]}): depot2 merge resolve add a.txt --ours {self.ours} --theirs {self.theirs}",
             out,
         )
+        # the sync mode takes the branch as it is at the resume
+        self.assertIn("очередь остановлена: после исправления `depot2 merge resume 301`", out)
         self.assertEqual(self.g(self.wt_a, "rev-parse", "HEAD"), head)  # the merge was aborted
         self.assertEqual(self.g(self.wt_a, "status", "--porcelain"), "")
         self.assertFalse(
@@ -2400,6 +2402,16 @@ class BorsTest(MergeBase):
         self.assertEqual(rc, 1, out + err)
         self.assertEqual(self.entry(301)["status"], "stopped")
         self.assertEqual((self.bare_head("refs/heads/feat-a"), self.bare_head("refs/heads/main")), (head, main0))
+        # the way on, at the stop and at each later run: a pushed fix is a new head, a resume does not carry it
+        for text in (out, self.team("merge", "run")[1], self.team("merge", "run", "--ensure")[1]):
+            self.assertIn('depot2 merge drop mq-0001 --reason "…", потом depot2 merge add 301 --word "…" --at 1', text)
+            self.assertIn(
+                "В ветку ничего не пушили (готовое разрешение, повтор прогона): depot2 merge resume 301", text
+            )
+            self.assertNotIn("после", text.split("очередь остановлена. ")[1])
+        for held in ({"merged": {"sha": main0}}, {"ff_sha": main0}):  # main has the PR already: a resume goes on
+            text = merge.after_fix({"merge": {"mode": "bors"}}, {**self.entry(301), **held}, "merge.stop_after_fix")
+            self.assertIn("после исправления `depot2 merge resume 301`", text)
 
     def test_two_prs_ride_one_after_the_other_main_a_straight_line(self):
         self.pr(301, "feat-a", {"a.txt": "A\n"})

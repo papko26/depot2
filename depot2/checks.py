@@ -131,29 +131,26 @@ def changes_of(diff):
     """The PR's own changes as {changes: one id, files: {path: its own}}, by the rule of `git patch-id --stable`: each
     file's diff hashed without its `index` and hunk-header lines and with every whitespace taken away (a blank line
     counts for nothing), the files' hashes summed (their order does not count). An empty diff: None and no files.
-    A binary file's own id has its `index` line too: nothing else in the diff tells one version of it from another.
+    A binary file is hashed with its `index` line: nothing else in the diff tells one version of it from another.
     """
     parts, cur, index = [], None, ""
     for line in (diff or "").replace("\r\n", "\n").split("\n"):
         if line.startswith("diff "):
-            cur, index, binary = [], "", []
-            parts.append((path_of(line), cur, binary))
+            cur, index = [], ""
+            parts.append((path_of(line), cur))
         elif line.startswith("index "):
             index = line
         elif cur is not None and line.startswith(("Binary files ", "GIT binary patch")):
-            binary.append(index)
+            cur.append(index)
         bare = "".join(line.split())
         if cur is None or not bare or line.startswith(("index ", "@@")):
             continue
         cur.append(bare)
     total, files = 0, {}
-    for path, lines, binary in parts:
-        n, own = (
-            int(hashlib.sha1("\n".join(x).encode(), usedforsecurity=False).hexdigest(), 16)
-            for x in (lines, lines + binary)
-        )
+    for path, lines in parts:
+        n = int(hashlib.sha1("\n".join(lines).encode(), usedforsecurity=False).hexdigest(), 16)
         total = (total + n) % (1 << 160)
-        files[path] = (files.get(path, 0) + own) % (1 << 160)  # (a file that became a link: two parts of one path)
+        files[path] = (files.get(path, 0) + n) % (1 << 160)  # (a file that became a link: two parts of one path)
     return {"changes": f"{total:040x}" if parts else None, "files": {p: f"{n:040x}"[:16] for p, n in files.items()}}
 
 
@@ -265,7 +262,8 @@ def due_marks(prev, fix, labels):
 def second(state, cfg, refs, given, aid=None):
     """{ref: (the check on it, the fix since)} for the cars a second check goes on with: the setting is on, and the
     check on the car is the one the run was given at its start (`over`) or its own (`aid`: it files again), of the same
-    PR, its files known. A car left out is checked whole.
+    PR, its files known. All of them or none: one car with no such check (coupled after it) has no marks to stand, so
+    the whole locomotive is checked whole.
     """
     from . import marks
 
@@ -276,7 +274,7 @@ def second(state, cfg, refs, given, aid=None):
         same = str(prev.get("pr")) == str(given.get("pr")) and prev.get("repo") == given.get("repo")
         if fix is not None and same and prev.get("agent") in (given.get("over"), aid):
             out[r] = (prev, fix)
-    return out
+    return out if len(out) == len(refs) else {}
 
 
 def stand(prev, fix, parsed, labels):
@@ -362,7 +360,7 @@ def start_check(state, cfg, c, ref):
     except MarksError as e:
         return {"pr": pr, "round": n}, None, [t("checks.start_unread", pr=pr, error=str(e))]
     given = dict(now, pr=pr, round=n, over=(recs[0].get("check") or {}).get("agent"))
-    if not second(state, cfg, [ref], given):
+    if not second(state, cfg, [ref, *(c.get("carries") or ())], given):
         given.pop("over")
     return given, str(d.get("body") or ""), []
 

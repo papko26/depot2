@@ -1023,7 +1023,7 @@ class Rider(TrialsMixin, WorktreesMixin):
                 self.out(
                     i18n.t("merge.run_stopped", id=st["id"], pr=st["pr"], reason=(st.get("stop") or {}).get("reason"))
                 )
-                self.out(i18n.t("merge.run_after_fix", pr=st["pr"]))
+                self.out(after_fix(self.cfg, st, "merge.run_after_fix"))
                 return 1
             e = q.head()
             if e is None:
@@ -1217,7 +1217,7 @@ class Rider(TrialsMixin, WorktreesMixin):
             reason=reason,
             say=i18n.t("merge.stop_say", reason=reason),
         )
-        self.out(i18n.t("merge.stop_after_fix", pr=e["pr"]))
+        self.out(after_fix(self.cfg, e, "merge.stop_after_fix"))
         try:  # the trials stood on it: thrown away (mergetrials.py); its own stays for its resume
             self.discard_trials(i18n.t("merge.pr_stopped", pr=e["pr"]), keep=eid)
         except Exception as ex:  # noqa: BLE001 (the stop is recorded already)
@@ -3454,6 +3454,15 @@ def lock_pid(state):
         return None
 
 
+def after_fix(cfg, e, key):
+    """What to do about the stopped entry e. In bors mode, before main has the PR: a fix pushed to the branch is a new
+    head, which a resume does not carry (Rider.only_checked). key: the line for every other stop.
+    """
+    if cfg["merge"].get("mode") == "bors" and not (e.get("merged") or e.get("ff_sha")):
+        return i18n.t("merge.after_fix_anew", id=e["id"], pr=e["pr"])
+    return i18n.t(key, pr=e["pr"])
+
+
 def runner_status(state, q=None):
     q = q or MergeQueue(state)
     return {"pid": lock_held(state), "open": len(q.entries(open_only=True)), "stopped": q.stopped()}
@@ -3507,7 +3516,7 @@ def ensure(state, cfg, sets=None, wait_s=None):
             i18n.t(
                 "merge.ensure_stopped", id=st["id"], pr=st["pr"], reason=clip((st.get("stop") or {}).get("reason"), 200)
             ),
-            i18n.t("merge.ensure_after_fix", pr=st["pr"]),
+            after_fix(cfg, st, "merge.ensure_after_fix"),
         ]
     was = lock_pid(state)
     lines = [i18n.t("merge.ensure_start", was=i18n.t("merge.ensure_stale_lock", pid=was) if was else "", n=s["open"])]

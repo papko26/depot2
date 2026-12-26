@@ -3744,6 +3744,11 @@ MESSAGES = {
     "merge.arrived_with": "{car}: {was} → {now} (with #{pr})",
     "merge.stage_by_hand_error": "stage: merged by hand: {kind}: {why}",
     "merge.stop_say": "STOP: {reason}",
+    "merge.after_fix_anew": (
+        '  the queue is stopped. A fix pushed to the branch is a new head: {depot2} merge drop {id} --reason "…", then '
+        '{depot2} merge add {pr} --word "…" --at 1. Nothing pushed (a prepared resolution, a run to repeat): {depot2} '
+        "merge resume {pr}"
+    ),
     "merge.stop_after_fix": (
         '  the queue is stopped: after the fix `{depot2} merge resume {pr}`, or `{depot2} merge drop {pr} --reason "…"'
     ),
@@ -4813,7 +4818,8 @@ MESSAGES = {
     "web.mq.stopped": "stopped at the step «{step}», {at} ({ago}): {reason}",
     "web.mq.todo": (
         "what to do: once fixed, <code>{depot2} merge resume {pr}</code>; or "
-        "<code>{depot2} merge drop {pr} --reason …</code>"
+        "<code>{depot2} merge drop {pr} --reason …</code> (merge.mode bors, the fix pushed to the branch: the drop, "
+        "then <code>{depot2} merge add {pr} --word … --at 1</code>)"
     ),
     "web.mq.empty": "the merge queue is empty",
     "web.mq.none_merged": "no PR merged by the queue yet",
