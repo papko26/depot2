@@ -145,6 +145,14 @@ def hands(ag):
     return ws[-1] if ws and not ws[-1].get("to") else None
 
 
+def work_first(runs):
+    """The runs of one car (in their records' order), the newest first and a checker after every other: a check beside
+    the build (checks.beside) never takes the builder's place as the car's run.
+    """
+    runs = list(runs)[::-1]
+    return [a for a in runs if a["role"] != "check"] + [a for a in runs if a["role"] == "check"]
+
+
 def window_handed(ag, i):
     """The run's window i is handed in (✓): a later window follows it (the run moved on: `agents next|role`, `agents
     hand --next`), or it is the last one and the run handed that car back at its end — `handed`, marked at its stop,

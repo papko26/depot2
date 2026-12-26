@@ -22,6 +22,7 @@ the pulled cars as its queue, in order.
 import re
 
 from . import briefs, gates, i18n, textsrc
+from .agentsbase import work_first
 from .i18n import t
 from .modules.railway.cars import labels as stage_labels
 from .modules.railway.cars import lifecycle as stage_lifecycle
@@ -163,13 +164,13 @@ class Coupling:
         return self._agents
 
     def lead_run(self, lref):
-        """The live run whose locomotive this car is (the newest; a record whose run went on elsewhere left out), or
-        None.
+        """The live run whose locomotive this car is (the newest, its checker after it: work_first; a record whose run
+        went on elsewhere left out), or None.
         """
         ags = self.agents
         if ags is None:
             return None
-        for a in reversed(ags.data["agents"]):
+        for a in work_first(ags.data["agents"]):
             if a["car"] == lref and a.get("state") == "live" and not a.get("run_to"):
                 return a
         return None
@@ -649,7 +650,7 @@ class Coupling:
         ags = self.agents
         delivered = {}
         if ags is not None:
-            for a in reversed(ags.data["agents"]):
+            for a in work_first(ags.data["agents"]):
                 if a["car"] == lref:
                     run = a
                     break

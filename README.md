@@ -218,15 +218,17 @@ author's lines are the author's word on its own work; with the check on, the gat
 fresh run. The car moves from its build (or docs) to the stage *check* (`depot2 car stage REF check`: it keeps its line
 and needs its PR). `depot2 agents start REF --role check` starts a run that never worked on the car — not its build,
 docs or mergefix run, nor one of their runs resumed — and gives it the PR, its head, `gh pr diff`, the brief, the
-author's lines and the principles, not the builder's report. The run files its marks in the depot: `depot2 tracks car
-check REF --agent ag-N --file FILE`, a «Principles check» section as a PR body has one (a locomotive's file has a part
-per car it pulls, as its PR body does). The check is bound to the PR's own changes (the rule of `git patch-id --stable`
-over `gh pr diff`): a commit with code makes it stale and the gates refuse until a new check; the base merged in does
-not. A priority 1 «violated» sends the car back to its build with the checker's line; the next check is a new run's.
-`stack post` and `merge add` take priority 1 from the check and the score from the author's lines; `tracks car check`,
-`car show` and the web view show both sides, a «≠» where they part. A mark by hand (`tracks car check REF N MARK --why
-"…"`) is the owner's word and beats both. The cars handed in before the day `gates.principles_since` keep the author's
-lines (null: every car); no record changes form, so nothing is migrated.
+author's lines and the principles, not the builder's report. It starts beside the build: the run that built the car may
+still live (`gates.check_beside_build`; false: it must be over first), a commit it pushes later makes the check stale
+as any other, and it stays the car's run in every view and for its locomotive. The run files its marks in the depot:
+`depot2 tracks car check REF --agent ag-N --file FILE`, a «Principles check» section as a PR body has one (a
+locomotive's file has a part per car it pulls, as its PR body does). The check is bound to the PR's own changes (the
+rule of `git patch-id --stable` over `gh pr diff`): a commit with code makes it stale and the gates refuse until a new
+check; the base merged in does not. A priority 1 «violated» sends the car back to its build with the checker's line;
+the next check is a new run's. `stack post` and `merge add` take priority 1 from the check and the score from the
+author's lines; `tracks car check`, `car show` and the web view show both sides, a «≠» where they part. A mark by hand
+(`tracks car check REF N MARK --why "…"`) is the owner's word and beats both. The cars handed in before the day
+`gates.principles_since` keep the author's lines (null: every car); no record changes form, so nothing is migrated.
 
 **The memory check («222»).** The checker's file carries a second sub-section next to the principles: a heading `###
 222 — contradictions and known mistakes` with a first line `- searched: «query», «query»` and then one line per entry
@@ -622,6 +624,7 @@ The config is read in layers, each deep-merged over the one before:
 | `stack.slots`, `stack.queue_max`, `stack.post_max` | 4, 10, 4 | the stack's sizes: its lines, its queue, its post-stack |
 | `gates.dor`, `gates.dod` | every item | the gates' items |
 | `gates.principles_by`, `gates.principles_since` | `author`, null | who gives the priority 1 marks the gates count: the PR body's lines (`author`) or a fresh run at the stage *check* (`check`, [How it works](#how-it-works)), whose stage also counts the depot's own scan of the PR's head for the DoD's `scan`; the cars handed in before the day (YYYY-MM-DD) keep the author's, null: every car |
+| `gates.check_beside_build` | `true` | a check starts while the run that built the car is still live, once the car is at the stage *check* with its PR; `false`: only after that run is over |
 | `gates.mem222_since` | null | the day (YYYY-MM-DD) from which a filed check must carry the sub-section «222» with its `searched` line; null: not required ([How it works](#how-it-works)) |
 | `gates.scan`, `gates.scan_args`, `gates.scan_timeout_s`, `gates.scan_dirty` | null, `["{dir}"]`, 1800, null | the one private scan of a PR, the depot's own, of its head at the stage *check* (`{dir}`: the head's tree, a plain folder): its command (last line exactly `CLEAN`; null: not set, which holds the gate only with `gates.principles_by: check` — with the default `author` no scan runs and the words count; `false`: none, the words count), its args, its time limit, the word its last line starts with when it found something (null: any other last line with exit 0 or 1 is dirty). The merge queue has no scan of its own; the old `merge.scan` and `merge.scan_timeout_s` are read as these, `merge.scan_args` and `merge.trial_scan_args` are dropped, each with a warning |
 | `usage.mtok_per_pct`, `usage.sizes`, `usage.stop_at` | 10, …, 0.9 | the effort unit (below) and the stop for new runs |
@@ -687,18 +690,18 @@ functions (`depot2/executors/__init__.py` has the interface):
 - `find_transcript(cfg, run_id)` and `read_transcript(path, tail)` — a run's log, for `agents attach|show|list`.
 
 The runs themselves are started by whoever orchestrates the work: `depot2 agents start <car> --role build --usage N`
-asks the gates (the car's stage, the role, the usage window's stop, one live run per car) and gives a line, the run's
-folder and the builders' rules to hand to it. Without `--usage` the window is read by the config's `agents.usage_cmd`
-(a command that prints its share first; null, the default: `--usage` is needed): the answer says so, and the
-history row has `usage_read`; `--usage` beats the reading. `depot2 agents set ag-N --usage X --why «…»` corrects the
-window a record started with (a reading typed wrong); its history row (`set`) keeps the one before (`was`).
-`depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books the spend
-on the car by its turns. A reading (`agents`, `agents show`, their `--json`, the web view) reads the logs of the runs it
-shows (the live ones and those over, not settled; `--all`: every one) without the state's lock and writes nothing: a
-run that is over shows «not settled», with the spend not booked yet counted from its log (the web view: a badge of its
-own beside the state). `depot2 agents settle` books
-it under the lock and commits, and so does every `agents` action that writes, first thing.
-The runs themselves may be given `agents` and `agents show`: they never write to the depot.
+asks the gates (the car's stage, the role, the usage window's stop, one live run per car and its checker) and gives a
+line, the run's folder and the builders' rules to hand to it. Without `--usage` the window is read by the config's
+`agents.usage_cmd` (a command that prints its share first; null, the default: `--usage` is needed): the answer says so,
+and the history row has `usage_read`; `--usage` beats the reading. `depot2 agents set ag-N --usage X --why «…»`
+corrects the window a record started with (a reading typed wrong); its history row (`set`) keeps the one before
+(`was`). `depot2 agents attach ag-N <run id>` links the run to its log; the depot reads the log when asked and books
+the spend on the car by its turns. A reading (`agents`, `agents show`, their `--json`, the web view) reads the logs of
+the runs it shows (the live ones and those over, not settled; `--all`: every one) without the state's lock and writes
+nothing: a run that is over shows «not settled», with the spend not booked yet counted from its log (the web view: a
+badge of its own beside the state). `depot2 agents settle` books it under the lock and commits, and so does every
+`agents` action that writes, first thing. The runs themselves may be given `agents` and `agents show`: they never write
+to the depot.
 
 **The spend, by the turns.** A booking takes the turns of the log after the last one booked (`booked_upto` on the
 run: the turn's number and time, and the bytes read) and no other, with one rule for every role and every end: a

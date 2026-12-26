@@ -336,12 +336,12 @@ class CarService:
         if self.car is None:
             return None
         from .... import effort
-        from ....agents import Agents, ctx_text
+        from ....agents import Agents, ctx_text, work_first
 
         cx = dict(self.car.get("ctx") or {})
         if self.state.path_exists(self.state.path("agents.json")):
             ags = Agents(self.state, self.cfg, tracks=self.tracks)
-            for a in reversed(ags.holding(self.car_ref)):  # the run with the car in its hands now
+            for a in work_first(ags.holding(self.car_ref)):  # the run with the car in its hands now
                 rd = ags.reading(a)
                 if rd is not None and rd.get("ctx") is not None:
                     cx.update(now=rd["ctx"], now_by=a["id"])

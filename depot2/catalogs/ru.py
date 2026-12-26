@@ -1911,6 +1911,7 @@ MESSAGES = {
     "config.trial_prefix": "merge.trial_prefix — префикс ветки, кончающийся на «/» (mq/)",
     "config.trial_run_lead": "merge.trial_run_lead — true или false (пуш головы с деревом её пробы ждёт, пока прогон пробы начнёт тестировать, или пока он не кончится)",
     "config.trial_lead_step": "merge.trial_lead_step — имя шага задачи CI или null (достаточно идущей задачи)",
+    "config.gates_bool": "gates.{name} — true или false (получено {got})",
     "config.gates_scan": "gates.scan — путь команды, null (не задан: ворота держат) или false (без скана депо)",
     "config.gates_scan_dirty": (
         "gates.scan_dirty — одна строка текста (с неё начинается последняя строка скана, когда он нашёл) или null"

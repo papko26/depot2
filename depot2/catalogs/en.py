@@ -1944,6 +1944,7 @@ MESSAGES = {
     "config.trial_lead_step": (
         "merge.trial_lead_step must be a CI job's step name, or null (a job in progress is enough)"
     ),
+    "config.gates_bool": "gates.{name} must be true or false (got {got})",
     "config.gates_scan": "gates.scan must be a command's path, null (not set: the gate holds) or false (no depot's scan)",
     "config.gates_scan_dirty": (
         "gates.scan_dirty must be one line of text (the scan's last line starts with it when it found something) "

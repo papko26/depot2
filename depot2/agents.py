@@ -65,6 +65,7 @@ from .agentsbase import (
     read_usage,
     turn_windows,
     windows_of,
+    work_first,
 )
 from .agentshand import HandMixin
 from .agentsqueue import QueueMixin
@@ -794,7 +795,10 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 )
             )
         unmet["window"] = self.window_unmet(usage)
-        unmet["agent"] = self.agent_unmet(ref, me)
+        from .checks import beside
+
+        aside = role == "check" and not unmet["role"] and beside(self.cfg)  # at its stage, its PR on the car
+        unmet["agent"] = self.agent_unmet(ref, me, aside=aside)
         return unmet, to_slot
 
     def check_unmet(self, c, ref, stage, me=None):
@@ -846,10 +850,13 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
             return [t("agents.over_stop", usage=_pct(usage), stop=_pct(stop))]
         return []
 
-    def agent_unmet(self, ref, me=None, moving=False):
+    def agent_unmet(self, ref, me=None, moving=False, aside=False):
         """The gate «one live run per car»: every other live run that holds the car (on_car); one that has it only in
-        its queue, not started, is left out when `moving` (`agents carry` moves it from there).
+        its queue, not started, is left out when `moving` (`agents carry` moves it from there). aside: for the car's
+        checker, the runs that work on it (checks.WORKERS) are no reason — another check, a sketch, a plan still are.
         """
+        from .checks import WORKERS
+
         out = []
         for other in self.on_car(ref):
             if other is me:
@@ -859,6 +866,8 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
                 continue
             if queued:
                 out.append(t("agents.busy_queued", id=other["id"], ref=ref))
+                continue
+            if aside and other["role"] in WORKERS:
                 continue
             _, words = self.status(other, self.reading(other))
             out.append(
@@ -1228,7 +1237,8 @@ class Agents(QueueMixin, HandMixin, TablesMixin):
 
 
 def live_by_object(state, cfg, places):
-    """{st: the newest live agent on that object's car, short} for `stack --json` (places: Stack.car_places()).
+    """{st: the newest live agent on that object's car, short; its checker only when no other lives there (work_first)}
+    for `stack --json` (places: Stack.car_places()).
     Read only: a finished one is booked by `agents settle` or the next `agents` command that writes.
     """
     if not state.path_exists(state.path("agents.json")):
@@ -1237,14 +1247,12 @@ def live_by_object(state, cfg, places):
     by_car = {}
     for a in ags.data["agents"]:
         if a.get("state") == "live":
-            by_car[a["car"]] = a  # the newest wins
+            by_car.setdefault(a["car"], {})[a["role"] == "check"] = a  # the newest wins, a checker beside it
     out = {}
     for st, pl in places.items():
-        a = by_car.get(pl.get("car"))
+        runs = [(a, ags.reading(a)) for a in work_first(by_car.get(pl.get("car"), {}).values())]
+        a, rd = next(((a, rd) for a, rd in runs if ags.is_live(a, rd)), (None, None))
         if a is None:
-            continue
-        rd = ags.reading(a)
-        if not ags.is_live(a, rd):
             continue
         state_, words = ags.status(a, rd)
         acts = (rd or {}).get("actions") or []

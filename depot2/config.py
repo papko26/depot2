@@ -138,6 +138,9 @@ DEFAULTS = {
         # score). principles_since (YYYY-MM-DD): a car handed in before that day keeps the author's; null: every car.
         "principles_by": "author",
         "principles_since": None,
+        # A check starts while the run that built the car is still live, once the car is at the stage «check» with its PR
+        # on it (checks.beside); false: it waits for that run's end, as every other run of the car.
+        "check_beside_build": True,
         # The checker's sub-section «222» (memory search; marks.py): a check filed from this day (YYYY-MM-DD) must carry
         # it with its line «searched»; null: not required. A «violated» in it holds the car at the same gate as priority 1.
         "mem222_since": None,
@@ -638,6 +641,9 @@ def check(cfg):
             raise ValueError(t("config." + key, got=repr(since)))
     if cfg["gates"].get("principles_by", "author") not in ("author", "check"):
         raise ValueError(t("config.principles_by", got=repr(cfg["gates"].get("principles_by"))))
+    bad = [k for k in ("check_beside_build",) if not isinstance(cfg["gates"].get(k, True), bool)]
+    if bad:
+        raise ValueError(t("config.gates_bool", name=bad[0], got=repr(cfg["gates"].get(bad[0]))))
     gscan = cfg["gates"].get("scan")
     if gscan not in (None, False) and (not isinstance(gscan, str) or not gscan):
         raise ValueError(t("config.gates_scan"))

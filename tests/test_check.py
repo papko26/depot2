@@ -13,12 +13,14 @@ import unittest
 from helpers import BRIEF_TEXT
 from helpers import read_state as read_json
 from helpers import write_state as write_json
-from test_agents import DONE, FIXTURES, SUB
+from test_agents import DONE, FIXTURES, LIVE, SUB
 from test_marks import BROKEN, GOOD, MISSING, DepotBase
 
 from depot2 import checks, config, migrate
 from depot2.agents import Agents
+from depot2.modules.railway.cars.service import CarService
 from depot2.stack import Stack
+from depot2.tracks import Tracks
 
 HEAD_A, HEAD_B, HEAD_C = "a" * 40, "b" * 40, "c" * 40
 FAKE_SCAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_scan.py")
@@ -148,14 +150,14 @@ class CheckBase(DepotBase):
         write_json(self.gh, d)
 
     def new_run(self, run):
-        """A new run's transcript (a finished one's copy, under its own id)."""
-        sub = os.path.join(self.projects, SUB)
+        """A new run's transcript under its own id: a finished one's copy, a live one's for an id that starts as LIVE."""
+        sub, of = os.path.join(self.projects, SUB), LIVE if run.startswith(LIVE) else DONE
         for ext in ("jsonl", "meta.json"):
-            shutil.copy(os.path.join(sub, f"agent-{DONE}.{ext}"), os.path.join(sub, f"agent-{run}.{ext}"))
+            shutil.copy(os.path.join(sub, f"agent-{of}.{ext}"), os.path.join(sub, f"agent-{run}.{ext}"))
         return run
 
-    def built(self, body=GOOD, size=None):
-        """tr-0001:0 built by ag-0001 (the run DONE), PR 301 on the branch feat, then at the stage «check»."""
+    def built(self, body=GOOD, size=None, run=DONE):
+        """tr-0001:0 built by ag-0001 (its run: DONE, a finished one, or LIVE), PR 301 on the branch feat, then at the stage «check»."""
         self.ok("tracks", "add", "--title", "Поиск")
         self.ok(
             "tracks",
@@ -169,7 +171,7 @@ class CheckBase(DepotBase):
             *(["--size", size] if size else []),
         )
         self.ok("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
-        self.ok("agents", "attach", "ag-0001", DONE)
+        self.ok("agents", "attach", "ag-0001", run)
         self.ok("stack", "set", "st-0001", "--pr", "301", "--branch", "feat")
         self.pr(body=body)
         self.ok("car", "stage", "tr-0001:0", "check")
@@ -278,6 +280,73 @@ class StageRoleTest(CheckBase):
         self.assertIn("gates.principles_by — author или check", err)
         rc, _, err = self.team("--set", "gates.principles_since=вчера", "board")
         self.assertIn("gates.principles_since — день, YYYY-MM-DD", err)
+
+
+class BesideBuildTest(CheckBase):
+    """`gates.check_beside_build`: a check starts while the run that built the car lives; the car's run stays that one."""
+
+    START = ("agents", "start", "tr-0001:0", "--role", "check", "--usage", "0.5")
+
+    def run_of(self):
+        """The car's run: on its object in `stack --json`, by its coupling (a locomotive's), whose context it shows."""
+        o = json.loads(self.ok("stack", "--json"))["in_slots"][0]
+        lead = Tracks(self.t.state, self.t.cfg).coupling.lead_run("tr-0001:0")
+        spend = CarService(self.t.state, self.t.cfg, "tr-0001:0").spend()
+        return (o.get("agent") or {}).get("id"), lead and lead["id"], (spend["ctx"] or {}).get("now_by")
+
+    def test_the_check_starts_beside_the_live_build_and_the_cars_run_stays_the_builders(self):
+        self.built(run=LIVE)
+        self.assertEqual(self.run_of(), ("ag-0001",) * 3)
+        aid = self.checker(run=LIVE + "check")  # a live one too: a copy of a finished log would end it
+        self.assertEqual(aid, "ag-0002")
+        self.assertEqual(self.run_of(), ("ag-0001",) * 3)
+        err = self.refused(*self.START)  # one check at a time
+        self.assertIn("ag-0002 (проверка) уже на вагоне", err)
+        self.assertNotIn("ag-0001 (сборка) уже на вагоне", err)
+        self.assertEqual(self.file(aid, BROKEN)[0], 0)  # back to the build: its live run gets the lines, not a new one
+        self.assertEqual(self.stage(), "build")
+        err = self.refused("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
+        self.assertIn("ag-0001 (сборка) уже на вагоне", err)
+        self.ok("agents", "stop", "ag-0001", "--why", "done")
+        self.assertEqual(self.run_of(), ("ag-0002",) * 3)  # the checker alone on the car: shown as before
+
+    def test_what_the_live_build_pushes_after_the_start_makes_the_check_stale(self):
+        self.built(run=LIVE)
+        aid = self.checker()
+        self.pr(head=HEAD_B, diff=DIFF_B)
+        rc, out, err = self.file(aid, GOOD)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("проверка уже устарела", out)
+        self.assertIn("проверка ag-0002 устарела", self.post()[2])
+
+    def test_a_locomotives_check_leaves_its_cars_in_the_builders_hands(self):
+        self.ok("tracks", "add", "--title", "Поиск")
+        loco = os.path.join(self.files, "loco.md")
+        with open(loco, "w", encoding="utf-8") as f:
+            f.write(BRIEF_TEXT + "\n## tr-0001:1 вагон\n")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "паровоз", "--brief", loco, "--size", "S")
+        self.ok("tracks", "car", "add", "tr-0001", "--title", "вагон", "--brief", self.brief, "--size", "S")
+        self.ok("tracks", "car", "carry", "tr-0001:0", "tr-0001:1")
+        self.ok("agents", "start", "tr-0001:0", "--role", "build", "--usage", "0.5")
+        self.ok("agents", "attach", "ag-0001", LIVE)
+        self.ok("agents", "next", "ag-0001", "--usage", "0.5", "--force", "--why", "its message goes in the run")
+        self.ok("stack", "set", "st-0001", "--pr", "301", "--branch", "feat")
+        self.pr()
+        self.ok("car", "stage", "tr-0001:0", "check")
+        self.checker(run=LIVE + "check")
+        lo = json.loads(self.ok("car", "show", "tr-0001:0", "--json"))["locomotive"]
+        self.assertEqual((lo["run"], [x["mark"] for x in lo["cars"]]), ("ag-0001", ["hands"]))
+
+    def test_not_before_the_pr_and_the_stage_and_not_with_the_setting_off(self):
+        self.built(run=LIVE)
+        err = self.refused("--set", "gates.check_beside_build=false", *self.START)
+        self.assertIn("агент на вагоне — ag-0001 (сборка) уже на вагоне", err)
+        self.ok("car", "stage", "tr-0001:0", "build", "--why", "more to build")
+        err = self.refused(*self.START)
+        self.assertIn("роль берёт этап «проверка»", err)
+        self.assertIn("ag-0001 (сборка) уже на вагоне", err)
+        err = self.refused("--set", "gates.check_beside_build=1", "board")
+        self.assertIn("gates.check_beside_build — true или false", err)
 
 
 class FreshTest(CheckBase):

@@ -13,6 +13,9 @@ agents' role `check`, and the checker's marks the gates count for priority 1 (`g
   marks.split: a part per car it pulls). The marks go on the car (`check`: the agent, its run, when, the PR, its head,
   the PR's own changes, the marks), never into the PR body (its author edits that); a «violated» of priority 1 sends
   the car back to the build with its line for the reason, and the next check is a new agent's.
+- Beside the build (`beside`, `gates.check_beside_build`): the car at the stage «check» with its PR on it, the check
+  starts though the run that built it still lives; what that run pushes later makes the check stale, as any commit. The
+  car's run stays the builder's in every view and for its locomotive (agentsbase.work_first).
 - Stale (`staleness`, its rule `stale_of`; the depot's scan of the PR's head goes by it too, headscan.py): a check is
   bound to the PR's own changes against its base — `changes_id`, the rule of `git patch-id --stable` on `gh pr diff`
   (whitespace, line numbers and the files' order ignored). A commit that changes them makes the check stale and the
@@ -38,6 +41,11 @@ def by(cfg):
     """Who sets the priority 1 marks the gates count: "author" (the PR body's lines) or "check" (the checker's)."""
     v = (cfg.get("gates") or {}).get("principles_by") or "author"
     return v if v in BY else "author"
+
+
+def beside(cfg):
+    """Whether a check starts while a run of WORKERS is still live on the car (`gates.check_beside_build`)."""
+    return (cfg.get("gates") or {}).get("check_beside_build") is not False
 
 
 def since(cfg):
